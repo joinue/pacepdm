@@ -29,10 +29,11 @@ A plan with no `plan-metrics` block fails too — if a plan genuinely makes no n
 
 Available metrics live in `METRICS` at the top of [`../../scripts/lint-plans.mjs`](../../scripts/lint-plans.mjs). Add one there when a plan needs to assert something new; an undeclared metric name is an error, not a silent pass.
 
-| Plan                                               | Status                                                                             |
-| -------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| [`codebase-hardening.md`](codebase-hardening.md)   | In progress — the route wrapper, `useFetch` adoption, and the `src/features/` move |
-| [`cad-erp-integration.md`](cad-erp-integration.md) | In progress — decisions settled; the item-master import gates the rest             |
-| [`change-control.md`](change-control.md)           | In progress — one item: effectivity is stored and nothing reads it                 |
-| [`sales-visibility.md`](sales-visibility.md)       | Lead times built; the change log designed, not built                               |
-| [`functional-audit.md`](functional-audit.md)       | Third pass: Stages 1–2 done in code; Stage 3 in progress                           |
+| Plan                                                 | Status                                                                             |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| [`codebase-hardening.md`](codebase-hardening.md)     | In progress — the route wrapper, `useFetch` adoption, and the `src/features/` move |
+| [`cad-erp-integration.md`](cad-erp-integration.md)   | In progress — decisions settled; the item-master import gates the rest             |
+| [`change-control.md`](change-control.md)             | In progress — one item: effectivity is stored and nothing reads it                 |
+| [`sales-visibility.md`](sales-visibility.md)         | Lead times built; the change log designed, not built                               |
+| [`functional-audit.md`](functional-audit.md)         | Third pass: Stages 1–2 done in code; Stage 3 in progress                           |
+| [`production-readiness.md`](production-readiness.md) | Proposed 2026-12-14, reviewed once — waiting on owner decisions; nothing built     |

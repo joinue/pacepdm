@@ -25,7 +25,7 @@
  */
 
 import { readdirSync, readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { execFileSync } from "node:child_process";
 
 const ROOT = process.cwd();
@@ -139,6 +139,39 @@ const METRICS = {
       /implement_eco[\s\S]*?"?bomId"?/,
       isMigration
     ),
+
+  // ── Production readiness (docs/plans/production-readiness.md) ──
+
+  /** Dashboard pages that are client components end to end, so they fetch
+   *  only after hydration. Goes DOWN as pages move to a server shell. */
+  "client-pages": () =>
+    grepCountFiles(join(ROOT, "src/app/(dashboard)"), /^\s*["']use client["']/, (p) =>
+      p.replace(/\\/g, "/").endsWith("/page.tsx")
+    ),
+  /** Dashboard pages whose server component preloads what its client view
+   *  fetches on mount. Goes UP. Paired with `client-pages` because that one
+   *  alone falls when a client page is merely wrapped, with nothing preloaded. */
+  "preloading-pages": () =>
+    grepCountFiles(join(ROOT, "src/app/(dashboard)"), /\bpreload\(/, (p) =>
+      p.replace(/\\/g, "/").endsWith("/page.tsx")
+    ),
+  /** Client files that still navigate to their own page via `router.replace`
+   *  for query-string state. Goes DOWN to 0. Counts every `router.replace(`
+   *  under src/app, so narrow it if a genuine cross-page replace ever lands. */
+  "router-replace-files": () => grepCountFiles(join(ROOT, "src/app"), /\brouter\.replace\(/, isTsx),
+  /** Segments with a not-found.tsx whose page.tsx actually calls `notFound()`.
+   *  Goes UP. A not-found.tsx beside a page that never calls it is dead code,
+   *  so the file alone does not count. */
+  "not-found-wired": () =>
+    countFiles(join(ROOT, "src/app"), (p) => {
+      if (!p.replace(/\\/g, "/").endsWith("/not-found.tsx")) return false;
+      const page = join(dirname(p), "page.tsx");
+      return existsSync(page) && /\bnotFound\(/.test(readFileSync(page, "utf8"));
+    }),
+  /** 1 once src/instrumentation.ts exists (error reporting hook). */
+  instrumentation: () => (existsSync(join(ROOT, "src/instrumentation.ts")) ? 1 : 0),
+  /** 1 once generated Supabase types are committed at src/types/database.ts. */
+  "db-types-generated": () => (existsSync(join(ROOT, "src/types/database.ts")) ? 1 : 0),
 };
 
 // ─── Scan ───────────────────────────────────────────────────────────────────
