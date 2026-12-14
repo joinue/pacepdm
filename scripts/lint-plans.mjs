@@ -123,6 +123,12 @@ const METRICS = {
   "erp-external-id": () =>
     grepCountFiles(join(ROOT, "supabase/migrations"), /\bexternalId\b/, isMigration),
 
+  /** Project-board route files (docs/plans/project-board.md). 0 until the board exists. */
+  "project-routes": () => {
+    const dir = join(ROOT, "src/app/api/projects");
+    return existsSync(dir) ? countFiles(dir, isRoute) : 0;
+  },
+
   // ── Change-control gates (docs/plans/change-control.md) ──
   /** Revising a released BOM. 1 since the route landed; here so the plan
    *  cannot claim the dead end still exists. */
