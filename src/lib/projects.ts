@@ -1,0 +1,119 @@
+// The project board: engineering projects as cards, product families as
+// columns, and a weekly update per card that replaces status emails.
+//
+// A project is a coordination record. It approves nothing, releases nothing
+// and locks nothing — the ECO and release process still does that — which is
+// what keeps it from becoming a second change record that disagrees with the
+// first. The full design is docs/plans/project-board.md.
+//
+// Client-safe: plain data, no server imports. The card, the forms, the routes
+// and the reminder schedule all have to agree on what a health or a stage is,
+// so they read it from here. The CHECK constraints in migration 066 restate
+// these lists, and projects.test.ts fails if the two drift.
+
+/**
+ * How a card is doing, as distinct from how far along it is. Set by the lead
+ * from the card or with the weekly update. "On hold" is a health, not a
+ * stage: a stage says where the work is, health says whether it is moving.
+ */
+export const PROJECT_HEALTH = [
+  { value: "ON_TRACK", label: "On track", tone: "success" },
+  { value: "AT_RISK", label: "At risk", tone: "warning" },
+  { value: "BLOCKED", label: "Blocked", tone: "error" },
+] as const;
+
+export type ProjectHealth = (typeof PROJECT_HEALTH)[number]["value"];
+
+export const DEFAULT_HEALTH: ProjectHealth = "ON_TRACK";
+
+export function isProjectHealth(value: string): value is ProjectHealth {
+  return PROJECT_HEALTH.some((h) => h.value === value);
+}
+
+export function healthLabel(value: string): string {
+  return PROJECT_HEALTH.find((h) => h.value === value)?.label ?? value;
+}
+
+/**
+ * Whether the work is on something the company builds or something it buys.
+ * A tag on the card rather than a column: product families are mixed, and a
+ * machine that moves from built to bought should flip a tag, not cross the
+ * board looking like a status change. Optional — a test procedure is neither.
+ */
+export const PROJECT_SOURCING = [
+  { value: "BUILT", label: "Built" },
+  { value: "SOURCED", label: "Sourced" },
+] as const;
+
+export type ProjectSourcing = (typeof PROJECT_SOURCING)[number]["value"];
+
+export function isProjectSourcing(value: string): value is ProjectSourcing {
+  return PROJECT_SOURCING.some((s) => s.value === value);
+}
+
+/**
+ * What a row of a card's history records. One table for all three, so the
+ * history in the drawer and the weekly digest are one query each.
+ */
+export const PROJECT_CHANGE_KINDS = ["TARGET_DATE", "HEALTH", "STAGE"] as const;
+
+export type ProjectChangeKind = (typeof PROJECT_CHANGE_KINDS)[number];
+
+/**
+ * The colours a product line or a stage can be given: keys into the shared
+ * tone map (src/components/ui/status-badge.tsx), never a stored hex. Free
+ * text in the database with the routes validating against this list, because
+ * a CHECK constraint would surface a new tone as a 500 with nothing useful
+ * in it.
+ */
+export const PROJECT_TONES = [
+  "default",
+  "muted",
+  "info",
+  "purple",
+  "orange",
+  "warning",
+  "success",
+  "error",
+] as const;
+
+export type ProjectTone = (typeof PROJECT_TONES)[number];
+
+export function isProjectTone(value: string): value is ProjectTone {
+  return (PROJECT_TONES as readonly string[]).includes(value);
+}
+
+/**
+ * The stages every workspace starts with. A card cannot be created without a
+ * stage, so a workspace with none has a board it cannot use: migration 066
+ * gives these to every existing workspace, and tenant creation gives them to
+ * every new one.
+ *
+ * Names are a starting point — a workspace renames, reorders and archives
+ * them on the settings page. The last is "Launched" rather than "Released"
+ * because PACE already has release records and a Released file state, and a
+ * project reaching its last stage is not a PDM release.
+ *
+ * `isDone` marks a stage whose cards need no weekly update.
+ */
+export const DEFAULT_PROJECT_STAGES: ReadonlyArray<{
+  name: string;
+  tone: ProjectTone;
+  sortOrder: number;
+  isDone: boolean;
+}> = [
+  { name: "Concept", tone: "muted", sortOrder: 0, isDone: false },
+  { name: "Design", tone: "info", sortOrder: 1, isDone: false },
+  { name: "Prototype", tone: "purple", sortOrder: 2, isDone: false },
+  { name: "Testing", tone: "orange", sortOrder: 3, isDone: false },
+  { name: "Launched", tone: "success", sortOrder: 4, isDone: true },
+];
+
+/** A card's name. Long enough to say what the work is, short enough for a card. */
+export const PROJECT_NAME_MAX = 120;
+
+/**
+ * The one line a target-date change must carry. A line, not a paragraph: it
+ * is read on the card and in the weekly digest.
+ */
+export const DATE_REASON_MAX = 200;

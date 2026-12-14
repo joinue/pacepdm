@@ -241,7 +241,7 @@ Phase 1:
 3. `processMentions` only notifies people who can see the card (3).
 
 Phase 1 prepares for this in one way: every project read goes through one
-loader in `src/lib/projects.ts` (4.3), so "only my cards" later is a change in
+loader in `src/lib/project-store.ts` (4.3), so "only my cards" later is a change in
 one place.
 
 ---
@@ -279,7 +279,7 @@ ON DELETE SET NULL.
 stage changes all go in `project_changes`. The drawer's history and the weekly
 digest are then one query each, and "became Blocked on Tuesday" has a row to
 point at. Each kind has **one server function that writes it**
-(`changeTargetDate`, `setHealth`, `changeStage` in `src/lib/projects.ts`).
+(`changeTargetDate`, `setHealth`, `changeStage` in `src/lib/project-store.ts`).
 Routes call those, and nothing else writes `targetDate`, `health` or `stageId`.
 
 **What happens when a user is removed.** PACE can hard-delete a user
@@ -308,8 +308,9 @@ to…" first.
   `src/lib/tenant-db.ts` in the same PR.
 - **No** `supabase_realtime` publication changes (1.9).
 - Widen the `notifications.type` CHECK with `'project'` (061 is the shape).
-- Seed the default stages for every existing tenant, guarded on
-  (`tenantId`, name).
+- Seed the default stages for every existing tenant that has no stages at
+  all, archived or not. The guard is not per name: a tenant that has renamed
+  "Launched" must not get a second one back if the migration is pasted twice.
 - Backfill the new permissions onto existing roles (section 3).
 
 **No tenant-specific data in the migration.** No product lines, no people, no
@@ -321,9 +322,14 @@ launch minimum (section 6).
 
 **New tenants get the default stages too.** `src/app/api/tenants/route.ts`
 already seeds roles, metadata fields and a lifecycle at tenant creation. Add
-the default stages there, from one `DEFAULT_PROJECT_STAGES` constant that the
-migration's backfill mirrors. Without this a new tenant can't create a card,
-because stage is required.
+the default stages there, from the `DEFAULT_PROJECT_STAGES` constant in
+`src/lib/projects.ts` (a test keeps it identical to the migration's seed).
+Without this a new tenant can't create a card, because stage is required.
+
+**That one change must not ship before 066 is live.** Every step of tenant
+creation is fatal by design, so a signup that tries to insert into a
+`project_stages` table that doesn't exist yet fails, and takes signup down
+with it. It is the first thing to do once the migration is confirmed.
 
 Migrations are hand-applied. Introspect the live DB (PostgREST OpenAPI +
 service role) before claiming 066 is live.
@@ -451,8 +457,11 @@ comments and attachments, not the lists.
   costs nothing for new code, and it never has to move.
 - **Server logic in `src/lib/`**, as `docs/decisions/feature-folders.md`
   says and as `src/lib/change-log.ts` and `src/lib/lead-times.ts` already do:
-  - `src/lib/projects.ts`: constants (`DEFAULT_PROJECT_STAGES`, limits), the
-    loaders, and the three write functions from section 2.
+  - `src/lib/projects.ts`: constants and small pure helpers
+    (`DEFAULT_PROJECT_STAGES`, health, tones, limits). Client-safe, like
+    `change-log.ts`, because the card and the forms read them too.
+  - `src/lib/project-store.ts`: the loaders and the three write functions
+    from section 2. Server only.
   - `src/lib/project-reminders.ts`: the schedule, as a pure function (5.2).
 
   Server helpers must not sit behind the feature's `index.ts`, or client
@@ -671,11 +680,22 @@ it sends.
 
 Everything the reporting rule needs, and nothing else. In build order:
 
-- [ ] Migration 066 (all Phase 1 tables), applied by the owner, verified by
-      introspection; `npm run probe:rls` passes with the new tables listed
-- [ ] Permissions + `PERMISSION_INFO` + `DEFAULT_ROLES` + backfill; default
-      stages seeded for new tenants in `tenants/route.ts`
-- [ ] `src/lib/projects.ts`: loaders and the three write functions
+- [x] Migration 066 written (all Phase 1 tables), with the new tables in
+      `rls-probe.mjs` and `tenant-db.ts`. Run twice against a throwaway local
+      PostgreSQL 15 with stub tables: valid, idempotent, and every constraint
+      behaves (2026-12-14)
+- [ ] Migration 066 pasted by the owner and verified by introspection;
+      `npm run probe:rls` shows the ten tables denied, not absent
+- [x] Shared constants in `src/lib/projects.ts`, with a test that keeps them
+      identical to the CHECKs and the seed in 066 (2026-12-14)
+- [ ] Permissions + `PERMISSION_INFO` + `DEFAULT_ROLES`. The backfill is
+      already in 066. **These land in the same commit as the first routes
+      that enforce them**: `lint:conventions` refuses a permission no server
+      code reads, because the Roles page would offer a switch that does
+      nothing
+- [ ] Default stages seeded for new tenants in `tenants/route.ts`. **Only
+      after 066 is live** (section 2)
+- [ ] `src/lib/project-store.ts`: loaders and the three write functions
 - [ ] Project routes: create, edit, archive, stage (with approver and their
       notification), contributors, people
 - [ ] Product line and stage routes, and the `/admin/projects` page for them
@@ -750,7 +770,7 @@ dependencies.
   `project.view` is refused; stage change requires `approvedById`, writes
   `project_changes` and notifies the approver unless they made the change;
   409 when archiving an in-use line or stage; no DELETE handler on updates.
-- **Write functions** (`src/lib/projects.ts`): a target-date change without a
+- **Write functions** (`src/lib/project-store.ts`): a target-date change without a
   reason is refused from both the PATCH and the update form; before the first
   update a correction moves the baseline, needs no reason and alerts nobody;
   a later date after that alerts `alertUserIds` once and not the person who
