@@ -152,7 +152,7 @@ decision (open questions); the same volume argument applies.
 **Before item 8 splits this file:** nothing further is queued here, so the
 split can go ahead.
 
-### 2. No generated database types
+### 2. No generated database types (waiting on an access token; the tenant-list check is done)
 
 **Problem.** The Supabase client is built without schema types
 ([`db.ts`](../../src/lib/db.ts)). The scoped client that every wrapped route
@@ -170,13 +170,22 @@ different ways. `npm run probe:schema` was written in response. It compares
 column names against the live database, and by its own account it cannot catch
 a NOT NULL column with no value supplied. Generated `Insert` types would.
 
-**Tenant classification is hand-kept.** `TENANT_SCOPED_TABLES` (29 tables)
-currently matches the migrations exactly; the audit parsed every `create
-table` and `add column "tenantId"` and found the same 29 both ways.
-`TENANT_CHILD_TABLES` (17) pass through unfiltered by design. But a table in
-_neither_ list also passes through unfiltered, and no test compares either
-list with the schema. `tenant-db.test.ts` only checks that the two lists are
-consistent with each other.
+**Tenant classification was hand-kept and unchecked. Done 2026-12-14.**
+`TENANT_SCOPED_TABLES` and `TENANT_CHILD_TABLES` decide what the scoped
+client filters, and a table in _neither_ list passes through unfiltered. Nothing
+compared them with the schema. `tenant-db.test.ts` now reads every migration
+and fails `npm test` when:
+
+- a table has a `tenantId` column and is not in the scoped list;
+- a table is in neither list (`tenants`, scoped by its own id, is the one
+  exception);
+- a table listed as a child has a `tenantId` of its own.
+
+Proved by removing `notifications` from the list: two checks failed and named
+it. Today the lists match the migrations exactly, across 57 tables. This does
+not need generated types, so it did not wait for them. Its limit is the usual
+one: migration files are not a ledger of what is live. `npm run probe:schema`
+is still the check against the real database.
 
 **Verify:** `ls src/types` shows two ambient shims and nothing else. Read
 `tenant-db.ts` lines 109–148 and the `if (!column) return builder` branch in
@@ -207,12 +216,8 @@ gen:types` writing `src/types/database.ts`, and commit the output. After any
    becomes optional on insert for scoped tables, since the client stamps it.
    `select` stays generic over its column string so results still infer. Keep
    one accessor: do not add a second, typed getter beside the untyped one.
-4. **Check the classification.** Every table in the generated types must be in
-   exactly one of three lists: scoped, child, or a new explicit list of global
-   tables. A table is scoped if and only if it has a `tenantId` column. Types
-   do not exist at runtime, so either make this a compile-time assertion that
-   `tsc` checks, or have `gen:types` also write a small table-to-columns
-   manifest for a Vitest test to read.
+4. ~~Check the classification.~~ Done from the migrations; see above. Once
+   generated types exist, point the same test at them instead.
 5. **Remove casts one domain at a time.**
 
 **Not included:** removing every cast in one pass. Never silence an error with
@@ -221,8 +226,6 @@ gen:types` writing `src/types/database.ts`, and commit the output. After any
 **Acceptance:**
 
 - `db-types-generated: 1`, and the scoped client no longer returns `any`.
-- The classification check fails when a table is in none of the three lists.
-  Prove it by removing one entry temporarily.
 - `npm run typecheck` is green with no new `any` or `@ts-expect-error` (4 and
   1 today; neither number rises).
 

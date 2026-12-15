@@ -7,6 +7,8 @@
  * that `.eq("tenantId", …)` was applied, and that an insert carried the stamp.
  */
 
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { describe, it, expect, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createScopedDb, TENANT_SCOPED_TABLES, TENANT_CHILD_TABLES } from "./tenant-db";
@@ -208,5 +210,84 @@ describe("table registry", () => {
       const parentIsScoped = TENANT_SCOPED_TABLES.has(parent) || parent in TENANT_CHILD_TABLES;
       expect(parentIsScoped, `${child} → ${parent}`).toBe(true);
     }
+  });
+});
+
+/**
+ * The two lists above are kept by hand, and the scoped client trusts them: a
+ * table in neither is handed back unfiltered, exactly like a child table, with
+ * no parent to scope it through. A table that gains a `tenantId` column and is
+ * left out of `TENANT_SCOPED_TABLES` is therefore readable across tenants, and
+ * nothing fails.
+ *
+ * So the lists are checked against the migrations that create the tables. The
+ * migration files are not a ledger of what is live
+ * (docs/decisions/hand-applied-migrations.md), but a new table always arrives
+ * in one, in the same change as the code that queries it, which is the moment
+ * this needs to catch.
+ */
+describe("table registry — against the migrations", () => {
+  /** Every table a migration creates, and whether it carries `tenantId`. */
+  function tablesInMigrations(): Map<string, { tenantId: boolean }> {
+    const dir = join(process.cwd(), "supabase", "migrations");
+    const tables = new Map<string, { tenantId: boolean }>();
+    const note = (name: string, hasTenantId: boolean) => {
+      const entry = tables.get(name) ?? { tenantId: false };
+      entry.tenantId ||= hasTenantId;
+      tables.set(name, entry);
+    };
+    const files = readdirSync(dir).filter((file) => file.endsWith(".sql"));
+    for (const file of files.sort()) {
+      const sql = readFileSync(join(dir, file), "utf8").replace(/--[^\n]*/g, "");
+      for (const match of sql.matchAll(
+        /create\s+table\s+(?:if\s+not\s+exists\s+)?(?:public\.)?"?(\w+)"?\s*\(([\s\S]*?)\n\s*\)\s*;/gi
+      )) {
+        note(match[1], /"?tenantId"?\s/.test(match[2]));
+      }
+      for (const match of sql.matchAll(
+        /alter\s+table\s+(?:if\s+exists\s+)?(?:only\s+)?(?:public\.)?"?(\w+)"?\s+add\s+column\s+(?:if\s+not\s+exists\s+)?"?tenantId"?/gi
+      )) {
+        note(match[1], true);
+      }
+    }
+    return tables;
+  }
+
+  const tables = tablesInMigrations();
+
+  it("finds the tables at all", () => {
+    // If the parser stops matching `create table`, every check below would
+    // pass on an empty map.
+    expect(tables.size).toBeGreaterThan(40);
+    expect(tables.get("boms")).toEqual({ tenantId: true });
+    expect(tables.get("bom_items")).toEqual({ tenantId: false });
+  });
+
+  it("scopes every table that has a tenantId column", () => {
+    const unscoped = [...tables]
+      .filter(([name, table]) => table.tenantId && !TENANT_SCOPED_TABLES.has(name))
+      .map(([name]) => name);
+    expect(unscoped, "add these to TENANT_SCOPED_TABLES").toEqual([]);
+  });
+
+  it("does not list a table as scoped that has no tenantId column to filter on", () => {
+    const wrong = [...TENANT_SCOPED_TABLES].filter((name) => !tables.get(name)?.tenantId);
+    expect(wrong).toEqual([]);
+  });
+
+  it("classifies every table: scoped, child of a scoped table, or `tenants` itself", () => {
+    // `tenants` is scoped by its own primary key (see `tenantColumn`), so it is
+    // in neither list on purpose. Anything else in neither is unfiltered with
+    // no parent, which has to be a decision written down here, not an accident.
+    const unclassified = [...tables.keys()].filter(
+      (name) =>
+        name !== "tenants" && !TENANT_SCOPED_TABLES.has(name) && !(name in TENANT_CHILD_TABLES)
+    );
+    expect(unclassified, "add each to TENANT_SCOPED_TABLES or TENANT_CHILD_TABLES").toEqual([]);
+  });
+
+  it("does not call a table a child when it has a tenantId of its own", () => {
+    const wrong = Object.keys(TENANT_CHILD_TABLES).filter((name) => tables.get(name)?.tenantId);
+    expect(wrong, "move these to TENANT_SCOPED_TABLES").toEqual([]);
   });
 });
