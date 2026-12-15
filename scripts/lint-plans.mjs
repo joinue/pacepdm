@@ -96,6 +96,7 @@ const METRICS = {
   "raw-fetch": conventions("raw-fetch"),
   "generic-error-toast": conventions("generic-error-toast"),
   "swallowed-error": conventions("swallowed-error"),
+  "raw-console": conventions("raw-console"),
   "unchecked-delete": conventions("unchecked-delete"),
   "unchecked-insert": conventions("unchecked-insert"),
   "unchecked-update": conventions("unchecked-update"),

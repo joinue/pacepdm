@@ -35,6 +35,7 @@ import { hasPermission } from "@/lib/permissions";
 import { getServiceClient } from "@/lib/db";
 import { createScopedDb, type ScopedDb } from "@/lib/tenant-db";
 import { formatZodError } from "@/lib/validation";
+import { log, type LogContext } from "@/lib/log";
 
 // ─── Expected failures ──────────────────────────────────────────────────────
 
@@ -194,17 +195,26 @@ function toResponse(result: HandlerResult): Response {
   return NextResponse.json(result);
 }
 
-function handleError(err: unknown, label: string): Response {
+/**
+ * `who` is whatever the wrapper had resolved about the caller when the error
+ * was thrown: nothing for a public route, or for a failure before the session
+ * was read.
+ */
+function handleError(err: unknown, label: string, who: LogContext = {}): Response {
   if (err instanceof ApiFailure) {
     const payload: Record<string, unknown> = { error: err.message };
     if (err.details !== undefined) payload.details = err.details;
     return NextResponse.json(payload, { status: err.status });
   }
 
-  // Anything else is a bug. Log it with route context so a 500 is debuggable
-  // from the server logs, and still surface the real message — a generic
-  // "Something went wrong" makes production failures unresolvable.
-  console.error(`[${label}] unhandled error:`, err);
+  // Anything else is a bug. Report it with the route and the caller, and still
+  // surface the real message — a generic "Something went wrong" makes
+  // production failures unresolvable.
+  //
+  // This is the only place a wrapped route's bug is reported. The wrapper
+  // catches everything and returns a response, so Next never sees the error
+  // and `onRequestError` in src/instrumentation.ts does not fire for it.
+  log.error(`[${label}] unhandled error`, err, { route: label, ...who });
   const message = err instanceof Error ? err.message : "Internal server error";
   return NextResponse.json({ error: message }, { status: 500 });
 }
@@ -229,10 +239,13 @@ export function withTenant<
 ) {
   return async function route(request: NextRequest, context?: NextRouteContext): Promise<Response> {
     const label = labelFor(request, options.name);
+    const who: LogContext = {};
 
     try {
       const tenantUser = (await getApiTenantUser()) as TenantUser | null;
       if (!tenantUser) throw unauthorized();
+      who.tenantId = tenantUser.tenantId;
+      who.userId = tenantUser.id;
 
       const permissions = toPermissionList(tenantUser.role);
       const required = options.permission;
@@ -277,7 +290,7 @@ export function withTenant<
 
       return toResponse(result);
     } catch (err) {
-      return handleError(err, label);
+      return handleError(err, label, who);
     }
   };
 }

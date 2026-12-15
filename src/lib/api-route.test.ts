@@ -266,6 +266,36 @@ describe("withTenant — error mapping", () => {
     spy.mockRestore();
   });
 
+  /**
+   * The wrapper catches the throw and answers with a 500, so the framework
+   * never sees it. This log line is the only report there will be, and without
+   * the tenant, the user and the route it cannot be traced to anything.
+   */
+  it("reports an unexpected throw with the route and the caller", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const boom = new Error("deadlock detected");
+    const route = withTenant({}, async () => {
+      throw boom;
+    });
+    await route(req());
+    expect(spy).toHaveBeenCalledWith("[GET /api/x] unhandled error", boom, {
+      route: "GET /api/x",
+      tenantId: "tenant-a",
+      userId: "user-a",
+    });
+    spy.mockRestore();
+  });
+
+  it("does not report a failure the handler threw on purpose", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const route = withTenant({}, async () => {
+      throw notFound("No such part");
+    });
+    expect((await route(req())).status).toBe(404);
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+
   it("maps badRequest thrown from inside the handler", async () => {
     const route = withTenant({}, async () => {
       throw badRequest("Cannot release a BOM in DRAFT");

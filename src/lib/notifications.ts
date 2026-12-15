@@ -4,6 +4,7 @@ import { sendNotificationEmail } from "@/lib/email/send";
 import { canViewFolder, getFolderAccessScope } from "@/lib/folder-access";
 import type { NotificationType } from "@/lib/notification-types";
 import { hasPermission } from "@/lib/permissions";
+import { log } from "@/lib/log";
 
 /**
  * Wrap a promise that represents a non-critical side effect
@@ -17,7 +18,7 @@ export async function sideEffect<T>(promise: Promise<T>, context: string): Promi
   try {
     return await promise;
   } catch (err) {
-    console.error(`[side-effect failed] ${context}:`, err);
+    log.error(`side effect failed: ${context}`, err);
     return undefined;
   }
 }
@@ -67,7 +68,7 @@ async function activeMembers(tenantId: string, userIds: string[]): Promise<strin
     // a transient read error should not cost an approver the request that
     // was just routed to them. The worst case is the old behaviour — an
     // inactive user gets a row they will never read.
-    console.warn(`[notify] could not check recipients for tenant ${tenantId}:`, error.message);
+    log.warn("[notify] could not check recipients", { tenantId, reason: error.message });
     return unique;
   }
   const active = new Set((data ?? []).map((u) => u.id));
@@ -131,10 +132,9 @@ export async function notify({
     // sendNotificationEmail writes emailSentAt/emailError back onto the
     // notification row, and those rows do not exist.
     if (error) {
-      console.error(
-        `[notify] failed to write ${notifications.length} ${type} notification(s) for tenant ${tenantId}:`,
-        error.message
-      );
+      log.error(`[notify] failed to write ${notifications.length} ${type} notification(s)`, error, {
+        tenantId,
+      });
       return;
     }
 
@@ -254,7 +254,7 @@ export async function markNotificationsReadByRef({
   // that just succeeded, but a silent failure means the approver keeps being
   // asked for a decision they already made.
   if (error) {
-    console.warn(`[notify] could not clear notifications for ${refId}:`, error.message);
+    log.warn("[notify] could not clear notifications", { tenantId, refId, reason: error.message });
   }
 }
 
@@ -284,7 +284,7 @@ export async function clearNotificationsByRef({
     .eq("refId", refId)
     .eq("isRead", false);
   if (error) {
-    console.warn(`[notify] could not clear notifications for ${refId}:`, error.message);
+    log.warn("[notify] could not clear notifications", { tenantId, refId, reason: error.message });
   }
 }
 
@@ -309,7 +309,7 @@ async function usersWhoCanSeeFolder(tenantId: string, folderId: string | null): 
     .eq("tenantId", tenantId)
     .eq("isActive", true);
   if (error) {
-    console.warn(`[notify] could not list members of tenant ${tenantId}:`, error.message);
+    log.warn("[notify] could not list tenant members", { tenantId, reason: error.message });
     return [];
   }
   const users = (members ?? []).map((m) => ({
@@ -411,10 +411,9 @@ export async function notifyPermissionHolders({
     .select("id, permissions")
     .eq("tenantId", tenantId);
   if (rolesError) {
-    console.error(
-      `[notify] could not read roles to find ${permission} holders:`,
-      rolesError.message
-    );
+    log.error(`[notify] could not read roles to find ${permission} holders`, rolesError, {
+      tenantId,
+    });
     return;
   }
   const roleIds = (roles ?? [])
@@ -429,7 +428,7 @@ export async function notifyPermissionHolders({
     .eq("isActive", true)
     .in("roleId", roleIds);
   if (holdersError) {
-    console.error(`[notify] could not read ${permission} holders:`, holdersError.message);
+    log.error(`[notify] could not read ${permission} holders`, holdersError, { tenantId });
     return;
   }
   const userIds = (holders ?? []).map((holder) => holder.id as string);

@@ -1,4 +1,5 @@
 import { getServiceClient } from "@/lib/db";
+import { log } from "@/lib/log";
 import { v4 as uuid } from "uuid";
 
 /**
@@ -49,9 +50,12 @@ export async function logAudit({
   // finding 1 in docs/plans/functional-audit.md — a soft path needs something
   // that notices when it stops being rare.
   if (error) {
-    console.error(
-      `[audit] failed to record ${action} on ${entityType} ${entityId} for tenant ${tenantId}:`,
-      error.message
-    );
+    log.error(`[audit] failed to record ${action} on ${entityType} ${entityId}`, error, {
+      tenantId,
+      userId,
+      action,
+      entityType,
+      entityId,
+    });
   }
 }

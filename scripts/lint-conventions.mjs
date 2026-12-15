@@ -268,6 +268,24 @@ const RULES = [
       );
     },
   },
+  {
+    id: "raw-console",
+    message:
+      "console.* in server code — use log.error / log.warn from src/lib/log.ts, which carries the tenant, user and route and is what an error tracker reads",
+    // src/lib and the route handlers: the code that logs a failure and keeps
+    // going, so the log line is the only trace the failure leaves. Client
+    // components are out of scope, tests spy on console deliberately, and the
+    // logger is the one place that has to call it.
+    applies: (path) =>
+      (path.startsWith("src/lib/") ||
+        path.startsWith("src/app/api/") ||
+        path === "src/proxy.ts" ||
+        path === "src/instrumentation.ts") &&
+      !/\.test\.tsx?$/.test(path) &&
+      !path.includes("/__mocks__/") &&
+      path !== "src/lib/log.ts",
+    find: (source) => matchAll(source, /\bconsole\.(?:error|warn|log|info|debug)\s*\(/g),
+  },
 ];
 
 function matchAll(source, pattern) {

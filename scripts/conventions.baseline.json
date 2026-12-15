@@ -15,165 +15,238 @@
     "raw-fetch": 1
   },
   "src/app/api/admin/sso/[id]/activate/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 4
   },
   "src/app/api/admin/sso/[id]/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 4
   },
   "src/app/api/admin/sso/[id]/verify/route.ts": {
+    "raw-console": 1,
     "unwrapped-route": 4
   },
   "src/app/api/admin/sso/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 6
   },
   "src/app/api/approval-groups/[groupId]/members/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 6
   },
   "src/app/api/approval-groups/[groupId]/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 6
   },
   "src/app/api/approval-groups/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 6
   },
   "src/app/api/approvals/[decisionId]/route.ts": {
+    "raw-console": 1,
     "unwrapped-route": 2
   },
   "src/app/api/approvals/requests/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 5
+  },
+  "src/app/api/auth/register/route.ts": {
+    "raw-console": 1
   },
   "src/app/api/auth/sso/resolve/route.ts": {
     "unwrapped-route": 2
   },
   "src/app/api/boms/[bomId]/baselines/[baselineId]/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 4
   },
   "src/app/api/boms/[bomId]/baselines/route.ts": {
+    "raw-console": 3,
     "unwrapped-route": 6
   },
   "src/app/api/boms/[bomId]/export/route.ts": {
+    "raw-console": 1,
     "unwrapped-route": 5
   },
   "src/app/api/boms/[bomId]/items/route.ts": {
     "unwrapped-route": 11
   },
+  "src/app/api/boms/[bomId]/revise/route.ts": {
+    "raw-console": 1
+  },
   "src/app/api/boms/[bomId]/rollup/route.ts": {
+    "raw-console": 1,
     "unwrapped-route": 4
   },
+  "src/app/api/boms/[bomId]/route.ts": {
+    "raw-console": 3
+  },
   "src/app/api/boms/compare/route.ts": {
+    "raw-console": 1,
     "unwrapped-route": 4
   },
   "src/app/api/ecos/[ecoId]/bom-impact/route.ts": {
+    "raw-console": 1,
     "unwrapped-route": 4
+  },
+  "src/app/api/ecos/[ecoId]/implement/route.ts": {
+    "raw-console": 4
   },
   "src/app/api/ecos/route.ts": {
     "unwrapped-route": 6
   },
   "src/app/api/files/[fileId]/download/route.ts": {
+    "raw-console": 1,
     "unwrapped-route": 4
   },
   "src/app/api/files/[fileId]/metadata/route.ts": {
+    "raw-console": 1,
     "unwrapped-route": 4
   },
   "src/app/api/files/[fileId]/move/route.ts": {
+    "raw-console": 1,
     "unwrapped-route": 4
   },
   "src/app/api/files/[fileId]/parts/route.ts": {
+    "raw-console": 3,
     "unwrapped-route": 8
   },
   "src/app/api/files/[fileId]/preview/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 4
   },
+  "src/app/api/files/[fileId]/purge/route.ts": {
+    "raw-console": 1
+  },
   "src/app/api/files/[fileId]/rename/route.ts": {
+    "raw-console": 1,
     "unwrapped-route": 4
   },
   "src/app/api/files/[fileId]/restore/route.ts": {
+    "raw-console": 1,
     "unwrapped-route": 4
   },
   "src/app/api/files/[fileId]/thumbnail/regenerate/route.ts": {
+    "raw-console": 3,
     "unwrapped-route": 4
   },
   "src/app/api/files/[fileId]/thumbnail/set/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 4
   },
   "src/app/api/files/[fileId]/transition/route.ts": {
     "unwrapped-route": 4
   },
   "src/app/api/files/bulk-transition/route.ts": {
+    "raw-console": 1,
     "unwrapped-route": 4
   },
   "src/app/api/files/route.ts": {
+    "raw-console": 3,
     "unwrapped-route": 2
   },
   "src/app/api/folders/[folderId]/access/route.ts": {
+    "raw-console": 3,
     "unwrapped-route": 6
   },
   "src/app/api/folders/[folderId]/route.ts": {
+    "raw-console": 3,
     "unwrapped-route": 8
   },
   "src/app/api/folders/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 6
   },
+  "src/app/api/lead-times/[leadTimeId]/route.ts": {
+    "raw-console": 2
+  },
   "src/app/api/lifecycle/[lifecycleId]/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 6
   },
   "src/app/api/lifecycle/[lifecycleId]/states/route.ts": {
+    "raw-console": 3,
     "unwrapped-route": 8
   },
   "src/app/api/lifecycle/[lifecycleId]/transitions/route.ts": {
+    "raw-console": 3,
     "unwrapped-route": 8
   },
   "src/app/api/lifecycle/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 6
   },
   "src/app/api/lifecycle/transitions/route.ts": {
+    "raw-console": 1,
     "unwrapped-route": 4
   },
   "src/app/api/parts/[partId]/files/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 6
   },
   "src/app/api/parts/[partId]/route.ts": {
+    "raw-console": 3,
     "unwrapped-route": 8
   },
   "src/app/api/parts/[partId]/vendors/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 6
   },
   "src/app/api/parts/export/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 4
   },
   "src/app/api/parts/import/route.ts": {
     "unwrapped-route": 2
   },
   "src/app/api/parts/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 6
   },
+  "src/app/api/projects/[projectId]/route.ts": {
+    "raw-console": 1
+  },
   "src/app/api/public/share/[token]/content/route.ts": {
+    "raw-console": 1,
     "unwrapped-route": 2
   },
   "src/app/api/public/share/[token]/route.ts": {
+    "raw-console": 1,
     "unwrapped-route": 3
   },
+  "src/app/api/public/share/[token]/unlock/route.ts": {
+    "raw-console": 1
+  },
   "src/app/api/search/route.ts": {
+    "raw-console": 1,
     "unwrapped-route": 4
   },
   "src/app/api/share-tokens/[id]/activity/route.ts": {
+    "raw-console": 1,
     "unwrapped-route": 2
   },
   "src/app/api/tenants/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 2
   },
   "src/app/api/users/[userId]/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 7
   },
   "src/app/api/workflows/[workflowId]/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 6
   },
   "src/app/api/workflows/[workflowId]/steps/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 6
   },
   "src/app/api/workflows/assignments/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 6
   },
   "src/app/api/workflows/route.ts": {
+    "raw-console": 2,
     "unwrapped-route": 6
   },
   "src/app/share/[token]/share-viewer-client.tsx": {
@@ -217,7 +290,46 @@
   "src/components/vault/vault-file-list.tsx": {
     "raw-fetch": 1
   },
+  "src/lib/email/send.ts": {
+    "raw-console": 5
+  },
+  "src/lib/folder-access.ts": {
+    "raw-console": 2
+  },
+  "src/lib/invitations.ts": {
+    "raw-console": 1
+  },
+  "src/lib/mentions.ts": {
+    "raw-console": 1
+  },
+  "src/lib/project-store.ts": {
+    "raw-console": 1
+  },
+  "src/lib/releases.ts": {
+    "raw-console": 1
+  },
+  "src/lib/share-tokens.ts": {
+    "raw-console": 3
+  },
+  "src/lib/sso-jit.ts": {
+    "raw-console": 1
+  },
   "src/lib/supabase/server.ts": {
     "swallowed-error": 1
+  },
+  "src/lib/thumbnail.ts": {
+    "raw-console": 4
+  },
+  "src/lib/thumbnails.ts": {
+    "raw-console": 2
+  },
+  "src/lib/vault-uploads.ts": {
+    "raw-console": 5
+  },
+  "src/lib/vault-version-upload.ts": {
+    "raw-console": 1
+  },
+  "src/lib/vault-zip.ts": {
+    "raw-console": 3
   }
 }

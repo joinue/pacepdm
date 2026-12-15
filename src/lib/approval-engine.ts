@@ -9,6 +9,7 @@ import {
   clearNotificationsByRef,
 } from "@/lib/notifications";
 import { PERMISSIONS } from "@/lib/permissions";
+import { log } from "@/lib/log";
 import { v4 as uuid } from "uuid";
 import { blocksSelfApproval, selfApprovalRefusal } from "@/lib/self-approval";
 import { nextRevision } from "@/lib/revision";
@@ -337,10 +338,7 @@ async function supersedeReworkRequests(
     : query.is("transitionId", null);
   const { data: reworked, error } = await query;
   if (error) {
-    console.error(
-      `[approvals] could not look for rework requests replaced by ${replacedBy}:`,
-      error.message
-    );
+    log.error(`[approvals] could not look for rework requests replaced by ${replacedBy}`, error);
     return;
   }
 
@@ -356,7 +354,7 @@ async function supersedeReworkRequests(
       `The replaced rework request ${old.id} could not be closed`
     );
     if (closeFailed) {
-      console.error(`[approvals] ${closeFailed}`);
+      log.error(`[approvals] ${closeFailed}`);
       continue;
     }
     await closeOpenSeats({ requestId: old.id }, ["PENDING", "WAITING"]);
@@ -1524,10 +1522,7 @@ async function closeOpenSeats(scope: { requestId: string; stepId?: string }, sta
   if (scope.stepId) seats = seats.eq("stepId", scope.stepId);
   const { error } = await seats.in("status", statuses);
   if (error) {
-    console.error(
-      `[approvals] failed to close open seats on request ${scope.requestId}:`,
-      error.message
-    );
+    log.error("[approvals] failed to close open seats", error, { requestId: scope.requestId });
   }
 }
 
@@ -1550,7 +1545,7 @@ async function countActive(
     .eq("isActive", true)
     .in("id", unique);
   if (error) {
-    console.warn(`[approvals] could not check group members for ${tenantId}:`, error.message);
+    log.warn("[approvals] could not check group members", { tenantId, reason: error.message });
     return unique.length;
   }
   return (data ?? []).length;
@@ -1670,7 +1665,7 @@ async function addHistory(
   // fail a transition that already happened. A gap in the timeline is bad;
   // an approval that reports failure after approving is worse.
   if (error) {
-    console.error(`[approvals] failed to record ${event} on request ${requestId}:`, error.message);
+    log.error(`[approvals] failed to record ${event} in the request history`, error, { requestId });
   }
 }
 

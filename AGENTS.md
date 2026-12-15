@@ -119,6 +119,12 @@ Wrap heavy feature subtrees (the file detail panel, the BOM editor) in `<ErrorBo
 
 Non-critical async work that runs _after_ a mutation (notifications, mention processing, thumbnail regeneration) is wrapped in `sideEffect` from [`src/lib/notifications.ts`](src/lib/notifications.ts) so a failure is logged with context instead of failing the request or vanishing.
 
+## Reporting failures
+
+Server code reports a failure through `log.error` or `log.warn` from [`src/lib/log.ts`](src/lib/log.ts), passing the error and whatever is known about where it happened (`tenantId`, `userId`, `route`, the id of the record). Never bare `console.*`: the logger writes one structured line in production and is the single place an error tracker plugs in. `lint:conventions` enforces this for `src/lib/` and `src/app/api/` (`raw-console`).
+
+Anything a wrapped route throws is reported for you, with the route and the caller. That is the _only_ report a wrapped route's bug gets, because the wrapper catches it before Next sees it. [`src/instrumentation.ts`](src/instrumentation.ts) covers the rest: server component renders and any route that lets an error escape.
+
 ## Audit logging
 
 Every mutation that changes tenant-visible state calls `logAudit`. Audit rows are append-only and are what the compliance story rests on. Read access is gated behind `PERMISSIONS.AUDIT_VIEW`, not general admin.

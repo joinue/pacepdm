@@ -1,13 +1,14 @@
 # Production readiness — fixes from the 2026-12-14 audit
 
-**Started:** 2026-12-14 · **Status:** in progress. Done: items 5 and 9, most of 1 and 4, and the docs half of 7. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
+**Started:** 2026-12-14 · **Status:** in progress. Done: items 5 and 9, most of 1, 3 and 4, and the docs half of 7. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
 
 <!-- plan-metrics
 client-pages: 10
 preloading-pages: 1
 router-replace-files: 2
 not-found-wired: 1
-instrumentation: 0
+instrumentation: 1
+raw-console: 134
 db-types-generated: 0
 -->
 
@@ -225,46 +226,45 @@ gen:types` writing `src/types/database.ts`, and commit the output. After any
 - `npm run typecheck` is green with no new `any` or `@ts-expect-error` (4 and
   1 today; neither number rises).
 
-### 3. No error reporting from production
+### 3. Error reporting (the plumbing is done; the tracker is the owner's choice)
 
-**Problem.** There is no `src/instrumentation.ts` and no error tracker.
-Failures surface only as `console.*` calls in Vercel's function logs, where
-they are seen only if someone goes looking. There are 158 such calls outside
-tests, 144 of them in `src/lib` and `src/app/api`. The wrapper's `handleError`
-([`api-route.ts`](../../src/lib/api-route.ts), around line 207), `sideEffect`,
-and the approval engine's logged-not-returned paths all end in `console.error`.
+**The problem, as it stood.** There was no `src/instrumentation.ts` and no
+error tracker. A production failure was a `console.*` line in Vercel's function
+logs, seen only if someone went looking, with no tenant, user or route on it.
+The wrapper's `handleError`, `sideEffect`, the audit writer and the approval
+engine's logged-not-returned paths all ended that way.
 
-**Verify:** `ls src/instrumentation*` finds nothing; `grep -rn
-'console\.\(error\|warn\|log\)' src --include=*.ts* | grep -v '\.test\.' | wc -l`.
+**Done 2026-12-14:**
 
-**Fix:**
+- **[`src/lib/log.ts`](../../src/lib/log.ts)** is the one place code reports a
+  failure. `log.error(message, error, context)` writes one line (a single JSON
+  object in production, so log search can filter on `tenantId` or `route`) and
+  hands the error to a reporter if one is registered. It never throws.
+- **The route wrapper reports through it**, with the route and the caller's
+  tenant and user. This is the main mechanism for API routes: `withTenant`,
+  `withPublicRoute` and `withCron` catch every error and return a response, so
+  Next never sees those errors and `onRequestError` does not fire for them.
+- **`sideEffect`, the notification helpers, `logAudit` and the approval engine**
+  report through it too.
+- **[`src/instrumentation.ts`](../../src/instrumentation.ts)** exports
+  `onRequestError`, which covers what Next itself catches: server component and
+  layout render errors, and any route that lets an error escape.
+- **A `raw-console` conventions rule** stops new bare `console.*` calls in
+  `src/lib/` and `src/app/api/`. The 134 existing ones are in the baseline and
+  burn down from here (the `raw-console` metric above). `AGENTS.md` has the
+  rule.
 
-1. **`src/lib/log.ts` is the main mechanism for API routes.** `withTenant`,
-   `withPublicRoute` and `withCron` catch every error and return a response, so
-   Next never sees those errors and `onRequestError` does not fire for them.
-   Add `log.error(message, context)`, which forwards to the tracker with
-   `tenantId`, `userId` and the route where known. Call it from `handleError`,
-   `sideEffect`, and the approval engine's logged failures first.
-2. **`src/instrumentation.ts`** with `register()`, to initialise the tracker,
-   and `onRequestError`, which covers what Next itself catches: server
-   component and layout render errors, and any route that lets an error
-   escape. Read
-   `node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/instrumentation.md`
-   first.
-3. **A `raw-console` conventions rule** for server code, with its own baseline,
-   so the remaining calls burn down over time.
+**Still open: choose a tracker and plug it in.** Nothing is registered, so
+today an error still only reaches the function log, now structured and with
+context. The decision is the owner's (open questions). Once made, it is one
+call: initialise the tracker in `register()` in `src/instrumentation.ts` and
+pass its capture function to `setErrorReporter`.
 
-**Not included:** performance tracing or dashboards. The choice of tracker is
-the owner's (open questions).
+**Not included:** performance tracing or dashboards.
 
-**Acceptance:**
-
-- `instrumentation: 1`.
-- An error thrown in a wrapped route reaches the tracker with tenant and route
-  context (through `handleError`).
-- An error thrown while rendering a server page reaches it too (through
-  `onRequestError`).
-- `raw-console` is baselined.
+**Acceptance for what is left:** an error thrown in a wrapped route, and one
+thrown while rendering a server page, both arrive in the tracker with tenant
+and route context.
 
 ### 4. CI builds the app and enforces coverage. Still open: pinning Node
 
