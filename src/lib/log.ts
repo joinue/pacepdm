@@ -13,10 +13,11 @@
  *   1. Writes one line. In production it is a single JSON object, so the
  *      platform's log search can filter on `tenantId`, `route` or `level`.
  *      Everywhere else it is a readable line.
- *   2. Hands the error to a reporter, if one has been registered. None is by
- *      default: which error tracker to use is an open decision
- *      (docs/plans/production-readiness.md, item 3). When it is made,
- *      `setErrorReporter` in `src/instrumentation.ts` is the one line to add.
+ *   2. Hands the error to a reporter, if one has been registered. None is.
+ *      The decision (2026-12-15) is to rely on the host's own logs for now,
+ *      so the line from step 1 is what gets read; docs/ENGINEERING.md says
+ *      how. If an error tracker is added later, `setErrorReporter` in
+ *      `src/instrumentation.ts` is the one call to make.
  *
  * It never throws. Everything that calls it is already handling a failure,
  * and a logger that can fail turns one problem into two.

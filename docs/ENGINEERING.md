@@ -96,6 +96,19 @@ Trace one flow end to end before editing. A good one is **checking a file out of
 10. **If you made a decision the next person must follow, write it down** in [`decisions/`](decisions/) and link it from the code.
 11. **Run `npm run check`.** Commit with a concise, human message and no AI attribution.
 
+## When something fails in production
+
+There is no error tracker. By decision (2026-12-15) Vercel's own logs are the record: the project's **Logs** tab.
+
+- **Filter Level to Error.** Every `log.error` writes to stderr, which Vercel marks as an error, and Vercel marks every request that answered 5xx the same way. From the CLI: `vercel logs --environment production --query 'level:error' --since 1h`.
+- **Each line is one JSON object:** `level`, `message`, `tenantId`, `userId`, `route`, and `error` with the stack. Search the text for a route (`POST /api/boms`) or a tenant id.
+- **Logs are short-lived.** Vercel keeps runtime logs for one hour on Hobby, one day on Pro, and 30 days with Observability Plus.
+- **Nothing notifies anyone.** Vercel's error alerts need Observability Plus. Without it, a failure that nobody reports within the retention window leaves no trace.
+
+The one failure that does reach a person is an approval that completed but did not take effect: the workspace's settings admins are notified.
+
+If that stops being enough, `setErrorReporter` in [`../src/lib/log.ts`](../src/lib/log.ts) is where a tracker plugs in, with one call in `register()` in [`../src/instrumentation.ts`](../src/instrumentation.ts). Every `log.error` and every error Next.js catches already goes through it.
+
 ## Where to find things
 
 | You want                             | Look at                                                    |

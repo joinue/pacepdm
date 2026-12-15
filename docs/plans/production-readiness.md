@@ -229,7 +229,7 @@ gen:types` writing `src/types/database.ts`, and commit the output. After any
 - `npm run typecheck` is green with no new `any` or `@ts-expect-error` (4 and
   1 today; neither number rises).
 
-### 3. Error reporting (the plumbing is done; the tracker is the owner's choice)
+### ~~3. Error reporting~~ Done 2026-12-15: Vercel's logs are the record, no tracker
 
 **The problem, as it stood.** There was no `src/instrumentation.ts` and no
 error tracker. A production failure was a `console.*` line in Vercel's function
@@ -257,17 +257,32 @@ engine's logged-not-returned paths all ended that way.
   burn down from here (the `raw-console` metric above). `AGENTS.md` has the
   rule.
 
-**Still open: choose a tracker and plug it in.** Nothing is registered, so
-today an error still only reaches the function log, now structured and with
-context. The decision is the owner's (open questions). Once made, it is one
-call: initialise the tracker in `register()` in `src/instrumentation.ts` and
-pass its capture function to `setErrorReporter`.
+**Decided 2026-12-15: Vercel only, for now.** No tracker is registered, so an
+error reaches Vercel's function log and nowhere else, as one structured line
+with tenant, user and route. [`ENGINEERING.md`](../ENGINEERING.md) has a
+section on reading them ("When something fails in production").
+
+What that decision costs, from Vercel's own documentation:
+
+- **Retention.** Runtime logs are kept for one hour on Hobby, one day on Pro,
+  and 30 days with Observability Plus.
+- **No alerting.** Vercel's error-anomaly alerts need Observability Plus. As
+  things stand nobody is told when production starts failing; a failure that
+  no user reports within the retention window is gone.
+- **No grouping.** There is no list of distinct errors, only log lines per
+  request and an error-rate chart.
+
+Turning on Observability Plus is the step that stays inside "Vercel only" and
+closes the first two. A tracker closes all three, and is still one call:
+initialise it in `register()` in `src/instrumentation.ts` and pass its capture
+function to `setErrorReporter`.
+
+Vercel assigns a log line's level from the stream it was written to, not from
+its contents: `console.error` is an error, `console.warn` a warning. `log.ts`
+already writes errors with `console.error`, so the dashboard's Level filter
+works without any change.
 
 **Not included:** performance tracing or dashboards.
-
-**Acceptance for what is left:** an error thrown in a wrapped route, and one
-thrown while rendering a server page, both arrive in the tracker with tenant
-and route context.
 
 ### ~~4. CI builds the app, enforces coverage, and Node is pinned~~ Done 2026-12-15
 
@@ -286,9 +301,10 @@ Two things turned up on the way, both fixed:
 
 - **14 committed files did not pass Prettier**, all from the invitation work of
   2026-09-23. CI's Formatting step runs before the token, convention and plan
-  linters and the tests, so if it has been failing since then, **none of those
-  have been running in CI**. Check the Actions tab; this could not be confirmed
-  from the dev machine. The files are formatted now.
+  linters and the tests, so **none of those ran in CI from 2026-09-23 to
+  2026-12-14**. Confirmed on 2026-12-15 from the public Actions API: every run
+  in that span failed at Formatting with the later steps skipped, and CI has
+  been green since the files were formatted.
 - **`format:check` could not pass on Windows at all.** The checkout has CRLF
   line endings and Prettier's default insists on LF, so it flagged about 1,500
   files, including other agents' worktree copies under `.claude/`. `.prettierrc`
@@ -655,9 +671,6 @@ Several agents share this working tree. Stage explicit paths and never
 
 ## Open questions for the owner
 
-- **Error tracker (item 3):** Sentry through the Vercel Marketplace, or
-  Vercel's built-in observability only? This decides cost and how far item 3
-  goes.
 - **Supabase access token (item 2):** type generation needs a personal access
   token. Will you create one, kept in local env only?
 - **Item 1B:** is an atomic ECO completion function worth a migration now, or

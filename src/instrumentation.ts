@@ -33,9 +33,10 @@ export function register() {
     );
   }
 
-  // When an error tracker is chosen (docs/plans/production-readiness.md,
-  // item 3), initialise it here and pass its capture function to
-  // `setErrorReporter` from "@/lib/log".
+  // No error tracker, by decision (2026-12-15): the host's logs are the
+  // record, and docs/ENGINEERING.md says how to read them. If one is added,
+  // initialise it here and pass its capture function to `setErrorReporter`
+  // from "@/lib/log".
 }
 
 export const onRequestError: Instrumentation.onRequestError = async (error, request, context) => {
