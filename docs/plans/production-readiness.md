@@ -1,6 +1,6 @@
 # Production readiness — fixes from the 2026-12-14 audit
 
-**Started:** 2026-12-14 · **Status:** in progress. Done: items 5 and 9, and most of 4. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
+**Started:** 2026-12-14 · **Status:** in progress. Done: items 5 and 9, most of 4, and the docs half of 7. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
 
 <!-- plan-metrics
 client-pages: 10
@@ -393,29 +393,22 @@ the message; the app still starts with the email variables unset; there are no
 
 ## Priority 2: codebase organization
 
-### 7. The docs describe `src/features/` as if it exists
+### 7. Is `src/features/` still the plan? (docs fixed; the decision is open)
 
-**Problem.** `AGENTS.md` ("Feature code lives in `src/features/<feature>/`")
-and `docs/ENGINEERING.md` (lines 23, 75, 89) describe the feature-folder layout
-in the present tense. `src/features/` does not exist; `ENGINEERING.md` itself
-says so at line 251. Every new reader, and every AI agent that loads
-`AGENTS.md`, starts with a false map. Feature code actually lives in
-`src/components/vault`, `src/hooks/vault`, and
-`src/app/(dashboard)/<feature>/components`.
+**Done 2026-12-14:** `AGENTS.md` and `docs/ENGINEERING.md` no longer describe
+`src/features/` as if it exists. They now say feature code is moving there,
+that the directory does not exist yet, and where each kind of code lives today:
+a feature's views and components beside its route in
+`src/app/(dashboard)/<feature>/`, and the vault's in `src/components/vault/`
+and `src/hooks/vault/`. When hardening item 3 lands, revert that wording in the
+same commit.
 
-The decision is also not being followed for new work. It dates from
-2026-08-04. The change log and lead times views were added on 2026-09-22, and
-both went into `src/app/(dashboard)/`.
-
-**Fix (now, independent of the move itself):** reword those passages to "is
-moving to", and add one line on where each kind of code lives today. When
-hardening item 3 lands, revert the wording in the same commit.
-
-Whether the decision still stands is the owner's call (open questions). If it
-does, new features need to start there, or the move never gets cheaper.
-
-**Acceptance:** nothing in `AGENTS.md` or `ENGINEERING.md` describes a
-directory that does not exist.
+**Still open, and the owner's call:** the decision dates from 2026-08-04, and
+it is not being followed for new work. The change log and lead times views were
+added on 2026-09-22, and both went into `src/app/(dashboard)/`. If the decision
+stands, new features need to start in `src/features/`, or the move never gets
+cheaper. If it does not, retire the decision doc and the `deep-feature-import`
+lint rule. See the open questions.
 
 ### 8. Split the remaining oversized files
 

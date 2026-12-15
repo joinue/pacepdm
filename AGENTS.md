@@ -17,7 +17,7 @@ New here? Read [`docs/ENGINEERING.md`](docs/ENGINEERING.md) first (the engineeri
 
 - Next 16 App Router on React 19. Reads happen in server components where possible; everything mutating goes through a **route handler under `src/app/api/`**. This app does not use Server Actions — do not introduce them without a decision doc.
 - `src/app/(dashboard)/` is the signed-in app, `src/app/(auth)/` is login/signup, `src/app/share/[token]/` is the public share viewer, `src/app/marketing/` is the public site.
-- Feature code lives in `src/features/<feature>/`, which owns its components, hooks, types, and client-side data access. Shared primitives live in `src/components/ui/`. Cross-cutting helpers in `src/lib/`. App chrome in `src/components/layout/`.
+- Feature code is moving to `src/features/<feature>/`, which will own a feature's components, hooks, types, and client-side data access. **That directory does not exist yet** ([`docs/plans/codebase-hardening.md`](docs/plans/codebase-hardening.md), item 3). Today a feature's views and components sit beside its route in `src/app/(dashboard)/<feature>/`, and the vault's live in `src/components/vault/` and `src/hooks/vault/`. Shared primitives live in `src/components/ui/`. Cross-cutting helpers in `src/lib/`. App chrome in `src/components/layout/`.
 - Compose screens from primitives. Never re-roll a primitive's class recipe inside a feature, and never restyle a primitive from its call site beyond layout (margin/width) utilities.
 
 ## Every API route is wrapped (this is the single most important rule)
