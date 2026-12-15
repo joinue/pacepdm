@@ -7,12 +7,12 @@
 
 Four roles are seeded into every tenant at signup, and marked `isSystem` so they cannot be edited or deleted:
 
-| Role         | What it is for                                                        |
-| ------------ | --------------------------------------------------------------------- |
-| **Admin**    | Runs the tenant. Holds `*`.                                           |
-| **Manager**  | Runs a team. Engineer, plus deletion, folder ACLs, and the audit log. |
-| **Engineer** | Does the work. Files, folders, and ECOs.                              |
-| **Viewer**   | Reads. `file.view` only.                                              |
+| Role         | What it is for                                                                                      |
+| ------------ | --------------------------------------------------------------------------------------------------- |
+| **Admin**    | Runs the tenant. Holds `*`.                                                                         |
+| **Manager**  | Runs a team. Engineer, plus deletion, folder ACLs, the audit log, and setting up the project board. |
+| **Engineer** | Does the work. Files, folders, ECOs, and project cards.                                             |
+| **Viewer**   | Reads. `file.view` only.                                                                            |
 
 ## Why Manager exists
 

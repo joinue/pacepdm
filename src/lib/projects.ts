@@ -117,3 +117,29 @@ export const PROJECT_NAME_MAX = 120;
  * is read on the card and in the weekly digest.
  */
 export const DATE_REASON_MAX = 200;
+
+/** A product line's or a stage's name. It is a column heading or a badge. */
+export const LIST_NAME_MAX = 60;
+
+/** What a card must meet to leave a stage, and who signs it off. */
+export const EXIT_CRITERIA_MAX = 500;
+
+/**
+ * Each of a weekly update's three fields. The update has to take under five
+ * minutes a week, so these are a few sentences, not a report.
+ */
+export const UPDATE_FIELD_MAX = 1000;
+
+/** Contributors on one card. */
+export const MEMBERS_MAX = 50;
+
+/**
+ * A calendar date as the board stores it: `2027-03-15`, and a real day.
+ * JavaScript happily rolls 30 February over into March, so the round trip is
+ * the check.
+ */
+export function isIsoDate(value: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
+}

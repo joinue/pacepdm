@@ -20,6 +20,7 @@ export const NOTIFICATION_TYPES = [
   "mention",
   "changelog",
   "leadtime",
+  "project",
   "system",
 ] as const;
 
@@ -67,6 +68,12 @@ export const NOTIFICATION_TYPE_INFO: Record<NotificationType, NotificationTypeIn
     hint: "Someone changes the lead time quoted for a machine",
     emailDefault: true,
     tone: "warning",
+  },
+  project: {
+    label: "Project board",
+    hint: "You're added to a project, named as approving a stage, or reminded a weekly update is due",
+    emailDefault: true,
+    tone: "purple",
   },
   transition: {
     label: "File lifecycle",

@@ -1,0 +1,776 @@
+// The server side of the project board: how a card is read, and the only
+// functions that change its target date, its health and its stage.
+//
+// Server only. The constants the card and the forms share live in
+// lib/projects.ts, which is client-safe; nothing here may be imported from a
+// client component.
+//
+// Two rules this file exists to hold in one place (docs/plans/project-board.md):
+//
+//   1. Every read of a project goes through `loadProject` or `listProjects`.
+//      Today they only scope to the tenant. They are where "only the cards I
+//      am on" will go when outside people are let onto the board, so that it
+//      is a change in one place rather than in every route.
+//
+//   2. A target date, a health and a stage are each changed by exactly one
+//      function — `changeTargetDate`, `setHealth`, `changeStage`. Each writes
+//      the card's history, the audit log, and whatever notification the
+//      change owes. A route that updated one of those columns directly would
+//      skip all three.
+
+import { v4 as newId } from "uuid";
+import { badRequest, conflict, notFound, type TenantUser } from "@/lib/api-route";
+import type { ScopedDb } from "@/lib/tenant-db";
+import { PERMISSIONS, hasPermission } from "@/lib/permissions";
+import { logAudit } from "@/lib/audit";
+import { notify, sideEffect } from "@/lib/notifications";
+import { selectAll, selectAllIn } from "@/lib/paged-query";
+import { ilikeExact } from "@/lib/validation";
+import {
+  DATE_REASON_MAX,
+  PROJECT_TONES,
+  isProjectTone,
+  type ProjectChangeKind,
+  type ProjectHealth,
+} from "@/lib/projects";
+import { firstDueFor, scheduleFrom, type ReportingSchedule } from "@/lib/project-reminders";
+
+// ─── Shapes ─────────────────────────────────────────────────────────────────
+
+export const PROJECT_COLUMNS =
+  "id, name, description, productLineId, stageId, leadId, health, sourcing, isAccessory, " +
+  "customerName, targetDate, baselineTargetDate, firstDueFor, lastUpdateAt, createdById, " +
+  "createdAt, updatedAt, archivedAt";
+
+export const UPDATE_COLUMNS =
+  "id, projectId, authorId, dueFor, health, changed, next, blockedOrDecision, noChange, " +
+  "createdAt, editedAt";
+
+export const CHANGE_COLUMNS =
+  "id, projectId, kind, fromValue, toValue, reason, approvedById, changedById, createdAt";
+
+export interface ProjectRow {
+  id: string;
+  name: string;
+  description: string | null;
+  productLineId: string;
+  stageId: string;
+  /** Null only when the person who led the card has been removed. */
+  leadId: string | null;
+  health: ProjectHealth;
+  sourcing: string | null;
+  isAccessory: boolean;
+  customerName: string | null;
+  targetDate: string;
+  /** The date the card started reporting with; "was Mar 1" on the card. */
+  baselineTargetDate: string;
+  firstDueFor: string | null;
+  lastUpdateAt: string | null;
+  createdById: string | null;
+  createdAt: string;
+  updatedAt: string;
+  archivedAt: string | null;
+}
+
+export interface Person {
+  id: string;
+  fullName: string | null;
+}
+
+/** Where a notification about a card points: the board, with its drawer open. */
+export const projectLink = (projectId: string) => `/projects?project=${projectId}`;
+
+const nameOf = (actor: TenantUser) => actor.fullName ?? "Someone";
+
+// ─── Reading ────────────────────────────────────────────────────────────────
+
+/**
+ * One project, or a 404. Archived projects are returned too — the caller
+ * decides what may be done to one.
+ */
+export async function loadProject(
+  db: ScopedDb,
+  tenantUser: TenantUser,
+  projectId: string
+): Promise<ProjectRow> {
+  const { data, error } = await db
+    .from("projects")
+    .select(PROJECT_COLUMNS)
+    .eq("id", projectId)
+    .maybeSingle();
+  if (error) throw new Error(`Could not load the project: ${error.message}`);
+  if (!data) throw notFound("That project does not exist");
+  return data as ProjectRow;
+}
+
+export async function listProjects(
+  db: ScopedDb,
+  tenantUser: TenantUser,
+  options: { includeArchived?: boolean } = {}
+): Promise<ProjectRow[]> {
+  return selectAll<ProjectRow>((from, to) => {
+    const query = db.from("projects").select(PROJECT_COLUMNS);
+    return (options.includeArchived ? query : query.is("archivedAt", null))
+      .order("createdAt")
+      .range(from, to);
+  });
+}
+
+/** Contributors per project. The lead is not among them; it is `projects.leadId`. */
+export async function membersOf(
+  db: ScopedDb,
+  projectIds: readonly string[]
+): Promise<Map<string, string[]>> {
+  const rows = await selectAllIn<{ projectId: string; tenantUserId: string }>(
+    projectIds,
+    (chunk, from, to) =>
+      db
+        .from("project_members")
+        .select("projectId, tenantUserId")
+        .in("projectId", chunk)
+        .order("createdAt")
+        .range(from, to)
+  );
+  const byProject = new Map<string, string[]>();
+  for (const row of rows) {
+    byProject.set(row.projectId, [...(byProject.get(row.projectId) ?? []), row.tenantUserId]);
+  }
+  return byProject;
+}
+
+/**
+ * Names for the people a card refers to — including ones since deactivated,
+ * whose updates and approvals are still on the record.
+ */
+export async function namesOf(
+  db: ScopedDb,
+  ids: readonly (string | null | undefined)[]
+): Promise<Array<Person & { isActive: boolean }>> {
+  const wanted = ids.filter((id): id is string => typeof id === "string" && id.length > 0);
+  if (wanted.length === 0) return [];
+  const rows = await selectAllIn<{ id: string; fullName: string | null; isActive: boolean }>(
+    wanted,
+    (chunk, from, to) =>
+      db
+        .from("tenant_users")
+        .select("id, fullName, isActive")
+        .in("id", chunk)
+        .order("id")
+        .range(from, to)
+  );
+  return rows.map((row) => ({
+    id: row.id,
+    fullName: row.fullName ?? null,
+    isActive: row.isActive === true,
+  }));
+}
+
+// ─── Settings ───────────────────────────────────────────────────────────────
+
+export interface BoardSettings {
+  schedule: ReportingSchedule;
+  /** False, or no settings row at all, means the board sends nothing on a schedule. */
+  reportingEnabled: boolean;
+  /** Who hears the same day about a slipped date or a blocked card. */
+  alertUserIds: string[];
+}
+
+const idList = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+
+export async function loadSettings(db: ScopedDb): Promise<BoardSettings> {
+  const { data, error } = await db.from("project_settings").select("*").maybeSingle();
+  if (error) throw new Error(`Could not load the board's settings: ${error.message}`);
+  const row = (data ?? null) as Record<string, unknown> | null;
+  return {
+    schedule: scheduleFrom(row),
+    reportingEnabled: row?.reportingEnabled === true,
+    alertUserIds: idList(row?.alertUserIds),
+  };
+}
+
+/** The first deadline for a card that starts, or restarts, reporting now. */
+export async function restartReporting(db: ScopedDb): Promise<string> {
+  return firstDueFor(new Date(), (await loadSettings(db)).schedule);
+}
+
+// ─── Who may be named on a card ─────────────────────────────────────────────
+
+/**
+ * Everyone who can be a lead, a contributor or a named approver: active, and
+ * holding `project.view`.
+ *
+ * The board is kept inside engineering — sales and viewers do not hold that
+ * permission — and that has to hold for notifications as well as for the
+ * page. Naming someone on a card emails them about it, so the routes refuse
+ * anyone not on this list rather than send a person the name of a project
+ * they are not allowed to open.
+ */
+export async function eligiblePeople(db: ScopedDb): Promise<Person[]> {
+  const [users, roles] = await Promise.all([
+    db.from("tenant_users").select("id, fullName, roleId").eq("isActive", true),
+    db.from("roles").select("id, permissions"),
+  ]);
+  if (users.error) throw new Error(`Could not list the workspace's people: ${users.error.message}`);
+  if (roles.error) throw new Error(`Could not list the workspace's roles: ${roles.error.message}`);
+
+  const canSee = new Set<string>();
+  for (const role of (roles.data ?? []) as Array<{ id: string; permissions: unknown }>) {
+    const held = Array.isArray(role.permissions) ? (role.permissions as string[]) : [];
+    if (hasPermission(held, PERMISSIONS.PROJECT_VIEW)) canSee.add(role.id);
+  }
+
+  return ((users.data ?? []) as Array<{ id: string; fullName: string | null; roleId: string }>)
+    .filter((user) => canSee.has(user.roleId))
+    .map((user) => ({ id: user.id, fullName: user.fullName ?? null }))
+    .sort((a, b) => (a.fullName ?? "").localeCompare(b.fullName ?? ""));
+}
+
+/** 400 unless every id is someone `eligiblePeople` returns. */
+export async function assertEligible(
+  db: ScopedDb,
+  ids: readonly string[],
+  who: string
+): Promise<void> {
+  const wanted = [...new Set(ids)];
+  if (wanted.length === 0) return;
+  const eligible = new Set((await eligiblePeople(db)).map((person) => person.id));
+  const refused = wanted.filter((id) => !eligible.has(id));
+  if (refused.length > 0) {
+    throw badRequest(
+      `${who} must be an active member of this workspace who can see the project board.`,
+      { notEligible: refused }
+    );
+  }
+}
+
+// ─── The three changes that carry history ───────────────────────────────────
+
+export async function updateProject(
+  db: ScopedDb,
+  project: ProjectRow,
+  values: Record<string, unknown>
+): Promise<ProjectRow> {
+  const { data, error } = await db
+    .from("projects")
+    .update({ ...values, updatedAt: new Date().toISOString() })
+    .eq("id", project.id)
+    .select(PROJECT_COLUMNS)
+    .single();
+  if (error) throw new Error(`Could not update ${project.name}: ${error.message}`);
+  return data as ProjectRow;
+}
+
+async function recordChange(
+  db: ScopedDb,
+  actor: TenantUser,
+  project: ProjectRow,
+  change: {
+    kind: ProjectChangeKind;
+    fromValue: string | null;
+    toValue: string | null;
+    reason?: string | null;
+    approvedById?: string | null;
+  }
+): Promise<void> {
+  const { error } = await db.from("project_changes").insert({
+    id: newId(),
+    projectId: project.id,
+    kind: change.kind,
+    fromValue: change.fromValue,
+    toValue: change.toValue,
+    reason: change.reason ?? null,
+    approvedById: change.approvedById ?? null,
+    changedById: actor.id,
+    createdAt: new Date().toISOString(),
+  });
+  // Logged, not thrown: the card has already changed, and a lost history row
+  // must not read to the person as a failed save they should repeat — the
+  // second attempt would find nothing to change and record nothing either.
+  // The audit row written next is the second record of the same change.
+  if (error) {
+    console.error(`[projects/${project.id}] ${change.kind} history insert failed:`, error);
+  }
+}
+
+/** Tell the people who asked to hear the same day. Never fails the change. */
+async function alertOwners(
+  db: ScopedDb,
+  actor: TenantUser,
+  project: ProjectRow,
+  title: string,
+  message: string
+): Promise<void> {
+  const send = async () => {
+    const { alertUserIds } = await loadSettings(db);
+    if (alertUserIds.length === 0) return;
+    await notify({
+      tenantId: db.tenantId,
+      userIds: alertUserIds,
+      title,
+      message,
+      type: "project",
+      link: projectLink(project.id),
+      refId: project.id,
+      actorId: actor.id,
+    });
+  };
+  await sideEffect(send(), `project alert for ${project.id}`);
+}
+
+/**
+ * Move a card's target date.
+ *
+ * Until the card has its first weekly update, this is a correction: the
+ * baseline moves with it, no reason is asked for and nobody is alerted. A
+ * typo at creation would otherwise show "was …" on the card for good, and the
+ * week a board is first filled in would alert the owner once per fix.
+ *
+ * From the first update on, the baseline is fixed, the change needs its one
+ * line, and a later date is a slip that the alert list hears about now rather
+ * than on Friday.
+ */
+export async function changeTargetDate(
+  db: ScopedDb,
+  actor: TenantUser,
+  project: ProjectRow,
+  toDate: string,
+  reason: string | null | undefined
+): Promise<ProjectRow> {
+  if (toDate === project.targetDate) return project;
+
+  const correcting = project.lastUpdateAt === null;
+  const line = (reason ?? "").trim();
+  if (!correcting) {
+    if (!line) {
+      throw badRequest("Changing the target date needs a one-line reason.", { field: "reason" });
+    }
+    if (line.length > DATE_REASON_MAX) {
+      throw badRequest(`Keep the reason to one line (${DATE_REASON_MAX} characters at most).`, {
+        field: "reason",
+      });
+    }
+  }
+
+  const updated = await updateProject(
+    db,
+    project,
+    correcting ? { targetDate: toDate, baselineTargetDate: toDate } : { targetDate: toDate }
+  );
+
+  if (!correcting) {
+    await recordChange(db, actor, project, {
+      kind: "TARGET_DATE",
+      fromValue: project.targetDate,
+      toValue: toDate,
+      reason: line,
+    });
+  }
+
+  await logAudit({
+    tenantId: db.tenantId,
+    userId: actor.id,
+    action: correcting ? "project.date_correct" : "project.date_change",
+    entityType: "project",
+    entityId: project.id,
+    details: {
+      name: project.name,
+      from: project.targetDate,
+      to: toDate,
+      reason: correcting ? null : line,
+    },
+  });
+
+  if (!correcting && toDate > project.targetDate) {
+    await alertOwners(
+      db,
+      actor,
+      updated,
+      `${project.name}: target date moved to ${toDate}`,
+      `${nameOf(actor)} moved the target date from ${project.targetDate} to ${toDate}. "${line}"`
+    );
+  }
+
+  return updated;
+}
+
+/** Set how a card is doing. Blocked is told to the alert list the same day. */
+export async function setHealth(
+  db: ScopedDb,
+  actor: TenantUser,
+  project: ProjectRow,
+  health: ProjectHealth
+): Promise<ProjectRow> {
+  if (health === project.health) return project;
+
+  const updated = await updateProject(db, project, { health });
+  await recordChange(db, actor, project, {
+    kind: "HEALTH",
+    fromValue: project.health,
+    toValue: health,
+  });
+  await logAudit({
+    tenantId: db.tenantId,
+    userId: actor.id,
+    action: "project.health_change",
+    entityType: "project",
+    entityId: project.id,
+    details: { name: project.name, from: project.health, to: health },
+  });
+
+  if (health === "BLOCKED") {
+    await alertOwners(
+      db,
+      actor,
+      updated,
+      `${project.name} is blocked`,
+      `${nameOf(actor)} set ${project.name} to Blocked.`
+    );
+  }
+
+  return updated;
+}
+
+/**
+ * Move a card to another stage, recording who is said to have approved it.
+ *
+ * The approval is recorded, not enforced — and the named approver is told,
+ * unless they made the move themselves. A record that says "approved by"
+ * someone who never saw it is worse than no record; telling them is what
+ * makes it one that can be trusted.
+ */
+export async function changeStage(
+  db: ScopedDb,
+  actor: TenantUser,
+  project: ProjectRow,
+  stageId: string,
+  approvedById: string
+): Promise<ProjectRow> {
+  if (stageId === project.stageId) throw badRequest("The project is already in that stage.");
+
+  const { data, error } = await db
+    .from("project_stages")
+    .select("id, name, isDone, archivedAt")
+    .in("id", [project.stageId, stageId]);
+  if (error) throw new Error(`Could not load the board's stages: ${error.message}`);
+  const stages = (data ?? []) as Array<{
+    id: string;
+    name: string;
+    isDone: boolean;
+    archivedAt: string | null;
+  }>;
+  const from = stages.find((stage) => stage.id === project.stageId);
+  const to = stages.find((stage) => stage.id === stageId);
+  if (!to || to.archivedAt) {
+    throw badRequest("That stage does not exist, or has been archived.", { field: "stageId" });
+  }
+
+  await assertEligible(db, [approvedById], "The approver");
+
+  // A card coming back out of a done stage starts reporting again, with the
+  // same grace a new card gets.
+  const reopened = from?.isDone === true && !to.isDone;
+  const updated = await updateProject(
+    db,
+    project,
+    reopened ? { stageId, firstDueFor: await restartReporting(db) } : { stageId }
+  );
+
+  await recordChange(db, actor, project, {
+    kind: "STAGE",
+    fromValue: project.stageId,
+    toValue: stageId,
+    approvedById,
+  });
+  await logAudit({
+    tenantId: db.tenantId,
+    userId: actor.id,
+    action: "project.stage_change",
+    entityType: "project",
+    entityId: project.id,
+    details: {
+      name: project.name,
+      from: from?.name ?? project.stageId,
+      to: to.name,
+      approvedById,
+    },
+  });
+
+  await sideEffect(
+    notify({
+      tenantId: db.tenantId,
+      userIds: [approvedById],
+      title: `${project.name} moved to ${to.name}`,
+      message:
+        `${nameOf(actor)} recorded you as approving the move of ${project.name}` +
+        `${from ? ` from ${from.name}` : ""} to ${to.name}. ` +
+        `If you did not approve it, say so on the card.`,
+      type: "project",
+      link: projectLink(project.id),
+      refId: project.id,
+      actorId: actor.id,
+    }),
+    `notify the approver of a stage change on ${project.id}`
+  );
+
+  return updated;
+}
+
+// ─── Product lines and stages ───────────────────────────────────────────────
+//
+// The board's two editable lists. They behave the same way — named, ordered,
+// coloured, archived rather than deleted — so they share these functions, and
+// each list's routes stay a declaration of who may call them.
+
+export type BoardList = "product_lines" | "project_stages";
+
+const LISTS = {
+  product_lines: {
+    noun: "product line",
+    columns: "id, name, tone, sortOrder, archivedAt",
+    usedBy: "productLineId",
+    entityType: "product_line",
+    action: "projectline",
+  },
+  project_stages: {
+    noun: "stage",
+    columns: "id, name, exitCriteria, tone, sortOrder, isDone, archivedAt",
+    usedBy: "stageId",
+    entityType: "project_stage",
+    action: "projectstage",
+  },
+} as const;
+
+export interface BoardListItem {
+  id: string;
+  name: string;
+  tone: string;
+  sortOrder: number;
+  archivedAt: string | null;
+  /** Stages only. */
+  exitCriteria?: string | null;
+  /** Stages only: cards here need no weekly update. */
+  isDone?: boolean;
+}
+
+export async function listItems(
+  db: ScopedDb,
+  table: BoardList,
+  includeArchived = false
+): Promise<BoardListItem[]> {
+  const base = db.from(table).select(LISTS[table].columns);
+  const { data, error } = await (includeArchived ? base : base.is("archivedAt", null)).order(
+    "sortOrder"
+  );
+  if (error) throw new Error(`Could not load the ${LISTS[table].noun}s: ${error.message}`);
+  return ((data ?? []) as BoardListItem[]).sort(
+    (a, b) => a.sortOrder - b.sortOrder || a.name.localeCompare(b.name)
+  );
+}
+
+/** 400 unless this line or stage exists and is live. */
+export async function assertLiveItem(
+  db: ScopedDb,
+  table: BoardList,
+  id: string,
+  field: string
+): Promise<void> {
+  const { data, error } = await db.from(table).select("id, archivedAt").eq("id", id).maybeSingle();
+  if (error) throw new Error(`Could not load the ${LISTS[table].noun}: ${error.message}`);
+  if (!data || data.archivedAt) {
+    throw badRequest(`That ${LISTS[table].noun} does not exist, or has been archived.`, { field });
+  }
+}
+
+async function nameTaken(
+  db: ScopedDb,
+  table: BoardList,
+  name: string,
+  exceptId?: string
+): Promise<boolean> {
+  const base = db.from(table).select("id").ilike("name", ilikeExact(name)).is("archivedAt", null);
+  const { data, error } = await (exceptId ? base.neq("id", exceptId) : base).limit(1);
+  if (error) throw new Error(`Could not check the name: ${error.message}`);
+  return ((data ?? []) as unknown[]).length > 0;
+}
+
+function checkTone(tone: string | null | undefined): void {
+  if (tone !== null && tone !== undefined && !isProjectTone(tone)) {
+    throw badRequest(`"${tone}" is not one of the board's colours.`, {
+      field: "tone",
+      options: [...PROJECT_TONES],
+    });
+  }
+}
+
+export async function addItem(
+  db: ScopedDb,
+  actor: TenantUser,
+  table: BoardList,
+  values: { name: string; tone?: string | null; exitCriteria?: string | null; isDone?: boolean }
+): Promise<BoardListItem> {
+  const list = LISTS[table];
+  const name = values.name.trim();
+  checkTone(values.tone);
+  if (await nameTaken(db, table, name)) {
+    throw conflict(`There is already a ${list.noun} called ${name}.`);
+  }
+
+  const live = await listItems(db, table);
+  const now = new Date().toISOString();
+  const row: Record<string, unknown> = {
+    id: newId(),
+    name,
+    tone: values.tone ?? "default",
+    sortOrder: live.reduce((max, item) => Math.max(max, item.sortOrder), -1) + 1,
+    createdAt: now,
+    updatedAt: now,
+  };
+  if (table === "project_stages") {
+    row.exitCriteria = values.exitCriteria?.trim() || null;
+    row.isDone = values.isDone ?? false;
+  }
+
+  const { data, error } = await db.from(table).insert(row).select(list.columns).single();
+  if (error) {
+    // The partial unique index catches a race the check above cannot.
+    if (error.code === "23505") throw conflict(`There is already a ${list.noun} called ${name}.`);
+    throw new Error(`Could not add ${name}: ${error.message}`);
+  }
+
+  await logAudit({
+    tenantId: db.tenantId,
+    userId: actor.id,
+    action: `${list.action}.add`,
+    entityType: list.entityType,
+    entityId: data.id,
+    details: { name },
+  });
+  return data as BoardListItem;
+}
+
+export async function editItem(
+  db: ScopedDb,
+  actor: TenantUser,
+  table: BoardList,
+  id: string,
+  changes: {
+    name?: string;
+    tone?: string;
+    sortOrder?: number;
+    exitCriteria?: string | null;
+    isDone?: boolean;
+  }
+): Promise<BoardListItem> {
+  const list = LISTS[table];
+  const { data: existing, error: readError } = await db
+    .from(table)
+    .select(list.columns)
+    .eq("id", id)
+    .maybeSingle();
+  if (readError) throw new Error(`Could not load the ${list.noun}: ${readError.message}`);
+  if (!existing || existing.archivedAt) throw notFound(`That ${list.noun} does not exist`);
+
+  const updates: Record<string, unknown> = {};
+  if (changes.name !== undefined) {
+    const name = changes.name.trim();
+    if (name.toLowerCase() !== String(existing.name).toLowerCase()) {
+      if (await nameTaken(db, table, name, id)) {
+        throw conflict(`There is already a ${list.noun} called ${name}.`);
+      }
+    }
+    updates.name = name;
+  }
+  if (changes.tone !== undefined) {
+    checkTone(changes.tone);
+    updates.tone = changes.tone;
+  }
+  if (changes.sortOrder !== undefined) updates.sortOrder = changes.sortOrder;
+  if (table === "project_stages") {
+    if (changes.exitCriteria !== undefined) {
+      updates.exitCriteria = changes.exitCriteria?.trim() || null;
+    }
+    if (changes.isDone !== undefined) updates.isDone = changes.isDone;
+  }
+  if (Object.keys(updates).length === 0) return existing as BoardListItem;
+
+  const { data, error } = await db
+    .from(table)
+    .update({ ...updates, updatedAt: new Date().toISOString() })
+    .eq("id", id)
+    .select(list.columns)
+    .single();
+  if (error) {
+    if (error.code === "23505") {
+      throw conflict(`There is already a ${list.noun} called ${String(updates.name)}.`);
+    }
+    throw new Error(`Could not update ${String(existing.name)}: ${error.message}`);
+  }
+
+  await logAudit({
+    tenantId: db.tenantId,
+    userId: actor.id,
+    action: `${list.action}.edit`,
+    entityType: list.entityType,
+    entityId: id,
+    details: { name: String(existing.name), changed: Object.keys(updates) },
+  });
+  return data as BoardListItem;
+}
+
+/**
+ * Archive a line or a stage. Never a delete: old cards and the audit log
+ * still point at it. Refused while live cards are in it, because a card
+ * cannot be without either, and refused for the last stage for the same
+ * reason.
+ */
+export async function archiveItem(
+  db: ScopedDb,
+  actor: TenantUser,
+  table: BoardList,
+  id: string
+): Promise<void> {
+  const list = LISTS[table];
+  const { data: existing, error: readError } = await db
+    .from(table)
+    .select("id, name, archivedAt")
+    .eq("id", id)
+    .maybeSingle();
+  if (readError) throw new Error(`Could not load the ${list.noun}: ${readError.message}`);
+  if (!existing) throw notFound(`That ${list.noun} does not exist`);
+  if (existing.archivedAt) return;
+
+  const { count, error: countError } = await db
+    .from("projects")
+    .select("id", { count: "exact", head: true })
+    .eq(list.usedBy, id)
+    .is("archivedAt", null);
+  if (countError)
+    throw new Error(`Could not check what is in ${existing.name}: ${countError.message}`);
+  const inUse = count ?? 0;
+  if (inUse > 0) {
+    throw conflict(
+      inUse === 1
+        ? `1 project is still in ${existing.name}. Move it first.`
+        : `${inUse} projects are still in ${existing.name}. Move them first.`,
+      { projects: inUse }
+    );
+  }
+
+  if (table === "project_stages" && (await listItems(db, table)).length <= 1) {
+    throw conflict("A board needs at least one stage. Add another before archiving this one.");
+  }
+
+  const now = new Date().toISOString();
+  const { error } = await db.from(table).update({ archivedAt: now, updatedAt: now }).eq("id", id);
+  if (error) throw new Error(`Could not archive ${existing.name}: ${error.message}`);
+
+  await logAudit({
+    tenantId: db.tenantId,
+    userId: actor.id,
+    action: `${list.action}.archive`,
+    entityType: list.entityType,
+    entityId: id,
+    details: { name: existing.name },
+  });
+}

@@ -73,6 +73,7 @@ const CATEGORY_LABELS: Record<string, string> = {
   admin: "Administration",
   audit: "Audit",
   share: "Sharing",
+  project: "Project board",
 };
 
 const CATEGORIES = [...new Set(ALL_PERMISSIONS.map((p) => p.category))];

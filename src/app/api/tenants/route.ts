@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/db";
 import { DEFAULT_ROLES, DEFAULT_METADATA_FIELDS } from "@/lib/auth";
+import { DEFAULT_PROJECT_STAGES } from "@/lib/projects";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { v4 as uuid } from "uuid";
 import { z, parseBody, nonEmptyString } from "@/lib/validation";
@@ -367,6 +368,25 @@ export async function POST(request: NextRequest) {
           })
         );
       }
+
+      // 7. The project board's stages. A card cannot be created without one,
+      // so a workspace with none has a board it cannot use. Migration 066
+      // gave the same five to every workspace that existed before it.
+      await setupStep(
+        "the project board's stages",
+        db.from("project_stages").insert(
+          DEFAULT_PROJECT_STAGES.map((stage) => ({
+            id: uuid(),
+            tenantId,
+            name: stage.name,
+            tone: stage.tone,
+            sortOrder: stage.sortOrder,
+            isDone: stage.isDone,
+            createdAt: now,
+            updatedAt: now,
+          }))
+        )
+      );
     } catch (setupError) {
       // Undo the half-built workspace. Every tenant-scoped FK cascades from
       // this row, so removing it takes the roles, user, folder, lifecycle and

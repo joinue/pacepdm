@@ -58,6 +58,21 @@ export const PERMISSIONS = {
   // Post to the change log — the feed sales reads to find out what
   // engineering changed. Reading it needs nothing beyond a session.
   CHANGELOG_POST: "changelog.post",
+  // See the project board: every card, its weekly updates and its history.
+  // Unlike the change log, reading is NOT open to any session — unreleased
+  // work and early target dates stay inside engineering, so Viewer and the
+  // sales roles do not hold this. Only someone who holds it can be a card's
+  // lead, contributor or named approver (docs/plans/project-board.md).
+  PROJECT_VIEW: "project.view",
+  // Create and change cards, and post their weekly updates. Deliberately not
+  // per-card: a cover posts for an absent lead, and a lead writes up a
+  // contributor's work. Every change is in the audit log and the card's
+  // history.
+  PROJECT_EDIT: "project.edit",
+  // Edit the board's columns (product lines), its stages, and the reporting
+  // schedule. Separate from the `admin.*` family so a Manager — who runs the
+  // team, not the tenant — can own their own product list.
+  PROJECT_CONFIGURE: "project.configure",
 } as const;
 
 export function hasPermission(userPermissions: string[], required: string): boolean {
@@ -219,6 +234,21 @@ export const PERMISSION_INFO: Record<string, { label: string; description: strin
     description:
       "Tell the workspace what changed, with a file attached if there is one. Everyone can read the change log and mark a post as read.",
   },
+  [PERMISSIONS.PROJECT_VIEW]: {
+    label: "See the project board",
+    description:
+      "Read every project card, its weekly updates and its history, and comment. Without this a person cannot see the board or be named on a card.",
+  },
+  [PERMISSIONS.PROJECT_EDIT]: {
+    label: "Edit project cards",
+    description:
+      "Create, change and archive any project card, set its lead and contributors, and post its weekly update. Needs See the project board.",
+  },
+  [PERMISSIONS.PROJECT_CONFIGURE]: {
+    label: "Set up the project board",
+    description:
+      "Edit the board's product lines and stages, and the reporting schedule: when updates are due and who is told when one is missing.",
+  },
 };
 
 const ENGINEER_PERMISSIONS: string[] = [
@@ -235,6 +265,8 @@ const ENGINEER_PERMISSIONS: string[] = [
   PERMISSIONS.SHARE_CREATE,
   PERMISSIONS.LEAD_TIME_EDIT,
   PERMISSIONS.CHANGELOG_POST,
+  PERMISSIONS.PROJECT_VIEW,
+  PERMISSIONS.PROJECT_EDIT,
 ];
 
 export const DEFAULT_ROLES = {
@@ -271,6 +303,7 @@ export const DEFAULT_ROLES = {
       PERMISSIONS.ECO_APPROVE,
       PERMISSIONS.AUDIT_VIEW,
       PERMISSIONS.ADMIN_USERS,
+      PERMISSIONS.PROJECT_CONFIGURE,
     ],
   },
   Engineer: {

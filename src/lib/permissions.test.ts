@@ -120,6 +120,22 @@ describe("DEFAULT_ROLES", () => {
     }
   });
 
+  it("keeps the project board inside engineering", () => {
+    // Unreleased work and early target dates: Engineer and Manager see and
+    // edit the board, Viewer does not. Migration 066 backfills the same rule
+    // onto existing roles by what they hold (file.edit), never by name.
+    for (const role of [DEFAULT_ROLES.Engineer, DEFAULT_ROLES.Manager]) {
+      expect(role.permissions).toContain(PERMISSIONS.PROJECT_VIEW);
+      expect(role.permissions).toContain(PERMISSIONS.PROJECT_EDIT);
+    }
+    expect(DEFAULT_ROLES.Viewer.permissions).not.toContain(PERMISSIONS.PROJECT_VIEW);
+  });
+
+  it("lets a Manager set up the board, and not an Engineer", () => {
+    expect(DEFAULT_ROLES.Manager.permissions).toContain(PERMISSIONS.PROJECT_CONFIGURE);
+    expect(DEFAULT_ROLES.Engineer.permissions).not.toContain(PERMISSIONS.PROJECT_CONFIGURE);
+  });
+
   it("every permission a default role grants is a real permission", () => {
     const known = new Set<string>([...Object.values(PERMISSIONS), "*"]);
     for (const [name, role] of Object.entries(DEFAULT_ROLES)) {

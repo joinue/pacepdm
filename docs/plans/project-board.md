@@ -8,8 +8,7 @@ section 6 has the checklist, and the reporting rule is due to start **Mon
 4 Jan 2027** (fallback in section 6).
 
 <!-- plan-metrics
-project-routes: 0
--->
+project-routes: 7-->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them
 > from the codebase and fails the build if this plan has drifted.
@@ -389,19 +388,19 @@ and call `logAudit` on every mutation.
 
 **Launch minimum:**
 
-| Route                                             | Methods                                                                                                                                                   | Permission                           |
-| ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
-| `/api/projects`                                   | GET (board payload), POST (idempotency-key, as `api/boms/route.ts`)                                                                                       | `project.view` / `project.edit`      |
-| `/api/projects/[projectId]`                       | GET (drawer payload, with history), PATCH (name, description, product line, lead, health, tags, customer; a target date needs `reason`), DELETE (archive) | `project.view` / `project.edit`      |
-| `/api/projects/[projectId]/stage`                 | POST `{ stageId, approvedById }`; notifies the approver (1.3)                                                                                             | `project.edit`                       |
-| `/api/projects/[projectId]/members`               | PUT (the full contributor set; each must hold `project.view`; notifies the added)                                                                         | `project.edit`                       |
-| `/api/projects/[projectId]/updates`               | GET, POST (three fields, plus health and target date through their functions)                                                                             | `project.view` / `project.edit`      |
-| `/api/projects/[projectId]/updates/[updateId]`    | PATCH (author only, until that update's deadline passes)                                                                                                  | `project.edit`                       |
-| `/api/projects/people`                            | GET active users who hold `project.view` (id, name), caller included                                                                                      | `project.view`                       |
-| `/api/product-lines`, `/api/product-lines/[id]`   | GET / POST, PATCH, DELETE (archive, 409 if in use)                                                                                                        | `project.view` / `project.configure` |
-| `/api/project-stages`, `/api/project-stages/[id]` | same                                                                                                                                                      | same                                 |
-| `/api/project-settings`                           | GET, PUT                                                                                                                                                  | `project.configure`                  |
-| `/api/cron/project-reminders`                     | `withCron`, with an hourly entry beside `approval-reminders` in `vercel.json`; `?dryRun=1` (5.6)                                                          | cron                                 |
+| Route                                             | Methods                                                                                                                                                                               | Permission                           |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `/api/projects`                                   | GET (board payload), POST (idempotency-key, as `api/boms/route.ts`)                                                                                                                   | `project.view` / `project.edit`      |
+| `/api/projects/[projectId]`                       | GET (drawer payload, with history), PATCH (name, description, product line, lead, health, tags, customer; a target date needs `reason`; `archived: false` restores), DELETE (archive) | `project.view` / `project.edit`      |
+| `/api/projects/[projectId]/stage`                 | POST `{ stageId, approvedById }`; notifies the approver (1.3)                                                                                                                         | `project.edit`                       |
+| `/api/projects/[projectId]/members`               | PUT (the full contributor set; each must hold `project.view`; notifies the added)                                                                                                     | `project.edit`                       |
+| `/api/projects/[projectId]/updates`               | GET, POST (three fields, plus health and target date through their functions)                                                                                                         | `project.view` / `project.edit`      |
+| `/api/projects/[projectId]/updates/[updateId]`    | PATCH (author only, until that update's deadline passes)                                                                                                                              | `project.edit`                       |
+| `/api/projects/people`                            | GET active users who hold `project.view` (id, name), caller included                                                                                                                  | `project.view`                       |
+| `/api/product-lines`, `/api/product-lines/[id]`   | GET / POST, PATCH, DELETE (archive, 409 if in use)                                                                                                                                    | `project.view` / `project.configure` |
+| `/api/project-stages`, `/api/project-stages/[id]` | same                                                                                                                                                                                  | same                                 |
+| `/api/project-settings`                           | GET, PUT                                                                                                                                                                              | `project.configure`                  |
+| `/api/cron/project-reminders`                     | `withCron`, with an hourly entry beside `approval-reminders` in `vercel.json`; `?dryRun=1` (5.6)                                                                                      | cron                                 |
 
 **After launch, in the order of section 6:**
 
@@ -684,26 +683,40 @@ Everything the reporting rule needs, and nothing else. In build order:
       `rls-probe.mjs` and `tenant-db.ts`. Run twice against a throwaway local
       PostgreSQL 15 with stub tables: valid, idempotent, and every constraint
       behaves (2026-12-14)
-- [ ] Migration 066 pasted by the owner and verified by introspection;
-      `npm run probe:rls` shows the ten tables denied, not absent
+- [x] Migration 066 pasted by the owner and verified against the live
+      database (2026-12-14): all ten tables present with their columns, five
+      stages in each workspace, the two new columns on `tenant_users`, and
+      `npm run probe:rls` reports all 56 tables denied, none absent
 - [x] Shared constants in `src/lib/projects.ts`, with a test that keeps them
       identical to the CHECKs and the seed in 066 (2026-12-14)
-- [ ] Permissions + `PERMISSION_INFO` + `DEFAULT_ROLES`. The backfill is
-      already in 066. **These land in the same commit as the first routes
-      that enforce them**: `lint:conventions` refuses a permission no server
-      code reads, because the Roles page would offer a switch that does
-      nothing
-- [ ] Default stages seeded for new tenants in `tenants/route.ts`. **Only
-      after 066 is live** (section 2)
-- [ ] `src/lib/project-store.ts`: loaders and the three write functions
-- [ ] Project routes: create, edit, archive, stage (with approver and their
-      notification), contributors, people
-- [ ] Product line and stage routes, and the `/admin/projects` page for them
+- [x] Permissions + `PERMISSION_INFO` + `DEFAULT_ROLES`, landed with the
+      routes that enforce them. `lint:conventions` refuses a permission no
+      server code reads, so the two cannot be split (2026-12-14)
+- [x] Default stages seeded for new tenants in `tenants/route.ts`, after 066
+      was confirmed live (2026-12-14)
+- [x] `src/lib/project-store.ts`: loaders and the three write functions;
+      `src/lib/project-reminders.ts`: which deadline an update counts toward,
+      a new card's grace, in the workspace's timezone (2026-12-14)
+- [x] Project routes: create, edit, archive and restore, stage (with approver
+      and their notification), contributors, people (2026-12-14)
+- [x] Product line and stage routes (2026-12-14)
+- [x] Weekly update routes: post, list, and the author's correction before
+      the deadline. No delete route exists (2026-12-14)
+- [x] Slip and Blocked alerts, sent by the write functions (2026-12-14)
+- [ ] Switch the two `console.error` calls (`project-store.ts`, the card's
+      PATCH route) to `log.error` once `src/lib/log.ts` is on `main`. It was
+      another session's uncommitted work when these routes were written
+- [ ] `/api/project-settings`, and the `/admin/projects` page for lines,
+      stages and (after launch) the reporting form
 - [ ] Board page, card, drawer with history, "Move to…", loading / error /
       empty states
 - [ ] Weekly update form and past updates; "Update overdue" on the card
-- [ ] Slip and Blocked alerts
 - [ ] The cron: reminder, chase digest, escalation, weekly digest, dry run
+
+**Nothing links to the board yet.** The routes are live on `main` but no page
+or sidebar entry reaches them, so the feature is invisible until the board
+page ships. Two things are visible early: the three permissions on the Roles
+page, and a "Project board" entry among each person's email preferences.
 
 ### Phase 1, part B: after launch, in this order
 
@@ -843,6 +856,13 @@ Work hours 08:00–17:00. Lead reminder Monday 09:00. Chase digest Tuesday 09:00
 to Raul. Escalation after two missed deadlines in a row, to Marc. Slip and
 Blocked alerts to Raul and Marc. Weekly digest Monday 09:00 to Raul, Marc and
 Don.
+
+**Who can see the board on the live workspace** (after 066's backfill, read
+from the database on 2026-12-14): Admin, Manager, Engineer and the custom
+"PACE Engineer" role can see and edit it; Manager and Admin can set it up.
+The custom "Production Lead" role, Sales, Sales Manager and Viewer cannot see
+it. Anyone who should be on a card needs one of the first four roles, or
+`project.view` added to theirs on the Roles page.
 
 **People.** Accounts must exist before the how-to session.
 
