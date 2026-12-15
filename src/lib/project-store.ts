@@ -23,6 +23,7 @@ import { badRequest, conflict, notFound, type TenantUser } from "@/lib/api-route
 import type { ScopedDb } from "@/lib/tenant-db";
 import { PERMISSIONS, hasPermission } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
+import { log } from "@/lib/log";
 import { notify, sideEffect } from "@/lib/notifications";
 import { selectAll, selectAllIn } from "@/lib/paged-query";
 import { ilikeExact } from "@/lib/validation";
@@ -289,7 +290,12 @@ async function recordChange(
   // second attempt would find nothing to change and record nothing either.
   // The audit row written next is the second record of the same change.
   if (error) {
-    console.error(`[projects/${project.id}] ${change.kind} history insert failed:`, error);
+    log.error(`project ${change.kind} history insert failed`, error, {
+      tenantId: db.tenantId,
+      userId: actor.id,
+      route: "project-store.recordChange",
+      projectId: project.id,
+    });
   }
 }
 

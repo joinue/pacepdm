@@ -203,9 +203,6 @@
     "raw-console": 2,
     "unwrapped-route": 6
   },
-  "src/app/api/projects/[projectId]/route.ts": {
-    "raw-console": 1
-  },
   "src/app/api/public/share/[token]/content/route.ts": {
     "raw-console": 1,
     "unwrapped-route": 2
@@ -300,9 +297,6 @@
     "raw-console": 1
   },
   "src/lib/mentions.ts": {
-    "raw-console": 1
-  },
-  "src/lib/project-store.ts": {
     "raw-console": 1
   },
   "src/lib/releases.ts": {

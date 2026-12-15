@@ -1,6 +1,7 @@
 import { withTenant, badRequest } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
+import { log } from "@/lib/log";
 import { notify, sideEffect } from "@/lib/notifications";
 import {
   PROJECT_NAME_MAX,
@@ -143,10 +144,12 @@ export const PATCH = withTenant(
         .eq("projectId", project.id)
         .eq("tenantUserId", newLeadId);
       if (error) {
-        console.error(
-          `[projects/${project.id}] could not drop the new lead's contributor row:`,
-          error
-        );
+        log.error("could not drop the new lead's contributor row", error, {
+          tenantId: tenantUser.tenantId,
+          userId: tenantUser.id,
+          route: "PATCH /api/projects/[projectId]",
+          projectId: project.id,
+        });
       }
 
       await sideEffect(

@@ -703,9 +703,9 @@ Everything the reporting rule needs, and nothing else. In build order:
 - [x] Weekly update routes: post, list, and the author's correction before
       the deadline. No delete route exists (2026-12-14)
 - [x] Slip and Blocked alerts, sent by the write functions (2026-12-14)
-- [ ] Switch the two `console.error` calls (`project-store.ts`, the card's
-      PATCH route) to `log.error` once `src/lib/log.ts` is on `main`. It was
-      another session's uncommitted work when these routes were written
+- [x] The two failure paths that only log (a lost history row, a stale
+      contributor row) go through `log.error` with the tenant, user and
+      project (2026-12-14)
 - [ ] `/api/project-settings`, and the `/admin/projects` page for lines,
       stages and (after launch) the reporting form
 - [ ] Board page, card, drawer with history, "Move to…", loading / error /

@@ -8,7 +8,7 @@ preloading-pages: 1
 router-replace-files: 2
 not-found-wired: 1
 instrumentation: 1
-raw-console: 134
+raw-console: 132
 db-types-generated: 0
 -->
 
@@ -250,7 +250,7 @@ engine's logged-not-returned paths all ended that way.
   `onRequestError`, which covers what Next itself catches: server component and
   layout render errors, and any route that lets an error escape.
 - **A `raw-console` conventions rule** stops new bare `console.*` calls in
-  `src/lib/` and `src/app/api/`. The 134 existing ones are in the baseline and
+  `src/lib/` and `src/app/api/`. The 132 existing ones are in the baseline and
   burn down from here (the `raw-console` metric above). `AGENTS.md` has the
   rule.
 
