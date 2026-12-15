@@ -11,9 +11,6 @@
   "src/app/(dashboard)/parts/components/part-form-dialog.tsx": {
     "raw-fetch": 6
   },
-  "src/app/(dashboard)/parts/page.tsx": {
-    "raw-fetch": 1
-  },
   "src/app/api/admin/sso/[id]/activate/route.ts": {
     "raw-console": 2,
     "unwrapped-route": 4

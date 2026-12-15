@@ -1,10 +1,10 @@
 # Production readiness — fixes from the 2026-12-14 audit
 
-**Started:** 2026-12-14 · **Status:** in progress. Done: items 5, 6, 9, 11, 12 and 13, most of 1, 3 and 4, and the docs half of 7. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
+**Started:** 2026-12-14 · **Status:** in progress. Done: items 5, 6, 9, 11, 12 and 13, most of 1, 3, 4 and 10, and the docs half of 7. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
 
 <!-- plan-metrics
-client-pages: 10
-preloading-pages: 1
+client-pages: 5
+preloading-pages: 6
 router-replace-files: 0
 not-found-wired: 1
 instrumentation: 1
@@ -430,33 +430,41 @@ written reason, and every split is a pure move.
 
 These follow rules already in `AGENTS.md`; the code has not caught up.
 
-### 10. Ten dashboard pages fetch only after hydration
+### 10. Pages that fetch only after hydration (the five busy ones are done)
 
-**Problem.** These pages are `"use client"` end to end: search, approvals,
-parts, vendors, notifications, profile, and `admin/` lifecycle, workflows,
-roles and sso. Each waits for JavaScript, hydrates, and only then asks for its
-data. The vault's server `page.tsx` calls `preload()` with the exact URLs its
-client component fetches, so the browser has the request on the way while the
-bundle loads. That is the target shape.
+**The problem.** Ten dashboard pages were `"use client"` end to end. Each
+waited for its JavaScript, hydrated, and only then asked for its data.
 
-`AGENTS.md` makes a server-side fetch the default for read-mostly pages. These
-are interactive lists whose client hook owns refetching, so the vault's
-preload pattern fits them better.
+**Done 2026-12-14: parts, approvals, search, vendors and notifications.** Each
+is now a server `page.tsx` that starts the first requests from the document,
+plus a client `*-view.tsx` holding the component as it was:
 
-**Verify:** the `client-pages` and `preloading-pages` metrics; compare with
-`src/app/(dashboard)/vault/page.tsx`.
+- [`preloadFetches`](../../src/lib/preload-fetches.ts) emits the hints, with
+  the `crossOrigin` setting the browser needs to reuse them.
+- Each page keeps its URLs in an `initial-requests.ts` beside it. **The server
+  page and the client view both build their URLs from it**, so a preload cannot
+  drift from the fetch it is meant to feed. A drifted preload fails silently:
+  the request is just made twice.
+- The search page preloads the search itself when the link carries `?q=`.
+- Tests pin the URL strings, and for approvals and search they check that the
+  view fetches on mount exactly what the page preloads.
 
-**Fix:** a server `page.tsx` that resolves params and calls `preload(url, {
-as: "fetch", crossOrigin: "anonymous" })` for each URL the view fetches on
-mount, plus a client `*-view.tsx` holding today's component. Order: parts,
-approvals, search, vendors, notifications. The admin pages and profile are
-low-traffic; convert them when touched.
+Checked: React emits `<link rel="preload" as="fetch" crossorigin>` for these
+URLs with the query string intact. Not checked in a browser: that each fetch
+is actually served from its preload. The vault uses the same mechanism. To
+confirm, open a page with the Network panel and look for one request per URL,
+not two, and no "preloaded but not used" warning in the console.
 
-**Acceptance:** for each converted page, `client-pages` falls by one and
-`preloading-pages` rises by one, and the preloaded URL is byte-for-byte the
-one the hook requests (the browser will not pair them otherwise). Wrapping the
-client component in a server page without preloading does not count. All ten
-pages already have a `loading.tsx`.
+While here, the parts page's CSV import moved from a raw `fetch` to
+`uploadFile`, which takes `raw-fetch` down by one.
+
+**Still open: profile and the four admin pages** (lifecycle, workflows, roles,
+sso). They are low-traffic. Convert each when it is next touched, copying
+`parts/page.tsx`.
+
+**Acceptance for those:** `client-pages` falls by one and `preloading-pages`
+rises by one per page, and the view builds its URLs from the same
+`initial-requests.ts` the page preloads.
 
 ### ~~11. `router.replace` for query-string state~~ Done 2026-12-14 (and it was hiding two bugs)
 

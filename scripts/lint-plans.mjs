@@ -157,9 +157,10 @@ const METRICS = {
     ),
   /** Dashboard pages whose server component preloads what its client view
    *  fetches on mount. Goes UP. Paired with `client-pages` because that one
-   *  alone falls when a client page is merely wrapped, with nothing preloaded. */
+   *  alone falls when a client page is merely wrapped, with nothing preloaded.
+   *  Matches `preload(` (the vault) and `preloadFetches(` (src/lib). */
   "preloading-pages": () =>
-    grepCountFiles(join(ROOT, "src/app/(dashboard)"), /\bpreload\(/, (p) =>
+    grepCountFiles(join(ROOT, "src/app/(dashboard)"), /\bpreload(?:Fetches)?\(/, (p) =>
       p.replace(/\\/g, "/").endsWith("/page.tsx")
     ),
   /** Client files that still navigate to their own page via `router.replace`

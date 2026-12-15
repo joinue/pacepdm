@@ -52,7 +52,8 @@ vi.mock("@/lib/api-client", () => ({
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }));
 
-import SearchPage from "./page";
+import { SearchView } from "./search-view";
+import { initialSearchRequests } from "./initial-requests";
 
 const savedSearch = {
   id: "saved-1",
@@ -95,15 +96,29 @@ afterEach(() => replaceState.mockRestore());
 describe("search page — the address bar", () => {
   it("searches once when the page opens on a link with a query", async () => {
     nav.becomes("/search?q=bracket&type=parts");
-    render(<SearchPage />);
+    render(<SearchView />);
 
     await waitFor(() => expect(searches()).toHaveLength(1));
     expect(searches()[0].get("q")).toBe("bracket");
     expect(searches()[0].get("type")).toBe("parts");
   });
 
+  /**
+   * The server page preloads exactly these. If the view asked for anything
+   * spelled differently, the browser would fetch it twice and nothing would
+   * fail.
+   */
+  it("fetches on mount exactly what the page preloads", async () => {
+    nav.becomes("/search?q=m6 bolt&type=parts");
+    render(<SearchView />);
+    await waitFor(() => expect(searches()).toHaveLength(1));
+
+    const fetched = fetchJson.mock.calls.map(([url]) => String(url)).sort();
+    expect(fetched).toEqual(initialSearchRequests("m6 bolt", "parts").sort());
+  });
+
   it("searches once per pause in typing, not twice", async () => {
-    render(<SearchPage />);
+    render(<SearchView />);
     await userEvent.type(screen.getByPlaceholderText(/search by name/i), "bracket");
 
     await waitFor(() => expect(searches()).toHaveLength(1), { timeout: 2000 });
@@ -114,7 +129,7 @@ describe("search page — the address bar", () => {
   });
 
   it("writes the query to the address bar without a router navigation", async () => {
-    render(<SearchPage />);
+    render(<SearchView />);
     await userEvent.type(screen.getByPlaceholderText(/search by name/i), "bracket");
 
     await waitFor(() => expect(nav.get().get("q")).toBe("bracket"), { timeout: 2000 });
@@ -130,7 +145,7 @@ describe("search page — the address bar", () => {
    * search's category and state while the filter controls showed them set.
    */
   it("keeps a saved search's filters instead of re-running it without them", async () => {
-    render(<SearchPage />);
+    render(<SearchView />);
     await userEvent.click(await screen.findByRole("button", { name: "Released brackets" }));
     await settle();
 
@@ -143,7 +158,7 @@ describe("search page — the address bar", () => {
   });
 
   it("still searches when a new query arrives from outside, such as the header search", async () => {
-    render(<SearchPage />);
+    render(<SearchView />);
     await userEvent.type(screen.getByPlaceholderText(/search by name/i), "bracket");
     await waitFor(() => expect(searches()).toHaveLength(1), { timeout: 2000 });
 
@@ -156,7 +171,7 @@ describe("search page — the address bar", () => {
 
   /** After an arrival from outside, an old own-write must not mask a new one. */
   it("searches again when the header search repeats a query this page once typed", async () => {
-    render(<SearchPage />);
+    render(<SearchView />);
     await userEvent.type(screen.getByPlaceholderText(/search by name/i), "bracket");
     await waitFor(() => expect(searches()).toHaveLength(1), { timeout: 2000 });
 

@@ -30,7 +30,8 @@ vi.mock("@/hooks/use-realtime-echo-guard", () => ({
   useRealtimeEchoGuard: () => ({ markLocalWrite: () => undefined, isEcho: () => false }),
 }));
 
-import ApprovalsPage from "./page";
+import { ApprovalsView } from "./approvals-view";
+import { initialApprovalsRequests } from "./initial-requests";
 
 const pendingDecision = {
   id: "dec-1",
@@ -74,10 +75,10 @@ beforeEach(() => {
   });
 });
 
-describe("ApprovalsPage — deciding", () => {
+describe("ApprovalsView — deciding", () => {
   it("shows the engine's warning when an approval's effect did not land", async () => {
     const user = userEvent.setup();
-    render(<ApprovalsPage />);
+    render(<ApprovalsView />);
 
     await user.click(await screen.findByRole("button", { name: /Approve/ }));
     const dialog = await screen.findByRole("dialog");
@@ -93,7 +94,7 @@ describe("ApprovalsPage — deciding", () => {
  * refreshes overlap. A stale queue here is not cosmetic: it offers a reviewer
  * a request someone else has already decided.
  */
-describe("ApprovalsPage — refreshing", () => {
+describe("ApprovalsView — refreshing", () => {
   /** Answer `/api/approvals` by hand, in whatever order the test chooses. */
   function controlQueue() {
     const waiting: Array<(rows: unknown[]) => void> = [];
@@ -112,7 +113,7 @@ describe("ApprovalsPage — refreshing", () => {
 
   it("does not let a slow earlier refresh put a decided request back", async () => {
     const queue = controlQueue();
-    render(<ApprovalsPage />);
+    render(<ApprovalsView />);
     await queue.answer(0, [pendingDecision]);
     expect(await screen.findByText("Release: bracket.sldprt")).toBeInTheDocument();
 
@@ -128,7 +129,7 @@ describe("ApprovalsPage — refreshing", () => {
 
   it("keeps the queue on screen while a refresh is in flight", async () => {
     const queue = controlQueue();
-    render(<ApprovalsPage />);
+    render(<ApprovalsView />);
     await queue.answer(0, [pendingDecision]);
     await screen.findByText("Release: bracket.sldprt");
 
@@ -144,7 +145,22 @@ describe("ApprovalsPage — refreshing", () => {
         ? Promise.reject(new Error("permission denied"))
         : Promise.resolve([])
     );
-    render(<ApprovalsPage />);
+    render(<ApprovalsView />);
     await waitFor(() => expect(toastCalls.error).toHaveBeenCalledWith("permission denied"));
+  });
+});
+
+describe("ApprovalsView — first load", () => {
+  /**
+   * The server page preloads exactly these. If the view asked for anything
+   * spelled differently, the browser would fetch it twice and nothing would
+   * fail.
+   */
+  it("fetches on mount exactly what the page preloads", async () => {
+    render(<ApprovalsView />);
+    await screen.findByText("Release: bracket.sldprt");
+
+    const fetched = fetchJson.mock.calls.map(([url]) => String(url)).sort();
+    expect(fetched).toEqual(initialApprovalsRequests().sort());
   });
 });
