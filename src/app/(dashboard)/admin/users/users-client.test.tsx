@@ -81,7 +81,9 @@ describe("a pending invitee", () => {
     fetchJson.mockResolvedValue({ ok: true });
     render(<UsersClient users={[alice, pat]} roles={roles} currentUserId="u-alice" />);
 
-    await user.click(within(rowFor("pat@acme.test")).getByRole("button", { name: /open actions/i }));
+    await user.click(
+      within(rowFor("pat@acme.test")).getByRole("button", { name: /open actions/i })
+    );
     await user.click(await screen.findByRole("menuitem", { name: /resend invitation/i }));
 
     expect(fetchJson).toHaveBeenCalledWith("/api/users/u-pat/resend-invite", { method: "POST" });
@@ -92,7 +94,9 @@ describe("a pending invitee", () => {
     const user = userEvent.setup();
     render(<UsersClient users={[alice, pat]} roles={roles} currentUserId="u-alice" />);
 
-    await user.click(within(rowFor("pat@acme.test")).getByRole("button", { name: /open actions/i }));
+    await user.click(
+      within(rowFor("pat@acme.test")).getByRole("button", { name: /open actions/i })
+    );
     await user.click(await screen.findByRole("menuitem", { name: /revoke invitation/i }));
 
     expect(await screen.findByRole("heading", { name: "Revoke invitation" })).toBeInTheDocument();
@@ -104,7 +108,9 @@ describe("a pending invitee", () => {
     const bob = { ...pat, id: "u-bob", email: "bob@acme.test", acceptedAt: "2026-09-21T00:00:00Z" };
     render(<UsersClient users={[alice, bob]} roles={roles} currentUserId="u-alice" />);
 
-    await user.click(within(rowFor("bob@acme.test")).getByRole("button", { name: /open actions/i }));
+    await user.click(
+      within(rowFor("bob@acme.test")).getByRole("button", { name: /open actions/i })
+    );
     const items = await screen.findAllByRole("menuitem");
     expect(items.map((i) => i.textContent)).toEqual(["Remove from workspace"]);
   });
@@ -159,7 +165,13 @@ describe("inviting", () => {
     fetchJson.mockResolvedValue({
       alreadyExisted: true,
       resent: false,
-      user: { ...pat, id: "u-bob", email: "bob@acme.test", acceptedAt: "2026-09-23T00:00:00Z", role: null },
+      user: {
+        ...pat,
+        id: "u-bob",
+        email: "bob@acme.test",
+        acceptedAt: "2026-09-23T00:00:00Z",
+        role: null,
+      },
     });
     render(<UsersClient users={[alice]} roles={roles} currentUserId="u-alice" />);
 

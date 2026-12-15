@@ -42,7 +42,12 @@ beforeEach(() => {
     tenant_users: [
       { id: "tu-1", tenantId: "tenant-1", authUserId: "auth-pat", acceptedAt: null },
       { id: "tu-2", tenantId: "tenant-2", authUserId: "auth-other", acceptedAt: null },
-      { id: "tu-3", tenantId: "tenant-3", authUserId: "auth-pat", acceptedAt: "2026-01-01T00:00:00Z" },
+      {
+        id: "tu-3",
+        tenantId: "tenant-3",
+        authUserId: "auth-pat",
+        acceptedAt: "2026-01-01T00:00:00Z",
+      },
     ],
   });
 });

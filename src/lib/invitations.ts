@@ -119,8 +119,7 @@ export interface PreparedInvitation {
 }
 
 export type PrepareResult =
-  | { ok: true; invitation: PreparedInvitation }
-  | { ok: false; message: string };
+  { ok: true; invitation: PreparedInvitation } | { ok: false; message: string };
 
 interface PrepareParams {
   email: string;

@@ -53,10 +53,9 @@ import { POST } from "./route";
 const PAT = "6f1d6b4e-2f0c-4b7e-9d0a-2b0f9f8b1c01";
 
 const resend = (userId = PAT) =>
-  POST(
-    new NextRequest(`http://localhost/api/users/${userId}/resend-invite`, { method: "POST" }),
-    { params: Promise.resolve({ userId }) }
-  );
+  POST(new NextRequest(`http://localhost/api/users/${userId}/resend-invite`, { method: "POST" }), {
+    params: Promise.resolve({ userId }),
+  });
 
 const pending = {
   id: PAT,
@@ -109,8 +108,14 @@ describe("POST /api/users/[userId]/resend-invite", () => {
   it("uses a recovery link when the invitee confirmed the account but never set a password", async () => {
     authAdmin.generateLink.mockImplementation(async ({ type }: { type: string }) =>
       type === "invite"
-        ? { data: { user: null, properties: null }, error: { code: "email_exists", message: "registered" } }
-        : { data: { properties: { hashed_token: "hash-rec" }, user: { id: "auth-pat" } }, error: null }
+        ? {
+            data: { user: null, properties: null },
+            error: { code: "email_exists", message: "registered" },
+          }
+        : {
+            data: { properties: { hashed_token: "hash-rec" }, user: { id: "auth-pat" } },
+            error: null,
+          }
     );
 
     const res = await resend();

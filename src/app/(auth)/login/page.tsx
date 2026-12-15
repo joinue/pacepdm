@@ -311,8 +311,8 @@ function LoginForm() {
             {/* The only other thing on this page was "Create workspace", so an
                 invitee whose link had expired created a workspace of their own. */}
             <p>
-              Invited to a workspace? Use the link in your invitation email. If it has expired,
-              the person who invited you can resend it.
+              Invited to a workspace? Use the link in your invitation email. If it has expired, the
+              person who invited you can resend it.
             </p>
           </div>
         </form>

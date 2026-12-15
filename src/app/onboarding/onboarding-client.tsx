@@ -109,7 +109,10 @@ export function OnboardingClient(props: OnboardingClientProps) {
             </p>
             <p className="text-sm sm:text-xs text-muted-foreground">
               If you meant to start a separate workspace of your own, you can{" "}
-              <Link href="/onboarding?create=1" className="text-primary hover:underline font-medium">
+              <Link
+                href="/onboarding?create=1"
+                className="text-primary hover:underline font-medium"
+              >
                 create a new one
               </Link>
               .
@@ -198,8 +201,8 @@ export function OnboardingClient(props: OnboardingClientProps) {
           </div>
 
           <p className="text-sm sm:text-xs text-muted-foreground text-center mt-6 sm:mt-4">
-            Joining a team that already uses PACE PDM? Ask them to invite you instead of creating
-            a workspace here.
+            Joining a team that already uses PACE PDM? Ask them to invite you instead of creating a
+            workspace here.
           </p>
         </form>
       </div>

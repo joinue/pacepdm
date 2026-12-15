@@ -52,8 +52,7 @@ export interface Failure {
  */
 export function explainFailure(err: unknown, intent: Intent): Failure {
   const message = errorMessage(err) || "Verification failed";
-  const expired =
-    err instanceof ApiError && /expired|invalid|not found|already/i.test(err.message);
+  const expired = err instanceof ApiError && /expired|invalid|not found|already/i.test(err.message);
   if (!expired) return { message, hint: "" };
 
   switch (intent) {

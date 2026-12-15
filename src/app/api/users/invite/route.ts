@@ -4,7 +4,11 @@ import { logAudit } from "@/lib/audit";
 import { v4 as uuid } from "uuid";
 import { z, nonEmptyString, ilikeExact } from "@/lib/validation";
 import { sendInviteEmail } from "@/lib/email/send";
-import { createAuthAdminClient, prepareInvitation, type PreparedInvitation } from "@/lib/invitations";
+import {
+  createAuthAdminClient,
+  prepareInvitation,
+  type PreparedInvitation,
+} from "@/lib/invitations";
 
 const InviteSchema = z.object({
   // Lowercased on the way in: Supabase Auth stores emails lowercased, and a

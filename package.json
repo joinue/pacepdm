@@ -17,7 +17,7 @@
     "test:coverage": "node scripts/run-vitest.mjs run --coverage",
     "e2e": "playwright test",
     "e2e:ui": "playwright test --ui",
-    "check": "npm run typecheck && npm run lint && npm run lint:tokens && npm run lint:conventions && npm run lint:plans && npm test",
+    "check": "npm run typecheck && npm run lint && npm run format:check && npm run lint:tokens && npm run lint:conventions && npm run lint:plans && npm test",
     "probe:rls": "node scripts/rls-probe.mjs",
     "debug-thumbnail": "tsx scripts/debug-thumbnail.ts",
     "postinstall": "node scripts/copy-occt-wasm.mjs",

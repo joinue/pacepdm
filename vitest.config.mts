@@ -33,6 +33,11 @@ export default defineConfig({
      * coverage sliding backwards without turning a percentage into the goal.
      * The target is still the list in docs/decisions/testing-strategy.md.
      * Raise these when you clear real ground; never lower them to go green.
+     *
+     * Last set 2026-12-14 against measured 40.2 / 33.8 / 34.4 / 40.6. They had
+     * sat at 19 / 15 / 16 / 19 while coverage doubled, which is a ratchet that
+     * had stopped holding anything. CI runs `test:coverage`, so these are
+     * enforced there.
      */
     coverage: {
       provider: "v8",
@@ -53,10 +58,10 @@ export default defineConfig({
       ],
       reporter: ["text", "html"],
       thresholds: {
-        statements: 19,
-        branches: 15,
-        functions: 16,
-        lines: 19,
+        statements: 39,
+        branches: 32,
+        functions: 33,
+        lines: 39,
       },
     },
     projects: [

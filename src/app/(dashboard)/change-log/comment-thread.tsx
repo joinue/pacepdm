@@ -87,10 +87,10 @@ export function CommentThread({
     setBusyId(editing.id);
     onLocalWrite();
     try {
-      const updated = await fetchJson<Comment>(
-        `/api/change-log/${postId}/comments/${editing.id}`,
-        { method: "PATCH", body: { body: editing.body } }
-      );
+      const updated = await fetchJson<Comment>(`/api/change-log/${postId}/comments/${editing.id}`, {
+        method: "PATCH",
+        body: { body: editing.body },
+      });
       onChange(
         comments.map((c) =>
           c.id === editing.id ? { ...c, body: updated.body, editedAt: updated.editedAt } : c

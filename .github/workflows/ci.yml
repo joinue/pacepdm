@@ -43,8 +43,34 @@ jobs:
       - name: Plans current
         run: npm run lint:plans
 
+      # With coverage, so the thresholds in vitest.config.mts are enforced
+      # rather than merely declared. They are a ratchet set just under the
+      # measured figures; see the comment there.
       - name: Tests
-        run: npm test
+        run: npm run test:coverage
+
+  # `next build` catches what typecheck and lint cannot: a server/client
+  # boundary error, a bad route segment config, a native package the bundler
+  # cannot resolve. Placeholder values are enough: every page that prerenders
+  # is static, and nothing reads the database at build time.
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+
+      - run: npm ci
+
+      - name: Build
+        env:
+          NEXT_PUBLIC_SUPABASE_URL: https://placeholder.supabase.co
+          NEXT_PUBLIC_SUPABASE_ANON_KEY: placeholder-anon-key
+          NEXT_PUBLIC_APP_URL: http://localhost:3000
+        run: npm run build
 
   # RLS posture is a property of the live database, not of the repo: migrations
   # here are applied by hand, so a migration file proves nothing about what is

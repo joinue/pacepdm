@@ -1,6 +1,6 @@
 # Production readiness — fixes from the 2026-12-14 audit
 
-**Started:** 2026-12-14 · **Status:** in progress. Done: items 5 and 9. Items 2 and parts of 3 and 4 wait on owner decisions (see the end)
+**Started:** 2026-12-14 · **Status:** in progress. Done: items 5 and 9, and most of 4. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
 
 <!-- plan-metrics
 client-pages: 10
@@ -303,57 +303,46 @@ the owner's (open questions).
   `onRequestError`).
 - `raw-console` is baselined.
 
-### 4. CI does not build the app, and Node is not pinned
+### 4. CI builds the app and enforces coverage. Still open: pinning Node
 
-**Problem.** `.github/workflows/ci.yml` runs typecheck, lint, format, the
-linters and unit tests, but:
+**Done 2026-12-14:**
 
-- **No `next build`.** Build-only failures reach `main`: server/client boundary
-  errors, `next.config` mistakes, route segment config, and missing native
-  externals.
-- **Node is not pinned anywhere.** CI uses 20, the dev machine runs 22.23.2,
-  and nothing records what production runs. `package.json` has no `engines`
-  field and there is no `.nvmrc`.
-- **Coverage is not enforced, and its thresholds are stale.**
-  `vitest.config.mts` sets 19 / 15 / 16 / 19. Measured on 2026-12-14, actual
-  coverage is 40 / 34 / 34 / 41 (statements / branches / functions / lines).
-  The config's own comment says the thresholds should sit just under the
-  current numbers.
-- **`npm run check` omits `format:check`**, which CI runs, so a green local
-  check can still fail CI.
+- **CI has a `build` job.** It runs `npm run build` with three placeholder
+  `NEXT_PUBLIC_*` values. A local build with those placeholders and every
+  secret empty passes: the pages that prerender are all static, and nothing
+  reads the database at build time.
+- **Coverage is enforced.** CI runs `npm run test:coverage`, and the
+  thresholds in `vitest.config.mts` went from 19 / 15 / 16 / 19 to
+  39 / 32 / 33 / 39, just under the measured 40.2 / 33.8 / 34.4 / 40.6.
+- **`npm run check` now includes `format:check`**, so it matches CI.
 
-**Verify:** read `.github/workflows/ci.yml`, the `check` script in
-`package.json`, and run `npm run test:coverage`.
+Two things turned up on the way, both fixed:
 
-**Fix:**
+- **14 committed files did not pass Prettier**, all from the invitation work of
+  2026-09-23. CI's Formatting step runs before the token, convention and plan
+  linters and the tests, so if it has been failing since then, **none of those
+  have been running in CI**. Check the Actions tab; this could not be confirmed
+  from the dev machine. The files are formatted now.
+- **`format:check` could not pass on Windows at all.** The checkout has CRLF
+  line endings and Prettier's default insists on LF, so it flagged about 1,500
+  files, including other agents' worktree copies under `.claude/`. `.prettierrc`
+  now sets `endOfLine: "auto"`, and `.prettierignore` lists `.claude`. The
+  repository itself still stores LF.
 
-1. **Add a `build` job** running `npm run build` with placeholder
-   `NEXT_PUBLIC_*` values. This is feasible. The last local build prerendered
-   nine pages (login, register, the password and invite pages, marketing,
-   privacy, terms), and none of them reads the database while rendering. The
-   browser Supabase client returns an inert proxy during prerender
-   (`src/lib/supabase/client.ts`), and `next.config.ts` tolerates a missing
-   Supabase URL.
-2. **Pin Node to what production runs.** Check the Vercel project's Node
-   setting first (24.x is Vercel's current default). Then set CI, `.nvmrc`,
-   `@types/node` and `"engines": { "node": "24.x" }` to match. Use a bounded
-   range, not `>=24`, so a new major is never picked up silently. The dev
-   machine needs Node 24 installed before the suite can be run on it; the
-   native packages (`@napi-rs/canvas`, `sharp`) are the likely breakages.
-3. **Run `npm run test:coverage` in CI, and raise the thresholds** to just
-   under the measured figures in the same change (about 39 / 32 / 33 / 39;
-   measure again at the time).
-4. **Add `format:check` to `npm run check`.**
+**Still open: pin Node to what production runs.** CI uses 20, the dev machine
+runs 22.23.2, and nothing records what production runs. `package.json` has no
+`engines` field and there is no `.nvmrc`. The Vercel project's Node setting is
+the missing fact (open questions). Once known, set CI, `.nvmrc`, `@types/node`
+and `"engines": { "node": "<major>.x" }` to match. Use a bounded range, not
+`>=`, so a new major is never picked up silently. If the answer is 24, install
+it locally and run the suite first; the native packages (`@napi-rs/canvas`,
+`sharp`) are the likely breakages.
 
 **Not included:** Playwright in CI. It needs a database, and the only database
 is production (open questions).
 
-**Acceptance:** CI has a passing `build` job on the pinned Node version, the
-raised coverage thresholds are enforced, and `npm run check` matches what CI
-runs.
-
-**Sequencing:** this edits `package.json` and the lockfile, as items 5 and 9
-do. Run the three one after another, not in parallel.
+**Acceptance for what is left:** CI, `.nvmrc` and `engines` all name the Node
+version production runs.
 
 ### ~~5. `sharp` is used but not declared~~ Done 2026-12-14
 

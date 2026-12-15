@@ -464,7 +464,8 @@ describe("one active membership per account", () => {
     linksFor({ invite: alreadyRegistered, recovery: recoveryFor("auth-bob") });
   });
 
-  const inviteBob = (email = "bob@acme.com") => invite({ email, fullName: "Bob", roleId: "role-mal" });
+  const inviteBob = (email = "bob@acme.com") =>
+    invite({ email, fullName: "Bob", roleId: "role-mal" });
 
   it("refuses to invite a differently capitalised address that is active in another workspace", async () => {
     state.fake.rows("tenant_users").push({ ...bobAtAcme });

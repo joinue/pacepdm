@@ -88,7 +88,9 @@ describe("CommentThread", () => {
 
     const theirs = replyBy("Alice");
     expect(within(theirs).getByRole("button", { name: "Withdraw this reply" })).toBeInTheDocument();
-    expect(within(theirs).queryByRole("button", { name: "Edit this reply" })).not.toBeInTheDocument();
+    expect(
+      within(theirs).queryByRole("button", { name: "Edit this reply" })
+    ).not.toBeInTheDocument();
   });
 
   it("posts a reply to the post's thread and hands the thread back with it appended", async () => {

@@ -84,7 +84,10 @@ function ConfirmInner() {
             {failure && (
               <p className="text-sm sm:text-xs text-muted-foreground text-center">
                 {intent === "recovery" ? (
-                  <Link href="/forgot-password" className="text-primary hover:underline font-medium">
+                  <Link
+                    href="/forgot-password"
+                    className="text-primary hover:underline font-medium"
+                  >
                     Request a new reset link
                   </Link>
                 ) : (

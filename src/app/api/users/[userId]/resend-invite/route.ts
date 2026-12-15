@@ -33,7 +33,9 @@ export const POST = withTenant(
       );
     }
     if (!member.isActive) {
-      throw conflict("This person is deactivated. Reactivate them before resending the invitation.");
+      throw conflict(
+        "This person is deactivated. Reactivate them before resending the invitation."
+      );
     }
 
     const origin = new URL(request.url).origin;

@@ -87,7 +87,10 @@ describe("POST /api/auth/register", () => {
   it("says so when the address already has a confirmed account", async () => {
     authAdmin.generateLink.mockResolvedValue({
       data: { user: null, properties: null },
-      error: { code: "email_exists", message: "A user with this email address has already been registered" },
+      error: {
+        code: "email_exists",
+        message: "A user with this email address has already been registered",
+      },
     });
 
     const res = await register();
@@ -164,7 +167,10 @@ describe("POST /api/auth/register", () => {
 
     it("is signed in at once when confirmations are off", async () => {
       serverAuth.signUp.mockResolvedValue({
-        data: { user: { id: "auth-ada", identities: [{ id: "i" }] }, session: { access_token: "t" } },
+        data: {
+          user: { id: "auth-ada", identities: [{ id: "i" }] },
+          session: { access_token: "t" },
+        },
         error: null,
       });
 
