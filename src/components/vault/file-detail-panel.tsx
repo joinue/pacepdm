@@ -776,7 +776,12 @@ export function FileDetailPanel({
     <DropdownMenu>
       <DropdownMenuTrigger
         render={
-          <Button variant="outline" size="sm" className="shrink-0">
+          <Button
+            variant="outline"
+            size="sm"
+            className="shrink-0"
+            aria-label={`Actions for ${file.name}`}
+          >
             <MoreHorizontal className="w-4 h-4" />
           </Button>
         }

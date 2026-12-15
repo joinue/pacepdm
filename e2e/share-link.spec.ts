@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { uploadTextFile } from "./helpers";
+import { uploadTextFile, vaultFile } from "./helpers";
 
 /**
  * Share-link end-to-end.
@@ -38,15 +38,13 @@ test.describe("Share link", () => {
     await uploadTextFile(page, fileName, fileBody);
 
     // Open the file's detail panel and the Share dialog.
-    await page.getByText(fileName).first().click();
+    await vaultFile(page, fileName).click();
     await expect(page.getByRole("tab", { name: /properties/i })).toBeVisible({
       timeout: 10000,
     });
 
     // Open the more-actions menu in the detail panel header.
-    const moreButton = page
-      .locator('button:has(svg.lucide-more-horizontal), button[aria-haspopup="menu"]')
-      .first();
+    const moreButton = page.getByRole("button", { name: `Actions for ${fileName}` });
     await moreButton.click();
     await page.getByRole("menuitem", { name: /share link/i }).click();
 
@@ -86,22 +84,23 @@ test.describe("Share link", () => {
       await anon.close();
     }
 
-    // Back in the original tab — open the activity panel for our link.
-    // The "0 views" / "1 views" button toggles the panel.
-    const viewsToggle = page
-      .locator('[role="dialog"] button[title="View access activity"]')
-      .first();
-    await viewsToggle.click();
-
-    // The panel either shows rows or "No accesses yet." Logging is
-    // best-effort (it's wrapped in side-effect helpers in the API), so
-    // we accept either: the meaningful assertion is the *count* on the
-    // toggle, which the API increments synchronously.
-    // Re-fetch the toggle text after a brief settle for the API to flush.
+    // Back in the original tab. The dialog reads its links when it opens and
+    // not again, so the count it is showing predates the visit: close it and
+    // open it again. The count is written after the guest's response is sent,
+    // so allow it a few tries to land.
+    const dialog = page.getByRole("dialog");
+    const viewsToggle = dialog.locator('button[title="View access activity"]').first();
     await expect(async () => {
-      const t = await viewsToggle.textContent();
-      // Match "1 view" / "2 views" / etc. — anything > 0.
-      expect(t).toMatch(/\b[1-9]\d*\s+view/i);
-    }).toPass({ timeout: 15000 });
+      await page.keyboard.press("Escape");
+      await expect(dialog).toBeHidden({ timeout: 3000 });
+      await moreButton.click();
+      await page.getByRole("menuitem", { name: /share link/i }).click();
+      // "1 view", "2 views": anything above zero.
+      await expect(viewsToggle).toHaveText(/\b[1-9]\d*\s+views?/i, { timeout: 3000 });
+    }).toPass({ timeout: 30000 });
+
+    // And the visit itself is listed under the link.
+    await viewsToggle.click();
+    await expect(dialog.getByText("Opened link").first()).toBeVisible({ timeout: 10000 });
   });
 });

@@ -207,6 +207,7 @@ function FileContextMenu({
             variant="ghost"
             size="sm"
             className="h-7 w-7 p-0"
+            aria-label={`Actions for ${file.name}`}
             onClick={(e) => e.stopPropagation()}
           >
             <MoreHorizontal className="w-4 h-4" />
@@ -316,6 +317,7 @@ function FolderContextMenu({
             variant="ghost"
             size="sm"
             className="h-8 w-8 p-0 shrink-0"
+            aria-label={`Actions for ${folder.name}`}
             onClick={(e) => e.stopPropagation()}
           >
             <MoreHorizontal className="w-4 h-4" />

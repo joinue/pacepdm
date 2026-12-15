@@ -1,5 +1,5 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
-import { uploadTextFile } from "./helpers";
+import { uploadTextFile, vaultFile } from "./helpers";
 
 /**
  * Checkout / metadata-edit / checkin flow.
@@ -32,7 +32,7 @@ test.describe("Checkout / metadata / checkin", () => {
     await uploadTextFile(page, fileName, "checkout test file");
 
     // Open the detail panel by clicking the file row.
-    await page.getByText(fileName).first().click();
+    await vaultFile(page, fileName).click();
     await expect(page.getByRole("tab", { name: /properties/i })).toBeVisible({
       timeout: 10000,
     });
@@ -45,9 +45,7 @@ test.describe("Checkout / metadata / checkin", () => {
     // the actions menu and assert "Check Out" is present (a sentinel for
     // "this file is unlocked and we're about to grab it").
     // Open the more-actions dropdown in the detail panel header.
-    const moreButton = page
-      .locator('button:has(svg.lucide-more-horizontal), button[aria-haspopup="menu"]')
-      .first();
+    const moreButton = page.getByRole("button", { name: `Actions for ${fileName}` });
     await moreButton.click();
     await expect(page.getByRole("menuitem", { name: /check out/i })).toBeVisible({
       timeout: 5000,

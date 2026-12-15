@@ -1,4 +1,15 @@
-import { expect, type Page } from "@playwright/test";
+import { expect, type Locator, type Page } from "@playwright/test";
+
+/**
+ * A file's name in the vault's list, as the person sees it.
+ *
+ * The vault renders its list twice, cards for a narrow screen and a table for
+ * a wide one, and hides one with CSS. Both are in the page, so a plain text
+ * locator finds the hidden copy first and then waits for it to appear.
+ */
+export function vaultFile(page: Page, name: string): Locator {
+  return page.getByText(name, { exact: true }).filter({ visible: true }).first();
+}
 
 /**
  * Upload a small text file to the vault's root folder through the upload

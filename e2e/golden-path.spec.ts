@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { uploadTextFile } from "./helpers";
+import { uploadTextFile, vaultFile } from "./helpers";
 
 /**
  * One pass through what a new workspace does first: make a part, put a file
@@ -48,7 +48,7 @@ test.describe("Golden path", () => {
 
     await uploadTextFile(page, fileName, "E2E test file content");
 
-    await expect(page.getByText(fileName).first()).toBeVisible();
+    await expect(vaultFile(page, fileName)).toBeVisible();
   });
 
   test("create a BOM", async ({ page }) => {
