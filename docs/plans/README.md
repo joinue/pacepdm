@@ -37,4 +37,4 @@ Available metrics live in `METRICS` at the top of [`../../scripts/lint-plans.mjs
 | [`sales-visibility.md`](sales-visibility.md)         | Lead times built; the change log designed, not built                               |
 | [`functional-audit.md`](functional-audit.md)         | Third pass: Stages 1–2 done in code; Stage 3 in progress                           |
 | [`production-readiness.md`](production-readiness.md) | Proposed 2026-12-14, reviewed once — waiting on owner decisions; nothing built     |
-| [`project-board.md`](project-board.md)               | Reviewed 14 Dec; build in progress, straight to `main` — nothing live yet          |
+| [`project-board.md`](project-board.md)               | Server side and reminder job built; pages not yet. Nothing live                    |

@@ -24,6 +24,9 @@ const UNIQUE: Record<string, { columns: string[]; where?: (row: Row) => boolean 
     { columns: ["tenantId", "folderId", "name"], where: (r) => (r.deletedAt ?? null) === null },
   ],
   file_versions: [{ columns: ["id"] }, { columns: ["fileId", "version"] }],
+  // project_notices_sent's primary key (migration 066): the claim that stops
+  // a scheduled notice being sent twice.
+  project_notices_sent: [{ columns: ["tenantId", "kind", "forDate", "recipientId"] }],
 };
 
 export interface FakeObject {
@@ -211,6 +214,24 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}) {
       },
       is(column: string, value: unknown) {
         filters.push((r) => (r[column] ?? null) === value);
+        return query;
+      },
+      // Ordered comparisons, as Postgres makes them on dates and ISO
+      // timestamps held as text: a null never matches.
+      gt(column: string, value: string | number) {
+        filters.push((r) => r[column] != null && (r[column] as string | number) > value);
+        return query;
+      },
+      gte(column: string, value: string | number) {
+        filters.push((r) => r[column] != null && (r[column] as string | number) >= value);
+        return query;
+      },
+      lt(column: string, value: string | number) {
+        filters.push((r) => r[column] != null && (r[column] as string | number) < value);
+        return query;
+      },
+      lte(column: string, value: string | number) {
+        filters.push((r) => r[column] != null && (r[column] as string | number) <= value);
         return query;
       },
       /** Postgres ILIKE: `%` any run, `_` one character, backslash escapes either. */

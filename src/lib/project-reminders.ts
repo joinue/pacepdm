@@ -158,3 +158,345 @@ export function deadlinePassed(dueFor: string, now: Date, schedule: ReportingSch
   if (local.date !== dueFor) return local.date > dueFor;
   return local.minutes > schedule.updateDueMinutes;
 }
+
+/**
+ * The instant a wall-clock time on a calendar date happens in a timezone.
+ *
+ * Start from the same reading in UTC and correct by however far that is from
+ * the zone's own reading of it. Twice, because the first correction can cross
+ * a clock change and land an hour out.
+ */
+export function zonedInstant(date: string, minutes: number, timeZone: string): Date {
+  const [year, month, day] = date.split("-").map(Number);
+  const wanted = Date.UTC(year, month - 1, day, 0, minutes);
+  let guess = wanted;
+  for (let pass = 0; pass < 2; pass++) {
+    const local = localMoment(new Date(guess), timeZone);
+    const [y, m, d] = local.date.split("-").map(Number);
+    guess += wanted - Date.UTC(y, m - 1, d, 0, local.minutes);
+  }
+  return new Date(guess);
+}
+
+// ─── What the reminder job sends, and when ──────────────────────────────────
+//
+// Everything below answers one question for one workspace at one instant:
+// which scheduled notices are due right now, to whom, about which cards.
+//
+// The owner's rules (docs/plans/project-board.md, 5.2):
+//
+//   - the first working morning after a missed deadline, each lead is
+//     reminded once, about all of their cards that still have no update;
+//   - a day later whoever chases gets one list of what is still missing;
+//   - the people at the top hear about a card only when it misses two
+//     deadlines in a row, and only once per run of misses;
+//   - once a week the digest goes to its list.
+//
+// Whether a week was missed is worked out from the updates themselves, never
+// from what was sent. `project_notices_sent` only stops a second send.
+
+/** A workspace's whole reporting configuration, as the reminder job reads it. */
+export interface ReportingSettings extends ReportingSchedule {
+  /** Scheduled notices go out only on weekdays inside these, in minutes after local midnight. */
+  workdayStartMinutes: number;
+  workdayEndMinutes: number;
+  leadReminderDow: number;
+  leadReminderMinutes: number;
+  chaseDow: number;
+  chaseMinutes: number;
+  digestDow: number;
+  digestMinutes: number;
+  /** A card is escalated when it has missed this many deadlines in a row. */
+  missedWeeksToEscalate: number;
+  chaseUserIds: string[];
+  escalateUserIds: string[];
+  digestUserIds: string[];
+  /**
+   * When reporting was last switched on (migration 067). The clock starts
+   * there for every card: an earlier deadline is never a missed one, and an
+   * earlier digest slot is not sent. Null means no floor.
+   */
+  reportingSince: Date | null;
+}
+
+const idList = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
+
+function instantOf(value: unknown): Date | null {
+  if (typeof value !== "string" || value === "") return null;
+  const parsed = new Date(value);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
+/** The full configuration from a `project_settings` row, defaulting field by field. */
+export function reportingSettingsFrom(
+  row: Record<string, unknown> | null | undefined
+): ReportingSettings {
+  const safe = row ?? {};
+  return {
+    ...scheduleFrom(row),
+    workdayStartMinutes: minutesOf(safe.workdayStart) ?? 8 * 60,
+    workdayEndMinutes: minutesOf(safe.workdayEnd) ?? 17 * 60,
+    leadReminderDow: wholeNumber(safe.leadReminderDow, 0, 6) ?? 1,
+    leadReminderMinutes: minutesOf(safe.leadReminderTime) ?? 9 * 60,
+    chaseDow: wholeNumber(safe.chaseDow, 0, 6) ?? 2,
+    chaseMinutes: minutesOf(safe.chaseTime) ?? 9 * 60,
+    digestDow: wholeNumber(safe.digestDow, 0, 6) ?? 1,
+    digestMinutes: minutesOf(safe.digestTime) ?? 9 * 60,
+    missedWeeksToEscalate: wholeNumber(safe.missedWeeksToEscalate, 1, 52) ?? 2,
+    chaseUserIds: idList(safe.chaseUserIds),
+    escalateUserIds: idList(safe.escalateUserIds),
+    digestUserIds: idList(safe.digestUserIds),
+    reportingSince: instantOf(safe.reportingSince),
+  };
+}
+
+/** A live card that still owes weekly updates: not archived, not in a done stage. */
+export interface ReportingCard {
+  id: string;
+  leadId: string | null;
+  /** The first deadline the card has to meet. */
+  firstDueFor: string;
+  /**
+   * The deadline each of the card's updates counted toward. Only recent ones
+   * are needed: back to `missedWeeksToEscalate + 1` deadlines before now.
+   */
+  updateDeadlines: readonly string[];
+}
+
+export interface ReportingPerson {
+  id: string;
+  active: boolean;
+  /** Holds `project.view`. Nobody is sent the name of a card they cannot open. */
+  canView: boolean;
+  /** Holds `project.edit`, so they could post an update as someone's cover. */
+  canEdit: boolean;
+  /** The person's own pause on their lead reminders: a date, inclusive. */
+  remindersPausedUntil: string | null;
+  remindersCoverId: string | null;
+}
+
+export type NoticeKind = "REMINDER" | "CHASE" | "ESCALATION" | "DIGEST";
+
+export interface PlannedNotice {
+  kind: NoticeKind;
+  /** The deadline the notice is about, or for a digest the day of its slot. */
+  forDate: string;
+  recipientId: string;
+  /**
+   * REMINDER and CHASE: cards with no update since the deadline.
+   * ESCALATION: cards that have just missed `missedWeeksToEscalate` in a row.
+   * DIGEST: cards that have missed at least that many.
+   */
+  projectIds: string[];
+  /** CHASE only: live cards nobody can be reminded about. */
+  noLeadProjectIds: string[];
+  /** DIGEST only: the week it covers. */
+  window: { from: Date; to: Date } | null;
+}
+
+export interface SkippedNotice {
+  kind: NoticeKind;
+  recipientId: string | null;
+  projectIds: string[];
+  reason: string;
+}
+
+export interface ReportingPlan {
+  /** False outside the workspace's working hours: nothing scheduled is sent then. */
+  insideWorkHours: boolean;
+  /** The most recent deadline that has passed. */
+  deadline: string;
+  notices: PlannedNotice[];
+  skipped: SkippedNotice[];
+}
+
+/** How far back the planner looks for a card's updates, as a date they must be after. */
+export function updatesNeededAfter(now: Date, settings: ReportingSettings): string {
+  const latest = addDays(deadlineFrom(localMoment(now, settings.timezone), settings), -7);
+  return addDays(latest, -7 * (settings.missedWeeksToEscalate + 1));
+}
+
+/**
+ * Whether scheduled notices may go out at this instant: a weekday, inside the
+ * workspace's working hours. Cheap, so the job can ask before it loads
+ * anything.
+ */
+export function withinWorkHours(now: Date, settings: ReportingSettings): boolean {
+  const local = localMoment(now, settings.timezone);
+  return (
+    local.dow >= 1 &&
+    local.dow <= 5 &&
+    local.minutes >= settings.workdayStartMinutes &&
+    local.minutes < settings.workdayEndMinutes
+  );
+}
+
+/** Whether a person has paused their own lead reminders as of a local date. */
+export function remindersPaused(person: ReportingPerson, today: string): boolean {
+  return person.remindersPausedUntil !== null && person.remindersPausedUntil >= today;
+}
+
+export function planNotices(input: {
+  now: Date;
+  settings: ReportingSettings;
+  /** Live cards not in a done stage. Archived and finished cards owe nothing. */
+  cards: readonly ReportingCard[];
+  people: ReadonlyMap<string, ReportingPerson>;
+}): ReportingPlan {
+  const { now, settings, cards, people } = input;
+  const local = localMoment(now, settings.timezone);
+  const escalateAt = settings.missedWeeksToEscalate;
+
+  // The deadline at or after now is still open, so the one before it is the
+  // latest that has passed.
+  const deadline = addDays(deadlineFrom(local, settings), -7);
+
+  const insideWorkHours = withinWorkHours(now, settings);
+
+  const plan: ReportingPlan = { insideWorkHours, deadline, notices: [], skipped: [] };
+  if (!insideWorkHours) return plan;
+
+  // Switching reporting on starts the clock for every card, with the grace a
+  // new card gets.
+  const floor = settings.reportingSince ? firstDueFor(settings.reportingSince, settings) : null;
+
+  const required = (card: ReportingCard, due: string) =>
+    card.firstDueFor <= due && (floor === null || due >= floor);
+  // "Met" is any update counted toward the week ending at this deadline, so a
+  // workspace that moves its deadline to another weekday does not turn every
+  // earlier update into a miss.
+  const met = (card: ReportingCard, due: string) => {
+    const weekBefore = addDays(due, -7);
+    return card.updateDeadlines.some((d) => d > weekBefore && d <= due);
+  };
+  const missed = (card: ReportingCard, due: string) => required(card, due) && !met(card, due);
+  const missedInARow = (card: ReportingCard, weeks: number) => {
+    for (let k = 0; k < weeks; k++) {
+      if (!missed(card, addDays(deadline, -7 * k))) return false;
+    }
+    return true;
+  };
+  // A late update counts toward the next deadline. The card is current again,
+  // so it leaves the reminder and the chase; the missed deadline stays missed.
+  const stillMissing = (card: ReportingCard) =>
+    missed(card, deadline) && !card.updateDeadlines.some((d) => d > deadline);
+
+  /** The first time a weekly slot comes round after the deadline has passed. */
+  const reachedSlotAfterDeadline = (slotDow: number, slotMinutes: number) => {
+    let ahead = (slotDow - settings.updateDueDow + 7) % 7;
+    if (ahead === 0 && slotMinutes <= settings.updateDueMinutes) ahead = 7;
+    const slotDate = addDays(deadline, ahead);
+    return local.date > slotDate || (local.date === slotDate && local.minutes >= slotMinutes);
+  };
+
+  const usable = (id: string | null) => {
+    const person = id ? people.get(id) : undefined;
+    return person && person.active && person.canView ? person : null;
+  };
+
+  const missing = cards.filter(stillMissing);
+
+  // ── Reminder: one per lead, or per cover ──────────────────────────────────
+  if (
+    missing.length > 0 &&
+    reachedSlotAfterDeadline(settings.leadReminderDow, settings.leadReminderMinutes)
+  ) {
+    const byRecipient = new Map<string, string[]>();
+    for (const card of missing) {
+      const lead = usable(card.leadId);
+      // No lead to remind: the chase digest lists the card instead.
+      if (!lead) continue;
+
+      let recipient: ReportingPerson | null = lead;
+      if (remindersPaused(lead, local.date)) {
+        const cover = usable(lead.remindersCoverId);
+        recipient = cover && cover.canEdit && !remindersPaused(cover, local.date) ? cover : null;
+      }
+      if (!recipient) {
+        plan.skipped.push({
+          kind: "REMINDER",
+          recipientId: lead.id,
+          projectIds: [card.id],
+          reason: "The lead's reminders are paused and nobody is covering.",
+        });
+        continue;
+      }
+      byRecipient.set(recipient.id, [...(byRecipient.get(recipient.id) ?? []), card.id]);
+    }
+    for (const [recipientId, projectIds] of byRecipient) {
+      plan.notices.push({
+        kind: "REMINDER",
+        forDate: deadline,
+        recipientId,
+        projectIds,
+        noLeadProjectIds: [],
+        window: null,
+      });
+    }
+  }
+
+  /** One notice per person on a configured list, skipping anyone who cannot open the board. */
+  const toList = (
+    kind: NoticeKind,
+    forDate: string,
+    recipientIds: readonly string[],
+    rest: Pick<PlannedNotice, "projectIds" | "noLeadProjectIds" | "window">
+  ) => {
+    for (const recipientId of new Set(recipientIds)) {
+      if (usable(recipientId)) {
+        plan.notices.push({ kind, forDate, recipientId, ...rest });
+      } else {
+        plan.skipped.push({
+          kind,
+          recipientId,
+          projectIds: rest.projectIds,
+          reason: "Not an active member who can see the project board.",
+        });
+      }
+    }
+  };
+
+  // ── Chase: what is still missing, and what has no lead ────────────────────
+  if (reachedSlotAfterDeadline(settings.chaseDow, settings.chaseMinutes)) {
+    const noLead = cards.filter((card) => !usable(card.leadId));
+    if (missing.length > 0 || noLead.length > 0) {
+      toList("CHASE", deadline, settings.chaseUserIds, {
+        projectIds: missing.map((card) => card.id),
+        noLeadProjectIds: noLead.map((card) => card.id),
+        window: null,
+      });
+    }
+  }
+
+  // ── Escalation: exactly when a run of misses reaches the threshold ────────
+  // "Exactly" is what makes it once per run: a card that has now missed one
+  // more than the threshold was escalated last week.
+  const escalated = cards.filter(
+    (card) => missedInARow(card, escalateAt) && !missed(card, addDays(deadline, -7 * escalateAt))
+  );
+  if (escalated.length > 0) {
+    toList("ESCALATION", deadline, settings.escalateUserIds, {
+      projectIds: escalated.map((card) => card.id),
+      noLeadProjectIds: [],
+      window: null,
+    });
+  }
+
+  // ── Weekly digest ─────────────────────────────────────────────────────────
+  let back = (local.dow - settings.digestDow + 7) % 7;
+  if (back === 0 && local.minutes < settings.digestMinutes) back = 7;
+  const slotDate = addDays(local.date, -back);
+  const to = zonedInstant(slotDate, settings.digestMinutes, settings.timezone);
+  const from = zonedInstant(addDays(slotDate, -7), settings.digestMinutes, settings.timezone);
+  // A slot from before reporting was switched on belongs to no one.
+  if (!settings.reportingSince || to.getTime() >= settings.reportingSince.getTime()) {
+    toList("DIGEST", slotDate, settings.digestUserIds, {
+      projectIds: cards.filter((card) => missedInARow(card, escalateAt)).map((card) => card.id),
+      noLeadProjectIds: [],
+      window: { from, to },
+    });
+  }
+
+  return plan;
+}

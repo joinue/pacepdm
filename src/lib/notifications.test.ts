@@ -542,6 +542,29 @@ describe("notification emails", () => {
     expect(mockSendEmail).toHaveBeenCalledTimes(2);
   });
 
+  it("carries a digest's lists in the email only, leaving the in-app row one line", async () => {
+    mockSendEmail.mockResolvedValue({ ok: true });
+    const sections = [{ heading: "Still missing", lines: ["MEGA cutting arm — Ana"] }];
+
+    await notify({
+      tenantId: TENANT,
+      userIds: ["user-1"],
+      title: "1 weekly update still missing",
+      message: "1 project still has no weekly update.",
+      type: "project",
+      emailSections: sections,
+    });
+    await afterCallbacks[0]();
+
+    expect(mockSendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ message: "1 project still has no weekly update.", sections })
+    );
+    const row = mockInsert.mock.calls[0][0][0];
+    expect(row.message).toBe("1 project still has no weekly update.");
+    expect(row).not.toHaveProperty("sections");
+    expect(row).not.toHaveProperty("emailSections");
+  });
+
   it("schedules no emails when the notification rows were not written", async () => {
     mockInsert.mockResolvedValue({ data: null, error: { message: "nope" } });
     vi.spyOn(console, "error").mockImplementation(() => {});

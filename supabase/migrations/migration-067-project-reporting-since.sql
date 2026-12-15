@@ -1,0 +1,52 @@
+-- PACE PDM Migration 067: when a workspace's project reporting was switched on
+--
+-- Closes a gap in migration 066 that only showed once the reminder job was
+-- written (docs/plans/project-board.md, 5.6).
+--
+-- A workspace fills its board in before it switches reporting on: cards are
+-- created, people look around, and only then does "an update is due every
+-- Friday" start. Nothing recorded when that was. So the reminder job had no
+-- way to tell a deadline the workspace had agreed to from one that passed
+-- while the board was still being set up, and a card created a week early
+-- would have been reminded on the first morning, chased on the second, and
+-- escalated as "two missed weeks in a row" after one real deadline.
+--
+-- `reportingSince` is the moment reporting was last switched on. The job
+-- treats it as the start of the clock for every card:
+--
+--   - a deadline before it is never a missed one — each card gets the same
+--     grace from that moment that a new card gets from its creation;
+--   - a weekly digest whose slot fell before it is not sent, so switching
+--     reporting on mid-week does not send last Monday's digest on a Thursday.
+--
+-- NULL means no floor, which is what every row has until it is set. The
+-- settings route sets it whenever `reportingEnabled` goes from false to true.
+-- Until that route exists, the statement that switches reporting on by hand
+-- sets it too (below, replacing the one at the bottom of migration 066).
+--
+-- One nullable column on a table 066 created, already deny-all under RLS.
+-- The app tolerates its absence: it reads the row with `select *` and treats
+-- a missing value as NULL, so nothing breaks before this is pasted.
+--
+-- Run twice, on 2026-12-14, against a throwaway local PostgreSQL 15 that had
+-- migration 066 applied: both runs succeed, the column is a nullable
+-- timestamptz that defaults to NULL, and the statement below sets it.
+--
+-- Idempotent. NOT verified against the live database.
+
+ALTER TABLE "project_settings"
+  ADD COLUMN IF NOT EXISTS "reportingSince" timestamptz;
+
+-- ── Verification ────────────────────────────────────────────────────────
+--
+--   select column_name, data_type, is_nullable from information_schema.columns
+--    where table_name = 'project_settings' and column_name = 'reportingSince';
+--
+-- ── Switching reporting on, until the settings form exists ──────────────
+--
+-- NOT part of this migration. Run by hand, once, after the settings row is
+-- in and a dry run of the reminder job shows the right people:
+--
+--   update project_settings
+--      set "reportingEnabled" = true, "reportingSince" = now(), "updatedAt" = now()
+--    where "tenantId" = '<tenant id>';

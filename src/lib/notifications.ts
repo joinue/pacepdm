@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import { getServiceClient } from "@/lib/db";
 import { sendNotificationEmail } from "@/lib/email/send";
+import type { EmailSection } from "@/lib/email/templates";
 import { canViewFolder, getFolderAccessScope } from "@/lib/folder-access";
 import type { NotificationType } from "@/lib/notification-types";
 import { hasPermission } from "@/lib/permissions";
@@ -87,6 +88,7 @@ export async function notify({
   link,
   refId,
   actorId,
+  emailSections,
 }: {
   tenantId: string;
   userIds: string[];
@@ -97,6 +99,11 @@ export async function notify({
   refId?: string;
   /** The user whose action triggered this notification. Omit for system events. */
   actorId?: string;
+  /**
+   * Lists that go under the message in the email only — a digest's detail.
+   * The in-app notification stays the one line in `message`.
+   */
+  emailSections?: EmailSection[];
 }) {
   const db = getServiceClient();
   const now = new Date().toISOString();
@@ -153,6 +160,7 @@ export async function notify({
             title: n.title,
             message: n.message,
             link: n.link,
+            sections: emailSections,
           }),
           `email notification ${n.id}`
         );

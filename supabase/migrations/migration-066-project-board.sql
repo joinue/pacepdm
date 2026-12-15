@@ -529,4 +529,7 @@ UPDATE "roles"
 --      array['<chaser id>','<escalation id>','<digest-only id>'])
 --   on conflict ("tenantId") do nothing;
 --
---   update project_settings set "reportingEnabled" = true where "tenantId" = '<tenant id>';
+-- To switch reporting on, use the statement at the bottom of migration 067,
+-- not a bare update of "reportingEnabled": it also records when reporting
+-- started, which is what stops the reminder job chasing deadlines that passed
+-- while the board was still being set up.

@@ -25,6 +25,7 @@ import {
   renderInviteEmail,
   renderNotificationEmail,
   renderSignupConfirmationEmail,
+  type EmailSection,
   type EmailType,
 } from "./templates";
 
@@ -40,6 +41,8 @@ interface SendNotificationEmailParams {
   title: string;
   message: string;
   link?: string | null;
+  /** Lists under the message, in the email only. See EmailSection. */
+  sections?: EmailSection[];
 }
 
 interface SendResult {
@@ -152,6 +155,7 @@ export async function sendNotificationEmail(
     link: absoluteLink,
     tenantName: tenant?.name || "PACE PDM",
     recipientName: user.fullName,
+    sections: params.sections,
   });
 
   try {

@@ -1,7 +1,7 @@
 # Project board — engineering projects as cards, product families as columns
 
 **Started:** 2026-12-14 · **Last updated:** 2026-12-14 · **Status:** owner
-decisions settled. Reviewed against the code on 14 Dec, which found the
+decisions settled; server side and reminder job built, no pages yet. Reviewed against the code on 14 Dec, which found the
 previous version wrong in two places; this version folds in the fixes. **Build
 in progress, straight to `main`** (owner's instruction). Nothing is live yet:
 section 6 has the checklist, and the reporting rule is due to start **Mon
@@ -266,7 +266,7 @@ table with RLS on costs nothing.
 | `project_changes`                          | `projectId` → projects CASCADE, `kind` CHECK in ('TARGET_DATE','HEALTH','STAGE'), `fromValue text`, `toValue text`, `reason text`, `approvedById` → tenant_users SET NULL, `changedById` → tenant_users SET NULL, `createdAt`                                                                                                                                                                                                                                                                                                                                      | append-only history. CHECK: a TARGET_DATE row has a `reason`. The route requires `approvedById` for a STAGE row                                                                    |
 | `project_comments`                         | mirror `change_log_comments`, with `projectId`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     | `editedAt`, `deletedAt`. Built after launch                                                                                                                                        |
 | `project_files`                            | mirror `change_log_files`, with `projectId` → projects CASCADE, plus `deletedAt`, `deletedById`                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | storage prefix `projects/`. Soft delete only (5.4). Built after launch                                                                                                             |
-| `project_settings`                         | one row per tenant: `reportingEnabled bool NOT NULL DEFAULT false`, `timezone text` (IANA), `updateDueDow`, `updateDueTime`, `workdayStart`, `workdayEnd`, `leadReminderDow`/`Time`, `chaseDow`/`Time`, `digestDow`/`Time`, `newCardGraceDays int`, `missedWeeksToEscalate int`, `chaseUserIds text[]`, `escalateUserIds text[]`, `alertUserIds text[]`, `digestUserIds text[]`                                                                                                                                                                                    | defaults: due Friday 12:00; work hours 08:00–17:00; reminder Monday 09:00; chase Tuesday 09:00; digest Monday 09:00; grace 2 days; escalate after 2 misses. **No row = no emails** |
+| `project_settings`                         | one row per tenant: `reportingEnabled bool NOT NULL DEFAULT false`, `timezone text` (IANA), `updateDueDow`, `updateDueTime`, `workdayStart`, `workdayEnd`, `leadReminderDow`/`Time`, `chaseDow`/`Time`, `digestDow`/`Time`, `newCardGraceDays int`, `missedWeeksToEscalate int`, `chaseUserIds text[]`, `escalateUserIds text[]`, `alertUserIds text[]`, `digestUserIds text[]`, `reportingSince timestamptz` (migration 067, see 5.2)                                                                                                                             | defaults: due Friday 12:00; work hours 08:00–17:00; reminder Monday 09:00; chase Tuesday 09:00; digest Monday 09:00; grace 2 days; escalate after 2 misses. **No row = no emails** |
 | `project_notices_sent`                     | `kind` CHECK in ('REMINDER','CHASE','ESCALATION','DIGEST'), `forDate date` (the deadline or digest day it belongs to), `recipientId` → tenant_users CASCADE, `sentAt`                                                                                                                                                                                                                                                                                                                                                                                              | unique (`tenantId`, `kind`, `forDate`, `recipientId`). The cron inserts first and sends only if the insert won (5.2)                                                               |
 | `project_links` _(Phase 2, own migration)_ | `projectId`, nullable `partId` / `bomId` / `ecoId` / `releaseId` / `fileId` FKs, `createdById`, `createdAt`                                                                                                                                                                                                                                                                                                                                                                                                                                                        | CHECK exactly one target non-null                                                                                                                                                  |
 
@@ -561,29 +561,52 @@ day, not the hour.
 - **Misses are computed from `project_updates` and `firstDueFor`**, never from
   what was sent. `project_notices_sent` only stops a second send.
 
-**How the cron works.** Hourly, per tenant with `reportingEnabled`:
+**How the cron works** (built 2026-12-14). `/api/cron/project-reminders`
+runs at five past every hour. For each tenant with `reportingEnabled`:
 
-1. Work out the tenant's local time. Outside work hours or at a weekend, stop.
-2. For each scheduled notice whose time has passed and which is still true
-   (the update is still missing, the digest hasn't gone), build one message
-   per recipient.
-3. Claim it by inserting into `project_notices_sent`. Send only if the insert
-   won. This is the pattern the existing `approval-reminders` cron uses with
-   its `approval_reminders` table, so two overlapping runs can't double-send.
-4. A notice whose time was missed (an outage, a holiday morning) goes out on
-   the next run inside work hours, if it's still true.
+1. Work out the tenant's local time. Outside work hours or at a weekend, stop
+   before reading anything else.
+2. Load the live cards, their recent updates and the people, and ask the
+   planner (`planNotices` in `src/lib/project-reminders.ts`, a pure function
+   handed "now") which notices are due and still true.
+3. Drop the ones already in `project_notices_sent`.
+4. For each one left, claim it by inserting into `project_notices_sent`, and
+   send only if the insert won. This is the pattern the `approval-reminders`
+   cron uses with its `approval_reminders` table, so two overlapping runs
+   can't double-send.
 
-A send that fails after the claim is not retried. `notify()` records the email
-error on the notification row, and the in-app notification is still there.
-That matches the existing cron and is the right trade: a missed reminder is
-caught by the next day's chase digest, and a duplicate would not be.
+**Catching up.** A notice whose time was missed goes out on the next run
+inside work hours, if it's still true. A reminder, chase or escalation
+belongs to one deadline and is dropped once the next deadline passes; a
+digest belongs to its Monday and is dropped once the next one comes round.
 
-The digests are built from `project_updates`, `project_changes` and
-`projects` through the loaders, with counts and lists, never
-fetch-everything-and-filter. They are too long for `notify()`'s one-line
-message, so the in-app notification is a one-line summary linking to the
-board, and the email body comes from a new template in
-`src/lib/email/templates.ts`.
+**A send that fails after the claim is not retried.** `notify()` records the
+email error on the notification row, and the in-app notification is still
+there. That matches the existing cron and is the right trade: a missed
+reminder is caught by the next day's chase digest, and a duplicate would not
+be.
+
+**Who is skipped.** Someone on the chase, escalation or digest list who is
+inactive, or who doesn't hold `project.view`, is not sent anything, and the
+run's response says so. The lists are typed in by a configurer; the cron does
+not assume they were right (section 3).
+
+**The digests.** Built from `project_updates`, `project_changes` and
+`projects` for the week up to the digest's slot. The in-app notification is a
+one-line summary linking to the board. The email carries the detail as titled
+lists: `notify()` takes an optional `emailSections`, which goes to the email
+template and never to the notification row. The weekly digest leads with what
+each update said was blocking the card or needed a decision, because that is
+the part a status email existed for. A digest with nothing to say (no active
+cards, and nothing happened) is not sent.
+
+**When the clock starts: `reportingSince`** (migration 067). A workspace fills
+its board in before it switches reporting on, and a card created a week early
+would otherwise be reminded on the first morning and escalated as "two in a
+row" after one real deadline. `project_settings.reportingSince` is the moment
+reporting was last switched on. A deadline before it never counts as missed
+(every card gets a new card's grace from that moment), and a digest whose
+slot fell before it is not sent. Null means no floor.
 
 ### 5.3 Work hours
 
@@ -650,8 +673,11 @@ doesn't know about leave or travel, and no admin manages it for them.
   permanent opt-out of every board email, and their missed weeks still count.
   Say so next to the checkbox.
 
-**Until this ships**, a lead who will be away hands their cards to a cover by
-making the cover the lead.
+**What is built.** The reminder job already honours the pause: it reads
+`remindersPausedUntil` and `remindersCoverId` and follows every rule above.
+What is not built is the way to set them, the profile form and
+`/api/profile/reminders`. **Until that ships**, a lead who will be away hands
+their cards to a cover by making the cover the lead.
 
 ### 5.6 Dry run, and switching reporting on
 
@@ -659,17 +685,23 @@ The first real run of the cron should not be the first time anyone sees what
 it sends.
 
 - **`?dryRun=1`** on the cron route (still behind `CRON_SECRET`) returns, as
-  JSON, every notice it would send now and to whom, and accepts an `at=`
-  timestamp to ask "what would go out Monday at 09:00?". It claims nothing
-  and sends nothing.
+  JSON, every notice it would send now: the kind, who it goes to by name, the
+  title, the one-line message and the email's lists. It claims nothing and
+  sends nothing. `&at=<ISO timestamp>` asks about another moment ("what goes
+  out Monday at 09:00?"). `at` is refused on a real run, so the job can't be
+  told what time it is and made to resend last week.
+- **A dry run includes workspaces whose reporting is still off**, shown as if
+  it were switched on at this moment. That is how the recipients are checked
+  before reporting is turned on.
 - **Reporting is off until someone switches it on.** A tenant with no
   `project_settings` row, or `reportingEnabled = false`, gets a board with no
   scheduled emails. This also keeps the E2E test workspace, which shares the
   database, from being emailed.
 - **Until the settings form exists**, the one settings row is inserted by a
-  short SQL snippet the owner runs once, with user ids looked up at the time.
-  Its template lives in the migration's comment block. It is the only
-  hand-entered data, and it is one row.
+  short SQL snippet the owner runs once, with user ids looked up at the time
+  (the template is at the bottom of migration 066). Switching reporting on is
+  a second statement that also sets `reportingSince` (the template is at the
+  bottom of migration 067). They are the only hand-entered data.
 
 ---
 
@@ -711,7 +743,13 @@ Everything the reporting rule needs, and nothing else. In build order:
 - [ ] Board page, card, drawer with history, "Move to…", loading / error /
       empty states
 - [ ] Weekly update form and past updates; "Update overdue" on the card
-- [ ] The cron: reminder, chase digest, escalation, weekly digest, dry run
+- [x] The cron: reminder, chase digest, escalation, weekly digest, dry run,
+      with an hourly entry in `vercel.json`. Reads the reminder pause too
+      (2026-12-14)
+- [x] Migration 067 written (`reportingSince`), run twice against a throwaway
+      local PostgreSQL 15 (2026-12-14)
+- [ ] Migration 067 pasted by the owner and verified by introspection. The
+      app runs without it: a missing `reportingSince` is read as no floor
 
 **Nothing links to the board yet.** The routes are live on `main` but no page
 or sidebar entry reaches them, so the feature is invisible until the board
@@ -742,14 +780,17 @@ Each ships when ready. None of them blocks the reporting rule.
 
 ### Launch checklist (not code)
 
-- Migration 066 pasted and verified.
+- Migrations 066 and 067 pasted and verified. (066 done 2026-12-14.)
+- `CRON_SECRET` is set in Vercel. Without it the reminder job refuses every
+  call, its own included.
 - Product lines and stage exit criteria entered on the settings page
   (section 8).
 - Accounts exist for every lead and contributor.
 - The settings row is in, with `reportingEnabled` still false.
 - The first cards are created (section 8).
 - A dry run for "Monday 09:00" and "Tuesday 09:00" shows the right people.
-- `reportingEnabled` set to true.
+- Reporting switched on with the statement at the bottom of migration 067,
+  which sets `reportingEnabled` and `reportingSince` together.
 - The how-to session happens before Wed 6 Jan.
 - Anas's cards have Raul as lead for January, unless the pause has shipped.
 - **Li has no account** (1.10).
@@ -919,17 +960,25 @@ behaviour in section 3.
 These are still open. Settle each one when the build reaches it, and write
 the answer back into the section it belongs to:
 
-**Reporting logic**
+**Reporting logic** (settled 2026-12-14, when the cron was built)
 
-- **`dueFor`, `firstDueFor` and "two in a row"** (5.2). Are the rules sound at
-  the edges: an update at exactly the deadline, a card reactivated mid-week,
-  a tenant that changes its deadline day?
-- **The cron** (5.2): hourly, a pure schedule function, claim before send,
-  no retry after a failed send, catch-up after a missed slot. Check the
-  unique key, and DST for tenants whose timezone has it.
-- **Digest emails**: a new template beside the existing notification
-  template, and whether `sendNotificationEmail` can carry it or needs a
-  sibling.
+- **`dueFor`, `firstDueFor` and "two in a row"**: tested at the edges in
+  `project-reminders.test.ts`. An update at exactly the deadline is on time.
+  A reactivated card gets a new first deadline. A tenant that moves its
+  deadline to another weekday keeps its earlier updates, because a deadline
+  is met by any update counted toward the week that ends on it.
+- **The cron**: hourly, a pure planner, claim before send, no retry after a
+  failed send, catch-up within the week. The claim's key is (tenant, kind,
+  date, recipient). Local times are worked out from calendar dates, so a
+  clock change does not move a deadline; a tenant timezone with DST is
+  covered by a test.
+- **Digest emails**: no sibling sender was needed. `notify()` and
+  `sendNotificationEmail` take optional sections, which only the email
+  template renders.
+- **Still open: `reportingSince` needs the settings route to set it.** Until
+  the reporting settings form exists (part B), it is set by hand with the
+  statement in migration 067. The form must set it on every false → true
+  change, and must refuse recipients who don't hold `project.view`.
 
 **Data model**
 

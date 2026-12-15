@@ -104,9 +104,13 @@ export async function loadProject(
   return data as ProjectRow;
 }
 
+/**
+ * `viewer` is whoever the list is for. The reminder job has no person to ask
+ * on behalf of and passes null, which will always mean every card.
+ */
 export async function listProjects(
   db: ScopedDb,
-  tenantUser: TenantUser,
+  viewer: TenantUser | null,
   options: { includeArchived?: boolean } = {}
 ): Promise<ProjectRow[]> {
   return selectAll<ProjectRow>((from, to) => {

@@ -3,6 +3,10 @@
     {
       "path": "/api/cron/approval-reminders",
       "schedule": "*/30 * * * *"
+    },
+    {
+      "path": "/api/cron/project-reminders",
+      "schedule": "5 * * * *"
     }
   ]
 }
