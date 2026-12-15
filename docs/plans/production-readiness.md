@@ -1,6 +1,6 @@
 # Production readiness — fixes from the 2026-12-14 audit
 
-**Started:** 2026-12-14 · **Status:** in progress. Done: items 3, 4, 5, 6, 7, 9, 11, 12 and 13, most of 1 and 10, and five of the nine splits in 8. Item 2 waits on a Supabase access token. Item 14 (end-to-end tests) is built and waits on a test account for its first run (see the end)
+**Started:** 2026-12-14 · **Status:** in progress. Done: items 3, 4, 5, 6, 7, 9, 11, 12 and 13, most of 1 and 10, and five of the nine splits in 8. Item 2 waits on a Supabase access token. Item 14 (end-to-end tests) passes against the live app; the nightly run waits on its four repository secrets (see the end)
 
 <!-- plan-metrics
 client-pages: 5
@@ -665,7 +665,7 @@ it is cursor-paged with append-on-scroll, which `useFetch` does not model.
 
 ## Priority 4: added after the audit
 
-### 14. End-to-end tests against production (built; the first run needs a test account)
+### 14. End-to-end tests against production (passing; the nightly run needs its secrets)
 
 This was an open question, not an audit finding. The owner answered it on
 2026-12-15: run them against production.
@@ -705,18 +705,32 @@ source:
   the test account, the settings, what a run leaves behind, and how to write a
   journey that does not rot the same way.
 
-**Not verified: the suite has still never run end to end.** Only the login
-selector was checked in a browser, because that page is public. Everything
-behind the login was repaired by reading the source. `checkout-metadata` and
-`share-link` still lean on loose selectors past the upload step and may need
-the same treatment. Expect the first real run to find more.
+**First run, 2026-12-15, against the live app in a test-only workspace: 11
+pass, 1 skipped.** Eight passed as repaired from the source. The other three
+failed on how they found things, not on the app:
 
-**Waiting on the owner:**
+- **The vault renders its list twice**, cards for a narrow screen and a table
+  for a wide one, with one hidden by CSS. `getByText(name).first()` found the
+  hidden copy. `vaultFile()` in `e2e/helpers.ts` takes the visible one.
+- **The file's actions button had no name.** The tests fell back to "the first
+  button that opens a menu", which is the account menu. The button, and the
+  two like it on the list's rows, now carry `aria-label="Actions for <name>"`,
+  so this one was a gap in the app too: a screen reader announced "button".
+- **`share-link` read the view count from a dialog that loads once**, when it
+  opens. It now closes and reopens the dialog, and checks the visit is listed.
 
-1. Register a workspace used only for testing, with a mailbox someone reads.
-2. Put its login in `.env.e2e.local`, so the suite can be run and repaired
-   locally first.
-3. Then add the four repository secrets, which switches the nightly run on.
+`invite-user` skips until `E2E_INVITE_EMAIL_BASE` names a mailbox someone
+controls, because the invitation is a real email.
+
+A `next dev` left running for hours answered every `/api/files/[id]` request
+with a 500 ("Jest worker encountered 2 child process exceptions"). If a local
+run hangs on the file panel's "Loading...", restart the dev server before
+reading anything into it.
+
+**Waiting on the owner:** add the four repository secrets
+(`E2E_BASE_URL`, `E2E_SUPABASE_PROJECT`, `E2E_EMAIL`, `E2E_PASSWORD`), which
+switches the nightly run on, then start the workflow by hand once to see it
+pass in CI. It has only run from a Windows machine so far.
 
 **Things to know:**
 
@@ -736,8 +750,8 @@ the same treatment. Expect the first real run to find more.
 Several agents share this working tree. Stage explicit paths and never
 `git add -A`.
 
-1. **Item 14**, once the test account exists: run the suite locally, fix what
-   the first run finds, then add the secrets.
+1. **Item 14**: the owner adds the four repository secrets; then start the
+   E2E workflow by hand and fix whatever differs on the CI runner.
 2. **Item 2**, once the owner has created an access token: prove the
    generator, measure, then go domain by domain. Rebasing over in-flight work
    is the main risk, so coordinate.
