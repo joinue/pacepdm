@@ -1,6 +1,6 @@
 # Production readiness — fixes from the 2026-12-14 audit
 
-**Started:** 2026-12-14 · **Status:** in progress. Done: items 5, 6, 9, 11, 12 and 13, most of 1, 3, 4 and 10, the docs half of 7, and four of the eight splits in 8. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
+**Started:** 2026-12-14 · **Status:** in progress. Done: items 5, 6, 9, 11, 12 and 13, most of 1, 3, 4 and 10, the docs half of 7, and five of the nine splits in 8. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
 
 <!-- plan-metrics
 client-pages: 5
@@ -385,20 +385,21 @@ stands, new features need to start in `src/features/`, or the move never gets
 cheaper. If it does not, retire the decision doc and the `deep-feature-import`
 lint rule. See the open questions.
 
-### 8. Split the oversized files (four done; four remain)
+### 8. Split the oversized files (five done; four remain)
 
 Files that do several jobs. Counts are from 2026-12-14:
 
-| File                                                                           | Lines     | Suggested seam                                                  |
-| ------------------------------------------------------------------------------ | --------- | --------------------------------------------------------------- |
-| ~~`src/lib/approval-engine.ts`~~                                               | ~~1,757~~ | **Done**, see below                                             |
-| `src/components/vault/file-detail-panel.tsx`                                   | 1,350     | one module per tab of the panel (hardening item 5)              |
-| `src/app/(dashboard)/boms/boms-view.tsx`                                       | 1,157     | list vs detail vs dialogs                                       |
-| ~~`src/app/(dashboard)/search/search-view.tsx`~~                               | ~~1,143~~ | **Done**, see below                                             |
-| ~~`src/lib/thumbnail.ts`~~                                                     | ~~1,028~~ | **Done**, see below                                             |
-| ~~`src/app/share/[token]/share-viewer-client.tsx`~~                            | ~~871~~   | **Done**, see below                                             |
-| `src/app/(dashboard)/lead-times/lead-times-view.tsx`                           | 856       | table vs edit flows                                             |
-| `src/app/api/parts/import/route.ts`, `src/app/api/boms/[bomId]/items/route.ts` | 836, 831  | move parsing and validation into `src/lib/`, keep handlers thin |
+| File                                                 | Lines     | Suggested seam                                                                              |
+| ---------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------- |
+| ~~`src/lib/approval-engine.ts`~~                     | ~~1,757~~ | **Done**, see below                                                                         |
+| `src/components/vault/file-detail-panel.tsx`         | 1,350     | one module per tab of the panel (hardening item 5)                                          |
+| `src/app/(dashboard)/boms/boms-view.tsx`             | 1,157     | list vs detail vs dialogs                                                                   |
+| ~~`src/app/(dashboard)/search/search-view.tsx`~~     | ~~1,143~~ | **Done**, see below                                                                         |
+| ~~`src/lib/thumbnail.ts`~~                           | ~~1,028~~ | **Done**, see below                                                                         |
+| ~~`src/app/share/[token]/share-viewer-client.tsx`~~  | ~~871~~   | **Done**, see below                                                                         |
+| `src/app/(dashboard)/lead-times/lead-times-view.tsx` | 856       | table vs edit flows                                                                         |
+| ~~`src/app/api/parts/import/route.ts`~~              | ~~836~~   | **Done**, see below                                                                         |
+| `src/app/api/boms/[bomId]/items/route.ts`            | 831       | do it with the `boms` route conversion (hardening item 1), which rewrites the same handlers |
 
 **Done 2026-12-14: the approval engine.** The code now lives in
 `src/lib/approvals/`, one file per operation, none over 450 lines:
@@ -429,12 +430,19 @@ highlighter and the empty state, moved to `search-results.tsx`, and the
 response types to `search-types.ts`. `search-view.tsx` keeps the query, the
 filters and the fetching, at about 700 lines. A pure move.
 
+**Done 2026-12-14: the parts import route.** Its CSV reading (the accepted
+column names, turning a row into a part, the warnings, the file limits) moved
+to `src/lib/parts-csv-import.ts`, beside `quickbooks-import.ts` and
+`bom-import.ts`. None of it touches the database. The route keeps the writes,
+at about 590 lines. A pure move.
+
 **What is left is a different kind of work.** `file-detail-panel.tsx`,
 `boms-view.tsx` and `lead-times-view.tsx` are each one large component whose
-parts share its state, and the two route files mix parsing with database
-writes. None of them can be cut along lines that already exist. Each needs
-sub-components or helpers designed, with props and tests, and that is a
-refactor to review on its own, not a move to verify by diff.
+parts share its state. None of them can be cut along lines that already
+exist. Each needs sub-components designed, with props and tests, and that is
+a refactor to review on its own, not a move to verify by diff. The BOM items
+route is still hand-rolled (no `withTenant`), so splitting it now would be
+redone when its domain is converted.
 
 How it was done, for the next split:
 
