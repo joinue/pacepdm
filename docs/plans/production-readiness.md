@@ -1,6 +1,6 @@
 # Production readiness — fixes from the 2026-12-14 audit
 
-**Started:** 2026-12-14 · **Status:** proposed; reviewed once (2026-12-14); waiting on owner decisions
+**Started:** 2026-12-14 · **Status:** in progress. Done: item 9. Items 2 and parts of 3 and 4 wait on owner decisions (see the end)
 
 <!-- plan-metrics
 client-pages: 10
@@ -463,23 +463,18 @@ Counts are from 2026-12-14:
 **Acceptance:** no non-test file in `src/` over about 800 lines without a
 written reason, and every split is a pure move.
 
-### 9. Repository hygiene (small)
+### ~~9. Repository hygiene~~ Done 2026-12-14
 
-- `MEMORY.md` at the repo root is tracked. It is a stray agent-memory index
-  that points to two files not in the repo. Remove it, if the owner agrees.
-- `package.json` `"name"` is `pace-pdm-temp`. Rename it to `pace-pdm`.
-- **Tests fail from a lowercase drive-letter path on Windows.** When the
-  working directory is `c:\Users\…`, **all 117 test files fail** with "Vitest
-  failed to find the runner". From `C:\Users\…` they all pass. Confirmed in one
-  shell: `cd /c/…` in Git Bash fails, `cd /C/…` passes. PowerShell normalises
-  the letter, so this mostly hits Git Bash and the shells AI agents run in,
-  which is how most automated test runs in this repo start.
+- The stray `MEMORY.md` at the repo root is removed, and the package is named
+  `pace-pdm`.
+- **Tests no longer fail from a lowercase drive-letter path on Windows.** From
+  `c:\Users\…` every test file used to fail with "Vitest failed to find the
+  runner"; from `C:\Users\…` they passed. `npm test`, `test:watch` and
+  `test:coverage` now go through [`run-vitest.mjs`](../../scripts/run-vitest.mjs),
+  which fixes the drive letter before starting Vitest.
 
-  Fix it, do not just document it: uppercasing the drive letter of the working
-  directory and then launching Vitest passes (tested). Add a small
-  `scripts/run-vitest.mjs` that does that, and point `test`, `test:watch` and
-  `test:coverage` at it. Passing `--root` with an uppercase path does _not_
-  fix it (also tested).
+  One thing to remember: **`npx vitest` directly still has the problem.** Use
+  the npm scripts, or `node scripts/run-vitest.mjs run <file>` for one file.
 
 ---
 
