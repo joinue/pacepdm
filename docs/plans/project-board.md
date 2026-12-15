@@ -2,7 +2,7 @@
 
 **Started:** 2026-12-14 · **Last updated:** 2026-12-15 · **Status:** owner
 decisions settled; the launch minimum is built: server side, reminder job,
-the board page and its settings page. Reviewed against the code on 14 Dec,
+the board page and its settings page, including the reporting settings form. Reviewed against the code on 14 Dec,
 which found the previous version wrong in two places; this version folds in
 the fixes. **Built straight to `main`** (owner's instruction). The board is
 reachable from the sidebar; reporting is still switched off. Section 6 has
@@ -409,7 +409,7 @@ and call `logAudit` on every mutation.
 | ------------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------- |
 | `/api/projects/[projectId]/comments`             | GET, POST                                                                    | `project.view`                  |
 | `/api/projects/[projectId]/comments/[commentId]` | PATCH, DELETE (own only, soft)                                               | `project.view`                  |
-| `/api/project-settings`                          | GET, PUT (`project.configure`); sets `reportingSince` on off→on; needs 067   | `project.configure`             |
+| `/api/project-settings`                          | GET, PUT. **Built 15 Dec.** Sets `reportingSince` on off→on                  | `project.configure`             |
 | `/api/profile/reminders`                         | GET, PUT `{ pausedUntil, coverId }`, own row only (5.5)                      | session                         |
 | `/api/projects/[projectId]/attachments`          | POST (max 5 per request; the change log's `ATTACHMENT_TYPES` and size limit) | `project.edit`                  |
 | `/api/projects/attachments/[attachmentId]`       | GET (signed URL), DELETE (soft: sets `deletedAt`; the blob stays)            | `project.view` / `project.edit` |
@@ -446,9 +446,9 @@ of them, not the lists.
   contributors; then attachments and the comment thread when those ship.
   Wrapped in `<ErrorBoundary>`.
 - **`/admin/projects`**: reorderable product lines and stages (rename, tone,
-  exit criteria, archive). Launch minimum. The reporting settings form
-  (switch, timezone, schedule, recipients) follows after launch; until then
-  that one row is set by SQL (5.6).
+  exit criteria, archive), and below them the reporting settings form: the
+  switch, timezone, working hours, the four weekly slots, grace, the
+  escalation threshold and the four recipient lists.
 - **Toolbar** (`DataToolbar`, after launch): search, "My projects", stage,
   health, built / sourced, "show archived".
 - **Profile page** (after launch): "Pause my board reminders until [date],
@@ -712,11 +712,13 @@ it sends.
   `project_settings` row, or `reportingEnabled = false`, gets a board with no
   scheduled emails. This also keeps the E2E test workspace, which shares the
   database, from being emailed.
-- **Until the settings form exists**, the one settings row is inserted by a
-  short SQL snippet the owner runs once, with user ids looked up at the time
-  (the template is at the bottom of migration 066). Switching reporting on is
-  a second statement that also sets `reportingSince` (the template is at the
-  bottom of migration 067). They are the only hand-entered data.
+- **Settings are entered on `/admin/projects`** (built 15 Dec), not by SQL.
+  The first save creates the workspace's row. Switching reporting on there
+  stamps `reportingSince`; saving again while it is on leaves the stamp
+  alone, and off-then-on restarts it. The route refuses to switch on without
+  a timezone, and refuses a recipient who is not an active member holding
+  `project.view`. The SQL templates at the bottom of migrations 066 and 067
+  still work and are now only a fallback.
 
 ---
 
@@ -767,18 +769,20 @@ Everything the reporting rule needs, and nothing else. In build order:
       (2026-12-14)
 - [x] Migration 067 written (`reportingSince`), run twice against a throwaway
       local PostgreSQL 15 (2026-12-14)
-- [ ] Migration 067 pasted by the owner and verified by introspection. The
-      app runs without it: a missing `reportingSince` is read as no floor
+- [x] Migration 067 pasted by the owner and verified against the live
+      database (2026-12-15): `project_settings.reportingSince` is there,
+      `timestamp with time zone`, nullable; the table has 22 columns and no
+      rows yet
 
 **The board is visible on `main` from 15 Dec** to everyone who holds
 `project.view`, with reporting switched off: no reminders, no "Update
-overdue", and the slip and Blocked alerts go to nobody until the settings row
-names someone.
+overdue", and the slip and Blocked alerts go to nobody until someone is put
+on the same-day alert list on the settings page.
 
 **Built, but not yet checked by a person in a browser.** The pages are
 covered by rendered tests (columns and order, the overdue mark, a refused
 move put back, the stage prompt, the deep link, the read-only view, the
-settings lists). Nobody has clicked through them signed in. Do that before
+settings lists, the reporting form). Nobody has clicked through them signed in. Do that before
 the how-to session: create a card, move it, post an update, open it from a
 notification link.
 
@@ -788,9 +792,9 @@ notification link.
   there is no button for it yet. Until there is, post a second update.
 - An archived card can be restored only from a link to it (a notification,
   or `/projects?project=<id>`). "Show archived" comes with the toolbar.
-- The reporting settings row is still set by SQL (5.6). Its route moved to
-  part B with the form, because switching reporting on writes
-  `reportingSince`, which needs migration 067 live.
+- The dry run (5.6) is still a request to the cron route with the secret,
+  not a button. The settings page shows what is saved, not what would be
+  sent.
 
 ### Phase 1, part B: after launch, in this order
 
@@ -798,8 +802,8 @@ Each ships when ready. None of them blocks the reporting rule.
 
 - [ ] Comments with @mentions (shared thread extracted first, in its own
       commit; the mentions filter)
-- [ ] `/api/project-settings` and the reporting settings form on
-      `/admin/projects` (after migration 067 is live)
+- [x] `/api/project-settings` and the reporting settings form on
+      `/admin/projects` (2026-12-15, brought forward once 067 was live)
 - [ ] "Correct this update" on your own update, before its deadline
 - [ ] Reminder pause on the profile page (5.5)
 - [ ] Attachments
@@ -818,17 +822,19 @@ Each ships when ready. None of them blocks the reporting rule.
 
 ### Launch checklist (not code)
 
-- Migrations 066 and 067 pasted and verified. (066 done 2026-12-14.)
+- Migrations 066 and 067 pasted and verified. (Done: 066 on 2026-12-14,
+  067 on 2026-12-15.)
 - `CRON_SECRET` is set in Vercel. Without it the reminder job refuses every
   call, its own included.
 - Product lines and stage exit criteria entered on the settings page
   (section 8).
 - Accounts exist for every lead and contributor.
-- The settings row is in, with `reportingEnabled` still false.
+- Reporting settings are saved on the settings page (timezone, schedule,
+  the four lists), with reporting still off.
 - The first cards are created (section 8).
 - A dry run for "Monday 09:00" and "Tuesday 09:00" shows the right people.
-- Reporting switched on with the statement at the bottom of migration 067,
-  which sets `reportingEnabled` and `reportingSince` together.
+- Reporting switched on from the settings page, which stamps
+  `reportingSince`.
 - The how-to session happens before Wed 6 Jan.
 - Anas's cards have Raul as lead for January, unless the pause has shipped.
 - **Li has no account** (1.10).

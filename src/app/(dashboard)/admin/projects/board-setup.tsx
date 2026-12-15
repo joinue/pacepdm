@@ -22,8 +22,10 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ToneBadge } from "@/components/projects/tone-badge";
 import { fetchJson, errorMessage } from "@/lib/api-client";
+import type { ReportingFormState } from "@/lib/projects";
 import type { BoardListItem } from "@/lib/project-store";
 import { ListItemDialog, type ListItemValues } from "./list-item-dialog";
+import { ReportingSettings } from "./reporting-settings";
 
 /**
  * The project board's two lists, side by side in one page because they are
@@ -70,15 +72,27 @@ const STAGES: ListConfig = {
   emptyDescription: "A card cannot be created without a stage. Add at least one.",
 };
 
-export function BoardSetup({ lines, stages }: { lines: BoardListItem[]; stages: BoardListItem[] }) {
+export function BoardSetup({
+  lines,
+  stages,
+  reporting,
+  people,
+}: {
+  lines: BoardListItem[];
+  stages: BoardListItem[];
+  reporting: ReportingFormState;
+  /** People who can see the board: the only ones a reporting list can name. */
+  people: Array<{ id: string; fullName: string | null }>;
+}) {
   return (
     <PageContainer width="medium">
       <PageHeader
         title="Project Board Setup"
-        description="The columns and stages of the project board."
+        description="The columns and stages of the project board, and its weekly reporting."
       />
       <BoardList config={LINES} initial={lines} />
       <BoardList config={STAGES} initial={stages} />
+      <ReportingSettings initial={reporting} people={people} />
     </PageContainer>
   );
 }

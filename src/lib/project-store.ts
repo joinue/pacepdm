@@ -33,11 +33,15 @@ import {
   isProjectTone,
   type ProjectChangeKind,
   type ProjectHealth,
+  type ReportingFormState,
+  type ReportingFormValues,
 } from "@/lib/projects";
 import {
   addDays,
   firstDueFor,
+  isTimeZone,
   latestPassedDeadline,
+  minutesOf,
   reportingSettingsFrom,
   scheduleFrom,
   updateOverdue,
@@ -209,6 +213,162 @@ export async function loadSettings(db: ScopedDb): Promise<BoardSettings> {
 /** The first deadline for a card that starts, or restarts, reporting now. */
 export async function restartReporting(db: ScopedDb): Promise<string> {
   return firstDueFor(new Date(), (await loadSettings(db)).schedule);
+}
+
+const clock = (minutes: number) =>
+  `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+
+/**
+ * The reporting settings as the settings form shows them: what is stored,
+ * with the default for anything that is not. A workspace with no row yet sees
+ * the defaults it would get, with reporting off and no timezone chosen.
+ */
+export async function loadReportingForm(db: ScopedDb): Promise<ReportingFormState> {
+  const { data, error } = await db.from("project_settings").select("*").maybeSingle();
+  if (error) throw new Error(`Could not load the board's settings: ${error.message}`);
+  const row = (data ?? null) as Record<string, unknown> | null;
+  const settings = reportingSettingsFrom(row);
+  return {
+    reportingEnabled: row?.reportingEnabled === true,
+    reportingSince: settings.reportingSince?.toISOString() ?? null,
+    timezone: isTimeZone(row?.timezone) ? row.timezone : "",
+    updateDueDow: settings.updateDueDow,
+    updateDueTime: clock(settings.updateDueMinutes),
+    workdayStart: clock(settings.workdayStartMinutes),
+    workdayEnd: clock(settings.workdayEndMinutes),
+    leadReminderDow: settings.leadReminderDow,
+    leadReminderTime: clock(settings.leadReminderMinutes),
+    chaseDow: settings.chaseDow,
+    chaseTime: clock(settings.chaseMinutes),
+    digestDow: settings.digestDow,
+    digestTime: clock(settings.digestMinutes),
+    newCardGraceDays: settings.newCardGraceDays,
+    missedWeeksToEscalate: settings.missedWeeksToEscalate,
+    chaseUserIds: settings.chaseUserIds,
+    escalateUserIds: settings.escalateUserIds,
+    alertUserIds: idList(row?.alertUserIds),
+    digestUserIds: settings.digestUserIds,
+  };
+}
+
+const RECIPIENT_LISTS = [
+  ["chaseUserIds", "the chase list"],
+  ["escalateUserIds", "the escalation list"],
+  ["alertUserIds", "the same-day alert list"],
+  ["digestUserIds", "the weekly digest list"],
+] as const;
+
+/**
+ * Save the reporting settings, creating the workspace's row the first time.
+ *
+ * Two things here are rules rather than plumbing:
+ *
+ *   - Switching reporting on stamps `reportingSince`. The clock starts there
+ *     for every card, so a board that was filled in over a month is not told
+ *     on day one that every card has missed four deadlines. Saving again while
+ *     it is on leaves the stamp alone; switching it off and on restarts it.
+ *   - Everyone on a recipient list must be able to see the board. A list
+ *     emails card names, and the board is kept inside the people who hold
+ *     `project.view`.
+ */
+export async function saveReportingForm(
+  db: ScopedDb,
+  actor: TenantUser,
+  values: ReportingFormValues
+): Promise<ReportingFormState> {
+  const timezone = values.timezone.trim();
+  if (timezone && !isTimeZone(timezone)) {
+    throw badRequest(
+      `"${timezone}" is not a timezone this server knows. Use a name like America/Phoenix.`,
+      { field: "timezone" }
+    );
+  }
+  if (values.reportingEnabled && !timezone) {
+    throw badRequest("Choose a timezone before switching reporting on.", { field: "timezone" });
+  }
+  const start = minutesOf(values.workdayStart);
+  const end = minutesOf(values.workdayEnd);
+  if (start === null || end === null || start >= end) {
+    throw badRequest("Working hours must end after they start.", { field: "workdayEnd" });
+  }
+
+  const eligible = new Set((await eligiblePeople(db)).map((person) => person.id));
+  const lists: Record<string, string[]> = {};
+  for (const [key, name] of RECIPIENT_LISTS) {
+    const ids = [...new Set(values[key])];
+    const refused = ids.filter((id) => !eligible.has(id));
+    if (refused.length > 0) {
+      throw badRequest(
+        `Everyone on ${name} must be an active member of this workspace who can see the project board.`,
+        { field: key, notEligible: refused }
+      );
+    }
+    lists[key] = ids;
+  }
+
+  const { data: existing, error: readError } = await db
+    .from("project_settings")
+    .select("*")
+    .maybeSingle();
+  if (readError) throw new Error(`Could not load the board's settings: ${readError.message}`);
+  const before = (existing ?? null) as Record<string, unknown> | null;
+  const wasOn = before?.reportingEnabled === true;
+  const turningOn = values.reportingEnabled && !wasOn;
+
+  const now = new Date().toISOString();
+  const row: Record<string, unknown> = {
+    reportingEnabled: values.reportingEnabled,
+    timezone: timezone || null,
+    updateDueDow: values.updateDueDow,
+    updateDueTime: values.updateDueTime,
+    workdayStart: values.workdayStart,
+    workdayEnd: values.workdayEnd,
+    leadReminderDow: values.leadReminderDow,
+    leadReminderTime: values.leadReminderTime,
+    chaseDow: values.chaseDow,
+    chaseTime: values.chaseTime,
+    digestDow: values.digestDow,
+    digestTime: values.digestTime,
+    newCardGraceDays: values.newCardGraceDays,
+    missedWeeksToEscalate: values.missedWeeksToEscalate,
+    ...lists,
+    updatedAt: now,
+  };
+  if (turningOn) row.reportingSince = now;
+
+  const update = async () => {
+    const { error } = await db.from("project_settings").update(row);
+    return error;
+  };
+  const insert = async () => {
+    const { error } = await db.from("project_settings").insert({ ...row, createdAt: now });
+    return error;
+  };
+  let failure = before ? await update() : await insert();
+  // Two people saving a workspace's first settings at once: the second finds
+  // the row the first just made.
+  if (failure?.code === "23505") failure = await update();
+  if (failure) throw new Error(`Could not save the board's settings: ${failure.message}`);
+
+  await logAudit({
+    tenantId: db.tenantId,
+    userId: actor.id,
+    action: turningOn
+      ? "projectsettings.reporting_on"
+      : wasOn && !values.reportingEnabled
+        ? "projectsettings.reporting_off"
+        : "projectsettings.edit",
+    entityType: "project_settings",
+    entityId: db.tenantId,
+    details: {
+      reportingEnabled: values.reportingEnabled,
+      timezone: timezone || null,
+      updateDue: `${values.updateDueDow} ${values.updateDueTime}`,
+      recipients: Object.fromEntries(Object.entries(lists).map(([key, ids]) => [key, ids.length])),
+    },
+  });
+
+  return loadReportingForm(db);
 }
 
 /**

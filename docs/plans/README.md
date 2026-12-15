@@ -37,4 +37,4 @@ Available metrics live in `METRICS` at the top of [`../../scripts/lint-plans.mjs
 | [`sales-visibility.md`](sales-visibility.md)         | Lead times built; the change log designed, not built                                                  |
 | [`functional-audit.md`](functional-audit.md)         | Third pass: Stages 1–2 done in code; Stage 3 in progress                                              |
 | [`production-readiness.md`](production-readiness.md) | In progress — most of it built; DB types wait on an access token, the first E2E run on a test account |
-| [`project-board.md`](project-board.md)               | Launch minimum built: board and settings pages; reporting off                                         |
+| [`project-board.md`](project-board.md)               | Launch minimum built, with the reporting form; reporting off                                          |

@@ -160,3 +160,58 @@ export const PROJECT_TONE_LABELS: Record<ProjectTone, string> = {
 export function toneOf(value: string | null | undefined): ProjectTone {
   return value && isProjectTone(value) ? value : "muted";
 }
+
+/** Day names, indexed as the schedule stores a day: 0 is Sunday. */
+export const WEEKDAYS = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+] as const;
+
+/** The most days a new card can be given before its first deadline counts. */
+export const GRACE_DAYS_MAX = 14;
+
+/** The most missed deadlines in a row a workspace can wait for before escalating. */
+export const ESCALATE_WEEKS_MAX = 8;
+
+/**
+ * The board's reporting settings, as the settings form reads and writes them.
+ * Times are 24-hour "HH:MM" on the workspace's own clock; days are 0 (Sunday)
+ * to 6. An empty timezone means none has been chosen, and reporting cannot be
+ * switched on without one.
+ */
+export interface ReportingFormValues {
+  reportingEnabled: boolean;
+  timezone: string;
+  /** When the weekly update is due. */
+  updateDueDow: number;
+  updateDueTime: string;
+  /** Scheduled notices go out only on weekdays between these. */
+  workdayStart: string;
+  workdayEnd: string;
+  /** When a lead with a late card is reminded. */
+  leadReminderDow: number;
+  leadReminderTime: string;
+  /** When the chase list hears what is still missing. */
+  chaseDow: number;
+  chaseTime: string;
+  /** When the weekly digest goes out. */
+  digestDow: number;
+  digestTime: string;
+  newCardGraceDays: number;
+  missedWeeksToEscalate: number;
+  chaseUserIds: string[];
+  escalateUserIds: string[];
+  /** Told the same day about a slipped date or a blocked card. */
+  alertUserIds: string[];
+  digestUserIds: string[];
+}
+
+/** The settings as stored, plus when reporting was last switched on. */
+export interface ReportingFormState extends ReportingFormValues {
+  reportingSince: string | null;
+}
