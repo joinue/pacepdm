@@ -1,4 +1,5 @@
 import { test, expect, type APIRequestContext } from "@playwright/test";
+import { uploadTextFile } from "./helpers";
 
 /**
  * Checkout / metadata-edit / checkin flow.
@@ -28,23 +29,7 @@ test.describe("Checkout / metadata / checkin", () => {
 
     // Upload a fresh file we own. We can't reuse a fixture file — other
     // runs may have left it checked out, deleted, or transitioned.
-    await page.goto("/vault");
-    await expect(page.locator('[data-testid="vault-toolbar"], h2').first()).toBeVisible({
-      timeout: 15000,
-    });
-
-    await page.getByRole("button", { name: /upload/i }).click();
-    await expect(page.getByText(/upload file/i).first()).toBeVisible();
-
-    const fileInput = page.locator('input[type="file"]').first();
-    await fileInput.setInputFiles({
-      name: fileName,
-      mimeType: "text/plain",
-      buffer: Buffer.from("checkout test file"),
-    });
-    await expect(page.getByText(fileName)).toBeVisible();
-    await page.getByRole("button", { name: "Upload" }).click();
-    await expect(page.getByText(/uploaded/i)).toBeVisible({ timeout: 15000 });
+    await uploadTextFile(page, fileName, "checkout test file");
 
     // Open the detail panel by clicking the file row.
     await page.getByText(fileName).first().click();

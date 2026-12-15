@@ -1,7 +1,20 @@
 import { defineConfig, devices } from "@playwright/test";
+import fs from "fs";
 import path from "path";
+import { parse } from "dotenv";
 
 const authFile = path.join(__dirname, "e2e", ".auth", "user.json");
+
+// A local run reads its settings from .env.e2e.local, which git ignores, so
+// the test account's password is never typed into a shell or its history.
+// Anything already in the environment wins, which is how CI passes them.
+// Next.js does not load this file, so nothing here reaches the app.
+const localSettings = path.join(__dirname, ".env.e2e.local");
+if (fs.existsSync(localSettings)) {
+  for (const [key, value] of Object.entries(parse(fs.readFileSync(localSettings)))) {
+    if (key.startsWith("E2E_") && process.env[key] === undefined) process.env[key] = value;
+  }
+}
 
 export default defineConfig({
   testDir: "./e2e",
@@ -11,7 +24,8 @@ export default defineConfig({
   fullyParallel: false,
   retries: 0,
   workers: 1,
-  reporter: "list",
+  // In CI, also annotate the run with each failure.
+  reporter: process.env.CI ? [["list"], ["github"]] : "list",
   use: {
     baseURL: process.env.E2E_BASE_URL || "http://localhost:3000",
     trace: "on-first-retry",

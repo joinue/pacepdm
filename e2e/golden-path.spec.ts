@@ -1,97 +1,106 @@
 import { test, expect } from "@playwright/test";
+import { uploadTextFile } from "./helpers";
+
+/**
+ * One pass through what a new workspace does first: make a part, put a file
+ * in the vault, start a BOM, raise an ECO.
+ *
+ * Every run creates its own records and nothing removes them, so each name
+ * carries the run's timestamp. A fixed name fails the second run: file names
+ * and BOM names are unique within a workspace, and a part or an ECO that is
+ * there twice makes `getByText` match two elements.
+ *
+ * Locators are scoped to the open dialog and matched exactly where the page
+ * has a near-duplicate. The "New Part" button and the "New Part" dialog title
+ * are both on screen at once, and a role name matches as a case-insensitive
+ * substring unless told otherwise.
+ */
+const run = Date.now();
 
 test.describe("Golden path", () => {
-  test("dashboard loads with getting-started checklist", async ({ page }) => {
+  test("dashboard loads", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByText("Dashboard")).toBeVisible();
-    await expect(page.getByText("Welcome back")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
   });
 
   test("create a part", async ({ page }) => {
+    const name = `E2E Housing ${run}`;
+
     await page.goto("/parts");
-    await expect(page.getByText("Parts Library")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Parts Library" })).toBeVisible({
+      timeout: 10000,
+    });
 
     await page.getByRole("button", { name: "New Part" }).click();
-    await expect(page.getByText("New Part")).toBeVisible();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("heading", { name: "New Part" })).toBeVisible();
 
-    // Fill the form
-    await page.getByLabel("Name").fill("E2E Test Housing");
-    await page.getByLabel("Description").fill("Created by E2E test");
+    await dialog.getByLabel("Name", { exact: true }).fill(name);
+    await dialog.getByLabel("Description", { exact: true }).fill("Created by the E2E suite");
+    await dialog.getByRole("button", { name: "Create Part" }).click();
 
-    await page.getByRole("button", { name: "Create Part" }).click();
-
-    // Should see success toast and the part in the list
-    await expect(page.getByText("Part created")).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText("E2E Test Housing")).toBeVisible();
+    await expect(page.getByText("Part created", { exact: true })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText(name).first()).toBeVisible();
   });
 
   test("upload a file to the vault", async ({ page }) => {
-    await page.goto("/vault");
+    const fileName = `e2e-golden-${run}.txt`;
 
-    // Wait for the vault to load
-    await expect(page.locator('[data-testid="vault-toolbar"], h2')).toBeVisible({ timeout: 10000 });
+    await uploadTextFile(page, fileName, "E2E test file content");
 
-    await page.getByRole("button", { name: /upload/i }).click();
-    await expect(page.getByText("Upload File")).toBeVisible();
-
-    // Create a small test file in memory and upload it
-    const fileInput = page.locator('input[type="file"]').first();
-    await fileInput.setInputFiles({
-      name: "e2e-test-file.txt",
-      mimeType: "text/plain",
-      buffer: Buffer.from("E2E test file content"),
-    });
-
-    await expect(page.getByText("e2e-test-file.txt")).toBeVisible();
-    await page.getByRole("button", { name: "Upload" }).click();
-
-    await expect(page.getByText("uploaded")).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText(fileName).first()).toBeVisible();
   });
 
   test("create a BOM", async ({ page }) => {
+    const name = `E2E Assembly ${run}`;
+
     await page.goto("/boms");
+    await page.getByRole("button", { name: "New BOM" }).click();
 
-    await page.getByRole("button", { name: /new bom/i }).click();
-    await expect(page.getByText(/new bom|create bom/i)).toBeVisible();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByRole("heading", { name: "New Bill of Materials" })).toBeVisible();
 
-    await page.getByLabel("Name").fill("E2E Test Assembly BOM");
+    await dialog.getByLabel("Name", { exact: true }).fill(name);
+    await dialog.getByRole("button", { name: "Create BOM" }).click();
 
-    await page.getByRole("button", { name: /create/i }).click();
-
-    await expect(page.getByText(/created|success/i)).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText("BOM created", { exact: true })).toBeVisible({ timeout: 10000 });
   });
 
   test("create an ECO", async ({ page }) => {
+    const title = `E2E Change ${run}`;
+
     await page.goto("/ecos");
+    await page.getByRole("button", { name: "New ECO" }).click();
 
-    await page.getByRole("button", { name: /new eco/i }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(
+      dialog.getByRole("heading", { name: "New Engineering Change Order" })
+    ).toBeVisible();
 
-    await page.getByLabel("Title").fill("E2E Test Change Order");
-    await page.getByLabel("Description").fill("Created by Playwright E2E test");
+    await dialog.getByLabel("Title", { exact: true }).fill(title);
+    await dialog.getByLabel("Description", { exact: true }).fill("Created by the E2E suite");
+    await dialog.getByRole("button", { name: "Create ECO" }).click();
 
-    await page.getByRole("button", { name: /create/i }).click();
-
-    await expect(page.getByText(/created|success/i)).toBeVisible({ timeout: 10000 });
-    await expect(page.getByText("E2E Test Change Order")).toBeVisible();
+    await expect(page.getByText("ECO created", { exact: true })).toBeVisible({ timeout: 10000 });
+    await expect(page.getByText(title).first()).toBeVisible();
   });
 
   test("navigate all main sections", async ({ page }) => {
-    // Verify every sidebar link resolves without error
+    // Every page's own <h1>. If a page crashes, its heading never appears.
     const sections = [
       { path: "/", heading: "Dashboard" },
       { path: "/vault", heading: /vault/i },
       { path: "/parts", heading: "Parts Library" },
-      { path: "/boms", heading: /bom/i },
-      { path: "/ecos", heading: /eco|engineering change/i },
-      { path: "/approvals", heading: /approval/i },
+      { path: "/boms", heading: "Bill of Materials" },
+      { path: "/ecos", heading: "Engineering Change Orders" },
+      { path: "/approvals", heading: "Approvals" },
     ];
 
     for (const { path, heading } of sections) {
       await page.goto(path);
-      await expect(page.getByRole("heading", { name: heading }).first()).toBeVisible({
+      await expect(page.getByRole("heading", { name: heading, level: 1 }).first()).toBeVisible({
         timeout: 10000,
       });
-      // No uncaught errors — if a page crashes, Playwright will fail
     }
   });
 });

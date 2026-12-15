@@ -1,4 +1,5 @@
-import { test, expect, type Page } from "@playwright/test";
+import { test, expect } from "@playwright/test";
+import { uploadTextFile } from "./helpers";
 
 /**
  * Share-link end-to-end.
@@ -104,21 +105,3 @@ test.describe("Share link", () => {
     }).toPass({ timeout: 15000 });
   });
 });
-
-async function uploadTextFile(page: Page, name: string, body: string) {
-  await page.goto("/vault");
-  await expect(page.locator('[data-testid="vault-toolbar"], h2').first()).toBeVisible({
-    timeout: 15000,
-  });
-  await page.getByRole("button", { name: /upload/i }).click();
-  await expect(page.getByText(/upload file/i).first()).toBeVisible();
-  const fileInput = page.locator('input[type="file"]').first();
-  await fileInput.setInputFiles({
-    name,
-    mimeType: "text/plain",
-    buffer: Buffer.from(body),
-  });
-  await expect(page.getByText(name)).toBeVisible();
-  await page.getByRole("button", { name: "Upload" }).click();
-  await expect(page.getByText(/uploaded/i)).toBeVisible({ timeout: 15000 });
-}

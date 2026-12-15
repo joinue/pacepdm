@@ -45,7 +45,7 @@ test.describe("ECO release flow", () => {
     await page.getByLabel("Title").fill(title);
     await page.getByLabel("Description").fill("E2E ECO release smoke test");
 
-    await page.getByRole("button", { name: /^create$/i }).click();
+    await page.getByRole("button", { name: "Create ECO" }).click();
     await expect(page.getByText(/eco created/i)).toBeVisible({ timeout: 10000 });
 
     // After creation the ECOs view auto-selects the new ECO. The status

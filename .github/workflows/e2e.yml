@@ -1,0 +1,93 @@
+name: E2E
+
+# The Playwright journeys in e2e/, run against the deployed production app.
+#
+# There is one Supabase project, by decision, so there is no staging to point
+# these at. What keeps a run safe is where its data lands: everything the suite
+# creates belongs to the workspace of the E2E_EMAIL account, which must be the
+# Admin of a workspace used for nothing else. Tenant isolation keeps the rest
+# out. See e2e/global-setup.ts and docs/decisions/testing-strategy.md.
+#
+# It tests what is deployed, not what was just pushed, so it runs nightly and
+# on demand instead of on every push. It needs four repository secrets
+# (Settings > Secrets and variables > Actions):
+#
+#   E2E_BASE_URL          the production app, e.g. https://app.example.com
+#   E2E_SUPABASE_PROJECT  the Supabase project ref, to confirm where it writes
+#   E2E_EMAIL             the test workspace's Admin
+#   E2E_PASSWORD
+#
+# and optionally E2E_INVITE_EMAIL_BASE, a mailbox someone reads. Without it the
+# invitation test skips, because it sends a real email.
+#
+# Until the four are set, the nightly run says it is not configured and passes,
+# and a run started by hand fails: whoever pressed the button expected a test.
+#
+# This repository is public, so the job uploads no screenshots or traces. The
+# log is the record.
+
+on:
+  schedule:
+    - cron: "23 8 * * *"
+  workflow_dispatch:
+
+concurrency:
+  group: e2e
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      E2E_BASE_URL: ${{ secrets.E2E_BASE_URL }}
+      E2E_SUPABASE_PROJECT: ${{ secrets.E2E_SUPABASE_PROJECT }}
+      E2E_EMAIL: ${{ secrets.E2E_EMAIL }}
+      E2E_PASSWORD: ${{ secrets.E2E_PASSWORD }}
+      E2E_INVITE_EMAIL_BASE: ${{ secrets.E2E_INVITE_EMAIL_BASE }}
+    steps:
+      - name: Configured?
+        id: configured
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          missing=""
+          for name in E2E_BASE_URL E2E_SUPABASE_PROJECT E2E_EMAIL E2E_PASSWORD; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -z "$missing" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "ready=false" >> "$GITHUB_OUTPUT"
+          echo "::warning title=E2E not configured::Missing repository secret(s):$missing. Nothing was tested."
+          {
+            echo "### E2E not configured"
+            echo "Missing repository secret(s):$missing. Nothing was tested."
+            echo "The comment at the top of .github/workflows/e2e.yml lists what to set."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$EVENT" = "workflow_dispatch" ]; then exit 1; fi
+
+      - uses: actions/checkout@v4
+        if: steps.configured.outputs.ready == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.configured.outputs.ready == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install
+        if: steps.configured.outputs.ready == 'true'
+        run: npm ci
+
+      - name: Install the browser
+        if: steps.configured.outputs.ready == 'true'
+        run: npx playwright install --with-deps chromium
+
+      - name: Run the journeys
+        if: steps.configured.outputs.ready == 'true'
+        run: npm run e2e

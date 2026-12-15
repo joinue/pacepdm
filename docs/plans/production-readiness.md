@@ -1,6 +1,6 @@
 # Production readiness — fixes from the 2026-12-14 audit
 
-**Started:** 2026-12-14 · **Status:** in progress. Done: items 5, 6, 9, 11, 12 and 13, most of 1, 3, 4 and 10, the docs half of 7, and five of the nine splits in 8. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
+**Started:** 2026-12-14 · **Status:** in progress. Done: items 3, 4, 5, 6, 7, 9, 11, 12 and 13, most of 1 and 10, and five of the nine splits in 8. Item 2 waits on a Supabase access token. Item 14 (end-to-end tests) is built and waits on a test account for its first run (see the end)
 
 <!-- plan-metrics
 client-pages: 5
@@ -339,8 +339,7 @@ Two things to know:
 - **24 is supported until April 2028.** Moving to 26 is the same three edits
   (`engines`, `.nvmrc`, `@types/node`) with the suite run under 26 first.
 
-**Not included:** Playwright in CI. It needs a database, and the only database
-is production (open questions).
+**Not included:** Playwright. It is item 14.
 
 ### ~~5. `sharp` is used but not declared~~ Done 2026-12-14
 
@@ -650,24 +649,89 @@ it is cursor-paged with append-on-scroll, which `useFetch` does not model.
 
 ---
 
-## Suggested order
+## Priority 4: added after the audit
+
+### 14. End-to-end tests against production (built; the first run needs a test account)
+
+This was an open question, not an audit finding. The owner answered it on
+2026-12-15: run them against production.
+
+**The suite had never been able to run.** `e2e/auth.setup.ts` clicked
+`getByRole("button", { name: "Sign In" })`. A role name matches as a
+case-insensitive substring, and the login page has had a "Sign in with SSO"
+button since 2026-04-14, three days before the suite was scaffolded. Checked in
+a browser against the local login page: the selector matches two buttons and
+Playwright refuses to click either. Every other test depends on that login.
+
+Reading the specs against the screens turned up more, all fixed from the
+source:
+
+- **`golden-path` used fixed names.** File names and BOM names are unique in a
+  workspace, so a second run could not pass. It also looked for "Welcome back",
+  which the dashboard stopped showing on 2026-08-04, and for a heading matching
+  `/bom/i` on a page titled "Bill of Materials". It is rewritten: names carry
+  the run's timestamp and locators are scoped to the open dialog.
+- **Three specs waited for `data-testid="vault-toolbar"`**, which the toolbar
+  no longer has. The upload steps are now one helper, `e2e/helpers.ts`.
+- **`eco-release` clicked a button named exactly "Create".** It is "Create
+  ECO".
+- **The BOM and ECO creation dialogs had labels that were not attached to
+  their inputs.** `getByLabel` could not find Name, Title or Description, and
+  a screen reader announced unnamed text boxes. Fixed in the components, with a
+  test file for each dialog. All six new tests failed before the fix.
+
+**What was built:**
+
+- **`.github/workflows/e2e.yml`**: nightly and on demand, against the deployed
+  app. It needs four repository secrets. Until they exist the nightly run says
+  "not configured" and passes, and a run started by hand fails.
+- **`playwright.config.ts`** reads `E2E_*` from `.env.e2e.local` for local
+  runs, so the test password is never typed into a shell.
+- **[`testing-strategy.md`](../decisions/testing-strategy.md)** has the rules:
+  the test account, the settings, what a run leaves behind, and how to write a
+  journey that does not rot the same way.
+
+**Not verified: the suite has still never run end to end.** Only the login
+selector was checked in a browser, because that page is public. Everything
+behind the login was repaired by reading the source. `checkout-metadata` and
+`share-link` still lean on loose selectors past the upload step and may need
+the same treatment. Expect the first real run to find more.
+
+**Waiting on the owner:**
+
+1. Register a workspace used only for testing, with a mailbox someone reads.
+2. Put its login in `.env.e2e.local`, so the suite can be run and repaired
+   locally first.
+3. Then add the four repository secrets, which switches the nightly run on.
+
+**Things to know:**
+
+- The repository is public, so the job uploads no screenshots or traces.
+- Nothing cleans up. Each run leaves one part, one BOM, two ECOs, three small
+  files and a share link in the test workspace.
+- There is an alternative that writes nothing to production and could gate
+  every push: start a local Supabase stack inside the CI job and replay the
+  migrations onto it. Not built. Replaying every hand-applied migration onto an
+  empty database has never been tried, and a second database was declined on
+  2026-08-06.
+
+---
+
+## What is left
 
 Several agents share this working tree. Stage explicit paths and never
 `git add -A`.
 
-1. **Item 1, Step 0 and A1.** Measure in production, and close the silent
-   path. Both are small and neither waits on a decision.
-2. **Item 7** (docs), any time.
-3. **Items 5, 9, 4, in that order, one at a time.** All three edit
-   `package.json`. Item 9's test runner fix comes before item 4 so the CI
-   change is tested with a working local suite.
-4. **Item 3** (error reporting), once the owner has picked a tracker. Then
-   **item 6** (env), which hooks into `register()`.
-5. **The rest of item 1**, then **item 8** for the engine split.
-6. **Item 2**, once the owner has created an access token: prove the
+1. **Item 14**, once the test account exists: run the suite locally, fix what
+   the first run finds, then add the secrets.
+2. **Item 2**, once the owner has created an access token: prove the
    generator, measure, then go domain by domain. Rebasing over in-flight work
    is the main risk, so coordinate.
-7. **Items 10–13**, one page at a time, at any point.
+3. **Item 8**, the four files left. Three need sub-components designed, and
+   the BOM items route goes with its conversion to the wrapper.
+4. **Item 10**, profile and the four admin pages, when one is next touched.
+5. **Item 1's deferred half**, only if `npm run probe:outcomes` starts
+   reporting approvals that did not apply.
 
 ## Open questions for the owner
 
@@ -675,6 +739,5 @@ Several agents share this working tree. Stage explicit paths and never
   token. Will you create one, kept in local env only?
 - **Item 1B:** is an atomic ECO completion function worth a migration now, or
   is the recorded outcome plus reapply (A2–A4) enough at current volume?
-- **E2E in CI:** run Playwright against the Joinue tenant on production,
-  nightly or on demand, or keep it manual? A second database was declined on
-  2026-08-06; this is one of the costs of that decision.
+- **Observability Plus (item 3):** without it, Vercel keeps a day of logs on Pro and
+  alerts nobody. Worth turning on?
