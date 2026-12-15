@@ -85,8 +85,9 @@ export function CreateEcoDialog({ open, onOpenChange, onCreated }: CreateEcoDial
         <form onSubmit={handleSubmit}>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label>Title</Label>
+              <Label htmlFor="eco-title">Title</Label>
               <Input
+                id="eco-title"
                 value={form.title}
                 onChange={(e) => setField("title", e.target.value)}
                 placeholder="e.g., Update Housing Assembly tolerance"
@@ -94,8 +95,9 @@ export function CreateEcoDialog({ open, onOpenChange, onCreated }: CreateEcoDial
               />
             </div>
             <div className="space-y-2">
-              <Label>Description</Label>
+              <Label htmlFor="eco-description">Description</Label>
               <Textarea
+                id="eco-description"
                 value={form.description}
                 onChange={(e) => setField("description", e.target.value)}
                 placeholder="Describe the change and the reason for it..."

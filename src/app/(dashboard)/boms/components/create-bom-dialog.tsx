@@ -76,8 +76,9 @@ export function CreateBomDialog({ open, onOpenChange, onCreated }: CreateBomDial
         <form onSubmit={handleSubmit}>
           <div className="py-4">
             <div className="space-y-2">
-              <Label>Name</Label>
+              <Label htmlFor="bom-name">Name</Label>
               <Input
+                id="bom-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="e.g., Motor Assembly BOM"

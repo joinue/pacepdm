@@ -10,7 +10,7 @@ raw-fetch: 30
 generic-error-toast: 4
 swallowed-error: 6
 token-violations: 6
-component-tests: 24-->
+component-tests: 26-->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them from
 > the codebase and fails the build if this plan has drifted. If it fails, fix the
