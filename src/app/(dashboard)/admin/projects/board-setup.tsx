@@ -1,9 +1,10 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, Archive, Pencil, Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ArrowDown, ArrowUp, Archive, Pencil, Plus, SquareKanban } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -28,9 +29,13 @@ import { ListItemDialog, type ListItemValues } from "./list-item-dialog";
 import { ReportingSettings } from "./reporting-settings";
 
 /**
- * The project board's two lists, side by side in one page because they are
- * edited the same way: named, coloured, ordered, and archived rather than
- * deleted.
+ * What the project board is built from: its two lists, edited the same way
+ * (named, coloured, ordered, and archived rather than deleted), and below
+ * them its weekly reporting.
+ *
+ * The page uses the full width of the shell, with the two lists beside each
+ * other, and a list row is one line unless it has exit criteria to show.
+ * Nothing is cut short to fit: a long name or a long criterion wraps.
  *
  * Nothing here is specific to one company. A workspace types in its own
  * product lines; stages start as the five every workspace is given.
@@ -54,10 +59,10 @@ const LINES: ListConfig = {
   listKey: "lines",
   title: "Product lines",
   noun: "product line",
-  description: "The board's columns, left to right. A card stays in its line from start to finish.",
+  description:
+    "The board's columns, left to right. A line shows on the board once it has a project in it.",
   emptyTitle: "No product lines yet",
-  emptyDescription:
-    "The board has no columns until you add one. Add a line for each product family.",
+  emptyDescription: "A project needs a product line. Add one for each product family.",
 };
 
 const STAGES: ListConfig = {
@@ -66,8 +71,7 @@ const STAGES: ListConfig = {
   listKey: "stages",
   title: "Stages",
   noun: "stage",
-  description:
-    "How far along a card is, first to last. Cards in a stage marked finished need no weekly update.",
+  description: "How far along a project is, first to last, and what it takes to leave each.",
   emptyTitle: "No stages",
   emptyDescription: "A card cannot be created without a stage. Add at least one.",
 };
@@ -85,13 +89,21 @@ export function BoardSetup({
   people: Array<{ id: string; fullName: string | null }>;
 }) {
   return (
-    <PageContainer width="medium">
+    <PageContainer>
       <PageHeader
         title="Project Board Setup"
         description="The columns and stages of the project board, and its weekly reporting."
+        actions={
+          <Link href="/projects" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <SquareKanban />
+            Open the board
+          </Link>
+        }
       />
-      <BoardList config={LINES} initial={lines} />
-      <BoardList config={STAGES} initial={stages} />
+      <div className="grid items-start gap-x-8 gap-y-6 lg:grid-cols-2">
+        <BoardList config={LINES} initial={lines} />
+        <BoardList config={STAGES} initial={stages} />
+      </div>
       <ReportingSettings initial={reporting} people={people} />
     </PageContainer>
   );
@@ -194,20 +206,21 @@ function BoardList({ config, initial }: { config: ListConfig; initial: BoardList
       </SectionLabel>
       <p className="text-sm text-muted-foreground">{config.description}</p>
 
-      <Card>
+      <Card size="sm">
         <CardContent className="divide-y p-0">
           {items.length === 0 && (
             <EmptyState title={config.emptyTitle} description={config.emptyDescription} />
           )}
           {items.map((item, index) => (
-            <div key={item.id} className="flex items-start gap-3 p-3">
-              <div className="flex shrink-0 flex-col">
+            <div key={item.id} className="flex items-start gap-2 px-3 py-2 first:pt-0 last:pb-0">
+              <div className="flex shrink-0">
                 <Button
                   variant="ghost"
                   size="icon-xs"
                   disabled={index === 0 || busy}
                   onClick={() => move(index, -1)}
                   aria-label={`Move ${item.name} up`}
+                  title="Move up"
                 >
                   <ArrowUp />
                 </Button>
@@ -217,35 +230,38 @@ function BoardList({ config, initial }: { config: ListConfig; initial: BoardList
                   disabled={index === items.length - 1 || busy}
                   onClick={() => move(index, 1)}
                   aria-label={`Move ${item.name} down`}
+                  title="Move down"
                 >
                   <ArrowDown />
                 </Button>
               </div>
-              <div className="min-w-0 flex-1 space-y-1 py-1">
+              <div className="min-w-0 flex-1 space-y-1 py-0.5">
                 <div className="flex flex-wrap items-center gap-2">
                   <ToneBadge tone={item.tone}>{item.name}</ToneBadge>
                   {item.isDone && <Badge variant="outline">Finished: no weekly update</Badge>}
                 </div>
-                {config.kind === "stage" && (
+                {item.exitCriteria && (
                   <p className="text-xs text-muted-foreground whitespace-pre-line">
-                    {item.exitCriteria || "No exit criteria written."}
+                    {item.exitCriteria}
                   </p>
                 )}
               </div>
-              <div className="flex shrink-0 items-center gap-1">
+              <div className="flex shrink-0 items-center">
                 <Button
                   variant="ghost"
-                  size="icon-sm"
+                  size="icon-xs"
                   onClick={() => setEditing(item)}
                   aria-label={`Edit ${item.name}`}
+                  title="Edit"
                 >
                   <Pencil />
                 </Button>
                 <Button
                   variant="ghost"
-                  size="icon-sm"
+                  size="icon-xs"
                   onClick={() => setArchiving(item)}
                   aria-label={`Archive ${item.name}`}
+                  title="Archive"
                 >
                   <Archive />
                 </Button>

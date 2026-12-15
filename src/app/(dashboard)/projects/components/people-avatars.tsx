@@ -22,7 +22,9 @@ export function PeopleAvatars({
     return <span className="text-xs text-muted-foreground">No lead</span>;
   }
   return (
-    <AvatarGroup>
+    // Side by side, not overlapped: at this size the usual overlap covers the
+    // second letter of every set of initials but the last.
+    <AvatarGroup className="space-x-0.5">
       {shown.map((id) => {
         const name = nameIn(people, id);
         return (

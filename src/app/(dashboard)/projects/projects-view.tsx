@@ -17,6 +17,7 @@ import { usePermissions } from "@/hooks/use-permissions";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { PERMISSIONS } from "@/lib/permissions";
 import {
+  boardColumns,
   cardsByLine,
   fieldsBefore,
   patchProject,
@@ -35,9 +36,10 @@ import { StageMoveDialog } from "./components/stage-move-dialog";
 /**
  * The project board.
  *
- * A column per product line, a card per project, and a drawer for the card
- * that is open. The lists the board is built from arrive with the page; the
- * cards are fetched here, from a request the page already started.
+ * A column per product line that has a project in it, a card per project,
+ * and a drawer for the card that is open. The lists the board is built from
+ * arrive with the page; the cards are fetched here, from a request the page
+ * already started.
  *
  * Three rules shape the code below:
  *
@@ -86,6 +88,7 @@ export function ProjectsView({
     () => cardsByLine(data?.projects ?? [], lines, liveStages),
     [data, lines, liveStages]
   );
+  const shownLines = useMemo(() => boardColumns(lines, columns), [lines, columns]);
 
   useEffect(() => {
     const onVisible = () => {
@@ -221,15 +224,35 @@ export function ProjectsView({
         />
       ) : loading && !data ? (
         <BoardSkeleton columns={Math.min(lines.length, 5)} />
+      ) : shownLines.length === 0 ? (
+        <EmptyState
+          icon={SquareKanban}
+          title="No projects yet"
+          description={
+            canCreate
+              ? "Add the first one. Each product line gets a column once it has a project in it."
+              : "Nothing is being tracked on the board yet."
+          }
+          action={
+            canCreate ? (
+              <Button size="sm" onClick={() => setForm({ project: null })}>
+                <Plus />
+                New project
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <div className="flex gap-4 overflow-x-auto pb-2">
-          {lines.map((line) => {
+          {shownLines.map((line) => {
             const cards = columns.get(line.id) ?? [];
             return (
               <section
                 key={line.id}
                 aria-label={line.name}
-                className="flex w-72 shrink-0 flex-col gap-3"
+                // Columns share the width there is, and scroll sideways only
+                // once there are more than fit at their narrowest.
+                className="flex max-w-md min-w-64 flex-1 flex-col gap-3"
               >
                 <div className="flex items-center justify-between gap-2">
                   <h2 className="flex min-w-0 items-center gap-2">
@@ -247,11 +270,6 @@ export function ProjectsView({
                     </Button>
                   )}
                 </div>
-                {cards.length === 0 && (
-                  <p className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
-                    No projects
-                  </p>
-                )}
                 {cards.map((project) => (
                   <ProjectCard
                     key={project.id}

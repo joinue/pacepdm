@@ -117,6 +117,41 @@ describe("ProjectsView", () => {
     expect(cardNames("Mounting")).toEqual(["TP press dies"]);
   });
 
+  it("gives no column to a product line with nothing in it, but still offers it", async () => {
+    const user = userEvent.setup();
+    show({ lines: [...lines, entry("grinding", "Grinding", 2)] });
+    await screen.findByText("MEGA cutting arm");
+
+    expect(
+      screen.getAllByRole("region").map((region) => region.getAttribute("aria-label"))
+    ).toEqual(["Cutting", "Mounting"]);
+
+    // The line is still somewhere a card can be put.
+    await user.click(screen.getByRole("button", { name: "Move X-table to…" }));
+    expect(await screen.findByRole("menuitem", { name: "Grinding" })).toBeInTheDocument();
+  });
+
+  it("drops a column when its last card leaves, and shows the one it went to", async () => {
+    const user = userEvent.setup();
+    show({ lines: [...lines, entry("grinding", "Grinding", 2)] });
+    await screen.findByText("TP press dies");
+
+    await user.click(screen.getByRole("button", { name: "Move TP press dies to…" }));
+    await user.click(await screen.findByRole("menuitem", { name: "Grinding" }));
+
+    await waitFor(() => expect(cardNames("Grinding")).toEqual(["TP press dies"]));
+    expect(screen.queryByRole("region", { name: "Mounting" })).not.toBeInTheDocument();
+  });
+
+  it("says there are no projects yet, and offers the first, when the board is empty", async () => {
+    board.projects = [];
+    show();
+
+    expect(await screen.findByText("No projects yet")).toBeInTheDocument();
+    expect(screen.queryByRole("region")).not.toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "New project" }).length).toBeGreaterThan(0);
+  });
+
   it("says so on a card whose weekly update is overdue, and only there", async () => {
     show();
     await screen.findByText("MEGA cutting arm");

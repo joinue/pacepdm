@@ -273,11 +273,7 @@ describe("weekly reporting", () => {
     await user.click(
       within(section()).getByRole("checkbox", { name: /Send reminders and digests/ })
     );
-    await user.click(
-      within(within(section()).getByRole("group", { name: "Chase list" })).getByRole("checkbox", {
-        name: "Raul Gomez",
-      })
-    );
+    await user.click(within(section()).getByRole("checkbox", { name: "Raul Gomez: Chase list" }));
     await user.click(within(section()).getByRole("button", { name: "Save and switch on" }));
 
     await waitFor(() => expect(toastCalls.success).toHaveBeenCalledWith("Reporting is on"));
@@ -321,13 +317,46 @@ describe("weekly reporting", () => {
       "Remind the lead",
       "Send the chase list",
       "Send the weekly digest",
-      "Grace for a new card (days)",
-      "Escalate after (missed weeks in a row)",
+      "Working hours end",
+      "Grace for a new card",
+      "Escalate after",
     ]) {
       expect(within(section()).getByLabelText(label)).toBeInTheDocument();
     }
-    for (const group of ["Chase list", "Escalation", "Same-day alerts", "Weekly digest"]) {
-      expect(within(section()).getByRole("group", { name: group })).toBeInTheDocument();
+    // One box per person per list, each saying whose it is and which list.
+    for (const list of ["Chase list", "Escalation", "Same-day alerts", "Weekly digest"]) {
+      expect(within(section()).getByRole("columnheader", { name: list })).toBeInTheDocument();
+      for (const person of people) {
+        expect(
+          within(section()).getByRole("checkbox", { name: `${person.fullName}: ${list}` })
+        ).toBeInTheDocument();
+      }
     }
+  });
+
+  it("shows who is on each list without scrolling for them", () => {
+    show({ escalateUserIds: ["u-owner"], digestUserIds: ["u-owner", "u-raul"] });
+
+    const box = (name: string) => within(section()).getByRole("checkbox", { name });
+    expect(box("Mo Salah: Escalation")).toBeChecked();
+    expect(box("Mo Salah: Weekly digest")).toBeChecked();
+    expect(box("Raul Gomez: Weekly digest")).toBeChecked();
+    expect(box("Raul Gomez: Escalation")).not.toBeChecked();
+    expect(box("Mo Salah: Chase list")).not.toBeChecked();
+  });
+
+  it("takes a person off a list as well as putting one on", async () => {
+    const user = userEvent.setup();
+    fetchJson.mockResolvedValue({ ...reporting, digestUserIds: ["u-raul"] });
+    show({ digestUserIds: ["u-owner"] });
+
+    await user.click(within(section()).getByRole("checkbox", { name: "Mo Salah: Weekly digest" }));
+    await user.click(
+      within(section()).getByRole("checkbox", { name: "Raul Gomez: Weekly digest" })
+    );
+    await user.click(within(section()).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect((sent()[0].body as ReportingFormState).digestUserIds).toEqual(["u-raul"]);
   });
 });

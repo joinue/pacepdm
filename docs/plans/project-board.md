@@ -448,6 +448,11 @@ of them, not the lists.
   `preload()`s `/api/projects`, plus a client board. `loading.tsx` (columns of
   card skeletons from `page-skeleton.tsx`), `error.tsx` (`route-error.tsx`,
   prop `retry`). Sidebar entry in the top group, gated on `project.view`.
+  **A product line with no project in it gets no column** (owner, 15 Dec):
+  `boardColumns` in `board-model.ts`. Every line is still offered in the
+  new-project form and a card's "Move to…" menu, and a board with no
+  projects at all says so and offers the first. Columns share the width
+  there is (`min-w-64`, `max-w-md`) and scroll sideways only past that.
 - **Card**: per 1.2. Avatars use the `Avatar` primitive with initials
   (`tenant_users` stores no image), max four then "+N". A **"Move to…"** menu
   for product line and stage. Changing stage opens the "Approved by" prompt.
@@ -459,10 +464,13 @@ of them, not the lists.
   history (dates, health and stages, from `project_changes`); lead and
   contributors; then attachments and the comment thread when those ship.
   Wrapped in `<ErrorBoundary>`.
-- **`/admin/projects`**: reorderable product lines and stages (rename,
-  colour, exit criteria, archive), and below them the reporting settings form: the
+- **`/admin/projects`**: full width. Product lines beside stages, each a
+  compact reorderable list (rename, colour, exit criteria, archive: one line
+  a row unless it has exit criteria, which wrap and are never cut short), and
+  below them the reporting settings form: the
   switch, timezone, working hours, the four weekly slots, grace, the
-  escalation threshold and the four recipient lists.
+  escalation threshold, and who is told: one table, a row per person and a
+  column per list, so nobody on a list is out of sight.
 - **Toolbar** (`DataToolbar`, after launch): search, "My projects", stage,
   health, built / sourced, "show archived".
 - **Profile page** (after launch): "Pause my board reminders until [date],
@@ -797,12 +805,29 @@ Everything the reporting rule needs, and nothing else. In build order:
 overdue", and the slip and Blocked alerts go to nobody until someone is put
 on the same-day alert list on the settings page.
 
-**Built, but not yet checked by a person in a browser.** The pages are
+**Seen rendered, but not yet clicked through signed in.** The pages are
 covered by rendered tests (columns and order, the overdue mark, a refused
 move put back, the stage prompt, the deep link, the read-only view, the
-settings lists, the reporting form). Nobody has clicked through them signed in. Do that before
-the how-to session: create a card, move it, post an update, open it from a
+settings lists, the reporting form). Since 15 Dec the board and the settings
+page have also been looked at as screenshots, in light and dark, from a
+local server fed fixture data (see "Looking at a page without signing in"
+below). That shows layout; it does not exercise the real routes or a real
+session. Nobody has clicked through the pages signed in. Do that before the
+how-to session: create a card, move it, post an update, open it from a
 notification link.
+
+**Looking at a page without signing in.** The layout faults the owner
+reported on 15 Dec (the settings page used half the width, time fields cut
+off "AM/PM", each list of people hid half of them behind a scroll, avatars
+covered each other's initials) were invisible to the rendered tests, which
+have no layout. What found them: a throwaway worktree with a page under
+`src/app/share/` (a path the proxy leaves public) that renders the client
+view with fixture props, `next dev --webpack` (Turbopack refuses a
+`node_modules` junction that leaves the project root), placeholder Supabase
+settings so nothing can reach the live database, and a Playwright script
+that answers the view's fetches and saves full-page screenshots. None of
+that is committed. If it is needed often it should become a real, dev-only
+route; until then, do not sign off a layout from tests alone.
 
 **Known gaps in the launch minimum**, none of which block the rule:
 

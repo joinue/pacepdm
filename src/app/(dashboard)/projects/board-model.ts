@@ -71,7 +71,7 @@ export function sortCards<T extends Pick<BoardProject, "stageId" | "targetDate" 
   );
 }
 
-/** Each column's cards, in order. A line with no cards still gets its (empty) column. */
+/** Each line's cards, in order. A line with no cards gets an empty list; see `boardColumns`. */
 export function cardsByLine(
   projects: readonly BoardProject[],
   lines: readonly BoardListEntry[],
@@ -82,6 +82,19 @@ export function cardsByLine(
     columns.get(project.productLineId)?.push(project);
   }
   return columns;
+}
+
+/**
+ * The columns the board draws: the lines that have a card, in the lines'
+ * own order. A line with nothing in it takes no room; a card is put in one
+ * from the new-project form or a card's "Move to…" menu, which list every
+ * line.
+ */
+export function boardColumns<T extends { id: string }>(
+  lines: readonly T[],
+  columns: ReadonlyMap<string, readonly BoardProject[]>
+): T[] {
+  return lines.filter((line) => (columns.get(line.id)?.length ?? 0) > 0);
 }
 
 /** "Raul Gomez" → "RG", "Cristian" → "CR", nobody → "?". */

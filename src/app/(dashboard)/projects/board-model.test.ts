@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   avatarRow,
+  boardColumns,
   cardsByLine,
   dateMoved,
   fieldsBefore,
@@ -92,6 +93,25 @@ describe("cardsByLine", () => {
   it("leaves out a card whose line is not on the board", () => {
     const columns = cardsByLine([project("a", { productLineId: "archived" })], lines, stages);
     expect([...columns.values()].flat()).toEqual([]);
+  });
+});
+
+describe("boardColumns", () => {
+  const lines = [{ id: "cutting" }, { id: "mounting" }, { id: "grinding" }];
+  const card = { id: "p" } as BoardProject;
+
+  it("keeps the lines that have a card, in the lines' own order", () => {
+    const columns = new Map([
+      ["grinding", [card]],
+      ["cutting", [card, card]],
+      ["mounting", []],
+    ]);
+    expect(boardColumns(lines, columns).map((line) => line.id)).toEqual(["cutting", "grinding"]);
+  });
+
+  it("is empty for a board with no cards, and for a line the map has never heard of", () => {
+    expect(boardColumns(lines, new Map())).toEqual([]);
+    expect(boardColumns(lines, new Map([["mounting", []]]))).toEqual([]);
   });
 });
 
