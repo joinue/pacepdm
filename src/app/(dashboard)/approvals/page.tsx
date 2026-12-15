@@ -27,7 +27,8 @@ import {
 } from "lucide-react";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { EmptyState } from "@/components/ui/empty-state";
-import { fetchJson, errorMessage, isAbortError } from "@/lib/api-client";
+import { fetchJson, errorMessage } from "@/lib/api-client";
+import { useFetch } from "@/hooks/use-fetch";
 import { toast } from "sonner";
 import { ApprovalTimeline } from "@/components/approvals/approval-timeline";
 import { useRealtimeTable } from "@/hooks/use-realtime-table";
@@ -136,9 +137,6 @@ const modeLabels: Record<string, string> = {
 
 export default function ApprovalsPage() {
   const [tab, setTab] = useState<"pending" | "my-requests">("pending");
-  const [pending, setPending] = useState<PendingDecision[]>([]);
-  const [myRequests, setMyRequests] = useState<MyRequest[]>([]);
-  const [loading, setLoading] = useState(true);
 
   // Decision action
   const [actionTarget, setActionTarget] = useState<{
@@ -152,36 +150,37 @@ export default function ApprovalsPage() {
   const [viewRequest, setViewRequest] = useState<RequestDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
-  // Fetch helpers — declared as plain functions so they can be reused for
-  // explicit refresh after mutations. They accept an optional AbortSignal.
-  const fetchPending = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const data = await fetchJson<PendingDecision[]>("/api/approvals", { signal });
-      setPending(Array.isArray(data) ? data : []);
-    } catch (err) {
-      if (!isAbortError(err)) toast.error(errorMessage(err) || "Failed to load approvals");
-    }
-  }, []);
+  // Both lists come through `useFetch`, so a refresh aborts the one before
+  // it. The hand-written version only aborted on unmount: with realtime
+  // refreshes arriving in bursts, a slow earlier response could land on top of
+  // a newer one and put a decided request back in the queue.
+  const {
+    data: pendingData,
+    loading: pendingLoading,
+    error: pendingError,
+    refetch: fetchPending,
+  } = useFetch<PendingDecision[]>("/api/approvals");
+  const {
+    data: requestsData,
+    loading: requestsLoading,
+    error: requestsError,
+    refetch: fetchMyRequests,
+  } = useFetch<MyRequest[]>("/api/approvals/requests");
+  const pending = Array.isArray(pendingData) ? pendingData : [];
+  const myRequests = Array.isArray(requestsData) ? requestsData : [];
 
-  const fetchMyRequests = useCallback(async (signal?: AbortSignal) => {
-    try {
-      const data = await fetchJson<MyRequest[]>("/api/approvals/requests", { signal });
-      setMyRequests(Array.isArray(data) ? data : []);
-    } catch (err) {
-      if (!isAbortError(err)) toast.error(errorMessage(err) || "Failed to load requests");
-    }
-  }, []);
+  // Only the first load shows the spinner. `useFetch` reports every refetch
+  // as loading, and a realtime refresh must not blank the queue someone is
+  // reading.
+  const loading =
+    (pendingData === null && pendingLoading) || (requestsData === null && requestsLoading);
 
-  // Initial load — abort on unmount to avoid setting state on a dead component
   useEffect(() => {
-    const controller = new AbortController();
-    Promise.all([fetchPending(controller.signal), fetchMyRequests(controller.signal)]).finally(
-      () => {
-        if (!controller.signal.aborted) setLoading(false);
-      }
-    );
-    return () => controller.abort();
-  }, [fetchPending, fetchMyRequests]);
+    if (pendingError) toast.error(errorMessage(pendingError) || "Failed to load approvals");
+  }, [pendingError]);
+  useEffect(() => {
+    if (requestsError) toast.error(errorMessage(requestsError) || "Failed to load requests");
+  }, [requestsError]);
 
   // ─── Realtime ────────────────────────────────────────────────────────
   //

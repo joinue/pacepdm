@@ -1,6 +1,6 @@
 # Production readiness — fixes from the 2026-12-14 audit
 
-**Started:** 2026-12-14 · **Status:** in progress. Done: items 5, 6, 9, 11 and 12, most of 1, 3 and 4, and the docs half of 7. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
+**Started:** 2026-12-14 · **Status:** in progress. Done: items 5, 6, 9, 11, 12 and 13, most of 1, 3 and 4, and the docs half of 7. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
 
 <!-- plan-metrics
 client-pages: 10
@@ -517,19 +517,28 @@ dashboard, so a crash in the viewer fell through to `global-error.tsx` and told
 an outside recipient "PACE PDM could not start". It now has its own
 `error.tsx`, composed from `route-error.tsx`.
 
-### 13. Two pages read by hand
+### ~~13. Two pages read by hand~~ Done 2026-12-14
 
-`approvals/page.tsx` and `admin/sso/page.tsx` load their data with `useEffect`
-plus `fetchJson` and their own state, which the data-fetching decision says
-not to do. Move both to `useFetch`. On the approvals page keep the paired
-refresh and the `useRealtimeEchoGuard` wiring, and keep
-`approvals/page.test.tsx` green.
+`approvals/page.tsx` and `admin/sso/page.tsx` loaded their data with
+`useEffect` plus `fetchJson` and their own state. Both are on `useFetch` now.
 
-`notifications/page.tsx` has the same shape but is cursor-paged with
-append-on-scroll, which `useFetch` does not model. Leave it, with a comment
-saying why.
+On the approvals page this was more than convention. The hand-written loader
+only aborted on unmount, and the queue is refreshed by realtime events that
+arrive in bursts. **A slow earlier refresh could land on top of a newer one and
+put a request that had just been decided back in the queue.** `useFetch`
+aborts the superseded request. `approvals/page.test.tsx` pins it, and fails
+against the old page.
 
-Folds into item 10.
+Two things to copy when converting a page that refreshes in the background:
+
+- **`useFetch` reports every refetch as `loading`.** Show the spinner only for
+  the first load (`data === null && loading`), or each background refresh
+  blanks what the user is reading.
+- **`useFetch` puts a failure in `error` and does not toast.** A page that used
+  to toast needs an effect on `error`.
+
+`notifications/page.tsx` has the same hand-written shape and stays as it is:
+it is cursor-paged with append-on-scroll, which `useFetch` does not model.
 
 ---
 

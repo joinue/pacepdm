@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,6 +17,7 @@ import { Badge } from "@/components/ui/badge";
 import { KeyRound, Trash2, Loader2, Copy, CheckCircle2, AlertCircle, Clock } from "lucide-react";
 import { toast } from "sonner";
 import { fetchJson, errorMessage } from "@/lib/api-client";
+import { useFetch } from "@/hooks/use-fetch";
 
 interface Role {
   id: string;
@@ -56,35 +57,31 @@ const STATUS_VARIANT: Record<DomainStatus, "secondary" | "default" | "destructiv
 };
 
 export default function SsoAdminPage() {
-  const [domains, setDomains] = useState<SsoDomain[]>([]);
-  const [roles, setRoles] = useState<Role[]>([]);
-  const [loading, setLoading] = useState(true);
   const [newDomain, setNewDomain] = useState("");
   const [newRoleId, setNewRoleId] = useState("");
   const [adding, setAdding] = useState(false);
 
-  const load = useCallback(async () => {
-    try {
-      const [domainsRes, rolesRes] = await Promise.all([
-        fetchJson<{ domains: SsoDomain[] }>("/api/admin/sso"),
-        fetchJson<Role[]>("/api/roles"),
-      ]);
-      setDomains(domainsRes.domains || []);
-      // No role is preselected. Roles sort system-first by name, so the first
-      // one is Admin: an admin who typed a domain and clicked Add gave every
-      // future SSO user from it full access, in a role that cannot be edited
-      // on the domain afterwards.
-      setRoles(rolesRes || []);
-    } catch (err) {
-      toast.error(errorMessage(err) || "Failed to load SSO settings");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const {
+    data: domainsData,
+    loading: domainsLoading,
+    error: domainsError,
+    refetch: load,
+  } = useFetch<{ domains: SsoDomain[] }>("/api/admin/sso");
+  // No role is preselected. Roles sort system-first by name, so the first
+  // one is Admin: an admin who typed a domain and clicked Add gave every
+  // future SSO user from it full access, in a role that cannot be edited
+  // on the domain afterwards.
+  const { data: rolesData, error: rolesError } = useFetch<Role[]>("/api/roles");
+  const domains = domainsData?.domains ?? [];
+  const roles = rolesData ?? [];
+  // Only the first load shows the spinner; a reload after a change keeps the
+  // list on screen.
+  const loading = domainsData === null && domainsLoading;
 
+  const loadError = domainsError ?? rolesError;
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (loadError) toast.error(errorMessage(loadError) || "Failed to load SSO settings");
+  }, [loadError]);
 
   const selectedRole = roles.find((r) => r.id === newRoleId);
   const selectedRoleIsFullAccess =

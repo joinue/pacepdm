@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 /**
@@ -19,7 +19,13 @@ vi.mock("@/lib/api-client", () => ({
   isAbortError: () => false,
 }));
 vi.mock("sonner", () => ({ toast: toastCalls }));
-vi.mock("@/hooks/use-realtime-table", () => ({ useRealtimeTable: () => undefined }));
+/** The page's realtime subscriptions, so a test can deliver a change. */
+const realtime = vi.hoisted(() => ({ handlers: new Map<string, () => void>() }));
+vi.mock("@/hooks/use-realtime-table", () => ({
+  useRealtimeTable: ({ table, onChange }: { table: string; onChange: () => void }) => {
+    realtime.handlers.set(table, onChange);
+  },
+}));
 vi.mock("@/hooks/use-realtime-echo-guard", () => ({
   useRealtimeEchoGuard: () => ({ markLocalWrite: () => undefined, isEcho: () => false }),
 }));
@@ -79,5 +85,66 @@ describe("ApprovalsPage — deciding", () => {
 
     await waitFor(() => expect(toastCalls.warning).toHaveBeenCalledWith(warning));
     expect(toastCalls.success).toHaveBeenCalledWith("Approved — all steps complete");
+  });
+});
+
+/**
+ * The queue is refreshed whenever a decision or a request changes anywhere, so
+ * refreshes overlap. A stale queue here is not cosmetic: it offers a reviewer
+ * a request someone else has already decided.
+ */
+describe("ApprovalsPage — refreshing", () => {
+  /** Answer `/api/approvals` by hand, in whatever order the test chooses. */
+  function controlQueue() {
+    const waiting: Array<(rows: unknown[]) => void> = [];
+    fetchJson.mockImplementation((url: string) => {
+      if (url !== "/api/approvals") return Promise.resolve([]);
+      return new Promise((resolve) => waiting.push(resolve));
+    });
+    return {
+      /** Resolve the nth request for the queue (0 is the one made on mount). */
+      answer: (n: number, rows: unknown[]) => act(async () => waiting[n](rows)),
+      requests: () => waiting.length,
+    };
+  }
+
+  const aChangeArrives = () => act(async () => realtime.handlers.get("approval_decisions")!());
+
+  it("does not let a slow earlier refresh put a decided request back", async () => {
+    const queue = controlQueue();
+    render(<ApprovalsPage />);
+    await queue.answer(0, [pendingDecision]);
+    expect(await screen.findByText("Release: bracket.sldprt")).toBeInTheDocument();
+
+    await aChangeArrives(); // refresh 1, slow
+    await aChangeArrives(); // refresh 2, after the request was decided
+    expect(queue.requests()).toBe(3);
+
+    await queue.answer(2, []); // the newer answer lands first
+    await queue.answer(1, [pendingDecision]); // the older one lands last
+
+    expect(screen.queryByText("Release: bracket.sldprt")).not.toBeInTheDocument();
+  });
+
+  it("keeps the queue on screen while a refresh is in flight", async () => {
+    const queue = controlQueue();
+    render(<ApprovalsPage />);
+    await queue.answer(0, [pendingDecision]);
+    await screen.findByText("Release: bracket.sldprt");
+
+    await aChangeArrives();
+
+    expect(queue.requests()).toBe(2);
+    expect(screen.getByText("Release: bracket.sldprt")).toBeInTheDocument();
+  });
+
+  it("says so when the queue cannot be loaded", async () => {
+    fetchJson.mockImplementation((url: string) =>
+      url === "/api/approvals"
+        ? Promise.reject(new Error("permission denied"))
+        : Promise.resolve([])
+    );
+    render(<ApprovalsPage />);
+    await waitFor(() => expect(toastCalls.error).toHaveBeenCalledWith("permission denied"));
   });
 });
