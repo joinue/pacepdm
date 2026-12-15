@@ -1,0 +1,120 @@
+/**
+ * What the public share API returns for each kind of shared item.
+ *
+ * Shared by the share viewer and the content views it renders.
+ */
+
+// Mirrors /api/public/share/[token] GET response.
+export interface ResolvedMetadata {
+  status: "ok" | "revoked" | "expired" | "not_found";
+  resourceType?: "file" | "bom" | "release" | "part";
+  resourceName?: string;
+  requiresPassword?: boolean;
+  allowDownload?: boolean;
+  expiresAt?: string | null;
+  sharedByTenantName?: string | null;
+}
+
+// Mirrors /api/public/share/[token]/content GET response (file branch).
+export interface FileContent {
+  kind: "file";
+  fileName: string;
+  canPreview: boolean;
+  previewType?: "pdf" | "image" | "text" | "cad";
+  fileType?: string;
+  url?: string;
+  downloadUrl?: string;
+  allowDownload: boolean;
+}
+
+// Mirrors /api/public/share/[token]/content GET response (BOM branch).
+export interface BomContent {
+  kind: "bom";
+  bomName: string;
+  revision: string | null;
+  status: string | null;
+  items: Array<{
+    itemNumber: string | null;
+    partNumber: string | null;
+    name: string | null;
+    quantity: number | null;
+    unit: string | null;
+    material: string | null;
+    vendor: string | null;
+  }>;
+  allowDownload: boolean;
+}
+
+// Mirrors /api/public/share/[token]/content GET response (release branch).
+export interface ReleaseContent {
+  kind: "release";
+  releaseName: string;
+  ecoNumber: string;
+  releasedAt: string;
+  note: string | null;
+  manifest: {
+    parts: Array<{
+      partId: string;
+      partNumber: string;
+      name: string;
+      fromRevision: string | null;
+      toRevision: string;
+      lifecycleState: string;
+    }>;
+    files: Array<{
+      fileId: string;
+      fileName: string;
+      fileType: string;
+      version: number;
+      revision: string;
+    }>;
+    boms: Array<{
+      snapshotId: string;
+      bomId: string;
+      bomName: string;
+      bomRevision: string | null;
+      bomStatus: string | null;
+      itemCount: number;
+      flatTotalCost: number;
+    }>;
+  };
+  allowDownload: boolean;
+}
+
+// Mirrors /api/public/share/[token]/content GET response (part branch).
+// The part package is resolved on each request rather than frozen when
+// the link was minted, so a bookmarked link follows revisions.
+export interface PartContent {
+  kind: "part";
+  partNumber: string;
+  name: string;
+  description: string | null;
+  revision: string;
+  lifecycleState: string;
+  category: string | null;
+  material: string | null;
+  unit: string | null;
+  weight: number | null;
+  weightUnit: string | null;
+  files: Array<{
+    fileName: string;
+    fileType: string;
+    role: string;
+    isPrimary: boolean;
+    revision: string;
+    version: number;
+    isPreliminary: boolean;
+    url?: string;
+    downloadUrl?: string;
+  }>;
+  boms: Array<{
+    bomId: string;
+    name: string;
+    revision: string | null;
+    status: string | null;
+  }>;
+  containsPreliminary: boolean;
+  allowDownload: boolean;
+}
+
+export type Content = FileContent | BomContent | ReleaseContent | PartContent;

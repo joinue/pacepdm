@@ -243,7 +243,7 @@
     "raw-console": 2,
     "unwrapped-route": 6
   },
-  "src/app/share/[token]/share-viewer-client.tsx": {
+  "src/app/share/[token]/file-content-view.tsx": {
     "raw-fetch": 1
   },
   "src/components/layout/app-shell.tsx": {

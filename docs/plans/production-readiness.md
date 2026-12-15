@@ -1,6 +1,6 @@
 # Production readiness — fixes from the 2026-12-14 audit
 
-**Started:** 2026-12-14 · **Status:** in progress. Done: items 5, 6, 9, 11, 12 and 13, most of 1, 3, 4 and 10, the docs half of 7, and two of the splits in 8. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
+**Started:** 2026-12-14 · **Status:** in progress. Done: items 5, 6, 9, 11, 12 and 13, most of 1, 3, 4 and 10, the docs half of 7, and three of the splits in 8. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
 
 <!-- plan-metrics
 client-pages: 5
@@ -385,7 +385,7 @@ stands, new features need to start in `src/features/`, or the move never gets
 cheaper. If it does not, retire the decision doc and the `deep-feature-import`
 lint rule. See the open questions.
 
-### 8. Split the oversized files (two done; six remain)
+### 8. Split the oversized files (three done; five remain)
 
 Files that do several jobs. Counts are from 2026-12-14:
 
@@ -396,7 +396,7 @@ Files that do several jobs. Counts are from 2026-12-14:
 | `src/app/(dashboard)/boms/boms-view.tsx`                                       | 1,157     | list vs detail vs dialogs                                                               |
 | `src/app/(dashboard)/search/search-view.tsx`                                   | 1,143     | the five result lists are separate components already; move each out (hardening item 5) |
 | ~~`src/lib/thumbnail.ts`~~                                                     | ~~1,028~~ | **Done**, see below                                                                     |
-| `src/app/share/[token]/share-viewer-client.tsx`                                | 871       | one module per view: file, BOM, release and part each have their own component already  |
+| ~~`src/app/share/[token]/share-viewer-client.tsx`~~                            | ~~871~~   | **Done**, see below                                                                     |
 | `src/app/(dashboard)/lead-times/lead-times-view.tsx`                           | 856       | table vs edit flows                                                                     |
 | `src/app/api/parts/import/route.ts`, `src/app/api/boms/[bomId]/items/route.ts` | 836, 831  | move parsing and validation into `src/lib/`, keep handlers thin                         |
 
@@ -417,6 +417,12 @@ compound-file walk), `decode.ts` (turning candidate bytes into a thumbnail),
 move, checked the same way. The obvious two-way cut, SolidWorks against the
 raw scan, would have made the two files import each other; the decoding
 helpers both use went into `decode.ts` to avoid that.
+
+**Done 2026-12-14: the share viewer.** The file, BOM, release and part views
+each have their own file beside `share-viewer-client.tsx`, with the response
+types in `share-types.ts`. A pure move, cut at the section dividers so each
+section's comment stayed with it. Nothing tests these components, so a
+production build was run as well as the typecheck.
 
 How it was done, for the next split:
 
