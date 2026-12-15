@@ -30,6 +30,7 @@ import { ilikeExact } from "@/lib/validation";
 import {
   DATE_REASON_MAX,
   PROJECT_TONES,
+  customColourOf,
   isProjectTone,
   type ProjectChangeKind,
   type ProjectHealth,
@@ -833,13 +834,18 @@ async function nameTaken(
   return ((data ?? []) as unknown[]).length > 0;
 }
 
-function checkTone(tone: string | null | undefined): void {
-  if (tone !== null && tone !== undefined && !isProjectTone(tone)) {
-    throw badRequest(`"${tone}" is not one of the board's colours.`, {
-      field: "tone",
-      options: [...PROJECT_TONES],
-    });
-  }
+/**
+ * A colour as it is stored: a named tone as given, a custom colour in lower
+ * case. 400 for anything else, so only those two shapes are ever written.
+ */
+function storedTone(tone: string): string {
+  if (isProjectTone(tone)) return tone;
+  const custom = customColourOf(tone);
+  if (custom) return custom;
+  throw badRequest(
+    `"${tone}" is not a colour the board can use. Pick one from the list, or give your own as # and six hex digits.`,
+    { field: "tone", options: [...PROJECT_TONES] }
+  );
 }
 
 export async function addItem(
@@ -850,7 +856,7 @@ export async function addItem(
 ): Promise<BoardListItem> {
   const list = LISTS[table];
   const name = values.name.trim();
-  checkTone(values.tone);
+  const tone = values.tone == null ? "default" : storedTone(values.tone);
   if (await nameTaken(db, table, name)) {
     throw conflict(`There is already a ${list.noun} called ${name}.`);
   }
@@ -860,7 +866,7 @@ export async function addItem(
   const row: Record<string, unknown> = {
     id: newId(),
     name,
-    tone: values.tone ?? "default",
+    tone,
     sortOrder: live.reduce((max, item) => Math.max(max, item.sortOrder), -1) + 1,
     createdAt: now,
     updatedAt: now,
@@ -920,10 +926,7 @@ export async function editItem(
     }
     updates.name = name;
   }
-  if (changes.tone !== undefined) {
-    checkTone(changes.tone);
-    updates.tone = changes.tone;
-  }
+  if (changes.tone !== undefined) updates.tone = storedTone(changes.tone);
   if (changes.sortOrder !== undefined) updates.sortOrder = changes.sortOrder;
   if (table === "project_stages") {
     if (changes.exitCriteria !== undefined) {

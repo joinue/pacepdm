@@ -129,10 +129,14 @@ const navGroups: NavGroup[] = [
         icon: FileText,
         permission: PERMISSIONS.ADMIN_METADATA,
       },
+      // The board's settings, not the board: that is "Projects", at the top,
+      // for everyone who can see it. Named for what it is so nobody takes
+      // this entry for the board and concludes only admins have one.
+      //
       // Not an admin.* permission: a Manager sets the board up without the
       // admin family. Same permission as the page's gate and its routes.
       {
-        name: "Project Board",
+        name: "Board Setup",
         href: "/admin/projects",
         icon: Columns3,
         permission: PERMISSIONS.PROJECT_CONFIGURE,

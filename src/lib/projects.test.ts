@@ -12,6 +12,10 @@ import {
   isProjectHealth,
   isProjectSourcing,
   isProjectTone,
+  customColourOf,
+  isBoardColour,
+  CUSTOM_COLOUR_START,
+  toneOf,
 } from "./projects";
 
 /**
@@ -83,8 +87,46 @@ describe("project tones", () => {
     expect(new Set(PROJECT_TONES).size).toBe(PROJECT_TONES.length);
   });
 
-  it("rejects a stored hex colour", () => {
+  it("does not count a custom colour as a named tone", () => {
     expect(isProjectTone("#6B7280")).toBe(false);
+    expect(toneOf("#6B7280")).toBe("muted");
+  });
+});
+
+describe("custom colours", () => {
+  it("takes # and six hex digits, and stores them in lower case", () => {
+    expect(customColourOf("#6B7280")).toBe("#6b7280");
+    expect(customColourOf("#00a3e0")).toBe("#00a3e0");
+  });
+
+  it.each([
+    ["a named tone", "purple"],
+    ["a colour name", "red"],
+    ["three digits", "#fff"],
+    ["eight digits", "#11223344"],
+    ["no hash", "6b7280"],
+    ["a letter that is not hex", "#6b728g"],
+    ["a colour with something after it", "#6b7280; background: url(x)"],
+    ["a colour on its second line", "x\n#6b7280"],
+    ["nothing", ""],
+  ])("is not %s", (_what, value) => {
+    expect(customColourOf(value)).toBeNull();
+  });
+
+  it("is null for a missing tone", () => {
+    expect(customColourOf(null)).toBeNull();
+    expect(customColourOf(undefined)).toBeNull();
+  });
+
+  it("lets a tone hold a named tone or a custom colour, and nothing else", () => {
+    for (const tone of PROJECT_TONES) expect(isBoardColour(tone)).toBe(true);
+    expect(isBoardColour("#6B7280")).toBe(true);
+    expect(isBoardColour("teal")).toBe(false);
+    expect(isBoardColour("#fff")).toBe(false);
+  });
+
+  it("starts the picker on a colour the board accepts", () => {
+    expect(customColourOf(CUSTOM_COLOUR_START)).toBe(CUSTOM_COLOUR_START);
   });
 });
 

@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { BoardSetup } from "./board-setup";
-import type { ReportingFormState } from "@/lib/projects";
+import { CUSTOM_COLOUR_START, type ReportingFormState } from "@/lib/projects";
 import type { BoardListItem } from "@/lib/project-store";
 
 /**
@@ -65,10 +65,10 @@ const reporting: ReportingFormState = {
   digestUserIds: [],
 };
 
-const show = (over: Partial<ReportingFormState> = {}) =>
+const show = (over: Partial<ReportingFormState> = {}, boardLines = lines) =>
   render(
     <BoardSetup
-      lines={lines}
+      lines={boardLines}
       stages={stages}
       reporting={{ ...reporting, ...over }}
       people={people}
@@ -170,6 +170,71 @@ describe("BoardSetup", () => {
         body: { name: "Pilot", tone: "muted", exitCriteria: "Ten units built.", isDone: false },
       },
     ]);
+  });
+});
+
+describe("a colour of the workspace's own", () => {
+  // The colour's six digits as someone pastes them: no "#", upper case.
+  const pasted = CUSTOM_COLOUR_START.slice(1).toUpperCase();
+
+  it("is offered beside the named colours, and sent as # and six digits", async () => {
+    const user = userEvent.setup();
+    fetchJson.mockResolvedValue(item("inst", "Instruments", 3, { tone: CUSTOM_COLOUR_START }));
+    show();
+
+    await user.click(screen.getByRole("button", { name: "Add product line" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Name"), "Instruments");
+    expect(within(dialog).queryByLabelText("Custom colour")).not.toBeInTheDocument();
+
+    await user.click(within(dialog).getByLabelText("Colour"));
+    await user.click(await screen.findByRole("option", { name: "Custom colour…" }));
+    const field = within(dialog).getByLabelText("Custom colour");
+    const add = within(dialog).getByRole("button", { name: "Add product line" });
+
+    // Nothing typed is not a colour: say what one looks like, and do not save.
+    await user.clear(field);
+    expect(add).toBeDisabled();
+    expect(within(dialog).getByText(/six hex digits, like/)).toBeInTheDocument();
+    await user.type(field, "12345g");
+    expect(add).toBeDisabled();
+
+    await user.clear(field);
+    await user.type(field, pasted);
+    expect(add).toBeEnabled();
+    await user.click(add);
+
+    await waitFor(() => expect(order("Product lines")).toContain("Instruments"));
+    expect(sent()).toEqual([
+      {
+        url: "/api/product-lines",
+        method: "POST",
+        body: { name: "Instruments", tone: CUSTOM_COLOUR_START },
+      },
+    ]);
+  });
+
+  it("opens a line on the colour it has, and can go back to a named one", async () => {
+    const user = userEvent.setup();
+    fetchJson.mockResolvedValue(item("cutting", "Cutting", 0, { tone: "success" }));
+    show({}, [item("cutting", "Cutting", 0, { tone: CUSTOM_COLOUR_START }), lines[1]]);
+
+    await user.click(screen.getByRole("button", { name: "Edit Cutting" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByLabelText("Custom colour")).toHaveValue(CUSTOM_COLOUR_START);
+    expect(within(dialog).getByLabelText("Colour picker")).toHaveValue(CUSTOM_COLOUR_START);
+
+    await user.click(within(dialog).getByLabelText("Colour"));
+    await user.click(await screen.findByRole("option", { name: "Green" }));
+    expect(within(dialog).queryByLabelText("Custom colour")).not.toBeInTheDocument();
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect(sent()[0]).toEqual({
+      url: "/api/product-lines/cutting",
+      method: "PATCH",
+      body: { name: "Cutting", tone: "success" },
+    });
   });
 });
 

@@ -42,7 +42,8 @@ Settled with the owner on 2026-12-14 unless marked as this plan's choice.
 Trello's lists are containers with no meaning. We do not copy that:
 
 - **`product_lines`** is a real table: one row per line, per tenant, with
-  name, order and a colour tone, edited on a settings page.
+  name, order and a colour (a named tone or one of the workspace's own),
+  edited on a settings page.
 - **A project has a `productLineId`.** The board groups projects by it, so a
   column _is_ a product line. Moving a card to another column changes that
   field.
@@ -293,9 +294,22 @@ Routes call those, and nothing else writes `targetDate`, `health` or `stageId`.
 - Contributors: the membership row goes with the user. The audit log keeps
   who was on the card.
 
-**`tone`, not hex.** Colours are a key into the shared status tone map, not
-stored hex. `lifecycle_states.color` storing `#6B7280` is the precedent _not_
-to follow (`npm run lint:tokens`).
+**`tone` holds a named tone or a custom colour.** A named tone is a key into
+the shared status tone map, which the theme draws correctly in light and
+dark. Since 15 Dec (owner's request, for product lines) it may instead hold a
+colour of the workspace's own, stored as `#` and six lower-case hex digits.
+The column has no CHECK, so this needed no migration. Three rules keep it
+safe and readable:
+
+- The store writes only those two shapes (`storedTone`); anything else is a
+  400 naming the field.
+- Whatever draws a colour asks `customColourOf` first, so a value that is not
+  exactly a six-digit hex never reaches a style attribute.
+- The badge keeps the name in the theme's text colour and uses the custom
+  colour only as a tint and a dot. `lifecycle_states.color` colours the text
+  itself, which a dark colour does not survive in dark mode; do not copy it.
+
+Stages take a custom colour too: one dialog and one badge serve both lists.
 
 **Product line, stage, lead and target date are required** (1.2), so there is
 no "Unassigned" column. Archiving a line or stage that active projects still
@@ -445,8 +459,8 @@ of them, not the lists.
   history (dates, health and stages, from `project_changes`); lead and
   contributors; then attachments and the comment thread when those ship.
   Wrapped in `<ErrorBoundary>`.
-- **`/admin/projects`**: reorderable product lines and stages (rename, tone,
-  exit criteria, archive), and below them the reporting settings form: the
+- **`/admin/projects`**: reorderable product lines and stages (rename,
+  colour, exit criteria, archive), and below them the reporting settings form: the
   switch, timezone, working hours, the four weekly slots, grace, the
   escalation threshold and the four recipient lists.
 - **Toolbar** (`DataToolbar`, after launch): search, "My projects", stage,
@@ -757,7 +771,11 @@ Everything the reporting rule needs, and nothing else. In build order:
       project (2026-12-14)
 - [x] The `/admin/projects` page for product lines and stages: add, rename,
       recolour, reorder, exit criteria, "finished" flag, archive. Sidebar
-      entry under Admin, gated on `project.configure` (2026-12-15)
+      entry under Admin, gated on `project.configure` (2026-12-15). The
+      entry is called "Board Setup": as "Project Board" it read as
+      the board itself, which is "Projects" at the top of the menu
+- [x] A colour of the workspace's own for a product line or a stage, beside
+      the named ones: a picker and a hex field in the dialog (2026-12-15)
 - [x] Board page, card, drawer with history, "Move to…" with the "Approved
       by" prompt, create and edit, archive and restore, loading / error /
       empty states. Sidebar entry in the top group, gated on `project.view`

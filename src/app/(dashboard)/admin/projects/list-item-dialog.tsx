@@ -25,10 +25,12 @@ import {
 import { ToneBadge } from "@/components/projects/tone-badge";
 import { errorMessage } from "@/lib/api-client";
 import {
+  CUSTOM_COLOUR_START,
   EXIT_CRITERIA_MAX,
   LIST_NAME_MAX,
   PROJECT_TONES,
   PROJECT_TONE_LABELS,
+  customColourOf,
   toneOf,
 } from "@/lib/projects";
 import type { BoardListItem } from "@/lib/project-store";
@@ -40,8 +42,16 @@ export interface ListItemValues {
   isDone?: boolean;
 }
 
+/** The colour list's last entry: the workspace's own colour, not a named one. */
+const CUSTOM = "custom";
+
 /**
  * Add or edit one product line or stage.
+ *
+ * The colour is one of the named ones, which follow the theme, or a custom
+ * one the workspace picks. The hex field takes the six digits with or
+ * without the "#", because people paste both; the server takes only the
+ * full form.
  *
  * Mounted only while open, so its fields start from the row being edited
  * without an effect to reset them. A failed save keeps the dialog open with
@@ -62,15 +72,23 @@ export function ListItemDialog({
   onSave: (values: ListItemValues) => Promise<void>;
 }) {
   const [name, setName] = useState(item?.name ?? "");
-  const [tone, setTone] = useState<string>(
-    toneOf(item?.tone ?? (kind === "line" ? "default" : "muted"))
+  const savedCustom = customColourOf(item?.tone);
+  const [choice, setChoice] = useState<string>(
+    savedCustom ? CUSTOM : toneOf(item?.tone ?? (kind === "line" ? "default" : "muted"))
   );
+  const [typedColour, setTypedColour] = useState(savedCustom ?? CUSTOM_COLOUR_START);
   const [exitCriteria, setExitCriteria] = useState(item?.exitCriteria ?? "");
   const [isDone, setIsDone] = useState(item?.isDone === true);
   const [saving, setSaving] = useState(false);
 
+  const typed = typedColour.trim();
+  const customColour = customColourOf(typed.startsWith("#") ? typed : `#${typed}`);
+  // Null while "Custom" is chosen and what is typed is not a colour yet.
+  const tone = choice === CUSTOM ? customColour : choice;
+
   async function submit(event: React.FormEvent) {
     event.preventDefault();
+    if (!tone) return;
     setSaving(true);
     try {
       await onSave(
@@ -110,14 +128,20 @@ export function ListItemDialog({
           </div>
           <div className="space-y-2">
             <Label id="list-item-tone">Colour</Label>
-            <Select value={tone} onValueChange={(value) => value && setTone(value)}>
+            <Select value={choice} onValueChange={(value) => value && setChoice(value)}>
               <SelectTrigger className="w-full" aria-labelledby="list-item-tone">
                 <SelectValue>
-                  {(value) => (
-                    <ToneBadge tone={String(value)}>
-                      {name.trim() || PROJECT_TONE_LABELS[toneOf(String(value))]}
-                    </ToneBadge>
-                  )}
+                  {(value) =>
+                    value === CUSTOM ? (
+                      <ToneBadge tone={customColour ?? "muted"}>
+                        {name.trim() || "Custom"}
+                      </ToneBadge>
+                    ) : (
+                      <ToneBadge tone={String(value)}>
+                        {name.trim() || PROJECT_TONE_LABELS[toneOf(String(value))]}
+                      </ToneBadge>
+                    )
+                  }
                 </SelectValue>
               </SelectTrigger>
               <SelectContent alignItemWithTrigger={false} align="start">
@@ -126,8 +150,43 @@ export function ListItemDialog({
                     <ToneBadge tone={option}>{PROJECT_TONE_LABELS[option]}</ToneBadge>
                   </SelectItem>
                 ))}
+                <SelectItem value={CUSTOM}>Custom colour…</SelectItem>
               </SelectContent>
             </Select>
+            {choice === CUSTOM && (
+              <>
+                <div className="flex items-center gap-2">
+                  <input
+                    type="color"
+                    aria-label="Colour picker"
+                    value={customColour ?? CUSTOM_COLOUR_START}
+                    onChange={(e) => setTypedColour(e.target.value)}
+                    className="size-8 shrink-0 cursor-pointer rounded-md border border-border bg-transparent p-0.5"
+                  />
+                  <Input
+                    aria-label="Custom colour"
+                    aria-describedby="list-item-custom-hint"
+                    aria-invalid={!customColour}
+                    value={typedColour}
+                    onChange={(e) => setTypedColour(e.target.value)}
+                    maxLength={9}
+                    spellCheck={false}
+                    autoComplete="off"
+                    className="w-28 font-mono"
+                  />
+                </div>
+                <p
+                  id="list-item-custom-hint"
+                  className={
+                    customColour ? "text-xs text-muted-foreground" : "text-xs text-destructive"
+                  }
+                >
+                  {customColour
+                    ? "The name stays readable on any colour, in light and dark."
+                    : `Give the colour as # and six hex digits, like ${CUSTOM_COLOUR_START}.`}
+                </p>
+              </>
+            )}
           </div>
           {kind === "stage" && (
             <>
@@ -164,7 +223,7 @@ export function ListItemDialog({
             <Button type="button" variant="outline" onClick={onClose} disabled={saving}>
               Cancel
             </Button>
-            <Button type="submit" disabled={saving || !name.trim()}>
+            <Button type="submit" disabled={saving || !name.trim() || !tone}>
               {saving ? "Saving…" : item ? "Save" : `Add ${noun}`}
             </Button>
           </DialogFooter>

@@ -60,11 +60,13 @@ export const PROJECT_CHANGE_KINDS = ["TARGET_DATE", "HEALTH", "STAGE"] as const;
 export type ProjectChangeKind = (typeof PROJECT_CHANGE_KINDS)[number];
 
 /**
- * The colours a product line or a stage can be given: keys into the shared
- * tone map (src/components/ui/status-badge.tsx), never a stored hex. Free
- * text in the database with the routes validating against this list, because
- * a CHECK constraint would surface a new tone as a 500 with nothing useful
- * in it.
+ * The named colours a product line or a stage can be given: keys into the
+ * shared tone map (src/components/ui/status-badge.tsx), which the theme
+ * draws correctly in light and dark. A workspace that wants a colour of its
+ * own stores that instead; see `customColourOf`.
+ *
+ * Free text in the database with the routes validating it, because a CHECK
+ * constraint would surface a new tone as a 500 with nothing useful in it.
  */
 export const PROJECT_TONES = [
   "default",
@@ -82,6 +84,32 @@ export type ProjectTone = (typeof PROJECT_TONES)[number];
 export function isProjectTone(value: string): value is ProjectTone {
   return (PROJECT_TONES as readonly string[]).includes(value);
 }
+
+/** A colour a workspace chose itself: "#" and six hex digits. */
+const CUSTOM_COLOUR = /^#[0-9a-f]{6}$/i;
+
+/**
+ * The custom colour a `tone` holds, in the lower case it is stored in, or
+ * null when it holds a named tone or anything else.
+ *
+ * Whatever draws a custom colour asks this first, so a value that is not
+ * exactly a six-digit hex never reaches a style attribute, even if it got
+ * into the table some other way.
+ */
+export function customColourOf(value: string | null | undefined): string | null {
+  return value && CUSTOM_COLOUR.test(value) ? value.toLowerCase() : null;
+}
+
+/** What a `tone` may hold: a named tone, or a custom colour. */
+export function isBoardColour(value: string): boolean {
+  return isProjectTone(value) || CUSTOM_COLOUR.test(value);
+}
+
+/**
+ * Where the colour picker starts the first time someone chooses "Custom".
+ * A starting value for the workspace's own data, not a theme colour.
+ */
+export const CUSTOM_COLOUR_START = "#2f6fdd";
 
 /**
  * The stages every workspace starts with. A card cannot be created without a
@@ -156,7 +184,10 @@ export const PROJECT_TONE_LABELS: Record<ProjectTone, string> = {
   error: "Red",
 };
 
-/** A stored tone, or grey for anything the board does not know. */
+/**
+ * A stored named tone, or grey for anything else. A custom colour is not a
+ * named tone: ask `customColourOf` first.
+ */
 export function toneOf(value: string | null | undefined): ProjectTone {
   return value && isProjectTone(value) ? value : "muted";
 }

@@ -28,6 +28,7 @@ import { PATCH, DELETE } from "./[lineId]/route";
 import { GET as STAGES, POST as ADD_STAGE } from "../project-stages/route";
 import { PATCH as EDIT_STAGE, DELETE as ARCHIVE_STAGE } from "../project-stages/[stageId]/route";
 import { logAudit } from "@/lib/audit";
+import { CUSTOM_COLOUR_START } from "@/lib/projects";
 
 const TENANT = "tenant-1";
 const CUTTING = "11111111-1111-4111-8111-111111111111";
@@ -201,10 +202,31 @@ describe("POST /api/product-lines", () => {
     expect((await POST(req("POST", { name: "Instruments" }), none)).status).toBe(409);
   });
 
-  it("refuses a colour that is not one of the board's tones", async () => {
-    const res = await POST(req("POST", { name: "Instruments", tone: "teal" }), none);
+  it("takes a colour of the workspace's own, and stores it in lower case", async () => {
+    const res = await POST(
+      req("POST", { name: "Instruments", tone: CUSTOM_COLOUR_START.toUpperCase() }),
+      none
+    );
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).tone).toBe(CUSTOM_COLOUR_START);
+    expect(lines().find((l) => l.name === "Instruments")).toMatchObject({
+      tone: CUSTOM_COLOUR_START,
+    });
+  });
+
+  it.each([
+    ["a colour name the board does not have", "teal"],
+    ["a hex that is too short", "#12"],
+    ["a hex with a letter that is not one", "#12345g"],
+    ["a colour with something after it", `${CUSTOM_COLOUR_START}; background: red`],
+    ["an empty colour", ""],
+  ])("refuses %s, and writes nothing", async (_what, tone) => {
+    const res = await POST(req("POST", { name: "Instruments", tone }), none);
+
     expect(res.status).toBe(400);
     expect((await res.json()).details.field).toBe("tone");
+    expect(lines()).toHaveLength(4);
   });
 
   it("refuses an empty name", async () => {
@@ -232,6 +254,24 @@ describe("PATCH /api/product-lines/[lineId]", () => {
       sortOrder: 5,
     });
     expect(logAudit).toHaveBeenCalledWith(expect.objectContaining({ action: "projectline.edit" }));
+  });
+
+  it("recolours a line with a colour of the workspace's own, and back to a named one", async () => {
+    expect(
+      (await PATCH(req("PATCH", { tone: CUSTOM_COLOUR_START.toUpperCase() }), line(CUTTING))).status
+    ).toBe(200);
+    expect(lines().find((l) => l.id === CUTTING)).toMatchObject({ tone: CUSTOM_COLOUR_START });
+
+    expect((await PATCH(req("PATCH", { tone: "success" }), line(CUTTING))).status).toBe(200);
+    expect(lines().find((l) => l.id === CUTTING)).toMatchObject({ tone: "success" });
+  });
+
+  it("refuses a recolour that is not a colour, and leaves the line as it was", async () => {
+    const res = await PATCH(req("PATCH", { tone: "#12345g" }), line(CUTTING));
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).details.field).toBe("tone");
+    expect(lines().find((l) => l.id === CUTTING)).toMatchObject({ tone: "default" });
   });
 
   it("refuses a rename onto another live line's name", async () => {
@@ -323,6 +363,13 @@ describe("stages", () => {
     expect(logAudit).toHaveBeenCalledWith(
       expect.objectContaining({ action: "projectstage.add", entityType: "project_stage" })
     );
+  });
+
+  it("gives a stage a colour of the workspace's own too", async () => {
+    const res = await EDIT_STAGE(req("PATCH", { tone: CUSTOM_COLOUR_START }), stage(DESIGN));
+
+    expect(res.status).toBe(200);
+    expect(stages().find((s) => s.id === DESIGN)).toMatchObject({ tone: CUSTOM_COLOUR_START });
   });
 
   it("edits the exit criteria and whether cards there still report", async () => {
