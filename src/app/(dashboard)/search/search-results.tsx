@@ -23,8 +23,7 @@ import {
   ChevronRight,
 } from "lucide-react";
 import { FormattedDate } from "@/components/ui/formatted-date";
-import { StatusBadge } from "@/components/ui/status-badge";
-import { priorityVariants } from "@/app/(dashboard)/ecos/constants";
+import { StatusBadge, STATUS_TONES } from "@/components/ui/status-badge";
 import { categoryLabels } from "./search-types";
 import type { FileResult, ECOResult, PartResult, BOMResult, FolderResult } from "./search-types";
 
@@ -204,7 +203,7 @@ export function ECOResults({
             <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
               <StatusBadge status={eco.status} kind="eco" className="text-3xs px-1.5 py-0" />
               <Badge
-                variant={priorityVariants[eco.priority] || "muted"}
+                variant={STATUS_TONES.priority[eco.priority] || "muted"}
                 className="text-3xs px-1.5 py-0"
               >
                 {eco.priority}

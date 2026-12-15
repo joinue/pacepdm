@@ -4,7 +4,7 @@
 
 <!-- plan-metrics
 client-pages: 5
-preloading-pages: 6
+preloading-pages: 7
 router-replace-files: 0
 not-found-wired: 1
 instrumentation: 1
@@ -63,7 +63,7 @@ These came up in the audit but already live in other plans:
 | Backups have never been restored to test them (**highest-stakes item overall**) | hardening, "Do these first" item 5. A Supabase console task |
 | 55 of 129 routes not on `withTenant`                                            | hardening item 1                                            |
 | Raw `fetch` in client components                                                | hardening item 2                                            |
-| `src/features/` move not started                                                | hardening item 3 (see item 7 below for the docs half)       |
+| ~~`src/features/` move not started~~                                            | Cancelled 2026-12-15; see item 7 below                      |
 | Component test gaps                                                             | hardening item 4                                            |
 | `file-detail-panel.tsx`, `search/page.tsx` oversized                            | hardening item 5 (item 8 below extends the list)            |
 | CSP still report-only                                                           | [`functional-audit.md`](functional-audit.md), AUD-003 SEC-5 |
@@ -384,22 +384,35 @@ the live database works.
 
 ## Priority 2: codebase organization
 
-### 7. Is `src/features/` still the plan? (docs fixed; the decision is open)
+### ~~7. Is `src/features/` still the plan?~~ Decided 2026-12-15: no
 
-**Done 2026-12-14:** `AGENTS.md` and `docs/ENGINEERING.md` no longer describe
-`src/features/` as if it exists. They now say feature code is moving there,
-that the directory does not exist yet, and where each kind of code lives today:
-a feature's views and components beside its route in
-`src/app/(dashboard)/<feature>/`, and the vault's in `src/components/vault/`
-and `src/hooks/vault/`. When hardening item 3 lands, revert that wording in the
-same commit.
+The owner left the call to engineering ("do what is best"). The decision of
+2026-08-04 is revised: **a feature's UI lives beside its route, and nothing
+imports from another route's folder.**
+[`feature-folders.md`](../decisions/feature-folders.md) has the rule and the
+reasoning. In short: `src/features/` never existed, every feature built since
+went beside its route, exactly one import crossed between route folders, and
+the move was a repository-wide rename in a tree several agents commit to.
 
-**Still open, and the owner's call:** the decision dates from 2026-08-04, and
-it is not being followed for new work. The change log and lead times views were
-added on 2026-09-22, and both went into `src/app/(dashboard)/`. If the decision
-stands, new features need to start in `src/features/`, or the move never gets
-cheaper. If it does not, retire the decision doc and the `deep-feature-import`
-lint rule. See the open questions.
+What changed:
+
+- **The lint rule.** `deep-feature-import` guarded a directory that did not
+  exist. It is now `cross-route-import`, which checks the boundary the old
+  decision wanted: code in one route folder may not import from another's, and
+  code outside `src/app/` may not import from inside it. Tested against 22
+  import shapes before it went in.
+- **The one violation.** The search results imported `priorityVariants` from
+  `ecos/constants`. They now read `STATUS_TONES.priority` from the shared
+  status badge, which is where that constant came from in the first place.
+- **The docs.** `AGENTS.md`, `docs/ENGINEERING.md`, the README and the two
+  index tables describe the layout as it is. Hardening item 3 is cancelled.
+- **The project board.** Its plan put the UI in `src/features/projects/`. The
+  session building it agreed to build beside the route instead and is updating
+  that plan itself.
+
+The vault stays where it is. Its components are in `src/components/vault/`
+because the public share viewer renders them too, which makes them shared code
+under the new rule, not an exception to it.
 
 ### 8. Split the oversized files (five done; four remain)
 
@@ -647,9 +660,6 @@ Several agents share this working tree. Stage explicit paths and never
   goes.
 - **Supabase access token (item 2):** type generation needs a personal access
   token. Will you create one, kept in local env only?
-- **Feature folders (item 7):** is `src/features/` still the plan? Two features
-  have been built outside it since the decision. If yes, new features should
-  start there now. If no, retire the decision and the lint rule.
 - **Item 1B:** is an atomic ECO completion function worth a migration now, or
   is the recorded outcome plus reapply (A2–A4) enough at current volume?
 - **E2E in CI:** run Playwright against the Joinue tenant on production,

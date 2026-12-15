@@ -246,11 +246,9 @@ Reads → `useFetch`. Mutations → `fetchJson` in the handler, then `refetch()`
 
 The 14 `generic-error-toast` and 11 `swallowed-error` violations mostly live in the same files, so they fall out of this pass.
 
-### 3. `src/features/` migration
+### ~~3. `src/features/` migration~~ Cancelled 2026-12-15: the decision was revised
 
-Not started; `src/features/` does not exist yet. The `deep-feature-import` lint rule is already written and waiting. Start with the vault, which is currently spread across five directories. → [`../decisions/feature-folders.md`](../decisions/feature-folders.md)
-
-Do this **after** the route work. It touches import paths everywhere and would collide with everything else in flight.
+There is nothing to migrate. [`../decisions/feature-folders.md`](../decisions/feature-folders.md) now says a feature's UI lives beside its route, which is where every feature already was, and that nothing imports from another route's folder. The `deep-feature-import` lint rule became `cross-route-import`, which found one violation (the search page borrowing an ECO constant) and it is fixed. The vault's components stay in `src/components/vault/`: the share viewer renders them too, so they are shared code. The decision doc records why the move was dropped.
 
 ### 4. Component tests
 
@@ -286,7 +284,7 @@ things the approval engine now returns that the UI used to drop: a decision's
 
 ### 5. Split the oversized files
 
-`file-detail-panel.tsx` (~1050 lines) and `search/page.tsx` (~960). Both are doing several jobs. Natural to fold into the `src/features/` move rather than doing separately.
+`file-detail-panel.tsx` (~1050 lines) and `search/page.tsx` (~960). Both are doing several jobs. The `src/features/` move they were going to ride along with is cancelled (item 3). [`production-readiness.md`](production-readiness.md) item 8 split the search page on 2026-12-14 and tracks the detail panel.
 
 ---
 

@@ -31,7 +31,7 @@ Available metrics live in `METRICS` at the top of [`../../scripts/lint-plans.mjs
 
 | Plan                                                 | Status                                                                                                          |
 | ---------------------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| [`codebase-hardening.md`](codebase-hardening.md)     | In progress — the route wrapper, `useFetch` adoption, and the `src/features/` move                              |
+| [`codebase-hardening.md`](codebase-hardening.md)     | In progress — the route wrapper and `useFetch` adoption                                                         |
 | [`cad-erp-integration.md`](cad-erp-integration.md)   | In progress — decisions settled; the item-master import gates the rest                                          |
 | [`change-control.md`](change-control.md)             | In progress — one item: effectivity is stored and nothing reads it                                              |
 | [`sales-visibility.md`](sales-visibility.md)         | Lead times built; the change log designed, not built                                                            |

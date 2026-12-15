@@ -1,7 +1,7 @@
 # Design tokens
 
 **Status:** active
-**Applies to:** every `className` in `src/app/`, `src/components/`, `src/features/`
+**Applies to:** every `className` in `src/app/` and `src/components/`
 
 ## The rule
 
@@ -47,7 +47,7 @@ At the time of the audit there were **167** raw palette classes and **154** arbi
 
 ## Enforcement
 
-`npm run lint:tokens` scans `src/app`, `src/components`, and `src/features` and fails on:
+`npm run lint:tokens` scans `src/app` and `src/components` and fails on:
 
 1. Arbitrary pixel values in a Tailwind utility — `text-[13px]`, `h-[72px]`, `gap-[7px]`.
 2. Raw Tailwind palette classes — `text-gray-500`, `bg-red-100`, `border-slate-200`.

@@ -67,8 +67,8 @@ A pre-commit hook formats and lints staged files and typechecks the project.
 
 ## Architecture in brief
 
-- **`src/app/`** — App Router. `(dashboard)` is the signed-in app, `(auth)` is login, `share/[token]` is the public share viewer, `marketing` is the public site. `api/` holds ~98 route handlers.
-- **`src/features/<feature>/`** — feature code, imported through each feature's `index.ts`.
+- **`src/app/`** — App Router. `(dashboard)` is the signed-in app, `(auth)` is login, `share/[token]` is the public share viewer, `marketing` is the public site. `api/` holds about 140 route handlers.
+- **`src/app/(dashboard)/<feature>/`** — a feature's page, view and components, beside its route. Nothing imports from another route's folder.
 - **`src/components/ui/`** — shared primitives. **`src/components/layout/`** — app chrome.
 - **`src/lib/`** — the route wrapper, the API client, and the engines (approvals, BOM rollup, folder access, permissions, status flows).
 

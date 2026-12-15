@@ -2,8 +2,7 @@
 /**
  * Design-token discipline gate (AGENTS.md "Styling and tokens").
  *
- * Fails on three things in the rendering surface (src/app, src/components,
- * src/features):
+ * Fails on three things in the rendering surface (src/app, src/components):
  *
  *   1. Arbitrary px in a Tailwind utility — `text-[13px]`, `h-[72px]`.
  *      Use a token or the spacing scale. Non-px arbitrary values (`max-w-[42ch]`,
@@ -32,7 +31,7 @@ import { loadBaseline, writeBaseline, compare, report } from "./lib/baseline.mjs
 
 const ROOT = process.cwd();
 const BASELINE_PATH = join(ROOT, "scripts", "tokens.baseline.json");
-const SCAN_DIRS = ["src/app", "src/components", "src/features"];
+const SCAN_DIRS = ["src/app", "src/components"];
 const EXTENSIONS = [".ts", ".tsx", ".css"];
 
 /**

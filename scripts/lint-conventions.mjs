@@ -23,7 +23,7 @@
  */
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative, sep } from "node:path";
+import { join, posix, relative, sep } from "node:path";
 import { loadBaseline, writeBaseline, compare, report } from "./lib/baseline.mjs";
 
 const ROOT = process.cwd();
@@ -257,16 +257,17 @@ const RULES = [
       ),
   },
   {
-    id: "deep-feature-import",
+    id: "cross-route-import",
     message:
-      "deep import into another feature — import through its index.ts barrel (docs/decisions/feature-folders.md)",
-    applies: () => true,
-    find: (source, path) => {
-      const own = path.match(/src\/features\/([^/]+)\//)?.[1];
-      return matchAll(source, /@\/features\/([a-z0-9-]+)\/[^"'`]+/g).filter(
-        (m) => m.groups?.[1] !== own
-      );
-    },
+      "import from another route's folder — a route folder's contents are private to it. Move what both need to src/components/<domain>/, src/hooks/ or src/lib/ (docs/decisions/feature-folders.md)",
+    // Tests are exempt: a suite like api/tenant-isolation.test.ts exists to
+    // drive many routes at once.
+    applies: (path) => !/\.test\.tsx?$/.test(path) && !path.includes("/__mocks__/"),
+    find: (source, path) =>
+      matchAll(
+        source,
+        /(?:\bfrom\s*|\bimport\s*\(\s*|\bimport\s+)["']((?:@\/app\/|\.{1,2}\/)[^"']*)["']/g
+      ).filter((m) => reachesIntoAnotherRoute(path, m.groups[1])),
   },
   {
     id: "raw-console",
@@ -298,6 +299,45 @@ const RULES = [
     find: (source) => matchAll(source, /\bprocess\.env\b(?!\.NODE_ENV\b)/g),
   },
 ];
+
+/** Folders that hold a route's helpers and are not themselves a route. */
+const ROUTE_HELPER_DIRS = new Set(["components", "hooks"]);
+
+/**
+ * Does this import reach into a route folder the importing file is not part
+ * of?
+ *
+ * Everything under `src/app/` belongs to the route folder it sits in, and the
+ * rule is about siblings. Follow the two paths down from `src/` until they
+ * part ways:
+ *
+ *   - the target is a file right there, or in a `components/` or `hooks/`
+ *     folder right there: it is shared by that level, and anything below may
+ *     use it (`admin/users/layout.tsx` importing `../admin-gate`);
+ *   - the importer is a file right there: it is reaching down into its own
+ *     subtree (`boms/boms-view.tsx` importing `./[bomId]/…`);
+ *   - otherwise both go on into different folders, and the target's is
+ *     someone else's route (`search/…` importing `ecos/constants`).
+ *
+ * Only the last is a violation. An importer outside `src/app/` always lands in
+ * the last case, which is the point: shared code must not depend on a route.
+ */
+function reachesIntoAnotherRoute(importerPath, specifier) {
+  const target = specifier.startsWith("@/")
+    ? `src/${specifier.slice(2)}`
+    : posix.normalize(posix.join(posix.dirname(importerPath), specifier));
+  if (!target.startsWith("src/app/")) return false;
+
+  const from = importerPath.split("/");
+  const to = target.split("/");
+  let i = 0;
+  while (i < from.length - 1 && i < to.length - 1 && from[i] === to[i]) i++;
+
+  const targetGoesDeeper = i < to.length - 1;
+  const importerGoesDeeper = i < from.length - 1;
+  if (!targetGoesDeeper || !importerGoesDeeper) return false;
+  return !ROUTE_HELPER_DIRS.has(to[i]);
+}
 
 function matchAll(source, pattern) {
   const out = [];

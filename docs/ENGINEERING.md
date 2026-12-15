@@ -20,7 +20,7 @@ Next.js 16 (App Router) on React 19. Supabase for Postgres, Auth, Storage, and r
 
 ## How the code is laid out
 
-- **Feature code is moving to `src/features/<feature>/`**, which will own a feature's components, hooks, and types behind an `index.ts`. **It does not exist yet.** Today a feature's views and components sit beside its route in `src/app/(dashboard)/<feature>/`; the vault's are in `src/components/vault/` and `src/hooks/vault/`. → [`decisions/feature-folders.md`](decisions/feature-folders.md)
+- **A feature's UI lives beside its route**, in `src/app/(dashboard)/<feature>/`: a thin server `page.tsx`, a `<feature>-view.tsx`, and the feature's own `components/`, hooks and types. A route folder's contents are private to it. What two routes share lives in `src/components/<domain>/`, `src/hooks/` or `src/lib/`. → [`decisions/feature-folders.md`](decisions/feature-folders.md)
 - **`src/components/ui/`** holds shared primitives — `Button`, `Dialog`, `Table`, and the layout primitives `PageContainer`, `PageHeader`, `SectionLabel`, `EmptyState`, `StatusBadge`. Compose these; never re-roll their class recipes.
 - **`src/components/layout/`** is the app chrome: sidebar, header, global search.
 - **`src/lib/`** holds cross-cutting helpers: `api-route.ts` (the route wrapper), `api-client.ts` (`fetchJson`), `auth.ts`, `permissions.ts`, `validation.ts`, and the engines — `approval-engine.ts`, `bom-rollup.ts`, `folder-access.ts`, `status-flows.ts`.
@@ -72,7 +72,7 @@ Environment variables live in `.env.local` (Supabase URL, anon key, service role
 Trace one flow end to end before editing. A good one is **checking a file out of the vault**:
 
 1. **Route** — `src/app/(dashboard)/vault/page.tsx` renders the vault. It is thin: it resolves the tenant user and renders the feature.
-2. **Feature** — `src/components/vault/` holds the browser, the file list and the detail panel, and `src/hooks/vault/` holds the hooks. (Both are due to move to `src/features/vault/`.) `useVaultBrowser` is a facade over seven smaller hooks, each owning one concern (navigation, contents, selection, filter, single-file actions, bulk actions, drag-and-drop). Add behavior to the relevant sub-hook, not the facade.
+2. **Feature** — `src/components/vault/` holds the browser, the file list and the detail panel, and `src/hooks/vault/` holds the hooks. (They sit outside the route folder because the public share viewer renders them too.) `useVaultBrowser` is a facade over seven smaller hooks, each owning one concern (navigation, contents, selection, filter, single-file actions, bulk actions, drag-and-drop). Add behavior to the relevant sub-hook, not the facade.
 3. **Read** — the file list gets its data through `useFetch("/api/files?folderId=…")`.
 4. **Mutation** — the check-out button calls `fetchJson("/api/files/[fileId]/checkout", { method: "POST" })`, then `refetch()`.
 5. **Route handler** — `withTenant({ permission: PERMISSIONS.FILE_CHECKOUT }, …)`. The wrapper has already returned 401 or 403 if it needed to, and the `db` it hands over is tenant-scoped.
@@ -86,7 +86,7 @@ Trace one flow end to end before editing. A good one is **checking a file out of
 
 1. **Model the data** in an additive, idempotent migration. Enable RLS in the same migration. Apply it by hand and verify by introspection.
 2. **Write the route handlers** with `withTenant`. Declare the permission, validate with Zod, use the scoped `db`, call `logAudit`, wrap side effects.
-3. **Create `src/features/<name>/`** with an `index.ts` barrel. No feature lives there yet: recent ones (the change log, lead times) sit beside their route in `src/app/(dashboard)/<name>/`. Whether new features should start the directory is an open question in [`plans/production-readiness.md`](plans/production-readiness.md), item 7.
+3. **Create `src/app/(dashboard)/<name>/`** with a thin server `page.tsx`, a `loading.tsx` and a `<name>-view.tsx`, and put its dialogs and tables in `components/` beside them. The change log and lead times are recent examples. Never import from another route's folder: what two routes need moves to `src/components/<domain>/`, `src/hooks/` or `src/lib/`.
 4. **Compose the UI** from `src/components/ui/` primitives with token utilities. `PageContainer` + `PageHeader` for the page shell.
 5. **Fetch with the sanctioned patterns.** Never raw `fetch` in a component; always `errorMessage(err)` in the catch.
 6. **Provide `loading.tsx` / `error.tsx` / `not-found.tsx`** for the new route segment.
