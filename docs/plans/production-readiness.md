@@ -269,7 +269,7 @@ pass its capture function to `setErrorReporter`.
 thrown while rendering a server page, both arrive in the tracker with tenant
 and route context.
 
-### 4. CI builds the app and enforces coverage. Still open: pinning Node
+### ~~4. CI builds the app, enforces coverage, and Node is pinned~~ Done 2026-12-15
 
 **Done 2026-12-14:**
 
@@ -295,20 +295,36 @@ Two things turned up on the way, both fixed:
   now sets `endOfLine: "auto"`, and `.prettierignore` lists `.claude`. The
   repository itself still stores LF.
 
-**Still open: pin Node to what production runs.** CI uses 20, the dev machine
-runs 22.23.2, and nothing records what production runs. `package.json` has no
-`engines` field and there is no `.nvmrc`. The Vercel project's Node setting is
-the missing fact (open questions). Once known, set CI, `.nvmrc`, `@types/node`
-and `"engines": { "node": "<major>.x" }` to match. Use a bounded range, not
-`>=`, so a new major is never picked up silently. If the answer is 24, install
-it locally and run the suite first; the native packages (`@napi-rs/canvas`,
-`sharp`) are the likely breakages.
+**Node is pinned to 24. Done 2026-12-15.** CI used 20, the dev machine runs
+22.23.2, and nothing recorded what production ran. Now:
+
+- `package.json` has `"engines": { "node": "24.x" }`. Vercel builds with the
+  version `engines` names, overriding the dashboard setting (its "Supported
+  Node.js versions" page says so), so the repository now decides what
+  production runs. `24.x` cannot move to a new major by itself.
+- `.nvmrc` says `24`, and all three CI jobs read it instead of naming a
+  version. `@types/node` is `^24`.
+
+The owner did not know what the Vercel project was set to. It is very likely
+24 already: the project was created in April 2026, when 24 was Vercel's
+default, so this probably changes nothing in production. Vercel no longer
+offers 20 at all (26, 24 and 22 are the choices), which is what CI was testing
+on.
+
+Checked under Node 24.24.0 before pinning: the full suite (134 files, 2,185
+tests), `tsc`, `next build`, and `sharp` and `@napi-rs/canvas` exercised
+directly.
+
+Two things to know:
+
+- **The dev machine still runs 22.23.2.** `npm install` prints an
+  `EBADENGINE` warning there until Node 24 is installed. Nothing is blocked,
+  but local runs are one major behind CI and production until then.
+- **24 is supported until April 2028.** Moving to 26 is the same three edits
+  (`engines`, `.nvmrc`, `@types/node`) with the suite run under 26 first.
 
 **Not included:** Playwright in CI. It needs a database, and the only database
 is production (open questions).
-
-**Acceptance for what is left:** CI, `.nvmrc` and `engines` all name the Node
-version production runs.
 
 ### ~~5. `sharp` is used but not declared~~ Done 2026-12-14
 
@@ -631,8 +647,6 @@ Several agents share this working tree. Stage explicit paths and never
   goes.
 - **Supabase access token (item 2):** type generation needs a personal access
   token. Will you create one, kept in local env only?
-- **Node version (item 4):** which version does the Vercel project run? CI and
-  local should match it.
 - **Feature folders (item 7):** is `src/features/` still the plan? Two features
   have been built outside it since the decision. If yes, new features should
   start there now. If no, retire the decision and the lint rule.

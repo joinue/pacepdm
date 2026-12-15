@@ -6,6 +6,8 @@ Multi-tenant SaaS on Next.js 16 and Supabase.
 
 ## Getting started
 
+Node 24 (`.nvmrc`). CI and production run the same major; `package.json` pins it.
+
 ```bash
 npm install
 cp .env.example .env.local   # then fill in the values below
