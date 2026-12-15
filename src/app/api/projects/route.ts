@@ -20,6 +20,7 @@ import {
   loadSettings,
   membersOf,
   namesOf,
+  overdueProjectIds,
   projectLink,
   type ProjectRow,
 } from "@/lib/project-store";
@@ -73,10 +74,15 @@ export const GET = withTenant(
       ...[...members.values()].flat(),
     ]);
 
+    const overdue = await overdueProjectIds(db, projects, new Date());
+
     return {
       projects: projects.map((project) => ({
         ...project,
         memberIds: members.get(project.id) ?? [],
+        // Worked out here rather than on the card, with the rule the reminder
+        // job uses, so the board and the emails cannot disagree.
+        updateOverdue: overdue.has(project.id),
       })),
       people,
     };

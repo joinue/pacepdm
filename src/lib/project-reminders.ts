@@ -337,6 +337,56 @@ export function remindersPaused(person: ReportingPerson, today: string): boolean
   return person.remindersPausedUntil !== null && person.remindersPausedUntil >= today;
 }
 
+/**
+ * The most recent deadline that has passed. The deadline at or after now is
+ * still open, so it is the one before that.
+ */
+export function latestPassedDeadline(now: Date, schedule: ReportingSchedule): string {
+  return addDays(deadlineAtOrAfter(now, schedule), -7);
+}
+
+/**
+ * Whether a card owed an update by the deadline `due` and has none.
+ *
+ * A deadline is owed once the card has started reporting (`firstDueFor`) and,
+ * where reporting was switched on later, once that has had a new card's grace
+ * too: switching it on starts the clock for every card.
+ *
+ * "Met" is any update counted toward the week ending at the deadline, so a
+ * workspace that moves its deadline to another weekday does not turn every
+ * earlier update into a miss.
+ */
+export function missedDeadline(
+  card: ReportingCard,
+  due: string,
+  settings: ReportingSettings
+): boolean {
+  const floor = settings.reportingSince ? firstDueFor(settings.reportingSince, settings) : null;
+  if (card.firstDueFor > due || (floor !== null && due < floor)) return false;
+  const weekBefore = addDays(due, -7);
+  return !card.updateDeadlines.some((d) => d > weekBefore && d <= due);
+}
+
+/**
+ * Whether a card's weekly update is overdue right now: the last deadline was
+ * missed and nothing has been posted since.
+ *
+ * A late update counts toward the next deadline, so it makes the card current
+ * again while the missed deadline stays missed. This is the one rule behind
+ * both the lead's reminder and the "Update overdue" mark on the card, so the
+ * board never shows a card as late that the reminder job thinks is fine.
+ */
+export function updateOverdue(
+  card: ReportingCard,
+  now: Date,
+  settings: ReportingSettings
+): boolean {
+  const deadline = latestPassedDeadline(now, settings);
+  return (
+    missedDeadline(card, deadline, settings) && !card.updateDeadlines.some((d) => d > deadline)
+  );
+}
+
 export function planNotices(input: {
   now: Date;
   settings: ReportingSettings;
@@ -348,39 +398,21 @@ export function planNotices(input: {
   const local = localMoment(now, settings.timezone);
   const escalateAt = settings.missedWeeksToEscalate;
 
-  // The deadline at or after now is still open, so the one before it is the
-  // latest that has passed.
-  const deadline = addDays(deadlineFrom(local, settings), -7);
+  const deadline = latestPassedDeadline(now, settings);
 
   const insideWorkHours = withinWorkHours(now, settings);
 
   const plan: ReportingPlan = { insideWorkHours, deadline, notices: [], skipped: [] };
   if (!insideWorkHours) return plan;
 
-  // Switching reporting on starts the clock for every card, with the grace a
-  // new card gets.
-  const floor = settings.reportingSince ? firstDueFor(settings.reportingSince, settings) : null;
-
-  const required = (card: ReportingCard, due: string) =>
-    card.firstDueFor <= due && (floor === null || due >= floor);
-  // "Met" is any update counted toward the week ending at this deadline, so a
-  // workspace that moves its deadline to another weekday does not turn every
-  // earlier update into a miss.
-  const met = (card: ReportingCard, due: string) => {
-    const weekBefore = addDays(due, -7);
-    return card.updateDeadlines.some((d) => d > weekBefore && d <= due);
-  };
-  const missed = (card: ReportingCard, due: string) => required(card, due) && !met(card, due);
+  const missed = (card: ReportingCard, due: string) => missedDeadline(card, due, settings);
   const missedInARow = (card: ReportingCard, weeks: number) => {
     for (let k = 0; k < weeks; k++) {
       if (!missed(card, addDays(deadline, -7 * k))) return false;
     }
     return true;
   };
-  // A late update counts toward the next deadline. The card is current again,
-  // so it leaves the reminder and the chase; the missed deadline stays missed.
-  const stillMissing = (card: ReportingCard) =>
-    missed(card, deadline) && !card.updateDeadlines.some((d) => d > deadline);
+  const stillMissing = (card: ReportingCard) => updateOverdue(card, now, settings);
 
   /** The first time a weekly slot comes round after the deadline has passed. */
   const reachedSlotAfterDeadline = (slotDow: number, slotMinutes: number) => {

@@ -143,3 +143,20 @@ export function isIsoDate(value: string): boolean {
   const parsed = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }
+
+/** What each tone is called where a workspace picks one. The badge beside it is the real answer. */
+export const PROJECT_TONE_LABELS: Record<ProjectTone, string> = {
+  default: "Solid",
+  muted: "Grey",
+  info: "Blue",
+  purple: "Purple",
+  orange: "Orange",
+  warning: "Amber",
+  success: "Green",
+  error: "Red",
+};
+
+/** A stored tone, or grey for anything the board does not know. */
+export function toneOf(value: string | null | undefined): ProjectTone {
+  return value && isProjectTone(value) ? value : "muted";
+}

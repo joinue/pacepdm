@@ -1,11 +1,13 @@
 # Project board — engineering projects as cards, product families as columns
 
-**Started:** 2026-12-14 · **Last updated:** 2026-12-14 · **Status:** owner
-decisions settled; server side and reminder job built, no pages yet. Reviewed against the code on 14 Dec, which found the
-previous version wrong in two places; this version folds in the fixes. **Build
-in progress, straight to `main`** (owner's instruction). Nothing is live yet:
-section 6 has the checklist, and the reporting rule is due to start **Mon
-4 Jan 2027** (fallback in section 6).
+**Started:** 2026-12-14 · **Last updated:** 2026-12-15 · **Status:** owner
+decisions settled; the launch minimum is built: server side, reminder job,
+the board page and its settings page. Reviewed against the code on 14 Dec,
+which found the previous version wrong in two places; this version folds in
+the fixes. **Built straight to `main`** (owner's instruction). The board is
+reachable from the sidebar; reporting is still switched off. Section 6 has
+what is left, and the reporting rule is due to start **Mon 4 Jan 2027**
+(fallback in section 6).
 
 <!-- plan-metrics
 project-routes: 7-->
@@ -399,7 +401,6 @@ and call `logAudit` on every mutation.
 | `/api/projects/people`                            | GET active users who hold `project.view` (id, name), caller included                                                                                                                  | `project.view`                       |
 | `/api/product-lines`, `/api/product-lines/[id]`   | GET / POST, PATCH, DELETE (archive, 409 if in use)                                                                                                                                    | `project.view` / `project.configure` |
 | `/api/project-stages`, `/api/project-stages/[id]` | same                                                                                                                                                                                  | same                                 |
-| `/api/project-settings`                           | GET, PUT                                                                                                                                                                              | `project.configure`                  |
 | `/api/cron/project-reminders`                     | `withCron`, with an hourly entry beside `approval-reminders` in `vercel.json`; `?dryRun=1` (5.6)                                                                                      | cron                                 |
 
 **After launch, in the order of section 6:**
@@ -408,6 +409,7 @@ and call `logAudit` on every mutation.
 | ------------------------------------------------ | ---------------------------------------------------------------------------- | ------------------------------- |
 | `/api/projects/[projectId]/comments`             | GET, POST                                                                    | `project.view`                  |
 | `/api/projects/[projectId]/comments/[commentId]` | PATCH, DELETE (own only, soft)                                               | `project.view`                  |
+| `/api/project-settings`                          | GET, PUT (`project.configure`); sets `reportingSince` on off→on; needs 067   | `project.configure`             |
 | `/api/profile/reminders`                         | GET, PUT `{ pausedUntil, coverId }`, own row only (5.5)                      | session                         |
 | `/api/projects/[projectId]/attachments`          | POST (max 5 per request; the change log's `ATTACHMENT_TYPES` and size limit) | `project.edit`                  |
 | `/api/projects/attachments/[attachmentId]`       | GET (signed URL), DELETE (soft: sets `deletedAt`; the blob stays)            | `project.view` / `project.edit` |
@@ -418,8 +420,13 @@ the lead of your own card, and it knows nothing about who holds
 `project.view`. (`change-log/people.ts`, which an earlier version of this
 plan pointed at, is only name-formatting helpers.)
 
-The board GET returns projects with lead and contributor ids, and **counts** of
-comments and attachments, not the lists.
+The board GET returns projects with lead and contributor ids and
+**`updateOverdue`** per card, worked out on the server by
+`overdueProjectIds` with the same function the reminder uses
+(`updateOverdue` in `src/lib/project-reminders.ts`), so the mark on a card
+and the email about it cannot disagree. It is always false while reporting is
+switched off. When comments and attachments ship it also returns **counts**
+of them, not the lists.
 
 ### 4.2 Pages
 
@@ -451,9 +458,17 @@ comments and attachments, not the lists.
 
 ### 4.3 Code location
 
-- **UI in `src/features/projects/`** (components, hooks, types, `index.ts`),
-  with thin route files in `src/app/`. It's the first feature folder. That
-  costs nothing for new code, and it never has to move.
+- **UI beside its route**, as `docs/decisions/feature-folders.md` now says
+  (`src/features/` was retired on 15 Dec, before any board UI existed):
+  - `src/app/(dashboard)/projects/`: a thin server `page.tsx`,
+    `projects-view.tsx`, `components/` (card, drawer, update form, the two
+    dialogs), `board-model.ts` for the pure rules (card order, avatar row,
+    one-card patch and put-back) and `initial-requests.ts` for the URLs the
+    page preloads and the view fetches.
+  - `src/app/(dashboard)/admin/projects/`: the settings page.
+  - `src/components/projects/`: the one thing both pages draw, the tone
+    badge. The two route folders never import from each other
+    (`cross-route-import`).
 - **Server logic in `src/lib/`**, as `docs/decisions/feature-folders.md`
   says and as `src/lib/change-log.ts` and `src/lib/lead-times.ts` already do:
   - `src/lib/projects.ts`: constants and small pure helpers
@@ -463,8 +478,8 @@ comments and attachments, not the lists.
     from section 2. Server only.
   - `src/lib/project-reminders.ts`: the schedule, as a pure function (5.2).
 
-  Server helpers must not sit behind the feature's `index.ts`, or client
-  components that import the barrel pull server code into the browser bundle.
+  Client components import only types from `project-store.ts`
+  (`import type`), never values: it is server code.
 
 - **One loader for every read**: `loadProject(db, tenantUser, id)` and
   `listProjects(db, tenantUser, filters)`. Every route and the cron's digest
@@ -738,11 +753,15 @@ Everything the reporting rule needs, and nothing else. In build order:
 - [x] The two failure paths that only log (a lost history row, a stale
       contributor row) go through `log.error` with the tenant, user and
       project (2026-12-14)
-- [ ] `/api/project-settings`, and the `/admin/projects` page for lines,
-      stages and (after launch) the reporting form
-- [ ] Board page, card, drawer with history, "Move to…", loading / error /
-      empty states
-- [ ] Weekly update form and past updates; "Update overdue" on the card
+- [x] The `/admin/projects` page for product lines and stages: add, rename,
+      recolour, reorder, exit criteria, "finished" flag, archive. Sidebar
+      entry under Admin, gated on `project.configure` (2026-12-15)
+- [x] Board page, card, drawer with history, "Move to…" with the "Approved
+      by" prompt, create and edit, archive and restore, loading / error /
+      empty states. Sidebar entry in the top group, gated on `project.view`
+      (2026-12-15)
+- [x] Weekly update form and past updates; "Update overdue" on the card,
+      from the reminder's own rule (2026-12-15)
 - [x] The cron: reminder, chase digest, escalation, weekly digest, dry run,
       with an hourly entry in `vercel.json`. Reads the reminder pause too
       (2026-12-14)
@@ -751,10 +770,27 @@ Everything the reporting rule needs, and nothing else. In build order:
 - [ ] Migration 067 pasted by the owner and verified by introspection. The
       app runs without it: a missing `reportingSince` is read as no floor
 
-**Nothing links to the board yet.** The routes are live on `main` but no page
-or sidebar entry reaches them, so the feature is invisible until the board
-page ships. Two things are visible early: the three permissions on the Roles
-page, and a "Project board" entry among each person's email preferences.
+**The board is visible on `main` from 15 Dec** to everyone who holds
+`project.view`, with reporting switched off: no reminders, no "Update
+overdue", and the slip and Blocked alerts go to nobody until the settings row
+names someone.
+
+**Built, but not yet checked by a person in a browser.** The pages are
+covered by rendered tests (columns and order, the overdue mark, a refused
+move put back, the stage prompt, the deep link, the read-only view, the
+settings lists). Nobody has clicked through them signed in. Do that before
+the how-to session: create a card, move it, post an update, open it from a
+notification link.
+
+**Known gaps in the launch minimum**, none of which block the rule:
+
+- An update's author can correct it until its deadline through the API, but
+  there is no button for it yet. Until there is, post a second update.
+- An archived card can be restored only from a link to it (a notification,
+  or `/projects?project=<id>`). "Show archived" comes with the toolbar.
+- The reporting settings row is still set by SQL (5.6). Its route moved to
+  part B with the form, because switching reporting on writes
+  `reportingSince`, which needs migration 067 live.
 
 ### Phase 1, part B: after launch, in this order
 
@@ -762,7 +798,9 @@ Each ships when ready. None of them blocks the reporting rule.
 
 - [ ] Comments with @mentions (shared thread extracted first, in its own
       commit; the mentions filter)
-- [ ] Reporting settings form on `/admin/projects`
+- [ ] `/api/project-settings` and the reporting settings form on
+      `/admin/projects` (after migration 067 is live)
+- [ ] "Correct this update" on your own update, before its deadline
 - [ ] Reminder pause on the profile page (5.5)
 - [ ] Attachments
 - [ ] Toolbar filters

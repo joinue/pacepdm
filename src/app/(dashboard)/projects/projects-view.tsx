@@ -1,0 +1,336 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { toast } from "sonner";
+import { AlertTriangle, Plus, Settings, SquareKanban } from "lucide-react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ErrorBoundary } from "@/components/ui/error-boundary";
+import { PageContainer } from "@/components/ui/page-container";
+import { PageHeader } from "@/components/ui/page-header";
+import { Sheet, SheetContent } from "@/components/ui/sheet";
+import { ToneBadge } from "@/components/projects/tone-badge";
+import { useTenantUser } from "@/components/providers/tenant-provider";
+import { useFetch } from "@/hooks/use-fetch";
+import { usePermissions } from "@/hooks/use-permissions";
+import { fetchJson, errorMessage } from "@/lib/api-client";
+import { PERMISSIONS } from "@/lib/permissions";
+import {
+  cardsByLine,
+  fieldsBefore,
+  patchProject,
+  type BoardData,
+  type BoardListEntry,
+  type BoardPerson,
+  type BoardProject,
+} from "./board-model";
+import { PROJECTS_URL, PROJECT_PARAM, PROJECT_PEOPLE_URL, projectUrl } from "./initial-requests";
+import { BoardSkeleton } from "./components/board-skeleton";
+import { ProjectCard } from "./components/project-card";
+import { ProjectDrawer } from "./components/project-drawer";
+import { ProjectFormDialog } from "./components/project-form-dialog";
+import { StageMoveDialog } from "./components/stage-move-dialog";
+
+/**
+ * The project board.
+ *
+ * A column per product line, a card per project, and a drawer for the card
+ * that is open. The lists the board is built from arrive with the page; the
+ * cards are fetched here, from a request the page already started.
+ *
+ * Three rules shape the code below:
+ *
+ *   - A change to a card shows at once and is put back if the server refuses
+ *     it, one card and one field at a time. The board may have refreshed in
+ *     between, and a whole-list snapshot would undo that refresh.
+ *   - There are no live updates in v1. The board refetches when its tab
+ *     becomes visible again, and after its own changes.
+ *   - The open card lives in the URL (`?project=<id>`), written with
+ *     `history.replaceState` so opening a card does not re-render the page on
+ *     the server. A notification about a card links straight to it.
+ */
+export function ProjectsView({
+  lines,
+  stages,
+  initialProjectId,
+}: {
+  lines: BoardListEntry[];
+  /** Every stage, archived ones included, for naming a card's history. */
+  stages: BoardListEntry[];
+  initialProjectId: string | null;
+}) {
+  const me = useTenantUser();
+  const { can } = usePermissions();
+  const canEdit = can(PERMISSIONS.PROJECT_EDIT);
+  const canConfigure = can(PERMISSIONS.PROJECT_CONFIGURE);
+
+  const { data, loading, error, refetch, setData } = useFetch<BoardData>(PROJECTS_URL);
+  const { data: pickable } = useFetch<{ people: BoardPerson[] }>(PROJECT_PEOPLE_URL);
+
+  const [openId, setOpenId] = useState<string | null>(initialProjectId);
+  const [form, setForm] = useState<{ project: BoardProject | null; lineId?: string } | null>(null);
+  const [stageMove, setStageMove] = useState<{ project: BoardProject; stageId: string } | null>(
+    null
+  );
+  const [refreshKey, setRefreshKey] = useState(0);
+  // Read once: "updated 3 days ago" does not need to tick.
+  const [now] = useState(() => new Date());
+
+  const liveStages = useMemo(() => stages.filter((stage) => !stage.archivedAt), [stages]);
+  const people = useMemo(() => pickable?.people ?? [], [pickable]);
+  // Names for display: the board's list knows people who have since been
+  // deactivated; the picker's list knows people not yet on any card.
+  const names = useMemo(() => [...(data?.people ?? []), ...people], [data, people]);
+  const columns = useMemo(
+    () => cardsByLine(data?.projects ?? [], lines, liveStages),
+    [data, lines, liveStages]
+  );
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void refetch();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [refetch]);
+
+  const open = useCallback((id: string | null) => {
+    setOpenId(id);
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set(PROJECT_PARAM, id);
+    else url.searchParams.delete(PROJECT_PARAM);
+    window.history.replaceState(window.history.state, "", url);
+  }, []);
+
+  const patch = useCallback(
+    (id: string, changes: Partial<BoardProject>) =>
+      setData((prev) => prev && { ...prev, projects: patchProject(prev.projects, id, changes) }),
+    [setData]
+  );
+
+  /**
+   * Show a change, send it, and put back only what was touched if it is
+   * refused. The server's row replaces the guess on success.
+   */
+  async function change(
+    project: BoardProject,
+    optimistic: Partial<BoardProject>,
+    send: () => Promise<Partial<BoardProject>>
+  ) {
+    const before = fieldsBefore(project, optimistic);
+    patch(project.id, optimistic);
+    try {
+      patch(project.id, await send());
+      setRefreshKey((key) => key + 1);
+    } catch (err) {
+      patch(project.id, before);
+      toast.error(errorMessage(err));
+    }
+  }
+
+  const moveLine = (project: BoardProject, productLineId: string) =>
+    change(project, { productLineId }, () =>
+      fetchJson<Partial<BoardProject>>(projectUrl(project.id), {
+        method: "PATCH",
+        body: { productLineId },
+      })
+    );
+
+  function confirmStageMove(approvedById: string) {
+    if (!stageMove) return;
+    const { project, stageId } = stageMove;
+    setStageMove(null);
+    // A finished card owes no update, so it cannot be overdue.
+    const finished = liveStages.find((stage) => stage.id === stageId)?.isDone === true;
+    void change(project, { stageId, ...(finished ? { updateOverdue: false } : {}) }, () =>
+      fetchJson<Partial<BoardProject>>(`${projectUrl(project.id)}/stage`, {
+        method: "POST",
+        body: { stageId, approvedById },
+      })
+    );
+  }
+
+  function saved(project: BoardProject) {
+    const creating = form?.project === null;
+    setForm(null);
+    if (creating) {
+      setData((prev) => prev && { ...prev, projects: [...prev.projects, project] });
+    } else {
+      patch(project.id, project);
+      setRefreshKey((key) => key + 1);
+    }
+  }
+
+  const openProject = data?.projects.find((project) => project.id === openId);
+  const canCreate = canEdit && lines.length > 0 && liveStages.length > 0;
+
+  return (
+    <PageContainer>
+      <PageHeader
+        title="Projects"
+        description="Engineering projects by product line."
+        actions={
+          <>
+            {canConfigure && (
+              <Link
+                href="/admin/projects"
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+              >
+                <Settings />
+                Board setup
+              </Link>
+            )}
+            {canCreate && (
+              <Button size="sm" onClick={() => setForm({ project: null })}>
+                <Plus />
+                New project
+              </Button>
+            )}
+          </>
+        }
+      />
+
+      {lines.length === 0 ? (
+        <EmptyState
+          icon={SquareKanban}
+          title="The board has no columns yet"
+          description={
+            canConfigure
+              ? "Add a product line for each product family, and the board will have a column for each."
+              : "Ask a workspace administrator to add the product lines."
+          }
+          action={
+            canConfigure ? (
+              <Link href="/admin/projects" className={buttonVariants({ size: "sm" })}>
+                Add product lines
+              </Link>
+            ) : undefined
+          }
+        />
+      ) : error && !data ? (
+        <EmptyState
+          icon={AlertTriangle}
+          title="The projects could not be loaded"
+          description={errorMessage(error)}
+          action={
+            <Button size="sm" onClick={() => void refetch()}>
+              Try again
+            </Button>
+          }
+        />
+      ) : loading && !data ? (
+        <BoardSkeleton columns={Math.min(lines.length, 5)} />
+      ) : (
+        <div className="flex gap-4 overflow-x-auto pb-2">
+          {lines.map((line) => {
+            const cards = columns.get(line.id) ?? [];
+            return (
+              <section
+                key={line.id}
+                aria-label={line.name}
+                className="flex w-72 shrink-0 flex-col gap-3"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="flex min-w-0 items-center gap-2">
+                    <ToneBadge tone={line.tone}>{line.name}</ToneBadge>
+                    <span className="text-xs text-muted-foreground">{cards.length}</span>
+                  </h2>
+                  {canCreate && (
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      onClick={() => setForm({ project: null, lineId: line.id })}
+                      aria-label={`New project in ${line.name}`}
+                    >
+                      <Plus />
+                    </Button>
+                  )}
+                </div>
+                {cards.length === 0 && (
+                  <p className="rounded-lg border border-dashed p-4 text-center text-xs text-muted-foreground">
+                    No projects
+                  </p>
+                )}
+                {cards.map((project) => (
+                  <ProjectCard
+                    key={project.id}
+                    project={project}
+                    lines={lines}
+                    stages={liveStages}
+                    people={names}
+                    now={now}
+                    canEdit={canEdit}
+                    onOpen={() => open(project.id)}
+                    onMoveLine={(lineId) => void moveLine(project, lineId)}
+                    onMoveStage={(stageId) => setStageMove({ project, stageId })}
+                  />
+                ))}
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      <Sheet open={openId !== null} onOpenChange={(isOpen) => !isOpen && open(null)}>
+        <SheetContent className="flex flex-col overflow-hidden data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+          {openId && (
+            // One crash in the drawer should not blank the board behind it.
+            <ErrorBoundary>
+              <ProjectDrawer
+                key={openId}
+                projectId={openId}
+                boardProject={openProject}
+                lines={lines}
+                stages={stages}
+                names={names}
+                now={now}
+                canEdit={canEdit}
+                refreshKey={refreshKey}
+                onChanged={(changes) => patch(openId, changes)}
+                onEdit={(project) => setForm({ project })}
+                onMoveStage={(project, stageId) => setStageMove({ project, stageId })}
+                onArchived={() => {
+                  setData(
+                    (prev) =>
+                      prev && {
+                        ...prev,
+                        projects: prev.projects.filter((project) => project.id !== openId),
+                      }
+                  );
+                  open(null);
+                }}
+                onRestored={() => void refetch()}
+              />
+            </ErrorBoundary>
+          )}
+        </SheetContent>
+      </Sheet>
+
+      {form && (
+        <ProjectFormDialog
+          project={form.project}
+          lines={lines}
+          stages={liveStages}
+          people={people}
+          names={names}
+          defaultLineId={form.lineId}
+          meId={me.id}
+          onClose={() => setForm(null)}
+          onSaved={saved}
+        />
+      )}
+
+      {stageMove && (
+        <StageMoveDialog
+          project={stageMove.project}
+          from={stages.find((stage) => stage.id === stageMove.project.stageId)}
+          to={liveStages.find((stage) => stage.id === stageMove.stageId) ?? stages[0]}
+          people={people}
+          onClose={() => setStageMove(null)}
+          onConfirm={confirmStageMove}
+        />
+      )}
+    </PageContainer>
+  );
+}

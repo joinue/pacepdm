@@ -1,0 +1,385 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Archive, Pencil, RotateCcw } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FormattedDate } from "@/components/ui/formatted-date";
+import { SectionLabel } from "@/components/ui/section-label";
+import { Skeleton } from "@/components/ui/skeleton";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { ToneBadge } from "@/components/projects/tone-badge";
+import { useFetch } from "@/hooks/use-fetch";
+import { fetchJson, errorMessage } from "@/lib/api-client";
+import { healthLabel } from "@/lib/projects";
+import {
+  dateMoved,
+  formatDay,
+  nameIn,
+  type BoardListEntry,
+  type BoardPerson,
+  type BoardProject,
+} from "../board-model";
+import { projectUrl } from "../initial-requests";
+import { HealthBadge } from "./health-badge";
+import { UpdateForm, type ProjectUpdate } from "./update-form";
+
+interface ProjectChange {
+  id: string;
+  kind: "TARGET_DATE" | "HEALTH" | "STAGE";
+  fromValue: string | null;
+  toValue: string | null;
+  reason: string | null;
+  approvedById: string | null;
+  changedById: string | null;
+  createdAt: string;
+}
+
+interface DrawerData {
+  project: Omit<BoardProject, "updateOverdue">;
+  updates: ProjectUpdate[];
+  changes: ProjectChange[];
+  people: BoardPerson[];
+}
+
+/**
+ * Everything about one card: its facts, this week's update, the updates
+ * before it, and the history of its dates, health and stages.
+ *
+ * The card on the board is the live copy (it carries changes the server has
+ * not confirmed yet), so the drawer draws the card from there when it can and
+ * uses its own request for what the board does not hold: updates and history.
+ * A deep link to an archived card has no board copy, and falls back to the
+ * request alone.
+ */
+export function ProjectDrawer({
+  projectId,
+  boardProject,
+  lines,
+  stages,
+  names,
+  now,
+  canEdit,
+  refreshKey,
+  onChanged,
+  onEdit,
+  onMoveStage,
+  onArchived,
+  onRestored,
+}: {
+  projectId: string;
+  boardProject: BoardProject | undefined;
+  lines: readonly BoardListEntry[];
+  /** Every stage, archived ones too: history names stages that are gone. */
+  stages: readonly BoardListEntry[];
+  names: readonly BoardPerson[];
+  now: Date;
+  canEdit: boolean;
+  /** Bumped by the board after a change made outside the drawer, to reload history. */
+  refreshKey: number;
+  onChanged: (patch: Partial<BoardProject>) => void;
+  onEdit: (project: BoardProject) => void;
+  onMoveStage: (project: BoardProject, stageId: string) => void;
+  onArchived: () => void;
+  onRestored: () => void;
+}) {
+  const { data, loading, error, refetch } = useFetch<DrawerData>(projectUrl(projectId));
+  const [confirmArchive, setConfirmArchive] = useState(false);
+
+  // A change made outside the drawer (an edit, a stage move) reloads its
+  // history. The first render is not a change.
+  const seenKey = useRef(refreshKey);
+  useEffect(() => {
+    if (seenKey.current === refreshKey) return;
+    seenKey.current = refreshKey;
+    void refetch();
+  }, [refreshKey, refetch]);
+
+  // The hook keeps the last card's data until the next one arrives.
+  const fresh = data?.project.id === projectId ? data : null;
+  const project: BoardProject | null =
+    boardProject ?? (fresh ? { ...fresh.project, updateOverdue: false } : null);
+
+  if (!project) {
+    return (
+      <>
+        <SheetHeader>
+          <SheetTitle>{error ? "This project could not be opened" : "Loading…"}</SheetTitle>
+          <SheetDescription>{error ? errorMessage(error) : "One moment."}</SheetDescription>
+        </SheetHeader>
+        {loading && (
+          <div className="space-y-3 px-4">
+            <Skeleton className="h-5 w-2/3" />
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </div>
+        )}
+      </>
+    );
+  }
+
+  const everyone = [...(fresh?.people ?? []), ...names];
+  const who = (id: string | null | undefined) => nameIn(everyone, id);
+  const stageName = (id: string | null) =>
+    stages.find((entry) => entry.id === id)?.name ?? "a stage since removed";
+  const stage = stages.find((entry) => entry.id === project.stageId);
+  const line = lines.find((entry) => entry.id === project.productLineId);
+  const archived = project.archivedAt !== null;
+  const liveStages = stages.filter((entry) => !entry.archivedAt);
+
+  async function archive() {
+    try {
+      await fetchJson(projectUrl(projectId), { method: "DELETE" });
+      toast.success(`${project?.name} archived`);
+      onArchived();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setConfirmArchive(false);
+    }
+  }
+
+  async function restore() {
+    try {
+      await fetchJson(projectUrl(projectId), { method: "PATCH", body: { archived: false } });
+      toast.success(`${project?.name} is back on the board`);
+      onRestored();
+      void refetch();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    }
+  }
+
+  const fact = (label: string, value: React.ReactNode) => (
+    <div className="space-y-0.5">
+      <dt className="text-xs text-muted-foreground">{label}</dt>
+      <dd className="text-sm">{value}</dd>
+    </div>
+  );
+
+  return (
+    <>
+      <SheetHeader className="border-b pr-12">
+        <SheetTitle>{project.name}</SheetTitle>
+        <SheetDescription>{line?.name ?? "No product line"}</SheetDescription>
+        <div className="flex flex-wrap items-center gap-1.5 pt-1">
+          <ToneBadge tone={stage?.tone}>{stage?.name ?? "No stage"}</ToneBadge>
+          <HealthBadge health={project.health} />
+          {project.sourcing === "SOURCED" && <Badge variant="outline">Sourced</Badge>}
+          {project.sourcing === "BUILT" && <Badge variant="outline">Built</Badge>}
+          {project.isAccessory && <Badge variant="outline">Accessory</Badge>}
+          {archived && <Badge variant="muted">Archived</Badge>}
+        </div>
+        {canEdit && !archived && (
+          <div className="flex flex-wrap items-center gap-2 pt-2">
+            <Button size="sm" variant="outline" onClick={() => onEdit(project)}>
+              <Pencil />
+              Edit
+            </Button>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button size="sm" variant="outline">
+                    Move to stage…
+                  </Button>
+                }
+              />
+              <DropdownMenuContent align="start">
+                {liveStages.map((entry) => (
+                  <DropdownMenuItem
+                    key={entry.id}
+                    disabled={entry.id === project.stageId}
+                    onClick={() => onMoveStage(project, entry.id)}
+                  >
+                    {entry.name}
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button size="sm" variant="ghost" onClick={() => setConfirmArchive(true)}>
+              <Archive />
+              Archive
+            </Button>
+          </div>
+        )}
+        {canEdit && archived && (
+          <div className="pt-2">
+            <Button size="sm" variant="outline" onClick={restore}>
+              <RotateCcw />
+              Restore to the board
+            </Button>
+          </div>
+        )}
+      </SheetHeader>
+
+      <div className="flex-1 space-y-6 overflow-y-auto px-4 pb-6">
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-3">
+          {fact(
+            "Target date",
+            <>
+              {formatDay(project.targetDate, now)}
+              {dateMoved(project) && (
+                <span className="text-muted-foreground">
+                  {" "}
+                  (was {formatDay(project.baselineTargetDate, now)})
+                </span>
+              )}
+            </>
+          )}
+          {fact("Lead", project.leadId ? who(project.leadId) : "No lead")}
+          {fact(
+            "Contributors",
+            project.memberIds.length > 0
+              ? project.memberIds.map((id) => who(id)).join(", ")
+              : "None"
+          )}
+          {project.customerName && fact("Customer", project.customerName)}
+        </dl>
+
+        {project.description && (
+          <p className="text-sm whitespace-pre-line text-muted-foreground">{project.description}</p>
+        )}
+
+        {stage?.exitCriteria && (
+          <div className="space-y-1 rounded-lg border bg-muted/40 p-3">
+            <p className="text-xs font-medium">To leave {stage.name}</p>
+            <p className="text-xs whitespace-pre-line text-muted-foreground">
+              {stage.exitCriteria}
+            </p>
+          </div>
+        )}
+
+        {canEdit && !archived && stage?.isDone !== true && (
+          <section className="space-y-3">
+            <SectionLabel
+              as="h3"
+              trailing={
+                project.updateOverdue ? (
+                  <span className="text-xs font-medium text-warning">Update overdue</span>
+                ) : undefined
+              }
+            >
+              This week&rsquo;s update
+            </SectionLabel>
+            <UpdateForm
+              key={`${project.id}:${project.health}:${project.targetDate}`}
+              project={project}
+              onPosted={(result) => {
+                onChanged({ ...result.project, updateOverdue: false });
+                void refetch();
+              }}
+            />
+          </section>
+        )}
+
+        <section className="space-y-3">
+          <SectionLabel as="h3">Updates</SectionLabel>
+          {!fresh && loading && <Skeleton className="h-20 w-full" />}
+          {fresh && fresh.updates.length === 0 && (
+            <EmptyState
+              title="No updates yet"
+              description="The first one is due on the workspace's weekly deadline."
+            />
+          )}
+          {fresh?.updates.map((update) => (
+            <article key={update.id} className="space-y-2 rounded-lg border p-3">
+              <header className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+                <span className="font-medium text-foreground">{who(update.authorId)}</span>
+                <FormattedDate date={update.createdAt} />
+                <HealthBadge health={update.health} />
+                {update.noChange && <Badge variant="outline">No change</Badge>}
+                {update.editedAt && <span>edited</span>}
+              </header>
+              <p className="text-sm whitespace-pre-line">{update.changed}</p>
+              {update.next && (
+                <p className="text-sm whitespace-pre-line">
+                  <span className="text-xs text-muted-foreground">Next: </span>
+                  {update.next}
+                </p>
+              )}
+              {update.blockedOrDecision && (
+                <p className="text-sm whitespace-pre-line">
+                  <span className="text-xs text-muted-foreground">
+                    Blocking, or decision needed:{" "}
+                  </span>
+                  {update.blockedOrDecision}
+                </p>
+              )}
+            </article>
+          ))}
+        </section>
+
+        <section className="space-y-3">
+          <SectionLabel as="h3">History</SectionLabel>
+          {fresh && fresh.changes.length === 0 && (
+            <p className="text-xs text-muted-foreground">
+              No changes to its date, health or stage yet.
+            </p>
+          )}
+          <ul className="space-y-2">
+            {fresh?.changes.map((change) => (
+              <li key={change.id} className="text-sm">
+                {change.kind === "TARGET_DATE" && (
+                  <>
+                    Target date moved from {formatDay(change.fromValue ?? "", now)} to{" "}
+                    {formatDay(change.toValue ?? "", now)}
+                    {change.reason && <>: &ldquo;{change.reason}&rdquo;</>}
+                  </>
+                )}
+                {change.kind === "HEALTH" && (
+                  <>
+                    Health went from {healthLabel(change.fromValue ?? "")} to{" "}
+                    {healthLabel(change.toValue ?? "")}
+                  </>
+                )}
+                {change.kind === "STAGE" && (
+                  <>
+                    Moved from {stageName(change.fromValue)} to {stageName(change.toValue)},
+                    approved by {who(change.approvedById)}
+                  </>
+                )}
+                <span className="block text-xs text-muted-foreground">
+                  {who(change.changedById)} · <FormattedDate date={change.createdAt} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      </div>
+
+      <AlertDialog open={confirmArchive} onOpenChange={setConfirmArchive}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Archive {project.name}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              It leaves the board and stops needing a weekly update. Its updates and history are
+              kept, and it can be restored from a link to it.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={archive}>Archive</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
+  );
+}

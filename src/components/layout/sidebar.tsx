@@ -28,6 +28,8 @@ import {
   Rocket,
   Clock,
   Megaphone,
+  Columns3,
+  SquareKanban,
   type LucideIcon,
 } from "lucide-react";
 
@@ -49,7 +51,17 @@ type NavGroup = {
 
 const navGroups: NavGroup[] = [
   {
-    items: [{ name: "Dashboard", href: "/", icon: LayoutDashboard }],
+    items: [
+      { name: "Dashboard", href: "/", icon: LayoutDashboard },
+      // Engineering's project board. Sales and viewers do not hold the
+      // permission, so they do not see the entry, the page or its routes.
+      {
+        name: "Projects",
+        href: "/projects",
+        icon: SquareKanban,
+        permission: PERMISSIONS.PROJECT_VIEW,
+      },
+    ],
   },
   {
     label: "Library",
@@ -116,6 +128,14 @@ const navGroups: NavGroup[] = [
         href: "/admin/metadata",
         icon: FileText,
         permission: PERMISSIONS.ADMIN_METADATA,
+      },
+      // Not an admin.* permission: a Manager sets the board up without the
+      // admin family. Same permission as the page's gate and its routes.
+      {
+        name: "Project Board",
+        href: "/admin/projects",
+        icon: Columns3,
+        permission: PERMISSIONS.PROJECT_CONFIGURE,
       },
       { name: "Audit Log", href: "/audit-log", icon: History, permission: PERMISSIONS.AUDIT_VIEW },
       {

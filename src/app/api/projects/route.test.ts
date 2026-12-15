@@ -238,6 +238,46 @@ describe("GET /api/projects", () => {
     );
   });
 
+  describe("update overdue", () => {
+    /** Monday 11 January 2027, 09:00 in Phoenix: Friday the 8th has passed. */
+    const MONDAY = new Date("2027-01-11T16:00:00Z");
+    const overdue = async () =>
+      (await (await GET(req("GET"), none)).json()).projects[0].updateOverdue;
+
+    it("is false while the card's first deadline is still open", async () => {
+      expect(await overdue()).toBe(false);
+    });
+
+    it("is true once the deadline has passed with no update", async () => {
+      vi.setSystemTime(MONDAY);
+      expect(await overdue()).toBe(true);
+    });
+
+    it("is false again once an update is posted, even a late one", async () => {
+      vi.setSystemTime(MONDAY);
+      updates().push({
+        id: UPDATE,
+        tenantId: TENANT,
+        projectId: CARD,
+        dueFor: "2027-01-15",
+        createdAt: MONDAY.toISOString(),
+      });
+      expect(await overdue()).toBe(false);
+    });
+
+    it("is never true for a finished card", async () => {
+      vi.setSystemTime(MONDAY);
+      theCard().stageId = LAUNCHED;
+      expect(await overdue()).toBe(false);
+    });
+
+    it("is never true in a workspace that has not switched reporting on", async () => {
+      vi.setSystemTime(MONDAY);
+      state.fake.rows("project_settings")[0].reportingEnabled = false;
+      expect(await overdue()).toBe(false);
+    });
+  });
+
   it("leaves archived cards out unless they are asked for", async () => {
     theCard().archivedAt = "2027-01-05T00:00:00Z";
 

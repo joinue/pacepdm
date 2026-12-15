@@ -34,7 +34,16 @@ import {
   type ProjectChangeKind,
   type ProjectHealth,
 } from "@/lib/projects";
-import { firstDueFor, scheduleFrom, type ReportingSchedule } from "@/lib/project-reminders";
+import {
+  addDays,
+  firstDueFor,
+  latestPassedDeadline,
+  reportingSettingsFrom,
+  scheduleFrom,
+  updateOverdue,
+  type ReportingSchedule,
+  type ReportingSettings,
+} from "@/lib/project-reminders";
 
 // ─── Shapes ─────────────────────────────────────────────────────────────────
 
@@ -178,6 +187,8 @@ export interface BoardSettings {
   reportingEnabled: boolean;
   /** Who hears the same day about a slipped date or a blocked card. */
   alertUserIds: string[];
+  /** The whole configuration, as the reminder job reads it. */
+  reporting: ReportingSettings;
 }
 
 const idList = (value: unknown): string[] =>
@@ -191,12 +202,70 @@ export async function loadSettings(db: ScopedDb): Promise<BoardSettings> {
     schedule: scheduleFrom(row),
     reportingEnabled: row?.reportingEnabled === true,
     alertUserIds: idList(row?.alertUserIds),
+    reporting: reportingSettingsFrom(row),
   };
 }
 
 /** The first deadline for a card that starts, or restarts, reporting now. */
 export async function restartReporting(db: ScopedDb): Promise<string> {
   return firstDueFor(new Date(), (await loadSettings(db)).schedule);
+}
+
+/**
+ * The live cards whose weekly update is overdue right now.
+ *
+ * Empty while reporting is switched off: a workspace that has not asked for
+ * weekly updates is not told its cards are late. Otherwise it is the rule the
+ * lead's reminder uses (`updateOverdue`), so the mark on a card and the email
+ * about it cannot disagree.
+ */
+export async function overdueProjectIds(
+  db: ScopedDb,
+  projects: readonly ProjectRow[],
+  now: Date
+): Promise<Set<string>> {
+  const { reportingEnabled, reporting } = await loadSettings(db);
+  if (!reportingEnabled) return new Set();
+
+  const stages = await listItems(db, "project_stages", true);
+  const done = new Set(stages.filter((stage) => stage.isDone === true).map((stage) => stage.id));
+  const owing = projects.filter((project) => !project.archivedAt && !done.has(project.stageId));
+  if (owing.length === 0) return new Set();
+
+  // Only updates counted toward the last deadline or a later one decide it.
+  const since = addDays(latestPassedDeadline(now, reporting), -7);
+  const rows = await selectAllIn<{ projectId: string; dueFor: string }>(
+    owing.map((project) => project.id),
+    (chunk, from, to) =>
+      db
+        .from("project_updates")
+        .select("projectId, dueFor")
+        .in("projectId", chunk)
+        .gt("dueFor", since)
+        .order("createdAt")
+        .range(from, to)
+  );
+  const deadlines = new Map<string, string[]>();
+  for (const row of rows) {
+    deadlines.set(row.projectId, [...(deadlines.get(row.projectId) ?? []), row.dueFor]);
+  }
+
+  return new Set(
+    owing
+      .filter((project) =>
+        updateOverdue(
+          {
+            id: project.id,
+            leadId: project.leadId,
+            firstDueFor: project.firstDueFor ?? firstDueFor(new Date(project.createdAt), reporting),
+            updateDeadlines: deadlines.get(project.id) ?? [],
+          },
+          now,
+          reporting
+        )
+      )
+      .map((project) => project.id)
+  );
 }
 
 // ─── Who may be named on a card ─────────────────────────────────────────────

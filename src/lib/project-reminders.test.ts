@@ -6,11 +6,14 @@ import {
   deadlinePassed,
   firstDueFor,
   isTimeZone,
+  latestPassedDeadline,
   localMoment,
   minutesOf,
+  missedDeadline,
   planNotices,
   reportingSettingsFrom,
   scheduleFrom,
+  updateOverdue,
   updatesNeededAfter,
   withinWorkHours,
   zonedInstant,
@@ -699,6 +702,55 @@ describe("planNotices", () => {
       // Latest deadline 8 Jan; the planner asks about the 8th, the 1st and the
       // 25th of December, so it needs updates counted after the 18th.
       expect(updatesNeededAfter(MON, settings)).toBe("2026-12-18");
+    });
+  });
+
+  describe("updateOverdue — the mark on the card", () => {
+    it("is not overdue while the card's first deadline is still open", () => {
+      expect(updateOverdue(card("a"), phx("2027-01-08", "11:00"), settings)).toBe(false);
+      expect(latestPassedDeadline(phx("2027-01-08", "11:00"), settings)).toBe("2027-01-01");
+    });
+
+    it("is overdue from the minute after the deadline, weekend or not", () => {
+      // The reminder waits for Monday and working hours. The board does not:
+      // it says what is true whenever someone looks.
+      expect(updateOverdue(card("a"), phx("2027-01-08", "12:01"), settings)).toBe(true);
+      expect(updateOverdue(card("a"), phx("2027-01-09", "22:00"), settings)).toBe(true);
+    });
+
+    it("is not overdue when that week's update was posted", () => {
+      const onTime = card("a", { updateDeadlines: ["2027-01-08"] });
+      expect(updateOverdue(onTime, MON, settings)).toBe(false);
+    });
+
+    it("stops being overdue once a late update is posted", () => {
+      const late = card("a", { updateDeadlines: ["2027-01-15"] });
+      expect(updateOverdue(late, MON, settings)).toBe(false);
+      // The Friday it missed is still a miss.
+      expect(missedDeadline(late, "2027-01-08", settings)).toBe(true);
+    });
+
+    it("gives a card created after the deadline its grace", () => {
+      const fresh = card("a", { firstDueFor: "2027-01-15" });
+      expect(updateOverdue(fresh, MON, settings)).toBe(false);
+    });
+
+    it("does not count a deadline from before reporting was switched on", () => {
+      const since = { ...settings, reportingSince: phx("2027-01-11", "08:00") };
+      expect(updateOverdue(card("a"), MON, since)).toBe(false);
+      expect(updateOverdue(card("a"), phx("2027-01-18", "09:00"), since)).toBe(true);
+    });
+
+    it("agrees with the reminder about which cards are late", () => {
+      const cards = [
+        card("late"),
+        card("current", { updateDeadlines: ["2027-01-15"] }),
+        card("fresh", { firstDueFor: "2027-01-15" }),
+      ];
+      const reminded = kinds(plan(MON, cards), "REMINDER").flatMap((n) => n.projectIds);
+      expect(cards.filter((c) => updateOverdue(c, MON, settings)).map((c) => c.id)).toEqual(
+        reminded
+      );
     });
   });
 });
