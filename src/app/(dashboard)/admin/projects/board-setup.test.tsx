@@ -122,6 +122,7 @@ describe("BoardSetup", () => {
     const dialog = await screen.findByRole("dialog");
     await user.type(within(dialog).getByLabelText("Name"), "Pilot");
     await user.type(within(dialog).getByLabelText("Exit criteria"), "Ten units built.");
+    expect(within(dialog).getByLabelText("Colour")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Add stage" }));
 
     await waitFor(() => expect(order("Stages")).toEqual(["Design", "Launched", "Pilot"]));

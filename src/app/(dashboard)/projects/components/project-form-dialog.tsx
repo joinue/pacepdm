@@ -181,6 +181,7 @@ export function ProjectFormDialog({
   }
 
   const pick = (
+    id: string,
     label: string,
     value: string,
     onChange: (value: string) => void,
@@ -188,9 +189,9 @@ export function ProjectFormDialog({
     placeholder: string
   ) => (
     <div className="space-y-2">
-      <Label>{label}</Label>
+      <Label id={id}>{label}</Label>
       <Select value={value} onValueChange={(next) => next && onChange(next)}>
-        <SelectTrigger className="w-full">
+        <SelectTrigger className="w-full" aria-labelledby={id}>
           <SelectValue placeholder={placeholder}>
             {(current) => options.find((option) => option.id === current)?.name ?? null}
           </SelectValue>
@@ -240,9 +241,24 @@ export function ProjectFormDialog({
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            {pick("Product line", productLineId, setProductLineId, lines, "Choose a product line")}
-            {!project && pick("Stage", stageId, setStageId, stages, "Choose a stage")}
-            {pick("Lead", leadId, setLeadId, personOptions, "Who owns the weekly update")}
+            {pick(
+              "project-line",
+              "Product line",
+              productLineId,
+              setProductLineId,
+              lines,
+              "Choose a product line"
+            )}
+            {!project &&
+              pick("project-stage", "Stage", stageId, setStageId, stages, "Choose a stage")}
+            {pick(
+              "project-lead",
+              "Lead",
+              leadId,
+              setLeadId,
+              personOptions,
+              "Who owns the weekly update"
+            )}
             <div className="space-y-2">
               <Label htmlFor="project-target">Target date</Label>
               <Input
@@ -270,8 +286,12 @@ export function ProjectFormDialog({
           )}
 
           <div className="space-y-2">
-            <Label>Contributors</Label>
-            <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg border p-2">
+            <Label id="project-contributors">Contributors</Label>
+            <div
+              role="group"
+              aria-labelledby="project-contributors"
+              className="max-h-40 space-y-1 overflow-y-auto rounded-lg border p-2"
+            >
               {people.filter((person) => person.id !== leadId).length === 0 && (
                 <p className="p-1 text-xs text-muted-foreground">
                   Nobody else can see the board yet.
@@ -304,9 +324,9 @@ export function ProjectFormDialog({
               />
             </div>
             <div className="space-y-2">
-              <Label>Built or sourced (optional)</Label>
+              <Label id="project-sourcing">Built or sourced (optional)</Label>
               <Select value={sourcing} onValueChange={(next) => setSourcing(next ?? NO_SOURCING)}>
-                <SelectTrigger className="w-full">
+                <SelectTrigger className="w-full" aria-labelledby="project-sourcing">
                   <SelectValue>
                     {(current) =>
                       PROJECT_SOURCING.find((option) => option.value === current)?.label ??

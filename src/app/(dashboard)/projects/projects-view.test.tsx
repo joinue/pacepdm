@@ -178,6 +178,40 @@ describe("ProjectsView", () => {
     const dialog = await screen.findByRole("dialog");
     expect(within(dialog).getByRole("button", { name: "Move to Testing" })).toBeDisabled();
     expect(sent).toEqual([]);
+
+    // Named, so a screen reader says what the dropdown is for.
+    await user.click(within(dialog).getByLabelText("Approved by"));
+    await user.click(await screen.findByRole("option", { name: "Raul Gomez" }));
+    await user.click(within(dialog).getByRole("button", { name: "Move to Testing" }));
+
+    await waitFor(() =>
+      expect(sent).toEqual([
+        { url: "/api/projects/table/stage", body: { stageId: "testing", approvedById: "u-raul" } },
+      ])
+    );
+  });
+
+  it("names every field of the new-project form, dropdowns and the contributor list included", async () => {
+    const user = userEvent.setup();
+    show();
+    await screen.findByText("X-table");
+
+    await user.click(screen.getByRole("button", { name: "New project" }));
+    const dialog = await screen.findByRole("dialog");
+
+    for (const label of [
+      "Name",
+      "Product line",
+      "Stage",
+      "Lead",
+      "Target date",
+      "Customer (optional)",
+      "Built or sourced (optional)",
+      "Description (optional)",
+    ]) {
+      expect(within(dialog).getByLabelText(label)).toBeInTheDocument();
+    }
+    expect(within(dialog).getByRole("group", { name: "Contributors" })).toBeInTheDocument();
   });
 
   it("opens a card in the drawer and puts it in the address, so it can be linked to", async () => {

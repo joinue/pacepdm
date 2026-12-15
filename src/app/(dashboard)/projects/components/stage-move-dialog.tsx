@@ -74,9 +74,9 @@ export function StageMoveDialog({
             </div>
           )}
           <div className="space-y-2">
-            <Label>Approved by</Label>
+            <Label id="stage-move-approver">Approved by</Label>
             <Select value={approvedById} onValueChange={(value) => setApprovedById(value ?? "")}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger className="w-full" aria-labelledby="stage-move-approver">
                 <SelectValue placeholder="Choose who approved this move">
                   {(value) => (value ? nameIn(people, String(value)) : null)}
                 </SelectValue>

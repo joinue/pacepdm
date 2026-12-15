@@ -135,9 +135,9 @@ export function UpdateForm({
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
-          <Label>Health</Label>
+          <Label id="update-health">Health</Label>
           <Select value={health} onValueChange={(value) => value && setHealth(value)}>
-            <SelectTrigger className="w-full">
+            <SelectTrigger className="w-full" aria-labelledby="update-health">
               <SelectValue>{(value) => healthLabel(String(value))}</SelectValue>
             </SelectTrigger>
             <SelectContent alignItemWithTrigger={false} align="start">

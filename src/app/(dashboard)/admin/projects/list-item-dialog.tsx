@@ -109,9 +109,9 @@ export function ListItemDialog({
             />
           </div>
           <div className="space-y-2">
-            <Label>Colour</Label>
+            <Label id="list-item-tone">Colour</Label>
             <Select value={tone} onValueChange={(value) => value && setTone(value)}>
-              <SelectTrigger className="w-full">
+              <SelectTrigger className="w-full" aria-labelledby="list-item-tone">
                 <SelectValue>
                   {(value) => (
                     <ToneBadge tone={String(value)}>
