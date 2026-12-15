@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
 import { useFetch } from "@/hooks/use-fetch";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -48,6 +47,7 @@ import {
 import { toast } from "sonner";
 import { fetchJson, errorMessage, uploadFile } from "@/lib/api-client";
 import type { Part, PartDetail } from "./parts-types";
+import { usePartDeepLink } from "./use-part-deep-link";
 import { CATEGORIES, categoryVariants } from "./parts-types";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
@@ -64,8 +64,6 @@ import { PageContainer } from "@/components/ui/page-container";
 // --- Component ---
 
 export default function PartsPage() {
-  const searchParams = useSearchParams();
-  const router = useRouter();
   /** Monotonic id for detail fetches; only the latest may write state. */
   const detailRequestSeq = useRef(0);
   const user = useTenantUser();
@@ -142,19 +140,6 @@ export default function PartsPage() {
     markLocalWrite();
     return loadParts();
   }, [markLocalWrite, loadParts]);
-
-  /**
-   * Clearing the selection also clears the deep-link param, so closing the
-   * sheet and then reloading does not reopen it.
-   */
-  const closeDetail = useCallback(() => {
-    setSelectedPartId(null);
-    setDetail(null);
-    setPartWhereUsed(null);
-    // lint-conventions-allow: list-route-navigation — this CLEARS the
-    // ?partId= deep link on close, which is the opposite of dropping an id.
-    router.replace("/parts", { scroll: false });
-  }, [router]);
 
   /**
    * Designate the part as an end item, or take the designation away. Written
@@ -254,15 +239,24 @@ export default function PartsPage() {
     if (settingsData?.settings?.costSource === "LOCKED") setCostSource("LOCKED");
   }, [settingsData]);
 
-  // Auto-select part from URL query param
-  useEffect(() => {
-    const partId = searchParams.get("partId");
-    if (!partId || parts.length === 0 || selectedPartId) return;
-    if (!parts.some((p) => p.id === partId)) return;
-    void (async () => {
-      await loadPartDetail(partId);
-    })();
-  }, [parts, searchParams, selectedPartId, loadPartDetail]);
+  // `/parts?partId=<id>` opens that part once the list has it.
+  const partIds = useMemo(() => parts.map((p) => p.id), [parts]);
+  const { clearDeepLink } = usePartDeepLink({
+    partIds,
+    selectedPartId,
+    onOpen: loadPartDetail,
+  });
+
+  /**
+   * Clearing the selection also clears the deep-link param, so closing the
+   * sheet and then reloading does not reopen it.
+   */
+  const closeDetail = useCallback(() => {
+    setSelectedPartId(null);
+    setDetail(null);
+    setPartWhereUsed(null);
+    clearDeepLink();
+  }, [clearDeepLink]);
 
   useEffect(() => {
     const id = setTimeout(() => setDebouncedQuery(searchQuery), 300);

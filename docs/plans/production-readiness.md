@@ -1,11 +1,11 @@
 # Production readiness — fixes from the 2026-12-14 audit
 
-**Started:** 2026-12-14 · **Status:** in progress. Done: items 5, 6, 9 and 12, most of 1, 3 and 4, and the docs half of 7. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
+**Started:** 2026-12-14 · **Status:** in progress. Done: items 5, 6, 9, 11 and 12, most of 1, 3 and 4, and the docs half of 7. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
 
 <!-- plan-metrics
 client-pages: 10
 preloading-pages: 1
-router-replace-files: 2
+router-replace-files: 0
 not-found-wired: 1
 instrumentation: 1
 raw-console: 132
@@ -458,17 +458,33 @@ one the hook requests (the browser will not pair them otherwise). Wrapping the
 client component in a server page without preloading does not count. All ten
 pages already have a `loading.tsx`.
 
-### 11. `router.replace` for query-string state
+### ~~11. `router.replace` for query-string state~~ Done 2026-12-14 (and it was hiding two bugs)
 
-[`search/page.tsx:274`](<../../src/app/(dashboard)/search/page.tsx#L274>) (3
-sites) and [`parts/page.tsx:156`](<../../src/app/(dashboard)/parts/page.tsx#L156>)
-use `router.replace` to keep the URL in step with client state. Each call
-makes the server re-render a dynamic page for props that did not change. The
-search page does it on every debounced keystroke. Switch them to
-`window.history.replaceState`; the vault and `use-vault-navigation.test.tsx`
-are the reference. Do this alongside item 10.
+The search page and the parts page kept their state in the address bar with
+`router.replace`. Each call made the server re-render a dynamic page for props
+that had not changed; on the search page that was every pause in typing. Both
+now write with `window.history.replaceState`, as the vault does.
 
-**Acceptance:** `router-replace-files: 0`.
+Moving them turned up a bug on each page, both fixed and pinned by tests:
+
+- **Every search ran twice, and the second run dropped the filters.** The page
+  re-runs the search when `?q=` changes, so that a search from the header
+  lands. Its own URL write looked the same as an arrival from outside. The
+  second run carried only the query, started later and usually landed last, so
+  a saved search with a category showed unfiltered results while the filter
+  controls showed the filter set. The page now remembers the query it wrote
+  itself. → `search/page.test.tsx`
+- **Closing a deep-linked part could open it again.** `/parts?partId=…` opens
+  a part. The URL is cleared on close, but that lands one render after the
+  selection is dropped, and in that render the old link is still there with
+  nothing selected. The logic moved into
+  [`use-part-deep-link.ts`](<../../src/app/(dashboard)/parts/use-part-deep-link.ts>),
+  which acts on a link once. → `use-part-deep-link.test.tsx`
+
+One thing to copy if another page does this: **a page that both writes `?x=`
+and reacts to `?x=` changing must tell its own writes apart.** `replaceState`
+does not remove the need; `useSearchParams` follows it just as it follows the
+router.
 
 ### ~~12. Unknown BOM and ECO ids~~ Closed 2026-12-14: already handled, and the proposed fix was wrong
 

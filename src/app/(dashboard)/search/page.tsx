@@ -222,6 +222,25 @@ export default function SearchPage() {
   const debounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  // The query this page last wrote to the address bar itself. The effect
+  // below re-runs the search when `?q=` changes, so that a search from the
+  // header lands here; without this it could not tell that from its own write.
+  const writtenQuery = useRef<string | null>(null);
+
+  /**
+   * Keep `?q=` in the address bar, so a search can be shared and reloaded.
+   *
+   * Written with `window.history.replaceState`, which Next's router follows
+   * (`useSearchParams` updates), and not `router.replace`. This page is
+   * dynamic, so a router navigation to itself re-renders it on the server for
+   * props that did not change, and this runs on every pause in typing.
+   */
+  const writeUrl = useCallback((q: string, type: string = "all") => {
+    writtenQuery.current = q;
+    const href = `/search?q=${encodeURIComponent(q)}${type !== "all" ? `&type=${type}` : ""}`;
+    window.history.replaceState(null, "", href);
+  }, []);
+
   const executeSearch = useCallback(
     async (q: string, type: string, category?: string, state?: string) => {
       if (!q.trim() && !category && !state) return;
@@ -256,12 +275,20 @@ export default function SearchPage() {
     []
   );
 
-  // Auto-search on mount with URL params
+  // Search when a query arrives in the URL from outside: opening a link, or
+  // the header search while already on this page.
+  //
+  // Not when this page wrote it. That used to run every search twice, and the
+  // second run carried only the query: it started later, usually landed last,
+  // and replaced filtered results with unfiltered ones while the filter
+  // controls still showed the filters set.
   useEffect(() => {
-    if (initialQuery) {
-      setQuery(initialQuery);
-      executeSearch(initialQuery, initialType);
-    }
+    if (!initialQuery || writtenQuery.current === initialQuery) return;
+    // An arrival from outside ends the claim, so the header search repeating
+    // a query this page typed earlier is not mistaken for an own write.
+    writtenQuery.current = null;
+    setQuery(initialQuery);
+    executeSearch(initialQuery, initialType);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialQuery]);
 
@@ -271,10 +298,7 @@ export default function SearchPage() {
     if (debounceRef.current) clearTimeout(debounceRef.current);
     debounceRef.current = setTimeout(() => {
       if (value.trim()) {
-        router.replace(
-          `/search?q=${encodeURIComponent(value)}${searchType !== "all" ? `&type=${searchType}` : ""}`,
-          { scroll: false }
-        );
+        writeUrl(value, searchType);
         executeSearch(value, searchType, categoryFilter, stateFilter);
       }
     }, 350);
@@ -284,10 +308,7 @@ export default function SearchPage() {
     e.preventDefault();
     if (debounceRef.current) clearTimeout(debounceRef.current);
     if (!query.trim() && !categoryFilter && !stateFilter) return;
-    router.replace(
-      `/search?q=${encodeURIComponent(query)}${searchType !== "all" ? `&type=${searchType}` : ""}`,
-      { scroll: false }
-    );
+    writeUrl(query, searchType);
     executeSearch(query, searchType, categoryFilter, stateFilter);
   }
 
@@ -327,7 +348,7 @@ export default function SearchPage() {
     setStateFilter(f.state || "");
     if (f.q || f.category || f.state) {
       executeSearch(f.q || "", f.type || "all", f.category, f.state);
-      router.replace(`/search?q=${encodeURIComponent(f.q || "")}`, { scroll: false });
+      writeUrl(f.q || "");
     }
   }
 
