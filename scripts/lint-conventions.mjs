@@ -484,18 +484,21 @@ for (const dir of SCAN_DIRS) {
 // Runs after the per-file scan because it needs every enforcement site at once.
 violations.push(...findUnenforcedPermissions(enforcementSources));
 
+// Each branch sets the exit code and lets the process end by itself. Never
+// `process.exit()` after printing: when stdout is a pipe, as it is under
+// lint-plans and in CI, Node writes to it asynchronously on Linux and macOS,
+// and exiting drops whatever has not been flushed. lint-plans counts the lines
+// of `--list`, so a list cut short reads as debt paid off, and "Plans current"
+// fails at random. It did on 2026-12-15, on content that passed one commit
+// later. Windows writes to pipes synchronously, so it never shows there.
 if (process.argv.includes("--update")) {
   writeBaseline(BASELINE_PATH, violations);
-  process.exit(0);
-}
-
-if (process.argv.includes("--list")) {
+} else if (process.argv.includes("--list")) {
   const rule = process.argv[process.argv.indexOf("--list") + 1];
   for (const v of violations) {
     if (!rule || v.rule === rule) console.log(`${v.file}:${v.line}\t${v.rule}\t${v.text}`);
   }
-  process.exit(0);
+} else {
+  const result = compare(violations, loadBaseline(BASELINE_PATH));
+  process.exitCode = report("lint:conventions", result, "scripts/conventions.baseline.json");
 }
-
-const result = compare(violations, loadBaseline(BASELINE_PATH));
-process.exit(report("lint:conventions", result, "scripts/conventions.baseline.json"));

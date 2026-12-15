@@ -166,17 +166,16 @@ for (const dir of SCAN_DIRS) {
   }
 }
 
+// No `process.exit()` after printing: a piped stdout is written asynchronously
+// on Linux and macOS, and exiting drops what has not been flushed. See the
+// same note in lint-conventions.mjs.
 if (process.argv.includes("--update")) {
   writeBaseline(BASELINE_PATH, violations);
-  process.exit(0);
-}
-
-if (process.argv.includes("--list")) {
+} else if (process.argv.includes("--list")) {
   for (const v of violations) {
     console.log(`${v.file}:${v.line}\t${v.rule}\t${v.text}`);
   }
-  process.exit(0);
+} else {
+  const result = compare(violations, loadBaseline(BASELINE_PATH));
+  process.exitCode = report("lint:tokens", result, "scripts/tokens.baseline.json");
 }
-
-const result = compare(violations, loadBaseline(BASELINE_PATH));
-process.exit(report("lint:tokens", result, "scripts/tokens.baseline.json"));
