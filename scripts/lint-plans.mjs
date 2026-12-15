@@ -233,11 +233,17 @@ for (const entry of readdirSync(PLANS_DIR)) {
   if (drift.length === 0) continue;
 
   if (UPDATE) {
-    let body = block[1];
+    // Edit an LF copy and write back the file's own line endings. On a CRLF
+    // checkout the `\s*$` below swallowed the `\r` of the line it rewrote,
+    // leaving one LF line in a CRLF file, which `format:check` then rejects.
+    const crlf = source.includes("\r\n");
+    const lf = source.replace(/\r\n/g, "\n");
+    let body = lf.match(BLOCK)[1];
     for (const d of drift) {
       body = body.replace(new RegExp(`^(\\s*${d.name}\\s*:\\s*)\\d+\\s*$`, "m"), `$1${d.actual}`);
     }
-    writeFileSync(path, source.replace(BLOCK, `<!-- plan-metrics\n${body}-->`));
+    const next = lf.replace(BLOCK, `<!-- plan-metrics\n${body}-->`);
+    writeFileSync(path, crlf ? next.replace(/\n/g, "\r\n") : next);
     updated++;
     console.log(`updated  ${rel}`);
     for (const d of drift) console.log(`           ${d.name}: ${d.stated} → ${d.actual}`);
