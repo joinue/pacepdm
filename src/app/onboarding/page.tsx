@@ -24,7 +24,7 @@ export default async function OnboardingPage({
   const db = getServiceClient();
   const { data: memberships } = await db
     .from("tenant_users")
-    .select("id, isActive, tenant:tenants(name)")
+    .select("id, isActive, tenant:tenants!tenant_users_tenantId_fkey(name)")
     .eq("authUserId", user.id);
 
   if (memberships?.some((m) => m.isActive)) redirect("/");

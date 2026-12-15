@@ -3,6 +3,7 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/db";
 import { redirect } from "next/navigation";
 import { jitProvisionSsoUser } from "@/lib/sso-jit";
+import { log } from "@/lib/log";
 
 // Re-export shared constants so existing imports from "@/lib/auth" still work
 export {
@@ -120,7 +121,7 @@ async function findTenantUser(authUserId: string) {
     .select(
       `
       *,
-      tenant:tenants(*),
+      tenant:tenants!tenant_users_tenantId_fkey(*),
       role:roles(*)
     `
     )
@@ -128,6 +129,12 @@ async function findTenantUser(authUserId: string) {
     .eq("isActive", true)
     .single();
 
+  // PGRST116 is "no row", the ordinary no-workspace case. Anything else is a
+  // broken query, and returning null for it sends every signed-in user to
+  // /onboarding and straight back: say so instead of failing quietly.
+  if (error && error.code !== "PGRST116") {
+    log.error("Resolving the caller's workspace failed", error, { userId: authUserId });
+  }
   if (error || !tenantUser) return null;
   return tenantUser;
 }
