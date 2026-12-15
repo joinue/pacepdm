@@ -310,6 +310,20 @@ Two things turned up on the way, both fixed:
   files, including other agents' worktree copies under `.claude/`. `.prettierrc`
   now sets `endOfLine: "auto"`, and `.prettierignore` lists `.claude`. The
   repository itself still stores LF.
+- **"Plans current" could fail at random in CI (found 2026-12-15).** It failed
+  once, on plan content that passed one commit later with no plan or count
+  changed. `lint:plans` counts the lines that `lint:conventions --list` prints,
+  and that script called `process.exit()` straight after printing. Node writes
+  to a piped stdout asynchronously on Linux and macOS and drops what is
+  unflushed at exit (its "A note on process I/O" says so), so a list cut short
+  read as debt paid off. Both linters now set the exit code and end by
+  themselves. It could not be reproduced on Windows, where pipe writes are
+  synchronous, so this is the documented mechanism and a fix for it, not a
+  reproduction. If "Plans current" fails again on unchanged content, look
+  elsewhere.
+- **`lint:plans -- --update` broke `format:check` on Windows (found
+  2026-12-15).** It rewrote one line of a CRLF file with an LF ending. It now
+  keeps the file's line endings.
 
 **Node is pinned to 24. Done 2026-12-15.** CI used 20, the dev machine runs
 22.23.2, and nothing recorded what production ran. Now:
