@@ -1,6 +1,6 @@
 # Production readiness — fixes from the 2026-12-14 audit
 
-**Started:** 2026-12-14 · **Status:** in progress. Done: items 5, 6 and 9, most of 1, 3 and 4, and the docs half of 7. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
+**Started:** 2026-12-14 · **Status:** in progress. Done: items 5, 6, 9 and 12, most of 1, 3 and 4, and the docs half of 7. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
 
 <!-- plan-metrics
 client-pages: 10
@@ -470,37 +470,36 @@ are the reference. Do this alongside item 10.
 
 **Acceptance:** `router-replace-files: 0`.
 
-### 12. Unknown BOM and ECO ids never reach a not-found page
+### ~~12. Unknown BOM and ECO ids~~ Closed 2026-12-14: already handled, and the proposed fix was wrong
 
-**Problem.** `boms/[bomId]/page.tsx` and `ecos/[ecoId]/page.tsx` pass the id
-straight to a client view. Neither checks that the record exists, and neither
-calls `notFound()`. An unknown id, or one from another tenant, renders the
-whole list view and leaves the client's failed fetch to explain.
-`releases/[releaseId]` is the reference: it resolves the record on the server,
-calls `notFound()`, and has a `not-found.tsx`.
+**The plan was wrong here, twice.** The first draft proposed `not-found.tsx`
+files beside pages that never call `notFound()`. The review replaced that with
+a server-side existence check in `boms/[bomId]/page.tsx` and
+`ecos/[ecoId]/page.tsx`. Neither should be built:
 
-**Verify:** `grep -rn 'notFound()' "src/app/(dashboard)" src/app/share` finds
-one call, in the releases page, and a comment about it. (The `notFound()` in
-API routes is the `ApiFailure` helper, a different thing.)
+- **The case is already handled, inside the dashboard shell.** `BomsView` and
+  `EcosView` both compute `selectionMissing` and show "This BOM no longer
+  exists" (or ECO) with a button back to the list. An unknown id, a deleted
+  record and another tenant's id all land there, because the API routes they
+  ask are tenant-scoped. The BOM view also resolves superseded revisions that
+  the list omits before deciding.
+- **A server check would cost more than it gives.** Selecting a BOM or ECO is
+  a `router.push`, which renders only the page segment; the dashboard layout
+  is not re-rendered, so its cached session is not there to reuse. A page that
+  asked for the caller would pay `auth.getUser()` (a network call) and the
+  tenant lookup on **every click in the list**, to change the wording of a
+  rare case. That is the cost
+  [`perceived-performance.md`](../decisions/perceived-performance.md) exists to
+  avoid.
 
-**Fix:** in each server page, do a tenant-scoped existence check (`select
-id`), call `notFound()` when it finds nothing, and add a `not-found.tsx`
-modelled on the releases one. Treat as missing whatever the detail API route
-treats as missing, including soft-deleted ECOs. The cost is one indexed query
-per detail page load; the session is already resolved by the cached resolver.
+`releases/[releaseId]` is different and stays as it is: that page already
+fetches the release on the server to render it, so `notFound()` there is free.
+The `not-found-wired` metric stays at 1 as a record of that, not as a target.
 
-A `not-found.tsx` without the server check is dead code, so the metric counts
-only segments where the page calls `notFound()`.
-
-**Error boundaries need less than the first draft said.**
-`(dashboard)/error.tsx` already catches every dashboard page inside the shell,
-so per-segment files there would only change the wording. The one segment with
-nothing between it and `global-error.tsx` is the public `share/[token]` page.
-Give it an `error.tsx` composed from `route-error.tsx` (the prop is `retry`).
-
-**Acceptance:** `not-found-wired: 3`. A made-up BOM or ECO id, and an id from
-another tenant, both show the not-found page inside the dashboard shell.
-`share/[token]` has an `error.tsx`.
+**The one real gap, fixed:** the public `share/[token]` page sits outside the
+dashboard, so a crash in the viewer fell through to `global-error.tsx` and told
+an outside recipient "PACE PDM could not start". It now has its own
+`error.tsx`, composed from `route-error.tsx`.
 
 ### 13. Two pages read by hand
 
