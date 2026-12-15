@@ -1,6 +1,6 @@
 # Production readiness — fixes from the 2026-12-14 audit
 
-**Started:** 2026-12-14 · **Status:** in progress. Done: items 5, 6, 9, 11, 12 and 13, most of 1, 3, 4 and 10, and the docs half of 7. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
+**Started:** 2026-12-14 · **Status:** in progress. Done: items 5, 6, 9, 11, 12 and 13, most of 1, 3, 4 and 10, the docs half of 7, and the first split in 8. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
 
 <!-- plan-metrics
 client-pages: 5
@@ -385,31 +385,44 @@ stands, new features need to start in `src/features/`, or the move never gets
 cheaper. If it does not, retire the decision doc and the `deep-feature-import`
 lint rule. See the open questions.
 
-### 8. Split the remaining oversized files
+### 8. Split the oversized files (the approval engine is done; seven remain)
 
-Hardening item 5 names two files, at line counts that are now stale: it quotes
-about 1,050 and 960 lines for `file-detail-panel.tsx` and `search/page.tsx`,
-which are now 1,350 and 1,124. The audit found more files doing several jobs.
-Counts are from 2026-12-14:
+Files that do several jobs. Counts are from 2026-12-14:
 
-| File                                                                           | Lines    | Suggested seam                                                                                       |
-| ------------------------------------------------------------------------------ | -------- | ---------------------------------------------------------------------------------------------------- |
-| `src/lib/approval-engine.ts`                                                   | 1,660    | `src/lib/approvals/` with `start.ts`, `decide.ts`, `recall-rework.ts`, `completion.ts`, `queries.ts` |
-| `src/app/(dashboard)/boms/boms-view.tsx`                                       | 1,157    | list vs detail vs dialogs                                                                            |
-| `src/lib/thumbnail.ts`                                                         | 1,028    | one module per format (SolidWorks/CFB, image, PDF) behind the existing `extractThumbnail` dispatcher |
-| `src/app/share/[token]/share-viewer-client.tsx`                                | 871      | one module per view: file, BOM, release and part each have their own component already               |
-| `src/app/(dashboard)/lead-times/lead-times-view.tsx`                           | 856      | table vs edit flows                                                                                  |
-| `src/app/api/parts/import/route.ts`, `src/app/api/boms/[bomId]/items/route.ts` | 836, 831 | move parsing and validation into `src/lib/`, keep handlers thin                                      |
+| File                                                                           | Lines     | Suggested seam                                                                                       |
+| ------------------------------------------------------------------------------ | --------- | ---------------------------------------------------------------------------------------------------- |
+| ~~`src/lib/approval-engine.ts`~~                                               | ~~1,757~~ | **Done**, see below                                                                                  |
+| `src/components/vault/file-detail-panel.tsx`                                   | 1,350     | one module per tab of the panel (hardening item 5)                                                   |
+| `src/app/(dashboard)/boms/boms-view.tsx`                                       | 1,157     | list vs detail vs dialogs                                                                            |
+| `src/app/(dashboard)/search/search-view.tsx`                                   | 1,143     | the five result lists are separate components already; move each out (hardening item 5)              |
+| `src/lib/thumbnail.ts`                                                         | 1,028     | one module per format (SolidWorks/CFB, image, PDF) behind the existing `extractThumbnail` dispatcher |
+| `src/app/share/[token]/share-viewer-client.tsx`                                | 871       | one module per view: file, BOM, release and part each have their own component already               |
+| `src/app/(dashboard)/lead-times/lead-times-view.tsx`                           | 856       | table vs edit flows                                                                                  |
+| `src/app/api/parts/import/route.ts`, `src/app/api/boms/[bomId]/items/route.ts` | 836, 831  | move parsing and validation into `src/lib/`, keep handlers thin                                      |
 
-**Rules:**
+**Done 2026-12-14: the approval engine.** The code now lives in
+`src/lib/approvals/`, one file per operation, none over 450 lines:
+`start.ts`, `decide.ts`, `recall-rework.ts`, `completion.ts`, `queries.ts`, and
+`shared.ts` for the helpers they share. `src/lib/approval-engine.ts` is still
+the public surface and re-exports the same 8 functions, so no import and no
+test changed. It was a pure move: the code is character-identical ignoring
+line wrapping, apart from `export` on the twelve helpers that are now used
+across files.
+
+How it was done, for the next split:
+
+- **Cut at the first line of each declaration's doc comment**, so comments
+  travel with their code.
+- **Check the move mechanically.** Concatenate the new files' bodies, strip
+  whitespace, and compare with the original. Tests passing is not proof that
+  nothing was dropped or duplicated.
+- **Leave a re-export at the old path** when anything imports the file, so the
+  split and any import-path change are separate commits.
+
+**Rules for the rest:**
 
 - Move code; do not change behaviour. Each split is its own commit.
-- Existing tests pass without edits. For the approval engine that means
-  `src/lib/approval-engine.ts` stays as a file that re-exports today's 8
-  exports, so no import path changes.
-- The approval engine split waits for item 1.
-- `search/page.tsx` is also touched by items 10 and 11. Do those first, then
-  split what is left.
+- Existing tests pass without edits.
 
 **Acceptance:** no non-test file in `src/` over about 800 lines without a
 written reason, and every split is a pure move.
