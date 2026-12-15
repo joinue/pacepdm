@@ -1,6 +1,6 @@
 # Production readiness — fixes from the 2026-12-14 audit
 
-**Started:** 2026-12-14 · **Status:** in progress. Done: item 9. Items 2 and parts of 3 and 4 wait on owner decisions (see the end)
+**Started:** 2026-12-14 · **Status:** in progress. Done: items 5 and 9. Items 2 and parts of 3 and 4 wait on owner decisions (see the end)
 
 <!-- plan-metrics
 client-pages: 10
@@ -355,21 +355,15 @@ runs.
 **Sequencing:** this edits `package.json` and the lockfile, as items 5 and 9
 do. Run the three one after another, not in parallel.
 
-### 5. `sharp` is used but not declared
+### ~~5. `sharp` is used but not declared~~ Done 2026-12-14
 
-**Problem.** [`thumbnail.ts`](../../src/lib/thumbnail.ts) imports `sharp`, and
-`next.config.ts` lists it in `serverExternalPackages`, but it is not in
-`package.json`. It is installed only because it is an _optional_ dependency of
-`next`. A Next upgrade that changes or drops it, or an install with
-`--omit=optional`, breaks image thumbnails at runtime and nowhere else.
+`sharp` is now a direct dependency at `^0.35.4`. The lockfile still resolves
+0.35.4, the version production was already running as an optional dependency
+of `next`.
 
-**Verify:** `grep '"sharp"' package.json` finds nothing; `grep -n sharp
-node_modules/next/package.json` shows it under `optionalDependencies`.
-
-**Fix:** `npm install sharp@^0.35.4`, the version currently resolved.
-
-**Acceptance:** `sharp` is listed in `dependencies`, and the lockfile resolves
-the same version.
+One thing to know: a plain `npm install sharp@^0.35.4` moves the lock to the
+newest 0.35.x. Adding the line to `package.json` by hand and then running
+`npm install` keeps the resolved version.
 
 ### 6. Environment variables are not validated
 
