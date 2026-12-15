@@ -17,12 +17,25 @@
  */
 
 import type { Instrumentation } from "next";
-import { reportError } from "@/lib/log";
+import { missingEnv } from "@/lib/env";
+import { log, reportError } from "@/lib/log";
 
 export function register() {
-  // Nothing to start yet. When an error tracker is chosen
-  // (docs/plans/production-readiness.md, item 3), initialise it here and pass
-  // its capture function to `setErrorReporter` from "@/lib/log".
+  // Say what is missing before the first request finds out. Logged, not
+  // thrown: a throw here fails every route, including the login and marketing
+  // pages that need none of it, and each variable already fails by name where
+  // it is actually read (src/lib/env.ts).
+  const missing = missingEnv();
+  if (missing.length > 0) {
+    log.error(
+      `Missing environment variable(s): ${missing.join(", ")}. ` +
+        `Whatever needs them will fail when it is first used. See .env.example.`
+    );
+  }
+
+  // When an error tracker is chosen (docs/plans/production-readiness.md,
+  // item 3), initialise it here and pass its capture function to
+  // `setErrorReporter` from "@/lib/log".
 }
 
 export const onRequestError: Instrumentation.onRequestError = async (error, request, context) => {

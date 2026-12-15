@@ -1,5 +1,6 @@
 "use client";
 
+import { publicEnv } from "@/lib/env";
 import { useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter } from "next/navigation";
@@ -12,7 +13,7 @@ import { Eye, EyeOff, Mail } from "lucide-react";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 
 const homepageUrl = (() => {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "";
+  const appUrl = publicEnv.appUrl || "";
   if (appUrl.includes("://app.")) return appUrl.replace("://app.", "://");
   return "/";
 })();

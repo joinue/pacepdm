@@ -26,6 +26,7 @@
  * See docs/decisions/api-route-contract.md for why, and what was rejected.
  */
 
+import { serverEnv } from "@/lib/env";
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import type { ZodType } from "zod";
@@ -401,7 +402,7 @@ export function withCron(
     const label = labelFor(request, options.name);
 
     try {
-      const secret = process.env.CRON_SECRET;
+      const secret = serverEnv.cronSecret;
       const provided = request.headers.get("authorization");
       if (!secret || !provided || !timingSafeEquals(provided, `Bearer ${secret}`)) {
         throw unauthorized();

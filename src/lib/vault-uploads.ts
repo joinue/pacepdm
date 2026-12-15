@@ -30,6 +30,7 @@
  * truncated the key.
  */
 
+import { serverEnv } from "@/lib/env";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { badRequest, conflict, forbidden } from "@/lib/api-route";
@@ -127,9 +128,7 @@ export function fileThumbnailKey(tenantId: string, fileId: string, ext: string):
 // ─── Grants ─────────────────────────────────────────────────────────────────
 
 function grantKey(): Buffer {
-  const secret = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!secret)
-    throw new Error("SUPABASE_SERVICE_ROLE_KEY is not set; uploads cannot be authorised");
+  const secret = serverEnv.supabaseServiceRoleKey;
   // A key derived for this one purpose, so an upload grant can never be
   // mistaken for any other token signed from the same secret.
   return createHmac("sha256", secret).update("pace-pdm/vault-upload-grant/v1").digest();

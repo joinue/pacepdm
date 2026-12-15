@@ -1,3 +1,4 @@
+import { publicEnv } from "@/lib/env";
 import { NextResponse } from "next/server";
 import { withTenant, notFound, badRequest } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
@@ -69,7 +70,7 @@ const ListSchema = z.object({
  * deployments and localhost both produce working links.
  */
 function baseUrlFrom(request: Request): string {
-  const explicit = process.env.NEXT_PUBLIC_APP_URL;
+  const explicit = publicEnv.appUrl;
   if (explicit) return explicit.replace(/\/$/, "");
   return new URL(request.url).origin;
 }

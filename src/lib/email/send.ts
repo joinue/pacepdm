@@ -18,6 +18,7 @@
  *                      emails; with neither set, links are relative and dead.
  */
 
+import { publicEnv, serverEnv } from "@/lib/env";
 import { getServiceClient } from "@/lib/db";
 import { DEFAULT_EMAIL_PREFS, type EmailPrefs } from "@/lib/notification-types";
 import {
@@ -77,7 +78,7 @@ async function postToResend(apiKey: string, payload: unknown): Promise<Response>
 
 /** The app's origin for links in emails, without a trailing slash. */
 export function appBaseUrl(): string {
-  const url = process.env.APP_URL || process.env.NEXT_PUBLIC_APP_URL || "";
+  const url = serverEnv.appUrl || publicEnv.appUrl || "";
   return url.endsWith("/") ? url.slice(0, -1) : url;
 }
 
@@ -86,7 +87,7 @@ let warnedNoApiKey = false;
 export async function sendNotificationEmail(
   params: SendNotificationEmailParams
 ): Promise<SendResult> {
-  const apiKey = process.env.RESEND_API_KEY;
+  const apiKey = serverEnv.resendApiKey;
   if (!apiKey) {
     // Once per process. Skipping is right for local runs, but in production a
     // missing key means no notification email reaches anyone, and nothing
@@ -128,7 +129,7 @@ export async function sendNotificationEmail(
     return { ok: false, skipped: true, reason: "tenant-opt-out" };
   }
 
-  const from = process.env.EMAIL_FROM;
+  const from = serverEnv.emailFrom;
   if (!from) {
     console.warn("[email] EMAIL_FROM is not set; notification emails are not being sent");
     return { ok: false, skipped: true, reason: "no-from-address" };
@@ -222,7 +223,7 @@ export async function sendNotificationEmail(
  * first: users/invite hands the invitation to Supabase's mailer instead.
  */
 export function appEmailConfigured(): boolean {
-  return Boolean(process.env.RESEND_API_KEY && process.env.EMAIL_FROM);
+  return Boolean(serverEnv.resendApiKey && serverEnv.emailFrom);
 }
 
 interface SendInviteEmailParams {
@@ -298,9 +299,9 @@ async function sendAccountEmail(params: {
   replyTo?: string;
   tags: { name: string; value: string }[];
 }): Promise<SendResult> {
-  const apiKey = process.env.RESEND_API_KEY;
+  const apiKey = serverEnv.resendApiKey;
   if (!apiKey) return { ok: false, skipped: true, reason: "no-api-key" };
-  const from = process.env.EMAIL_FROM;
+  const from = serverEnv.emailFrom;
   if (!from) return { ok: false, skipped: true, reason: "no-from-address" };
 
   const { subject, html, text } = params.rendered;

@@ -30,6 +30,7 @@
  * was never told they had been added anywhere.
  */
 
+import { publicEnv, serverEnv } from "@/lib/env";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { appEmailConfigured } from "@/lib/email/send";
 
@@ -37,11 +38,9 @@ export const ACCEPT_INVITE_PATH = "/accept-invite";
 
 /** Supabase Auth's admin API. Service role; never hand it to the client. */
 export function createAuthAdminClient(): SupabaseClient {
-  return createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { autoRefreshToken: false, persistSession: false } }
-  );
+  return createClient(publicEnv.supabaseUrl, serverEnv.supabaseServiceRoleKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
 }
 
 export function isEmailExistsError(error: { code?: string; message: string }): boolean {
@@ -218,11 +217,9 @@ export async function prepareInvitation(
       async sendThroughSupabaseMailer() {
         // A plain client with the implicit flow, as /api/auth/forgot-password
         // uses: no PKCE verifier is stashed, so the link works on any device.
-        const anon = createClient(
-          process.env.NEXT_PUBLIC_SUPABASE_URL!,
-          process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-          { auth: { autoRefreshToken: false, persistSession: false, flowType: "implicit" } }
-        );
+        const anon = createClient(publicEnv.supabaseUrl, publicEnv.supabaseAnonKey, {
+          auth: { autoRefreshToken: false, persistSession: false, flowType: "implicit" },
+        });
         const { error } = await anon.auth.resetPasswordForEmail(email, { redirectTo });
         return error ? { ok: false, message: error.message } : { ok: true };
       },

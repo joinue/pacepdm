@@ -1,3 +1,4 @@
+import { publicEnv } from "@/lib/env";
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { safeNextPath } from "@/lib/safe-redirect";
@@ -7,26 +8,22 @@ export async function updateSession(request: NextRequest) {
     request,
   });
 
-  const supabase = createServerClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    {
-      cookies: {
-        getAll() {
-          return request.cookies.getAll();
-        },
-        setAll(cookiesToSet) {
-          cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-          supabaseResponse = NextResponse.next({
-            request,
-          });
-          cookiesToSet.forEach(({ name, value, options }) =>
-            supabaseResponse.cookies.set(name, value, options)
-          );
-        },
+  const supabase = createServerClient(publicEnv.supabaseUrl, publicEnv.supabaseAnonKey, {
+    cookies: {
+      getAll() {
+        return request.cookies.getAll();
       },
-    }
-  );
+      setAll(cookiesToSet) {
+        cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
+        supabaseResponse = NextResponse.next({
+          request,
+        });
+        cookiesToSet.forEach(({ name, value, options }) =>
+          supabaseResponse.cookies.set(name, value, options)
+        );
+      },
+    },
+  });
 
   const {
     data: { user },
@@ -69,7 +66,7 @@ export async function updateSession(request: NextRequest) {
   // ── Apex domain (pacepdm.com) ───────────────────────────────────────
 
   if (!isAppHost) {
-    const appOrigin = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || `https://app.${host}`;
+    const appOrigin = publicEnv.appUrl?.replace(/\/$/, "") || `https://app.${host}`;
 
     // Public pages: serve to everyone, logged-in or not.
     if (isPublicPath) {
@@ -93,8 +90,7 @@ export async function updateSession(request: NextRequest) {
 
   if (isMarketingPath) {
     const apexOrigin =
-      process.env.NEXT_PUBLIC_MARKETING_URL?.replace(/\/$/, "") ||
-      `https://${host.replace(/^app\./, "")}`;
+      publicEnv.marketingUrl?.replace(/\/$/, "") || `https://${host.replace(/^app\./, "")}`;
     return NextResponse.redirect(new URL(pathname + request.nextUrl.search, apexOrigin));
   }
 

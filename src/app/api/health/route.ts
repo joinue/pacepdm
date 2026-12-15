@@ -1,3 +1,4 @@
+import { missingEnv } from "@/lib/env";
 import { NextResponse } from "next/server";
 import { withPublicRoute } from "@/lib/api-route";
 
@@ -9,9 +10,11 @@ import { withPublicRoute } from "@/lib/api-route";
 export const GET = withPublicRoute({ name: "GET /api/health" }, async ({ db }) => {
   const checks: Record<string, string> = {};
 
-  checks.SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ? "set" : "MISSING";
-  checks.SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ? "set" : "MISSING";
-  checks.SERVICE_ROLE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY ? "set" : "MISSING";
+  const missing = new Set(missingEnv());
+  const present = (name: string) => (missing.has(name) ? "MISSING" : "set");
+  checks.SUPABASE_URL = present("NEXT_PUBLIC_SUPABASE_URL");
+  checks.SUPABASE_ANON_KEY = present("NEXT_PUBLIC_SUPABASE_ANON_KEY");
+  checks.SERVICE_ROLE_KEY = present("SUPABASE_SERVICE_ROLE_KEY");
 
   try {
     const { data, error } = await db.from("tenants").select("id").limit(1);

@@ -286,6 +286,17 @@ const RULES = [
       path !== "src/lib/log.ts",
     find: (source) => matchAll(source, /\bconsole\.(?:error|warn|log|info|debug)\s*\(/g),
   },
+  {
+    id: "raw-env",
+    message:
+      "process.env read outside src/lib/env.ts — read it through publicEnv / serverEnv, which names the variable when it is missing instead of failing somewhere downstream",
+    // NODE_ENV is exempt everywhere: the bundler replaces it at build time and
+    // dead-code elimination depends on seeing it in place. Tests set variables
+    // per case and have to touch process.env to do it.
+    applies: (path) =>
+      path !== "src/lib/env.ts" && !/\.test\.tsx?$/.test(path) && !path.includes("/__mocks__/"),
+    find: (source) => matchAll(source, /\bprocess\.env\b(?!\.NODE_ENV\b)/g),
+  },
 ];
 
 function matchAll(source, pattern) {

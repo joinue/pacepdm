@@ -1,3 +1,4 @@
+import { publicEnv } from "@/lib/env";
 import { createBrowserClient } from "@supabase/ssr";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
@@ -20,10 +21,7 @@ export function createClient(): SupabaseClient {
     });
   }
   if (!cachedClient) {
-    cachedClient = createBrowserClient(
-      process.env.NEXT_PUBLIC_SUPABASE_URL!,
-      process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
-    );
+    cachedClient = createBrowserClient(publicEnv.supabaseUrl, publicEnv.supabaseAnonKey);
   }
   return cachedClient;
 }

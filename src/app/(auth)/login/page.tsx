@@ -1,5 +1,6 @@
 "use client";
 
+import { publicEnv } from "@/lib/env";
 import { Suspense, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -16,7 +17,7 @@ import { fetchJson, errorMessage } from "@/lib/api-client";
 // is https://app.pacepdm.com, the marketing site is https://pacepdm.com.
 // Falls back to / for localhost where there's no subdomain.
 const homepageUrl = (() => {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "";
+  const appUrl = publicEnv.appUrl || "";
   if (appUrl.includes("://app.")) return appUrl.replace("://app.", "://");
   return "/";
 })();

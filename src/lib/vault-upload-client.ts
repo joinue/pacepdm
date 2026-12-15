@@ -1,3 +1,4 @@
+import { publicEnv } from "@/lib/env";
 import { ApiError, fetchJson } from "@/lib/api-client";
 
 /**
@@ -52,8 +53,7 @@ export function putToStorage(
     const xhr = new XMLHttpRequest();
     xhr.open("PUT", target.uploadUrl);
     xhr.setRequestHeader("x-upsert", "false");
-    const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY;
-    if (anonKey) xhr.setRequestHeader("apikey", anonKey);
+    xhr.setRequestHeader("apikey", publicEnv.supabaseAnonKey);
 
     xhr.upload.onprogress = (event) => {
       if (event.lengthComputable) onProgress?.({ loaded: event.loaded, total: event.total });

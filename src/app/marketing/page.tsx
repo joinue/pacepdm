@@ -1,3 +1,4 @@
+import { publicEnv } from "@/lib/env";
 import Link from "next/link";
 import type { Metadata } from "next";
 
@@ -9,7 +10,7 @@ export const metadata: Metadata = {
 
 // Auth pages live on the app subdomain so session cookies scope correctly.
 // Falls back to relative URLs on localhost where there's no subdomain.
-const APP_ORIGIN = process.env.NEXT_PUBLIC_APP_URL?.replace(/\/$/, "") || "";
+const APP_ORIGIN = publicEnv.appUrl?.replace(/\/$/, "") || "";
 const LOGIN_URL = `${APP_ORIGIN}/login`;
 const REGISTER_URL = `${APP_ORIGIN}/register`;
 

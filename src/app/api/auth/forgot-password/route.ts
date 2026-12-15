@@ -1,3 +1,4 @@
+import { publicEnv } from "@/lib/env";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { z, parseBody } from "@/lib/validation";
@@ -14,11 +15,9 @@ export async function POST(request: NextRequest) {
   // The resulting recovery email uses a non-PKCE token_hash, which means
   // the user can open the email on a different device than the one they
   // requested the reset from.
-  const supabase = createClient(
-    process.env.NEXT_PUBLIC_SUPABASE_URL!,
-    process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
-    { auth: { autoRefreshToken: false, persistSession: false, flowType: "implicit" } }
-  );
+  const supabase = createClient(publicEnv.supabaseUrl, publicEnv.supabaseAnonKey, {
+    auth: { autoRefreshToken: false, persistSession: false, flowType: "implicit" },
+  });
 
   const origin = new URL(request.url).origin;
   const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {

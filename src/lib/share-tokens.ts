@@ -1,3 +1,4 @@
+import { serverEnv } from "@/lib/env";
 import { randomBytes, scrypt as scryptCb, createHmac, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { v4 as uuid } from "uuid";
@@ -124,11 +125,7 @@ export async function verifyPassword(password: string, stored: string): Promise<
 const UNLOCK_COOKIE_PREFIX = "share_unlock_";
 
 function getSigningKey(): string {
-  const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!key) {
-    throw new Error("SUPABASE_SERVICE_ROLE_KEY is required to sign share unlock cookies");
-  }
-  return key;
+  return serverEnv.supabaseServiceRoleKey;
 }
 
 function signUnlock(token: string): string {

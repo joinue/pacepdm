@@ -1,5 +1,6 @@
 "use client";
 
+import { publicEnv } from "@/lib/env";
 import { useState, useEffect, useRef } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -10,7 +11,7 @@ import { Logo } from "@/components/layout/logo";
 import { fetchJson, errorMessage, ApiError } from "@/lib/api-client";
 
 const homepageUrl = (() => {
-  const appUrl = process.env.NEXT_PUBLIC_APP_URL || "";
+  const appUrl = publicEnv.appUrl || "";
   if (appUrl.includes("://app.")) return appUrl.replace("://app.", "://");
   return "/";
 })();

@@ -23,6 +23,21 @@ export default defineConfig({
   test: {
     globals: true,
     /**
+     * The three variables the app cannot run without (src/lib/env.ts), as
+     * placeholders. Reading one that is missing throws by name, which is the
+     * point in production and would otherwise fail every test that reaches a
+     * client constructor, mocked or not. A test about a missing variable
+     * clears it with `vi.stubEnv(name, "")`.
+     *
+     * `.invalid` never resolves, so a test that forgot to mock its client
+     * fails at once instead of waiting on a network call.
+     */
+    env: {
+      NEXT_PUBLIC_SUPABASE_URL: "https://supabase.invalid",
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: "test-anon-key",
+      SUPABASE_SERVICE_ROLE_KEY: "test-service-role-key",
+    },
+    /**
      * Coverage counts the whole of `src`, not just the files a test happened
      * to import. Without an explicit `include`, V8 reports only what was
      * loaded during the run — an untested file is absent from the report

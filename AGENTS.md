@@ -125,6 +125,10 @@ Server code reports a failure through `log.error` or `log.warn` from [`src/lib/l
 
 Anything a wrapped route throws is reported for you, with the route and the caller. That is the _only_ report a wrapped route's bug gets, because the wrapper catches it before Next sees it. [`src/instrumentation.ts`](src/instrumentation.ts) covers the rest: server component renders and any route that lets an error escape.
 
+## Environment variables
+
+Read them through `publicEnv` and `serverEnv` from [`src/lib/env.ts`](src/lib/env.ts), never `process.env` directly (`process.env.NODE_ENV` is the one exception). A required variable throws by name when it is missing; optional ones return `undefined`. A new variable gets a getter there and an entry in `.env.example`. `lint:conventions` enforces this (`raw-env`).
+
 ## Audit logging
 
 Every mutation that changes tenant-visible state calls `logAudit`. Audit rows are append-only and are what the compliance story rests on. Read access is gated behind `PERMISSIONS.AUDIT_VIEW`, not general admin.

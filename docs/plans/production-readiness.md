@@ -1,6 +1,6 @@
 # Production readiness — fixes from the 2026-12-14 audit
 
-**Started:** 2026-12-14 · **Status:** in progress. Done: items 5 and 9, most of 1, 3 and 4, and the docs half of 7. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
+**Started:** 2026-12-14 · **Status:** in progress. Done: items 5, 6 and 9, most of 1, 3 and 4, and the docs half of 7. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
 
 <!-- plan-metrics
 client-pages: 10
@@ -317,40 +317,49 @@ One thing to know: a plain `npm install sharp@^0.35.4` moves the lock to the
 newest 0.35.x. Adding the line to `package.json` by hand and then running
 `npm install` keeps the resolved version.
 
-### 6. Environment variables are not validated
+### ~~6. Environment variables are not validated~~ Done 2026-12-14
 
-**Problem.** About 10 variables are read from `process.env` at more than 50
-call sites, often with a non-null assertion: `db.ts` does
-`process.env.SUPABASE_SERVICE_ROLE_KEY!`. A missing secret surfaces as an
-opaque Supabase error at first use, not at startup.
+**What was wrong.** Variables were read where they were needed, 38 times
+across 19 files, mostly as `process.env.X!`. A missing secret surfaced as
+"supabaseKey is required" from inside a client library, on whichever request
+happened to need it first.
 
-**Verify:** `grep -rhno 'process\.env\.[A-Z_]*' src | sed 's/.*process/process/' | sort | uniq -c`.
+**What changed:**
 
-**Fix:** add `src/lib/env.ts` with a Zod schema, split into `serverEnv` and
-`publicEnv`.
+- **[`src/lib/env.ts`](../../src/lib/env.ts) is the only place that reads
+  `process.env`** (`publicEnv`, `serverEnv`). A required variable throws _by
+  name_ when it is read and missing. Optional ones stay optional: email
+  (`RESEND_API_KEY`, `EMAIL_FROM`), the two app URLs, the marketing URL and
+  `CRON_SECRET`, whose routes already refuse every call without it.
+- **A bad deploy says so at startup.** `register()` in `src/instrumentation.ts`
+  logs the missing names when a server instance starts. It logs and does not
+  throw: a throw there would fail the login and marketing pages, which need
+  none of it. `/api/health` reports the same list.
+- **A `raw-env` conventions rule** bans `process.env` outside `env.ts`. It
+  starts at zero violations, so there is no baseline to burn down.
+  `process.env.NODE_ENV` is exempt, because the bundler replaces it in place.
+- **Tests get placeholder values** for the three required variables from
+  `vitest.config.mts`. A test about a missing variable clears it with
+  `vi.stubEnv(name, "")`.
 
-- **Keep optional variables optional.** `RESEND_API_KEY` and `EMAIL_FROM` are
-  optional by design: `src/lib/email/send.ts` sends nothing without the key,
-  and the register route falls back to Supabase's mailer. The schema should
-  require `EMAIL_FROM` only when the key is set. `NEXT_PUBLIC_MARKETING_URL` is
-  optional. A missing `CRON_SECRET` already fails closed with a 401.
-- **Do not validate at import time.** Tests and the CI build job (item 4) run
-  without real values. Validate the server variables in `instrumentation.ts`'s
-  `register()` (item 3), so a bad deploy fails at boot. Confirm whether
-  `register()` also runs during `next build`; if it does, the build job's
-  placeholders must satisfy the schema.
-- **Public variables must still be read as literal `process.env.NEXT_PUBLIC_X`
-  expressions** inside `env.ts`, or Next will not inline them into the client
-  bundle.
-- **Add a conventions rule** banning `process.env` outside `env.ts`,
-  `next.config.ts` and `scripts/`.
+Things the next person should know:
 
-While in `db.ts`: `getServiceClient()` builds a new client on every call. Make
-it a module-level singleton unless a reason for per-call clients turns up.
+- **Values are read when asked for, not when the module loads.** Do not
+  "optimise" `env.ts` into constants: tests set variables per case, and
+  `next build` runs without the secrets.
+- **The `NEXT_PUBLIC_*` reads must stay written out as literal
+  `process.env.NEXT_PUBLIC_X`.** Next inlines them into the browser bundle by
+  matching that text. Checked after the change: the placeholder URL and anon
+  key from a test build appear in the client chunks.
+- **Zod was not needed.** The plan proposed a schema; every variable is a
+  plain string that is either required or not, so two small functions do it.
 
-**Acceptance:** a missing required variable fails at startup with its name in
-the message; the app still starts with the email variables unset; there are no
-`process.env.X!` assertions left in `src/`.
+**Also fixed here: `getServiceClient()` built a new client on every call.**
+There are about 140 call sites. Outside a browser, supabase-js starts a
+30-second token-refresh timer for every client it creates and never stops it.
+Measured: 50 calls left 50 timers running; now it is one shared client with
+the timer off, and 50 calls leave none. A query through the new client against
+the live database works.
 
 ---
 

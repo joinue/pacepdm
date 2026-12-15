@@ -10,6 +10,7 @@
  * project, so they never run with a user-provided client.
  */
 
+import { publicEnv, serverEnv } from "@/lib/env";
 import dns from "node:dns/promises";
 import crypto from "node:crypto";
 
@@ -89,8 +90,7 @@ interface SupabaseSsoProvider {
 }
 
 function supabaseAdminHeaders() {
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!serviceKey) throw new Error("SUPABASE_SERVICE_ROLE_KEY is not set");
+  const serviceKey = serverEnv.supabaseServiceRoleKey;
   return {
     Authorization: `Bearer ${serviceKey}`,
     apikey: serviceKey,
@@ -99,8 +99,7 @@ function supabaseAdminHeaders() {
 }
 
 function supabaseAuthAdminUrl(path: string): string {
-  const base = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  if (!base) throw new Error("NEXT_PUBLIC_SUPABASE_URL is not set");
+  const base = publicEnv.supabaseUrl;
   return `${base.replace(/\/$/, "")}/auth/v1/admin/sso${path}`;
 }
 
