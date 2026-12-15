@@ -8,6 +8,7 @@
 import sharp from "sharp";
 import { THUMBNAIL_MAX_DIMENSION } from "./shared";
 import type { ThumbnailResult } from "./shared";
+import { log } from "@/lib/log";
 
 /**
  * Resize an arbitrary raster image to a 400px-bounded PNG. Used for the
@@ -25,7 +26,7 @@ export async function generateImageThumbnail(buffer: ArrayBuffer): Promise<Thumb
       .toBuffer();
     return { data: new Uint8Array(png), mimeType: "image/png", ext: "png" };
   } catch (err) {
-    console.error("Image thumbnail generation failed:", err);
+    log.error("[thumbnail] image thumbnail generation failed", err);
     return null;
   }
 }

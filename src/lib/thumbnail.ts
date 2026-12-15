@@ -2,6 +2,7 @@ import type { ThumbnailResult } from "./thumbnail-extract/shared";
 import { generatePdfThumbnail } from "./thumbnail-extract/pdf";
 import { generateImageThumbnail } from "./thumbnail-extract/image";
 import { extractSolidWorksThumbnailWithReport } from "./thumbnail-extract/solidworks";
+import { log } from "@/lib/log";
 
 // ─── Public dispatcher ────────────────────────────────────────────────────
 //
@@ -60,10 +61,11 @@ export async function extractThumbnail(
     // no embedded raster preview" without attaching a debugger.
     const { thumbnail, report } = await extractSolidWorksThumbnailWithReport(buffer);
     if (!thumbnail) {
-      console.warn(
-        `[thumbnail] SolidWorks extraction returned null for ${filename}: ${report.reason || "(no reason)"} ` +
-          `— streams inspected: ${report.streams.length}`
-      );
+      log.warn("[thumbnail] SolidWorks extraction found no preview", {
+        filename,
+        reason: report.reason || "(no reason)",
+        streamsInspected: report.streams.length,
+      });
       return null;
     }
     return {

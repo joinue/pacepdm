@@ -9,6 +9,7 @@
 import CFB from "cfb";
 import { detectImageType, hexBytes, pickFirstDecodableCandidate, formatRejected } from "./decode";
 import { scanRawBytesForImage } from "./raw-scan";
+import { log } from "@/lib/log";
 
 // ─── SOLIDWORKS extraction (existing path, unchanged behavior) ────────────
 
@@ -97,7 +98,11 @@ export async function extractSolidWorksThumbnailWithReport(buffer: ArrayBuffer):
     cfb = CFB.read(bytes, { type: "array" });
   } catch (error) {
     report.reason = `CFB.read failed: ${error instanceof Error ? error.message : String(error)}`;
-    console.error("Failed to parse SolidWorks file as CFB:", error);
+    // A warning, not an error: this is a damaged or mislabelled file, which is
+    // the uploader's input and not something the app got wrong.
+    log.warn("[thumbnail] could not parse SolidWorks file as a compound document", {
+      reason: report.reason,
+    });
     return { thumbnail: null, report };
   }
 

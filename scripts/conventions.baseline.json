@@ -308,18 +308,6 @@
   "src/lib/supabase/server.ts": {
     "swallowed-error": 1
   },
-  "src/lib/thumbnail-extract/image.ts": {
-    "raw-console": 1
-  },
-  "src/lib/thumbnail-extract/pdf.ts": {
-    "raw-console": 1
-  },
-  "src/lib/thumbnail-extract/solidworks.ts": {
-    "raw-console": 1
-  },
-  "src/lib/thumbnail.ts": {
-    "raw-console": 1
-  },
   "src/lib/thumbnails.ts": {
     "raw-console": 2
   },

@@ -7,6 +7,7 @@
 
 import { THUMBNAIL_MAX_DIMENSION } from "./shared";
 import type { ThumbnailResult } from "./shared";
+import { log } from "@/lib/log";
 
 /**
  * Rasterize the first page of a PDF to a 400px-bounded PNG thumbnail.
@@ -154,7 +155,7 @@ export async function generatePdfThumbnail(buffer: ArrayBuffer): Promise<Thumbna
       await doc.destroy();
     }
   } catch (err) {
-    console.error("PDF thumbnail generation failed:", err);
+    log.error("[thumbnail] PDF thumbnail generation failed", err);
     return null;
   }
 }
