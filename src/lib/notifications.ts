@@ -3,6 +3,7 @@ import { getServiceClient } from "@/lib/db";
 import { sendNotificationEmail } from "@/lib/email/send";
 import { canViewFolder, getFolderAccessScope } from "@/lib/folder-access";
 import type { NotificationType } from "@/lib/notification-types";
+import { hasPermission } from "@/lib/permissions";
 
 /**
  * Wrap a promise that represents a non-critical side effect
@@ -370,4 +371,69 @@ export async function notifyApprovalGroupMembers({
       actorId,
     });
   }
+}
+
+/**
+ * Notify everyone in a tenant whose role holds a permission.
+ *
+ * For news that has no natural recipient among the people involved: something
+ * went wrong that only someone who runs the setup can put right. The recipients
+ * are found by permission, never by role name, because tenants create their
+ * own roles (docs/decisions/system-roles.md).
+ *
+ * Never throws. Every caller runs this after the thing it reports, so a failed
+ * lookup is logged and the notification is lost, which is the lesser harm.
+ */
+export async function notifyPermissionHolders({
+  tenantId,
+  permission,
+  title,
+  message,
+  type,
+  link,
+  refId,
+  actorId,
+}: {
+  tenantId: string;
+  permission: string;
+  title: string;
+  message: string;
+  type: NotificationType;
+  link?: string;
+  refId?: string;
+  /** Leave unset to include the person whose action triggered it. */
+  actorId?: string;
+}) {
+  const db = getServiceClient();
+
+  const { data: roles, error: rolesError } = await db
+    .from("roles")
+    .select("id, permissions")
+    .eq("tenantId", tenantId);
+  if (rolesError) {
+    console.error(
+      `[notify] could not read roles to find ${permission} holders:`,
+      rolesError.message
+    );
+    return;
+  }
+  const roleIds = (roles ?? [])
+    .filter((role) => hasPermission((role.permissions as string[] | null) ?? [], permission))
+    .map((role) => role.id as string);
+  if (roleIds.length === 0) return;
+
+  const { data: holders, error: holdersError } = await db
+    .from("tenant_users")
+    .select("id")
+    .eq("tenantId", tenantId)
+    .eq("isActive", true)
+    .in("roleId", roleIds);
+  if (holdersError) {
+    console.error(`[notify] could not read ${permission} holders:`, holdersError.message);
+    return;
+  }
+  const userIds = (holders ?? []).map((holder) => holder.id as string);
+  if (userIds.length === 0) return;
+
+  await notify({ tenantId, userIds, title, message, type, link, refId, actorId });
 }

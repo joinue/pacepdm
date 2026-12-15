@@ -1,68 +1,98 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
 // Use vi.hoisted so these are available inside vi.mock factories (which are hoisted)
-const { mockInsert, mockSelectChain, mockFrom, tenantUsers, notificationUpdates, chain } =
-  vi.hoisted(() => {
-    /**
-     * A query chain that answers with `result()` whichever method ends it —
-     * awaited directly, or after `.in()`. Every step records its arguments.
-     */
-    function chain(result: () => unknown) {
-      const c: Record<string, unknown> = {};
-      for (const m of ["select", "eq", "neq", "in", "is", "update", "order", "limit"]) {
-        c[m] = vi.fn().mockImplementation(() => c);
-      }
-      c.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
-        Promise.resolve(result()).then(resolve, reject);
-      return c as Record<string, ReturnType<typeof vi.fn>> & PromiseLike<unknown>;
+const {
+  mockInsert,
+  mockSelectChain,
+  mockFrom,
+  tenantUsers,
+  tenantRoles,
+  notificationUpdates,
+  chain,
+} = vi.hoisted(() => {
+  /**
+   * A query chain that answers with `result()` whichever method ends it —
+   * awaited directly, or after `.in()`. Every step records its arguments.
+   */
+  function chain(result: () => unknown) {
+    const c: Record<string, unknown> = {};
+    for (const m of ["select", "eq", "neq", "in", "is", "update", "order", "limit"]) {
+      c[m] = vi.fn().mockImplementation(() => c);
     }
+    c.then = (resolve: (v: unknown) => unknown, reject?: (e: unknown) => unknown) =>
+      Promise.resolve(result()).then(resolve, reject);
+    return c as Record<string, ReturnType<typeof vi.fn>> & PromiseLike<unknown>;
+  }
 
-    const mockInsert = vi.fn().mockResolvedValue({ data: null, error: null });
-    const mockSelectChain = {
-      select: vi.fn().mockReturnThis(),
-      in: vi.fn().mockResolvedValue({
-        data: [{ userId: "member-1" }, { userId: "member-2" }],
-        error: null,
-      }),
-    };
-    /** Rows of `tenant_users` the active-member lookups answer with. */
-    const tenantUsers: {
-      rows: Array<{ id: string; tenantId: string; isActive: boolean; roleId?: string }>;
-    } = { rows: [] };
-    const notificationUpdates: unknown[][] = [];
+  const mockInsert = vi.fn().mockResolvedValue({ data: null, error: null });
+  const mockSelectChain = {
+    select: vi.fn().mockReturnThis(),
+    in: vi.fn().mockResolvedValue({
+      data: [{ userId: "member-1" }, { userId: "member-2" }],
+      error: null,
+    }),
+  };
+  /** Rows of `tenant_users` the active-member lookups answer with. */
+  const tenantUsers: {
+    rows: Array<{ id: string; tenantId: string; isActive: boolean; roleId?: string }>;
+  } = { rows: [] };
+  /** Rows of `roles` the permission-holder lookup answers with, or its error. */
+  const tenantRoles: {
+    rows: Array<{ id: string; tenantId: string; permissions: string[] }>;
+    error: { message: string } | null;
+  } = { rows: [], error: null };
+  const notificationUpdates: unknown[][] = [];
 
-    const mockFrom = vi.fn().mockImplementation((table: string) => {
-      if (table === "notifications") {
-        const c = chain(() => ({ data: null, error: null }));
-        c.update.mockImplementation((v: unknown) => {
-          notificationUpdates.push([v]);
-          return c;
-        });
-        return { insert: mockInsert, update: c.update };
-      }
-      if (table === "approval_group_members") return mockSelectChain;
-      if (table === "tenant_users") {
-        // Answers the way PostgREST would for `.eq("tenantId").eq("isActive", true)`,
-        // optionally `.in("id", [...])`.
-        const c = chain(() => {
-          const eqs = c.eq.mock.calls as Array<[string, unknown]>;
-          const ins = c.in.mock.calls as Array<[string, unknown[]]>;
-          let rows = tenantUsers.rows;
-          for (const [col, val] of eqs) rows = rows.filter((r) => r[col as "id"] === val);
-          for (const [col, list] of ins) {
-            rows = rows.filter((r) => list.includes(r[col as "id"]));
-          }
-          return {
-            data: rows.map((r) => ({ id: r.id, roleId: r.roleId, role: { permissions: [] } })),
-            error: null,
-          };
-        });
+  const mockFrom = vi.fn().mockImplementation((table: string) => {
+    if (table === "notifications") {
+      const c = chain(() => ({ data: null, error: null }));
+      c.update.mockImplementation((v: unknown) => {
+        notificationUpdates.push([v]);
         return c;
-      }
-      return { insert: mockInsert };
-    });
-    return { mockInsert, mockSelectChain, mockFrom, tenantUsers, notificationUpdates, chain };
+      });
+      return { insert: mockInsert, update: c.update };
+    }
+    if (table === "approval_group_members") return mockSelectChain;
+    if (table === "tenant_users") {
+      // Answers the way PostgREST would for `.eq("tenantId").eq("isActive", true)`,
+      // optionally `.in("id", [...])`.
+      const c = chain(() => {
+        const eqs = c.eq.mock.calls as Array<[string, unknown]>;
+        const ins = c.in.mock.calls as Array<[string, unknown[]]>;
+        let rows = tenantUsers.rows;
+        for (const [col, val] of eqs) rows = rows.filter((r) => r[col as "id"] === val);
+        for (const [col, list] of ins) {
+          rows = rows.filter((r) => list.includes(r[col as "id"]));
+        }
+        return {
+          data: rows.map((r) => ({ id: r.id, roleId: r.roleId, role: { permissions: [] } })),
+          error: null,
+        };
+      });
+      return c;
+    }
+    if (table === "roles") {
+      const c = chain(() => {
+        if (tenantRoles.error) return { data: null, error: tenantRoles.error };
+        const eqs = c.eq.mock.calls as Array<[string, unknown]>;
+        let rows = tenantRoles.rows;
+        for (const [col, val] of eqs) rows = rows.filter((r) => r[col as "id"] === val);
+        return { data: rows.map((r) => ({ id: r.id, permissions: r.permissions })), error: null };
+      });
+      return c;
+    }
+    return { insert: mockInsert };
   });
+  return {
+    mockInsert,
+    mockSelectChain,
+    mockFrom,
+    tenantUsers,
+    tenantRoles,
+    notificationUpdates,
+    chain,
+  };
+});
 
 vi.mock("@/lib/db", () => ({
   getServiceClient: vi.fn().mockReturnValue({ from: mockFrom }),
@@ -88,6 +118,7 @@ import {
   notify,
   notifyApprovalGroupMembers,
   notifyFileTransition,
+  notifyPermissionHolders,
   clearNotificationsByRef,
 } from "./notifications";
 import { openScope, type FolderAccessScope } from "./folder-access";
@@ -108,6 +139,8 @@ function resetMocks() {
   vi.clearAllMocks();
   afterCallbacks.length = 0;
   notificationUpdates.length = 0;
+  tenantRoles.rows = [];
+  tenantRoles.error = null;
   mockInsert.mockResolvedValue({ data: null, error: null });
   mockSelectChain.select.mockReturnThis();
   mockSelectChain.in.mockResolvedValue({
@@ -522,5 +555,98 @@ describe("notification emails", () => {
     });
 
     expect(afterCallbacks).toHaveLength(0);
+  });
+});
+
+/**
+ * For news with no natural recipient among the people involved, such as an
+ * approval whose outcome failed on an error. Recipients are found by what
+ * their role can do, never by what it is called.
+ */
+describe("notifyPermissionHolders", () => {
+  beforeEach(resetMocks);
+
+  const alert = {
+    tenantId: TENANT,
+    permission: "admin.settings",
+    title: "Approval outcome not applied",
+    message: "It did not take effect.",
+    type: "approval" as const,
+  };
+
+  function roles(...rows: Array<{ id: string; permissions: string[]; tenantId?: string }>) {
+    tenantRoles.rows = rows.map((r) => ({ tenantId: TENANT, ...r }));
+  }
+
+  function people(...rows: Array<{ id: string; roleId: string; isActive?: boolean }>) {
+    tenantUsers.rows = rows.map((r) => ({ tenantId: TENANT, isActive: true, ...r }));
+  }
+
+  it("notifies the active members whose role holds the permission", async () => {
+    roles(
+      { id: "role-admin", permissions: ["*"] },
+      { id: "role-ops", permissions: ["admin.settings", "file.view"] },
+      { id: "role-eng", permissions: ["file.view"] }
+    );
+    people(
+      { id: "ada", roleId: "role-admin" },
+      { id: "omar", roleId: "role-ops" },
+      { id: "eve", roleId: "role-eng" }
+    );
+
+    await notifyPermissionHolders(alert);
+
+    expect(insertedUserIds()).toEqual(["ada", "omar"]);
+  });
+
+  it("includes the person whose action caused it unless an actor is named", async () => {
+    roles({ id: "role-admin", permissions: ["*"] });
+    people({ id: "ada", roleId: "role-admin" }, { id: "bo", roleId: "role-admin" });
+
+    await notifyPermissionHolders({ ...alert, actorId: "ada" });
+
+    expect(insertedUserIds()).toEqual(["bo"]);
+  });
+
+  it("skips a holder who has been deactivated", async () => {
+    roles({ id: "role-admin", permissions: ["*"] });
+    people(
+      { id: "ada", roleId: "role-admin" },
+      { id: "gone", roleId: "role-admin", isActive: false }
+    );
+
+    await notifyPermissionHolders(alert);
+
+    expect(insertedUserIds()).toEqual(["ada"]);
+  });
+
+  it("does not reach into another tenant's roles", async () => {
+    roles({ id: "role-other", permissions: ["*"], tenantId: "tenant-2" });
+    people({ id: "ada", roleId: "role-other" });
+
+    await notifyPermissionHolders(alert);
+
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("sends nothing when no role holds the permission", async () => {
+    roles({ id: "role-eng", permissions: ["file.view"] });
+    people({ id: "eve", roleId: "role-eng" });
+
+    await notifyPermissionHolders(alert);
+
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("logs and sends nothing when the roles cannot be read", async () => {
+    tenantRoles.error = { message: "connection reset" };
+    people({ id: "ada", roleId: "role-admin" });
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expect(notifyPermissionHolders(alert)).resolves.toBeUndefined();
+
+    expect(mockInsert).not.toHaveBeenCalled();
+    expect(logged).toHaveBeenCalled();
+    logged.mockRestore();
   });
 });

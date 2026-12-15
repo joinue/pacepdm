@@ -134,6 +134,7 @@ vi.mock("@/lib/notifications", () => ({
   notify: vi.fn().mockResolvedValue(undefined),
   notifyApprovalGroupMembers: vi.fn().mockResolvedValue(undefined),
   notifyFileTransition: vi.fn().mockResolvedValue(undefined),
+  notifyPermissionHolders: vi.fn().mockResolvedValue(undefined),
   markNotificationsReadByRef: vi.fn().mockResolvedValue(undefined),
   clearNotificationsByRef: vi.fn().mockResolvedValue(undefined),
 }));
@@ -154,6 +155,7 @@ import {
   notify,
   notifyApprovalGroupMembers,
   notifyFileTransition,
+  notifyPermissionHolders,
   markNotificationsReadByRef,
   clearNotificationsByRef,
 } from "./notifications";
@@ -1635,11 +1637,45 @@ describe("processDecision — file transition side effects", () => {
     expect(notifyFileTransition).not.toHaveBeenCalled();
   });
 
-  it("does nothing when the transition row has gone missing", async () => {
+  /**
+   * These two used to be silent. A transition that could not be read, or had
+   * been deleted while the request was pending, skipped the whole move and
+   * reported success: the request was approved, the file stayed where it was,
+   * and neither the approver nor the audit row said so.
+   */
+  it("says so when the transition row has gone missing, and moves nothing", async () => {
     givenTransition("WIP", "Released");
     tableResults["lifecycle_transitions"] = { data: null, error: null };
-    await processDecision(approve);
+    const result = await processDecision(approve);
     expect(updateCalls.filter((c) => c.table === "files")).toHaveLength(0);
+    expect(result).toMatchObject({ requestStatus: "APPROVED" });
+    expect((result as { warning?: string }).warning).toContain("no longer exists");
+  });
+
+  it("says so when the transition cannot be read, and moves nothing", async () => {
+    givenTransition("WIP", "Released");
+    tableResults["lifecycle_transitions"] = { data: null, error: { message: "connection reset" } };
+    const result = await processDecision(approve);
+    expect(updateCalls.filter((c) => c.table === "files")).toHaveLength(0);
+    expect((result as { warning?: string }).warning).toContain("connection reset");
+    expect(logAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "approval.completed",
+        details: expect.objectContaining({
+          effectNotApplied: expect.stringContaining("connection reset"),
+        }),
+      })
+    );
+  });
+
+  /** A failed file read used to be reported as "the file no longer exists". */
+  it("reports a file that could not be read as a failure, not as a missing file", async () => {
+    givenTransition("WIP", "Released");
+    tableResults["files"] = { data: null, error: { message: "timeout" } };
+    const result = await processDecision(approve);
+    const warning = (result as { warning?: string }).warning;
+    expect(warning).toContain("could not be read (timeout)");
+    expect(warning).not.toContain("no longer exists");
   });
 
   /** A request with no transition attached has nothing to apply. */
@@ -2079,6 +2115,151 @@ describe("processDecision — the ECO must still be awaiting the approval", () =
       tenantId: "tenant-1",
       status: ["SUBMITTED", "IN_REVIEW"],
     });
+  });
+});
+
+/**
+ * An approved request whose file or ECO did not move used to be visible to
+ * exactly one person, once: the approver, as a toast. The requester had
+ * already been told "fully approved", before the move was even attempted, and
+ * nobody else was told anything.
+ *
+ * Now the outcome is applied first and the news follows it. When the move was
+ * refused on purpose (the file is checked out, the ECO moved on) the requester
+ * is told and can put it right. When it failed on an error, nobody involved
+ * can, so the people who run the approval setup are told as well.
+ */
+describe("processDecision — who is told when the outcome does not land", () => {
+  beforeEach(resetMockState);
+
+  function givenFile(from: string, to: string, file: Record<string, unknown> = {}) {
+    givenDecision({ request: { entityType: "file", transitionId: "trans-1" } });
+    tableResults["lifecycle_transitions"] = {
+      data: {
+        id: "trans-1",
+        name: `${from} to ${to}`,
+        toState: { name: to },
+        fromState: { name: from },
+      },
+      error: null,
+    };
+    tableResults["files"] = {
+      data: {
+        name: "bracket.sldprt",
+        revision: "A",
+        createdById: "user-9",
+        lifecycleState: from,
+        isCheckedOut: false,
+        deletedAt: null,
+        ...file,
+      },
+      error: null,
+    };
+    tableResults["tenant_users"] = { data: { fullName: "Alice" }, error: null };
+  }
+
+  function givenEco(status: string) {
+    givenDecision({ request: { entityType: "eco", entityId: "eco-1", transitionId: null } });
+    tableResults["ecos"] = {
+      data: { ecoNumber: "ECO-0042", status, deletedAt: null },
+      error: null,
+    };
+  }
+
+  /** Fail the conditional write on one table and let every other one land. */
+  function failWriteOn(table: string, message: string) {
+    claimResult.current = (written) =>
+      written === table
+        ? { data: null, error: { message } }
+        : { data: { id: "dec-1" }, error: null };
+  }
+
+  /** The notification sent to the requester, who is user-9 in every fixture. */
+  function toldRequester() {
+    const calls = (notify as ReturnType<typeof vi.fn>).mock.calls.map(
+      (call) => call[0] as { userIds: string[]; title: string; message: string }
+    );
+    return calls.find((sent) => sent.userIds.includes("user-9"));
+  }
+
+  it("tells the requester it is complete only after the file has moved", async () => {
+    givenFile("WIP", "Released");
+    await processDecision(approve);
+
+    expect(toldRequester()).toMatchObject({ title: "Approval Complete" });
+    const moved = (notifyFileTransition as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0];
+    const told = (notify as ReturnType<typeof vi.fn>).mock.invocationCallOrder[0];
+    expect(moved).toBeLessThan(told);
+    expect(notifyPermissionHolders).not.toHaveBeenCalled();
+  });
+
+  it("tells the requester why a checked-out file did not move, and leaves admins out of it", async () => {
+    givenFile("WIP", "Released", { isCheckedOut: true, checkedOutBy: { fullName: "Bob" } });
+    await processDecision(approve);
+
+    const sent = toldRequester()!;
+    expect(sent.title).toBe("Approved, but not applied");
+    expect(sent.message).toContain("has not taken effect");
+    expect(sent.message).toContain("checked out by Bob");
+    expect(notifyPermissionHolders).not.toHaveBeenCalled();
+  });
+
+  it("alerts settings admins when the file move fails on an error", async () => {
+    givenFile("WIP", "Released");
+    failWriteOn("files", "deadlock detected");
+    await processDecision(approve);
+
+    expect(toldRequester()).toMatchObject({ title: "Approved, but not applied" });
+    expect(notifyPermissionHolders).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tenantId: "tenant-1",
+        permission: "admin.settings",
+        refId: "req-1",
+        message: expect.stringContaining("deadlock detected"),
+      })
+    );
+  });
+
+  it("alerts settings admins when an approved ECO's status cannot be written", async () => {
+    givenEco("IN_REVIEW");
+    failWriteOn("ecos", "deadlock detected");
+    await processDecision(approve);
+
+    expect(toldRequester()).toMatchObject({ title: "Approved, but not applied" });
+    expect(notifyPermissionHolders).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining("was approved, but") })
+    );
+  });
+
+  it("tells the requester when a rejection did not reach the ECO", async () => {
+    givenEco("IN_REVIEW");
+    failWriteOn("ecos", "deadlock detected");
+    await processDecision({ ...approve, status: "REJECTED" });
+
+    const sent = toldRequester()!;
+    expect(sent.title).toBe("Approval Rejected");
+    expect(sent.message).toContain("was rejected");
+    expect(sent.message).toContain("the ECO's status did not change");
+    expect(notifyPermissionHolders).toHaveBeenCalledWith(
+      expect.objectContaining({ message: expect.stringContaining("was rejected, but") })
+    );
+  });
+
+  it("does not alert admins when the ECO had simply moved on", async () => {
+    givenEco("IMPLEMENTED");
+    await processDecision({ ...approve, status: "REJECTED" });
+    expect(notifyPermissionHolders).not.toHaveBeenCalled();
+  });
+
+  /** The file did move. The note is about its revision, so this is a success. */
+  it("passes a note about an applied outcome on to the requester", async () => {
+    givenFile("Released", "WIP", { revision: "??" });
+    await processDecision(approve);
+
+    const sent = toldRequester()!;
+    expect(sent.title).toBe("Approval Complete");
+    expect(sent.message).toContain("Set the next revision by hand");
+    expect(notifyPermissionHolders).not.toHaveBeenCalled();
   });
 });
 

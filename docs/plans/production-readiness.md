@@ -1,6 +1,6 @@
 # Production readiness — fixes from the 2026-12-14 audit
 
-**Started:** 2026-12-14 · **Status:** in progress. Done: items 5 and 9, most of 4, and the docs half of 7. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
+**Started:** 2026-12-14 · **Status:** in progress. Done: items 5 and 9, most of 1 and 4, and the docs half of 7. Item 2, the Node pin in item 4 and the tracker in item 3 wait on owner decisions (see the end)
 
 <!-- plan-metrics
 client-pages: 10
@@ -71,122 +71,85 @@ These came up in the audit but already live in other plans:
 
 ## Priority 1: data integrity and seeing failures
 
-### 1. An approved request can fail to apply its outcome, and nothing follows up
+### 1. Approved requests whose outcome does not land (mostly done; the heavy half is deferred)
 
-**What happens today.** In
+**The problem, as it stood.** In
 [`approval-engine.ts`](../../src/lib/approval-engine.ts), `processDecision`
-settles the request to `APPROVED` with a compare-and-set (around line 723). It
-then closes the open seats, writes history, notifies the requester that the
-request is "fully approved" (around line 744), and only after that calls
-`handleRequestCompletion` (around line 756), which moves the file's lifecycle
-state or the ECO's status. Supabase-js has no transactions.
+settles the request with a compare-and-set, then applies the outcome in a
+separate call, `handleRequestCompletion`, which moves the file's lifecycle
+state or the ECO's status. Supabase-js has no transactions. When the outcome
+did not land, the approver got a warning toast and the completion audit row
+recorded it as `details.effectNotApplied`, but:
 
-Much of this is deliberate and must be kept:
-
-- Claims and step advances are compare-and-set on `status`, so two approvers
-  cannot double-count.
-- Settling the request _before_ applying the outcome is intended (comment near
-  line 729). The inverse half-state, a released file under a still-pending
-  request, is worse.
-- When the outcome cannot be applied, whether a precondition failed (the file
-  is checked out or has changed state) or the database returned an error,
-  `handleRequestCompletion` returns a message. The approver sees it as a
-  warning toast, and the completion audit row stores it as
-  `details.effectNotApplied`. `approvals/page.test.tsx` pins the warning.
-
-**The gaps.**
-
-1. **One path is silent.** The transition lookup (around line 1103) discards
-   its error. If that read fails, or the transition has been deleted, the whole
-   block is skipped and the function returns `null`, which the caller reads as
-   "everything landed". No warning, nothing in the audit row, and the file
-   never moved.
-2. **Nothing reads `effectNotApplied`.** The approver sees a toast once. No
-   screen or job lists approved requests whose outcome did not land.
-3. **The requester is told the wrong thing.** "Fully approved" is sent before
-   the outcome is attempted and is never corrected.
-4. **Nothing retries.** A file left unmoved by a transient database error stays
-   that way until someone notices and requests the transition again.
-5. **A function that dies between settlement and outcome leaves no record.**
-   The request is `APPROVED` and there is no completion audit row at all.
+1. One path was silent. A transition that could not be read, or had been
+   deleted while the request was pending, skipped the move and reported
+   success.
+2. The requester was told "fully approved" _before_ the outcome was attempted,
+   and never told otherwise.
+3. Nobody else was told at all, and nothing reads `effectNotApplied`.
+4. Nothing retries.
+5. A function that dies between settlement and outcome leaves no record.
 
 Only two kinds of outcome exist: a file transition (applied on approval only)
-and an ECO status (applied on approval and rejection). `startWorkflow` has two
-callers, the file transition route and the ECO route.
+and an ECO status (applied on approval and rejection).
 
-**Verify:** read `processDecision` (from around line 371) and
-`handleRequestCompletion` (from around line 1087). `grep -rn effectNotApplied
-src` shows two writes and no reads. The only cron is `approval-reminders`
-(`vercel.json`).
+**Step 0, measured 2026-12-14.** `npm run probe:outcomes` asks production two
+read-only questions: which completions recorded an unapplied outcome, and
+which completed requests have no completion audit row. The answer:
+**3 requests have ever completed. None is unapplied, and none is missing its
+audit row.** All three predate 2026-09-14, when the engine began recording
+unapplied outcomes, so for those a clean result proves little. What it does
+prove is the volume: this is three approvals in four months.
 
-**Step 0: measure before building.** Run two read-only queries against
-production: completion audit rows (`approval.completed`, `approval.rejected`)
-with a non-null `details.effectNotApplied`, and completed requests with no
-completion audit row. This says whether the failure has ever happened, and it
-produces the list that the backfill below needs.
+**Done 2026-12-14 (gaps 1 to 3):**
 
-**Fix.**
+- **The silent path is closed.** A failed or empty transition read now returns
+  a reason like every other branch. A failed file read is reported as a
+  failure; it used to be reported as "the file no longer exists".
+- **The outcome is applied first, and the news follows it.** The requester is
+  told "Approval Complete" only once the file or ECO has moved. Otherwise the
+  notification is "Approved, but not applied", with the reason.
+- **An outcome is now `applied`, `skipped` or `failed`.** `skipped` means a
+  precondition refused it on purpose (the file is checked out, the ECO has
+  moved on), and the requester can put it right. `failed` means an error, and
+  nobody involved can fix that, so everyone whose role holds `ADMIN_SETTINGS`
+  is notified through the new `notifyPermissionHolders`.
 
-- **A1. Close the silent path.** Check the transition read's error and a
-  missing transition, and return a message like every other branch does. Small
-  and independent; do it straight away.
-- **A2. Record the outcome on the request.** A migration adds `outcomeStatus`
-  and `outcomeDetail` to `approval_requests`. `outcomeStatus` is null until the
-  outcome is attempted, then `APPLIED`, `SKIPPED` (a precondition refused it,
-  which is intended) or `FAILED` (a database error). `handleRequestCompletion`
-  returns a structured result instead of a string, and `processDecision` writes
-  it.
+No migration, no new permission, and nothing to apply by hand.
 
-  A column is needed because the entity's own state cannot answer the question.
-  A released file gets reopened later, and a rejected ECO can go `REJECTED` →
-  `DRAFT` → `SUBMITTED` again ([`status-flows.ts`](../../src/lib/status-flows.ts)).
-  An old, correctly applied request would look unapplied.
+**Deferred, on the evidence (gaps 4 and 5): recording the outcome on the
+request, and a gated reapply route.** The first design added an
+`outcomeStatus` column to `approval_requests`, a cron sweep for unapplied
+requests, and an admin-only reapply route with its own permission. At three
+completed approvals that is a migration, a permission and a route guarding
+against something that has had three chances to happen. A failed outcome now
+reaches the requester and the admins with its reason, and the manual remedy
+(request the transition again, or set the ECO's status directly) is enough at
+this volume.
 
-  Backfill existing completed requests as `APPLIED` up to a fixed cutover
-  timestamp written into the migration, so that pasting it twice is safe. The
-  requests Step 0 lists are the exception: set them by hand after review.
+Build it when either of these is true:
 
-- **A3. Surface what is unapplied.** Unapplied means completed with a null
-  `outcomeStatus` for more than a few minutes, or `FAILED`. The reminders cron
-  notifies admins of these. The requester's completion notification moves to
-  after the outcome attempt, and says so when the outcome did not land.
-- **A4. Reapply, tightly gated.** An admin-only `withTenant` route re-runs
-  `handleRequestCompletion` for one request. It is allowed only when all three
-  hold:
-  1. `outcomeStatus` is null or `FAILED`. Never `APPLIED` or `SKIPPED`.
-  2. The request is the most recent one for its entity.
-  3. The call wins a compare-and-set on the outcome column, so two admins
-     cannot apply it twice.
+- `npm run probe:outcomes` reports an unapplied outcome or a missing audit
+  row. Run it now and then; it takes two seconds.
+- Approvals reach a volume where an admin can no longer follow each alert by
+  hand.
 
-  Without the first two conditions, reapplying an old request would release a
-  reopened file, or reject an ECO that is waiting on a newer approval, with no
-  new approval behind it. Give the route its own permission, following the
-  `FILE_PURGE` precedent: listed in `PERMISSION_INFO`, absent from
-  `DEFAULT_ROLES` (Admin holds it through `"*"`), so no role backfill is
-  needed. Call `logAudit`.
+If it is built, keep these two constraints from the review. **Do not detect
+"unapplied" from the entity's current state:** a released file gets reopened,
+and a rejected ECO can be resubmitted
+([`status-flows.ts`](../../src/lib/status-flows.ts)), so an old, correctly
+applied request looks unapplied. **And gate reapply** on the recorded outcome
+being missing or failed, on the request being the most recent for its entity,
+and on a compare-and-set, or it will release a reopened file with no new
+approval behind it.
 
-- **B. Atomic completion for ECOs (optional follow-up).** Move "settle request,
-  apply ECO status, record outcome" into one Postgres function, the way
-  `implement_eco` did in migration 011. An owner decision; see the open
-  questions.
+**Also still open: atomic completion for ECOs.** Moving "settle the request and
+apply the ECO status" into one Postgres function, as `implement_eco` did in
+migration 011, would remove the half-state for ECOs entirely. An owner
+decision (open questions); the same volume argument applies.
 
-**Not included:** rewriting the engine, changing approval semantics, or making
-notifications transactional.
-
-**Acceptance:**
-
-- A test makes the transition read fail and gets a warning and `FAILED`, not a
-  silent success.
-- A test fails the outcome write after settlement. The request is listed as
-  unapplied, and reapply fixes it and sets `APPLIED`.
-- Reapply is refused for `APPLIED`, for `SKIPPED`, and for a request that is
-  not its entity's most recent.
-- The requester's notification reflects whether the outcome landed.
-- The migration has the standard header comment, is safe to run twice, and
-  adds no table (so RLS is unchanged). `npm run probe:schema` passes once it is
-  applied.
-
-**Sequencing:** A1 now. The rest before item 8, which splits the same file.
+**Before item 8 splits this file:** nothing further is queued here, so the
+split can go ahead.
 
 ### 2. No generated database types
 

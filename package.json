@@ -19,6 +19,7 @@
     "e2e:ui": "playwright test --ui",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run lint:tokens && npm run lint:conventions && npm run lint:plans && npm test",
     "probe:rls": "node scripts/rls-probe.mjs",
+    "probe:outcomes": "node scripts/approval-outcomes-probe.mjs",
     "debug-thumbnail": "tsx scripts/debug-thumbnail.ts",
     "postinstall": "node scripts/copy-occt-wasm.mjs",
     "prepare": "husky",
