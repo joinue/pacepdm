@@ -135,6 +135,7 @@ function FilePreview({
     fileType?: string;
     url?: string;
     reason?: string;
+    fileSize?: number | null;
   } | null>(null);
   const [loading, setLoading] = useState(true);
   // Bumped after a successful thumbnail regenerate so the preview effect
@@ -359,6 +360,7 @@ function FilePreview({
       url={preview.url!}
       fileType={preview.fileType || ""}
       fileName={fileName}
+      fileSize={preview.fileSize}
       className={className}
       onLinkExpired={async () => {
         const fresh = await fetchJson<{ url?: string }>(previewPath);

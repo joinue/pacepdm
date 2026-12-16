@@ -401,6 +401,27 @@ export const SearchX = draw(
     <path d="m12.5 8.5-4 4" />
   </>
 );
+/** Open in a full window: four corners pushed out. */
+export const Expand = draw(
+  "Expand",
+  <>
+    <path d="M14.5 3.5h6v6" />
+    <path d="M9.5 20.5h-6v-6" />
+    <path d="M20.5 3.5 14 10" />
+    <path d="M3.5 20.5 10 14" />
+  </>
+);
+/** Fit the page's width to the window: arrows out to two walls. */
+export const FitWidth = draw(
+  "FitWidth",
+  <>
+    <path d="M3.5 4v16" />
+    <path d="M20.5 4v16" />
+    <path d="M7 12h10" />
+    <path d="m9.5 9.5-2.5 2.5 2.5 2.5" />
+    <path d="m14.5 9.5 2.5 2.5-2.5 2.5" />
+  </>
+);
 export const ZoomIn = draw(
   "ZoomIn",
   <>

@@ -23,6 +23,11 @@ export function vaultFile(page: Page, name: string): Locator {
  * folder, and a repeat is offered as a new version instead of uploaded.
  */
 export async function uploadTextFile(page: Page, name: string, body: string) {
+  await uploadFile(page, name, "text/plain", Buffer.from(body));
+}
+
+/** `uploadTextFile` for any kind of file. */
+export async function uploadFile(page: Page, name: string, mimeType: string, buffer: Buffer) {
   await page.goto("/vault");
 
   // The toolbar's Upload button shows that the vault has loaded and that this
@@ -35,10 +40,7 @@ export async function uploadTextFile(page: Page, name: string, body: string) {
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Upload File" })).toBeVisible();
 
-  await dialog
-    .locator('input[type="file"]')
-    .first()
-    .setInputFiles({ name, mimeType: "text/plain", buffer: Buffer.from(body) });
+  await dialog.locator('input[type="file"]').first().setInputFiles({ name, mimeType, buffer });
   await expect(dialog.getByText(name).first()).toBeVisible();
   await dialog.getByRole("button", { name: "Upload", exact: true }).click();
 

@@ -51,6 +51,8 @@ next-env.d.ts
 # postinstall script in scripts/copy-occt-wasm.mjs. Kept out of git so
 # the repo doesn't balloon; the script is idempotent and safe to re-run.
 /public/occt/
+# pdf.js's worker, fonts and decoders, copied by scripts/copy-pdfjs-assets.mjs.
+/public/pdfjs/
 
 # QuickBooks exports. The full item list carries every cost, preferred vendor
 # and sales price in the business — commercially sensitive, and there is no

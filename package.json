@@ -25,7 +25,7 @@
     "probe:rls": "node scripts/rls-probe.mjs",
     "probe:outcomes": "node scripts/approval-outcomes-probe.mjs",
     "debug-thumbnail": "tsx scripts/debug-thumbnail.ts",
-    "postinstall": "node scripts/copy-occt-wasm.mjs",
+    "postinstall": "node scripts/copy-occt-wasm.mjs && node scripts/copy-pdfjs-assets.mjs",
     "prepare": "husky",
     "lint:plans": "node scripts/lint-plans.mjs",
     "probe:schema": "node scripts/schema-probe.mjs"

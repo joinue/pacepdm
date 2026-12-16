@@ -44,5 +44,16 @@ export default defineConfig({
       },
       dependencies: ["setup"],
     },
+    {
+      // The file viewer at a phone's size, with touch: page 1 as a picture
+      // and a tap into the full window (docs/plans/file-viewing.md).
+      name: "phone",
+      testMatch: /file-viewer\.spec\.ts/,
+      use: {
+        ...devices["Pixel 7"],
+        storageState: authFile,
+      },
+      dependencies: ["setup"],
+    },
   ],
 });

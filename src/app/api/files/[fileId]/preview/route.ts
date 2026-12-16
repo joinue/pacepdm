@@ -75,6 +75,12 @@ export const GET = withTenant(
       return { canPreview: false, fileType: ext };
     }
 
-    return { canPreview: true, previewType, fileType: ext, url: data.signedUrl };
+    return {
+      canPreview: true,
+      previewType,
+      fileType: ext,
+      url: data.signedUrl,
+      fileSize: (versionRow.fileSize as number | null) ?? null,
+    };
   }
 );

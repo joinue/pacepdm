@@ -1,7 +1,7 @@
 # File viewing — see what is in the vault without the authoring tool, at a desk or on a phone
 
 **Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages 0
-and 1 built; Stage 2 (PDFs) is next. Rewritten on 16 Dec after an adversarial review that checked
+to 2 built; Stage 3 (a SOLIDWORKS file opens its PDF or STEP copy) is next. Rewritten on 16 Dec after an adversarial review that checked
 the first draft against the code, the decision docs and the live database.
 Section 12 lists what was checked and how; section 13 lists what still has to
 be checked while building.
@@ -9,8 +9,7 @@ be checked while building.
 <!-- plan-metrics
 hardcoded-extension-lists: 0
 stray-preview-renderers: 0
-e2e-phone-projects: 0
--->
+e2e-phone-projects: 1-->
 
 > `npm run lint:plans` recomputes these.
 >
@@ -47,7 +46,7 @@ The order of work, and why:
 | 5     | 3D viewer tools                                            | Worth doing, but only 29 files are STEP today                                   |
 | —     | Parked: other formats, search inside PDFs, compare, stamps | No files of those types exist yet, or the idea needs its own decision (see §10) |
 
-Stages 0 and 1 are done (§4, §5).
+Stages 0 to 2 are done (§4 to §6).
 
 ---
 
@@ -331,48 +330,68 @@ DEFLATE, which neither the compound-file walk nor the zlib scan could read.
 **Left for later:** opening the SOLIDWORKS picture in `ImageViewer`. It comes
 with the images item in Stage 2.
 
-## 6. Stage 2 — PDFs, at a desk and on a phone
+## 6. Stage 2 — PDFs, at a desk and on a phone: done 2026-12-16
 
-1. **Use pdf.js's own viewer components** (`pdfjs-dist/web/pdf_viewer`),
-   not a hand-built one. They already do page layout, zoom, text search and
-   the cap on canvas size that large drawings need on an iPhone.
-2. **Use the build for older browsers** (`pdfjs-dist/legacy/…`), the one the
-   server-side thumbnail code already imports. The default build needs a
-   very recent browser.
-3. **Serve the files pdf.js loads at run time** from `public/`, copied at
-   install the way `scripts/copy-occt-wasm.mjs` copies the 3D engine:
-   - the worker
-   - `standard_fonts/` and `cmaps/`: without them a PDF whose fonts are not
-     embedded draws with missing or wrong text
-   - `wasm/`: decoders for scanned pages
-   - `iccs/`
-4. One pdf.js version for server and browser. The browser bundle must not
-   pull in `@napi-rs/canvas`.
-5. Load it through `next/dynamic`, like `cad-viewer-lazy.tsx`.
-6. **At a desk:** next and previous page, a page count, zoom, fit to width,
-   fit to page, search.
-7. **On a phone** (rules 1 and 2):
-   - Inline: the pages at the width of the screen, scrolling with the page.
-   - Tap: the full-window viewer, with pinch zoom, a page counter and swipe
-     between pages. No thumbnail sidebar.
-   - Always, in the vault: an "Open in the browser" button. An iPhone's own
-     PDF viewer has the best pinch zoom there is.
-8. Test on a real iPhone with a large-format drawing (ANSI D or bigger)
-   zoomed until a dimension is readable. Blank or blurry pages mean the
-   canvas cap is wrong.
-9. Rules 6 to 9 apply. A share link with downloads off gets no "Open in the
-   browser" button.
-10. **Add a phone project to Playwright** and run the viewer journeys in it.
+**What was built.**
 
-Two small items ride along, because Stage 0 makes them nearly free:
+- [`pdf-viewer.tsx`](../../src/components/vault/pdf-viewer.tsx), loaded
+  through `pdf-viewer-lazy.tsx`, draws PDFs with pdf.js's own page viewer:
+  every page, a page count, next and previous, zoom, fit to width, and
+  search (desk only; it hides below 640px). The whole file is fetched once,
+  so turning a page after the 5-minute link has expired still works.
+- **At a desk** the PDF sits in the preview with its controls and a button
+  to a full window. **On a touch screen** (`pointer: coarse`) the preview is
+  page 1 as a picture with "N pages · Tap to read"; it scrolls with the
+  page, and a tap opens the full window. The full window is an overlay, not
+  the browser's full-screen mode, with safe-area padding, two-finger pinch
+  zoom, 40px controls, and "Open in the browser" when downloads are allowed.
+  Esc closes it.
+- **PRELIMINARY** is a strip under the PDF's controls, inline and in the
+  window, and a label on the phone's page-1 picture. In the zoom viewer it
+  leads the picture's name.
+- If pdf.js cannot open a file (after one fresh link), a desk falls back to
+  the browser's own viewer and a phone to a message and an "Open the PDF"
+  link (not offered when downloads are off).
+- **Pictures** open in `ImageViewer` on a click or tap, with no download
+  button when downloads are off. That includes the SOLIDWORKS pictures
+  from Stage 1.
+- **Text** asks storage for the first 256 KB with a `Range` header and says
+  "Showing the first 256 KB of 3.0 MB" from `fileSize`, which the vault's
+  preview route now returns. The share route does not send `fileSize` yet,
+  so a share link says "the first 256 KB" without the total.
+- **Playwright** has a `phone` project (Pixel 7, touch) that runs
+  [`e2e/file-viewer.spec.ts`](../../e2e/file-viewer.spec.ts); the desktop
+  project runs it too. It uploads a two-page PDF built in the test.
 
-- **Images open in `ImageViewer`** on a click or tap. Without a download
-  link on a share link with downloads off.
-- **Text files past 5,000 characters.** Ask storage for the first 256 KB
-  with a `Range` header instead of downloading the whole file. Storage
-  honours it (§12). The browser cannot read the total size from the
-  response, so "showing the first 256 KB of 3 MB" takes the size from our
-  own `file_versions.fileSize`.
+**Learned on the way.**
+
+- **pdf.js cannot go through the bundler.** Webpack re-bundling pdf.js's
+  own webpack output fails at load ("Object.defineProperty called on
+  non-object"; `__webpack_exports__` is declared inside `pdf.mjs` and
+  `pdf_viewer.mjs`). So `scripts/copy-pdfjs-assets.mjs` copies pdf.js, its
+  viewer, its stylesheet and its worker, fonts, character maps and decoders
+  to `public/pdfjs/` at install, and the page loads them with a plain
+  `import()` marked `webpackIgnore`/`turbopackIgnore`. Its stylesheet is a
+  `<link>`, so it never goes through the app's CSS build either. The types
+  still come from `pdfjs-dist`.
+- **The sign-in proxy swallowed them.** `src/proxy.ts` ran on every path
+  without an image or `.wasm` extension, so a guest on a share link got the
+  login page in place of `pdf.worker.min.mjs`. `/pdfjs/` is now excluded,
+  with a test (`src/proxy.test.ts`).
+- The vault's Upload button had no accessible name on a phone (its word is
+  hidden below 640px). It has `aria-label="Upload"` now; the phone test
+  found it.
+- Pinch zoom scales about the top-left of the page rather than between the
+  fingers. Good enough to read a dimension; worth improving if people say
+  so.
+
+**Checked:** in a local browser against three real 10-page drawings, at
+1280×800 and at a phone's size with touch (page turning, search "2 of 10",
+the full window, a simulated two-finger pinch from 0.49× to 1.72×), and the
+end-to-end journey signed in to the test workspace on a local server.
+**Not checked: a real iPhone.** That is still the one test that matters
+most: a large-format drawing, zoomed until a dimension is readable, on the
+oldest iPhone the team uses.
 
 ## 7. Stage 3 — a SOLIDWORKS file opens its PDF or STEP copy
 
@@ -539,11 +558,8 @@ Each of these needs its own decision before it is built.
 
 1. The chunk layout in §5 on files from SOLIDWORKS versions other than the
    one workspace's. Confirmed on 139 files, including an assembly.
-2. pdf.js's legacy build on the oldest iPhone the team supports.
-3. Whether `pdfjs-dist/web/pdf_viewer` handles pinch zoom itself or the
-   full-window viewer has to.
-4. That iPhones still refuse the browser's full-screen mode for anything
-   but video. Rule 2 uses an overlay either way.
-5. Whether ECO items and release pages lead to a file preview (§2).
-6. Why 25 PDFs have no thumbnail and no attempt recorded.
-7. Licences of anything new before it is added.
+2. pdf.js's legacy build on the oldest iPhone the team supports, with a
+   large-format drawing zoomed in (§6).
+3. Whether ECO items and release pages lead to a file preview (§2).
+4. Why 25 PDFs have no thumbnail and no attempt recorded.
+5. Licences of anything new before it is added.

@@ -43,4 +43,4 @@ Available metrics live in `METRICS` at the top of [`../../scripts/lint-plans.mjs
 | [`user-settings.md`](user-settings.md)               | Stage 1 built and live; next is two-factor, which has its own plan                          |
 | [`two-factor.md`](two-factor.md)                     | Proposal, checked against the code and Supabase; nothing built                              |
 | [`help-center.md`](help-center.md)                   | Stages 1–2 built, all ten topics written; Stage 3 next                                      |
-| [`file-viewing.md`](file-viewing.md)                 | Stages 0–1 built (one viewer; SOLIDWORKS previews); Stage 2, PDFs, next                     |
+| [`file-viewing.md`](file-viewing.md)                 | Stages 0–2 built (viewer, SOLIDWORKS pictures, PDFs); Stage 3 next                          |

@@ -153,7 +153,7 @@ export function VaultToolbar({ vault }: VaultToolbarProps) {
               />
             )}
             {!isFlat && canUpload && (
-              <Button size="sm" onClick={() => vault.setShowUpload(true)}>
+              <Button size="sm" aria-label="Upload" onClick={() => vault.setShowUpload(true)}>
                 <Upload className="size-4 sm:mr-1" />
                 <span className="hidden sm:inline">Upload</span>
               </Button>
