@@ -246,6 +246,49 @@ Phase 1 prepares for this in one way: every project read goes through one
 loader in `src/lib/project-store.ts` (4.3), so "only my cards" later is a change in
 one place.
 
+### 1.11 Project types, each with its own stages
+
+Owner, 15 Dec: the board is for anything an engineer is working on (design
+changes, quality improvements, documentation), not only new products, and
+"some of the stages don't make sense for documentation". One list of stages
+for the whole workspace forced every kind of work through the product's.
+
+- **A project type is a kind of work with its own ordered stages.** A
+  workspace names its own; each starts with "Product development", holding
+  the stages it already had. Types are named, coloured, ordered and archived
+  like the other two lists, and share their code.
+- **A stage belongs to exactly one type**, and its name is unique within
+  that type: two types can each have a "Review" or a "Done".
+- **A project has no type column.** Its type is its stage's type, so the two
+  cannot disagree, and changing a project's type is moving it to one of the
+  other type's stages. That is one history row, like any stage move.
+- **Whether a stage move names an approver is the type's choice**
+  (`project_types.stageApproval`). 1.3 made every move name one, which suits
+  a product's stage gates and is a nuisance for a manual's "Draft → Review".
+  The type every workspace starts with keeps it; a type added later starts
+  without it. Where it is off the move is still recorded, with no approver,
+  and nobody is notified.
+- **On the board** a card says its type only when the workspace has more
+  than one. A column orders cards by type, then stage, then target date,
+  then name: with one type that is the order it always had. A card's "Move
+  to…" menu lists the stages of its own type, and the other types under
+  "Change type".
+- **Archiving a type** is refused while a live project is in one of its
+  stages, and for the workspace's last type. It archives the type's stages
+  with it, which frees their names.
+
+**Migration 068** adds `project_types` (`name`, `tone`, `sortOrder`,
+`stageApproval bool`, `archivedAt`; unique live name per workspace; RLS on,
+no policies) and `project_stages.projectTypeId`, creates each workspace's
+first type and puts its stages in it, and swaps the stage-name index for one
+per type. It is safe to paste before the code that uses it, and that is the
+order: the column is **nullable**, because the app deployed before it adds
+and seeds stages without a type. `loadBoardLists` puts any stage it finds
+without a type into the workspace's first type (creating that type if a
+workspace made in between has none), so the two can be out of step for any
+length of time. Make the column NOT NULL in a later migration, once no
+deployed code writes a stage without one, and delete that repair with it.
+
 ---
 
 ## 2. Data model — migration 066
@@ -359,10 +402,15 @@ service role) before claiming 066 is live.
 | `project.edit`      | create, edit, move and archive projects; set lead and contributors; post updates; change stage; attach | Engineer, Manager                 |
 | `project.configure` | edit product lines, stages and reporting settings                                                      | Manager                           |
 
-- **Viewer, Sales and Sales Manager do not get `project.view`.** Owner
-  decision: unreleased product work and early target dates stay inside
-  engineering. Later (Phase 3): a dateless Sales view of launched and
-  near-launch cards.
+- **Who sees the board is the workspace's to set**: it is a role
+  permission, ticked per role on the Roles page. Out of the box the built-in
+  Viewer role does not hold `project.view`, and neither does a role made for
+  sales, so unreleased work and early target dates start out inside
+  engineering. A workspace that wants everyone to see the board adds the
+  permission to those roles (section 8 has what this one chose). The built-in
+  roles cannot be edited in the app, so giving Viewer the board is a
+  statement in the SQL editor or a custom role. Later (Phase 3): a dateless
+  Sales view of launched and near-launch cards.
 - **That boundary has to hold for notifications too.** Only people who hold
   `project.view` can be a lead, a contributor or a named approver (the routes
   refuse anyone else), and an @mention in a project comment only notifies
@@ -839,6 +887,20 @@ route; until then, do not sign off a layout from tests alone.
   not a button. The settings page shows what is saved, not what would be
   sent.
 
+### Asked for on 15 Dec, after the owner first used the board
+
+- [x] A product line with no project in it takes no room on the board
+      (2026-12-15)
+- [x] The settings page uses the full width, cuts nothing short and shows
+      everyone on every reporting list at once (2026-12-15)
+- [x] Migration 068, project types: written and run four times on a local
+      PostgreSQL 15 (2026-12-15). **Not yet pasted into the live database.**
+- [ ] Project types in the app (1.11): the store and routes, the settings
+      page, the board. Needs 068 live first, and adds `project_types` to
+      `scripts/rls-probe.mjs` in the same commit.
+- [ ] Everyone in the owner's workspace sees the board (section 8): the
+      owner's statement in the SQL editor.
+
 ### Phase 1, part B: after launch, in this order
 
 Each ships when ready. None of them blocks the reporting rule.
@@ -985,12 +1047,17 @@ to Raul. Escalation after two missed deadlines in a row, to Marc. Slip and
 Blocked alerts to Raul and Marc. Weekly digest Monday 09:00 to Raul, Marc and
 Don.
 
-**Who can see the board on the live workspace** (after 066's backfill, read
-from the database on 2026-12-14): Admin, Manager, Engineer and the custom
-"PACE Engineer" role can see and edit it; Manager and Admin can set it up.
-The custom "Production Lead" role, Sales, Sales Manager and Viewer cannot see
-it. Anyone who should be on a card needs one of the first four roles, or
-`project.view` added to theirs on the Roles page.
+**Who can see the board on the live workspace.** Owner, 15 Dec: everyone
+in this workspace sees the board. As read from the database that day, Admin,
+Manager, Engineer and the custom "PACE Engineer" role can see and edit it
+(Manager and Admin can set it up), and the custom "Production Lead" role,
+Sales, Sales Manager and the built-in Viewer cannot see it. Those four get
+`project.view` (see, not edit) from one statement the owner runs in the SQL
+editor, scoped to this workspace by its slug. It is a statement and not four
+ticks on the Roles page because the app refuses edits to a built-in role.
+**Not yet run** as of 15 Dec; check with the roles query in migration 066's
+verification block. Once it is, anyone here can be named as a lead, a
+contributor or an approver, and so can be emailed about a card.
 
 **People.** Accounts must exist before the how-to session.
 
