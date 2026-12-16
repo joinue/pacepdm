@@ -120,6 +120,8 @@ const METRICS = {
     ),
   /** Change-log route files (docs/plans/sales-visibility.md). 0 until the feed exists. */
   "change-log-routes": () => countFiles(join(ROOT, "src/app/api/change-log"), isRoute),
+  /** Route files for a person's own account (docs/plans/user-settings.md). */
+  "profile-routes": () => countFiles(join(ROOT, "src/app/api/profile"), isRoute),
   /** Migrations declaring an ERP `externalId` column. 0 until we add one. */
   "erp-external-id": () =>
     grepCountFiles(join(ROOT, "supabase/migrations"), /\bexternalId\b/, isMigration),

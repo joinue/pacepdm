@@ -1,0 +1,284 @@
+# Personal settings — what each person controls about their own account
+
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** proposal,
+nothing built. Reviewed against the code on 16 Dec, which found the first
+version wrong in five places and two of its designs unsafe; this version folds
+in the fixes. Section 6 records what was cut and why, so nobody re-proposes it
+without new information.
+
+<!-- plan-metrics
+profile-routes: 3
+-->
+
+> These numbers are verified by `npm run lint:plans`, which recomputes them
+> from the codebase and fails the build if this plan has drifted. Stage 1 adds
+> two routes under `src/app/api/profile/`, so building it forces this plan to
+> be updated.
+
+Admins have `/admin/settings` for the workspace. A person has only `/profile`:
+one long page that mixes identity, notifications and security, and leaves out
+things people expect to control. This plan turns it into a personal settings
+area, fixes a live gap in how passwords are changed, and orders the rest.
+
+---
+
+## 1. Where things stand (verified against the code on 2026-12-16)
+
+**The page.** `src/app/(dashboard)/profile/page.tsx` is a single client
+component of stacked cards (it predates the thin-server-page convention). The
+account menu in `src/components/layout/header.tsx` links to it as "Profile".
+Notification emails end with "Manage preferences in your profile", as plain
+text with no link (`src/lib/email/templates.ts`).
+
+**Identity.** The avatar card works. Name, email, role and workspace are shown
+read-only. **Nobody can change the name of an accepted member**, not even an
+admin: `PATCH /api/users/[userId]` accepts only `isActive` and `roleId`, and
+the only other writer is a re-invite of a pending invitee. SSO sign-up infers
+the name once, at creation, and never overwrites it afterwards.
+
+**Notifications.** `tenant_users.emailPrefs` holds one boolean per type in
+`NOTIFICATION_TYPES`, read by `src/lib/email/send.ts` as a plain truthiness
+test (`if (!prefs[type])`). It governs email only; there is no way to quieten
+a type in the app. Two facts any change here has to respect:
+
+- **The email is sent off the in-app row.** `notify()` inserts the rows, then
+  emails each one by its id, and `sendNotificationEmail` writes
+  `emailSentAt`/`emailError` back onto that row. No row, no email.
+- **The bell is driven by unread rows.** The badge, the per-type counts, the
+  sidebar section counts and the per-record dots all count `isRead = false`.
+  The approvals badge is separate: it counts `approval_decisions`, not
+  notifications.
+
+The workspace can turn all email off (`emailNotifications` in tenant
+settings). `GET /api/settings` is readable by any member, so a personal page
+can show that truthfully.
+
+**Reminder pause.** `remindersPausedUntil` and `remindersCoverId` on
+`tenant_users`, through `api/profile/reminders`. Project board only, shown to
+people with `PROJECT_VIEW`.
+
+**Password.** The profile page calls `supabase.auth.updateUser` in the
+browser: no current-password check, no audit row, other sessions left signed
+in, and the card is shown to SSO users for whom it does nothing.
+`POST /api/auth/set-password` (used by reset and accept-invite) is server-side
+but audits only invite acceptance. **No password change is audited anywhere.**
+The 6-character minimum is written out in five pages and two routes.
+
+**SSO.** There is no "SSO required" workspace rule. Login routes a person to
+their identity provider when their email domain is mapped. The per-person
+signal is `tenant_users.ssoProvisioned`. A password user who first signs in
+through SSO gets a new auth identity and their member row is re-pointed at it,
+so their old password no longer reaches the workspace.
+
+**Sign-in.** Happens in the browser, straight to Supabase. The app records
+nothing about it; there is no sign-in audit action.
+
+**Approvals.** Assigned to **groups**, not people. Any current member of the
+step's group can take any pending seat (membership is checked when deciding,
+in `src/lib/approvals/decide.ts`). Most ECOs skip the workflow and take the
+direct status path, where anyone holding the approve permission can sign. One
+absent person blocks a step only if the group has one member or the step
+needs everyone.
+
+**One workspace per person.** Deliberate, and enforced in three places:
+invite (by email and by account id), reactivation, and SSO sign-up ("an
+existing row always wins"). A person can have inactive memberships elsewhere.
+
+**Dates.** Every date on screen goes through the client-only `FormattedDate`
+(27 files) or one of about a dozen direct calls, all in the browser's own
+zone and locale. The server formats dates for a person only in emails, which
+use the workspace clock.
+
+**Theme.** `next-themes`, provided in the root layout (shared with login,
+marketing and the share viewer, where there is no user) and applied from
+`localStorage` before first paint.
+
+---
+
+## 2. Decisions
+
+This plan's choices. The owner has approved the direction, not each line.
+
+**2.1 New personal preferences go in one `tenant_users.preferences jsonb`
+column.** One active workspace per person is a rule (section 1), so storing
+per membership costs nothing. The resolver in `src/lib/auth.ts` selects `*`,
+so this column rides along on every request for free. That is also the limit:
+**only small scalar choices go in it.** Anything that grows (starred items,
+saved views) gets its own table.
+
+**2.2 `emailPrefs` is not touched.** Not its shape, not its column. Its
+reader treats each value as true or false; changing a value to an object
+would read as "on" and re-send email to people who opted out.
+
+**2.3 New routes go beside the existing ones, under `src/app/api/profile/`.**
+No move to `api/me`: the only callers are the profile page and its tests, so
+a rename is churn. All are `withTenant` with no permission and no id in the
+URL or body; the only row they can touch is the caller's own.
+
+**2.4 The page becomes `/settings` with three sections**, each a route
+segment under a shared layout that carries the `PageHeader` and a section
+nav: `/settings/profile`, `/settings/notifications`, `/settings/security`.
+Each is a thin server `page.tsx` with a view beside it, its own `loading.tsx`
+shaped like the section, and a `preload` of what its view fetches on mount.
+`/settings` and `/profile` redirect to `/settings/profile`. A fourth section
+is added when there is something to put in it, not before.
+
+**2.5 A change to your own account that others can see, or that affects
+security, is audited**: name and password now; two-factor, email and away
+status when they exist. Notification choices are not audited.
+
+**2.6 A workspace rule is shown, never silently applied.** When the
+workspace has email turned off, the email column says so and is disabled.
+
+---
+
+## 3. Stage 1 — build this
+
+Four pieces. The first is independent and goes first.
+
+### 3.1 Password change, done properly
+
+A live gap, so it does not wait for the new page.
+
+- New `POST /api/profile/password`, `withTenant`, body
+  `{ currentPassword, newPassword }`. It changes the password through the
+  server client, signs out the person's other sessions
+  (`signOut({ scope: "others" })`), and writes a `user.password_change` audit
+  row. The password itself is never logged.
+- **Current password.** The installed Supabase client accepts
+  `current_password` on `updateUser`, enforced only when the project setting
+  "require current password when updating" is on. **Check that setting on the
+  live project first.** If it is off, Supabase ignores the field and the check
+  is theatre. Turn it on, then prove it on a deployed preview: a wrong current
+  password must be refused. Do not fall back to calling `signInWithPassword`
+  on the server client; it replaces the caller's session cookies.
+- The card is hidden when `ssoProvisioned` is true, with one line saying the
+  password is managed by their company sign-in.
+- One `PASSWORD_MIN_LENGTH` constant in `src/lib/validation.ts` replaces the
+  seven copies. Raise it to 8 for new passwords; existing ones are unaffected.
+  The Supabase project's own minimum must be set to match.
+- Tests: the route (wrong current password, too short, success audits and
+  signs out others) and the card (hidden for SSO).
+
+### 3.2 The settings area
+
+- `src/app/(dashboard)/settings/` per 2.4. The existing cards move in
+  unchanged: avatar and account details to Profile; email preferences and the
+  reminder pause to Notifications; password to Security.
+- `profile/components/*` move with them; nothing outside the folder imports
+  them. `PROFILE_AVATAR_URL` in `src/lib/avatars.ts` stays where it is.
+- Account menu entry becomes "Settings". Add the `security` label to the
+  header's breadcrumb map.
+- Email footers change to "Manage notifications in your settings" and become
+  a link to `/settings/notifications`.
+- Update `docs/plans/codebase-hardening.md`, which names `profile/page.tsx`.
+- Read the Next 16 docs in `node_modules/next/dist/docs/` for layouts and
+  redirects before writing this; do not assume the older API.
+
+### 3.3 Edit your own name
+
+- `PATCH /api/profile`, body `{ fullName }` (trimmed, 1 to 120 characters),
+  audited as `user.name_change` with the old and new value.
+- The header shows the name from a server-rendered provider, so the view
+  calls `router.refresh()` after saving.
+- Old audit rows and notification text keep the old name. That is correct;
+  they are history.
+- Allowed for SSO users too, since sign-in never overwrites the name.
+
+### 3.4 Mute a notification type in the app
+
+- Migration: `tenant_users.preferences jsonb not null default '{}'`,
+  idempotent, test-run on a local cluster first. No RLS change; the table is
+  already deny-all. Confirm with `npm run probe:rls`.
+- `src/lib/user-preferences.ts`: a client-safe Zod schema with defaults merged
+  on read, the same pattern as `emailPrefs`. First key:
+  `mutedInApp: NotificationType[]`.
+- `GET`/`PATCH /api/profile/preferences`. The PATCH merges over what is
+  stored, so an older client never resets a newer key.
+- **A muted type is still written, already marked read.** `notify()` sets
+  `isRead: true` for recipients who muted that type. The row keeps the email
+  working, keeps the history on the notifications page, and never raises a
+  badge, with no change to any count endpoint. `notify()` already reads the
+  recipients' member rows in `activeMembers`; widen that select so this costs
+  no extra query.
+- Every type can be muted, approvals included: the approvals badge and queue
+  do not depend on notifications.
+- UI: the Notifications section shows one row per type with two switches,
+  "In app" and "Email". Tests: `notify()` for a muted recipient (row written
+  as read, email still sent), the route, and the view.
+
+---
+
+## 4. Stage 2 — two-factor sign-in (write its own plan first)
+
+The most valuable thing after Stage 1 for a product that sells on its audit
+trail, and too large to be a line item here. What the review established, for
+whoever writes that plan:
+
+- Enrolment and the sign-in challenge are client-side (sign-in happens in the
+  browser). **Enforcement is not**: it belongs in the cached resolver in
+  `src/lib/auth.ts`, reading the assurance level from the session token,
+  which is a local decode and not a second network call. Pages and wrapped
+  routes both go through that resolver, so one check covers both.
+- SSO users are exempt; their identity provider owns the second factor.
+- Supabase offers no recovery codes. The recovery path is an admin removing
+  the factor with the service role, audited.
+- A workspace setting to require it comes last, with a grace period, or
+  everyone is locked out the morning it is switched on.
+
+## 5. Later, each when someone asks for it
+
+- **Away status.** Generalise the reminder pause to "away until a date", shown
+  wherever people are picked and on the approval timeline. Open question:
+  whether overdue-approval reminders should skip away members, and what
+  happens when the whole group is away.
+- **Change your own email.** The stored email is also how SSO adoption and
+  the invite checks match people, and the confirmation link lands on
+  `/auth/confirm`, which would have to update the member row. Needs its own
+  design; not offered to SSO users.
+- **Timezone**, when a digest or quiet hours needs one. See 6.3.
+- **Notification digest and quiet hours.** New work: nothing batches
+  notifications today except the two reminder jobs.
+- **Follow or unfollow** a file, BOM or ECO.
+- **My items**: my checkouts, my share links (share links are listed per
+  record only), my pending approvals. Counts from count endpoints.
+- **Starred items and saved views**, in their own tables (2.1).
+- **Personal API tokens**, once a CAD plugin needs one.
+- **An admin editing a member's name.** Belongs to the admin users page, not
+  here; noted because nobody can do it today.
+
+## 6. Cut, and why
+
+**6.1 Approval delegation.** The first version routed an absent approver's
+steps to a delegate. Approvals are not assigned to people (section 1), so
+there is nothing to route. The case it was meant to solve already has an
+answer: an admin adds a second member to the group, and that member can take
+the pending seat. Revisit only if a tenant running single-member groups or
+everyone-must-approve steps reports being stuck.
+
+**6.2 Recent sign-ins.** There is no record to show, because sign-in never
+passes through the app. It would need sign-in recorded server-side first.
+
+**6.3 Timezone and date format in Stage 1.** The browser already renders
+every on-screen date in the person's own zone and locale. A stored timezone
+only changes emails, so it waits for a feature that sends timed email.
+
+**6.4 Theme synced across devices.** The theme is applied before the page
+knows who is signed in, so a stored value can only arrive after first paint
+and flash. Light or dark is also a reasonable per-device choice.
+
+**6.5 Moving `api/profile` to `api/me`, and five sections.** See 2.3 and 2.4.
+
+---
+
+## 7. Open before building
+
+1. **Is "require current password" available and on for the live Supabase
+   project?** Everything in 3.1 about the current-password check depends on
+   it. Check before writing the route.
+2. **Does a muted row, written as read, still appear in the bell's recent
+   list?** It will. If that reads as noise, filter the bell's list by the
+   person's muted types; the notifications page keeps showing them.
+3. **"Settings" twice.** Admins will have "Settings" in the account menu and
+   "Settings" inside Admin. If that confuses, the personal one becomes "My
+   settings". Decide when it is on screen.
