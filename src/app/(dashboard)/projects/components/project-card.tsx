@@ -1,6 +1,6 @@
 "use client";
 
-import { CalendarDays, Check, MoreHorizontal } from "lucide-react";
+import { CalendarDays, Check, MoreHorizontal, PauseCircle } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import {
   dateMoved,
   formatDay,
+  pausedNote,
   stagesOfType,
   updatedLabel,
   type BoardListEntry,
@@ -75,6 +76,8 @@ export function ProjectCard({
   const otherTypes = types.filter(
     (entry) => entry.id !== type?.id && stagesOfType(stages, entry.id).length > 0
   );
+  // A finished card owes no updates, so nobody is reminded about it anyway.
+  const paused = finished ? null : pausedNote(project, people, now);
 
   return (
     <Card size="sm" className="relative transition-shadow hover:shadow-md">
@@ -161,6 +164,13 @@ export function ProjectCard({
           <span>Target {formatDay(project.targetDate, now)}</span>
           {dateMoved(project) && <span>(was {formatDay(project.baselineTargetDate, now)})</span>}
         </p>
+
+        {paused && (
+          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <PauseCircle className="size-3.5 shrink-0" aria-hidden="true" />
+            <span>{paused}</span>
+          </p>
+        )}
 
         {project.customerName && (
           <p className="text-xs wrap-break-word text-muted-foreground">{project.customerName}</p>

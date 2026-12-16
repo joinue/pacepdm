@@ -26,6 +26,12 @@ export interface BoardProject {
   memberIds: string[];
   /** Worked out on the server with the reminder job's own rule. */
   updateOverdue: boolean;
+  /**
+   * The lead has paused their own reminders (worked out on the server, with
+   * the reminder job's rule). Absent where the card did not come from the
+   * board's list, such as a deep link to an archived card.
+   */
+  leadRemindersPaused?: { leadId: string; until: string; coverId: string | null } | null;
 }
 
 export interface BoardPerson {
@@ -207,6 +213,24 @@ export function fieldsBefore(
   const before: Record<string, unknown> = {};
   for (const key of Object.keys(patch) as Array<keyof BoardProject>) before[key] = project[key];
   return before as Partial<BoardProject>;
+}
+
+/**
+ * "Lead's reminders paused until Jan 15 · Raul covering", or null.
+ *
+ * Null once the pause no longer belongs to the card's lead: an edit that
+ * changes the lead patches the card before the board's next load brings the
+ * new lead's pause, and the old lead's must not show in the meantime.
+ */
+export function pausedNote(
+  project: Pick<BoardProject, "leadId" | "leadRemindersPaused">,
+  people: readonly BoardPerson[],
+  now: Date
+): string | null {
+  const pause = project.leadRemindersPaused;
+  if (!pause || pause.leadId !== project.leadId) return null;
+  const until = `Lead's reminders paused until ${formatDay(pause.until, now)}`;
+  return pause.coverId ? `${until} · ${nameIn(people, pause.coverId)} covering` : until;
 }
 
 /** A name for an id, from whichever list knows it. */

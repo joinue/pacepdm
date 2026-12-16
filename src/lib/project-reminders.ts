@@ -333,7 +333,10 @@ export function withinWorkHours(now: Date, settings: ReportingSettings): boolean
 }
 
 /** Whether a person has paused their own lead reminders as of a local date. */
-export function remindersPaused(person: ReportingPerson, today: string): boolean {
+export function remindersPaused(
+  person: Pick<ReportingPerson, "remindersPausedUntil">,
+  today: string
+): boolean {
   return person.remindersPausedUntil !== null && person.remindersPausedUntil >= today;
 }
 

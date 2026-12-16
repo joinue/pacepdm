@@ -43,7 +43,9 @@ import {
   firstDueFor,
   isTimeZone,
   latestPassedDeadline,
+  localMoment,
   minutesOf,
+  remindersPaused,
   reportingSettingsFrom,
   scheduleFrom,
   updateOverdue,
@@ -381,6 +383,62 @@ export async function saveReportingForm(
  * lead's reminder uses (`updateOverdue`), so the mark on a card and the email
  * about it cannot disagree.
  */
+/** A card's lead has paused their own reminders (section 5.5): until when, and who covers. */
+export interface LeadRemindersPaused {
+  /** The lead the pause belongs to. The card shows it only while they still lead it. */
+  leadId: string;
+  /** Inclusive, on the workspace's clock. */
+  until: string;
+  coverId: string | null;
+}
+
+/**
+ * The leads of these cards whose reminders are paused today, by lead id.
+ *
+ * "Today" is the workspace's, and "paused" is `remindersPaused`, the rule the
+ * reminder job itself uses, so a card never says paused while the job sends
+ * the reminder anyway, or the other way round. A pause whose date has gone by
+ * is simply not there. Shown whether or not reporting is switched on: it is
+ * the lead's own statement that they are away.
+ */
+export async function leadPausesOf(
+  db: ScopedDb,
+  projects: readonly ProjectRow[],
+  now: Date
+): Promise<Map<string, LeadRemindersPaused>> {
+  const leadIds = [
+    ...new Set(projects.map((project) => project.leadId).filter((id): id is string => !!id)),
+  ];
+  if (leadIds.length === 0) return new Map();
+
+  const { schedule } = await loadSettings(db);
+  const today = localMoment(now, schedule.timezone).date;
+  const rows = await selectAllIn<{
+    id: string;
+    remindersPausedUntil: string | null;
+    remindersCoverId: string | null;
+  }>(leadIds, (chunk, from, to) =>
+    db
+      .from("tenant_users")
+      .select("id, remindersPausedUntil, remindersCoverId")
+      .in("id", chunk)
+      .not("remindersPausedUntil", "is", null)
+      .order("id")
+      .range(from, to)
+  );
+
+  const paused = new Map<string, LeadRemindersPaused>();
+  for (const row of rows) {
+    if (!row.remindersPausedUntil || !remindersPaused(row, today)) continue;
+    paused.set(row.id, {
+      leadId: row.id,
+      until: row.remindersPausedUntil,
+      coverId: row.remindersCoverId ?? null,
+    });
+  }
+  return paused;
+}
+
 export async function overdueProjectIds(
   db: ScopedDb,
   projects: readonly ProjectRow[],

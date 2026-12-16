@@ -760,13 +760,16 @@ doesn't know about leave or travel, and no admin manages it for them.
   permanent opt-out of every board email, and their missed weeks still count.
   Say so next to the checkbox.
 
-**What is built.** All of it but the card's mark. The reminder job honours
+**What is built: all of it.** The reminder job honours
 `remindersPausedUntil` and `remindersCoverId` and follows every rule above,
 and since 16 Dec each person sets them on their profile page ("Project Board
 Reminders", shown to anyone with `project.view`) through
 `/api/profile/reminders`, which enforces the date window on the workspace's
-clock, the cover rule and the audit row. **Not built:** the card itself does
-not yet show that its lead's reminders are paused; the chase digest does.
+clock, the cover rule and the audit row. The chase digest names the pause,
+and so do the card and the drawer's Lead line: the board GET returns
+`leadRemindersPaused` per card from `leadPausesOf`, which uses the job's own
+`remindersPaused` rule on the workspace's clock. The card shows it only while
+the pause belongs to its current lead, and not on a finished card.
 
 ### 5.6 Dry run, and switching reporting on
 
@@ -921,7 +924,7 @@ Each ships when ready. None of them blocks the reporting rule.
       "Correct" button on the update in the drawer, offered where the card's
       GET marks it `correctable` (the PATCH route's own rule) (2026-12-15)
 - [x] Reminder pause on the profile page (5.5), with `/api/profile/reminders`
-      (2026-12-16). The card's "reminders paused" mark is still to do
+      (2026-12-16), and the "reminders paused" mark on the card (2026-12-16)
 - [ ] Attachments
 - [ ] Toolbar filters
 

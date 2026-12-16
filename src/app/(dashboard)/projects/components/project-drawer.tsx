@@ -37,6 +37,7 @@ import {
   dateMoved,
   formatDay,
   nameIn,
+  pausedNote,
   stagesOfType,
   type BoardListEntry,
   type BoardPerson,
@@ -146,6 +147,7 @@ export function ProjectDrawer({
   }
 
   const everyone = [...(fresh?.people ?? []), ...names];
+  const leadPaused = pausedNote(project, everyone, now);
   const who = (id: string | null | undefined) => nameIn(everyone, id);
   const typeOf = (stageId: string | null) => {
     const typeId = stages.find((entry) => entry.id === stageId)?.projectTypeId;
@@ -286,7 +288,19 @@ export function ProjectDrawer({
               )}
             </>
           )}
-          {fact("Lead", project.leadId ? who(project.leadId) : "No lead")}
+          {fact(
+            "Lead",
+            project.leadId ? (
+              <>
+                {who(project.leadId)}
+                {leadPaused && (
+                  <span className="block text-xs text-muted-foreground">{leadPaused}</span>
+                )}
+              </>
+            ) : (
+              "No lead"
+            )
+          )}
           {fact(
             "Contributors",
             project.memberIds.length > 0

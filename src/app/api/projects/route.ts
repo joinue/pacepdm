@@ -16,6 +16,7 @@ import {
   PROJECT_COLUMNS,
   assertEligible,
   assertLiveItem,
+  leadPausesOf,
   listProjects,
   loadSettings,
   membersOf,
@@ -69,12 +70,17 @@ export const GET = withTenant(
       db,
       projects.map((project) => project.id)
     );
+    const now = new Date();
+    const [overdue, pauses] = await Promise.all([
+      overdueProjectIds(db, projects, now),
+      leadPausesOf(db, projects, now),
+    ]);
     const people = await namesOf(db, [
       ...projects.map((project) => project.leadId),
       ...[...members.values()].flat(),
+      // A cover is named on the card, so their name has to come with it.
+      ...[...pauses.values()].map((pause) => pause.coverId),
     ]);
-
-    const overdue = await overdueProjectIds(db, projects, new Date());
 
     return {
       projects: projects.map((project) => ({
@@ -83,6 +89,7 @@ export const GET = withTenant(
         // Worked out here rather than on the card, with the rule the reminder
         // job uses, so the board and the emails cannot disagree.
         updateOverdue: overdue.has(project.id),
+        leadRemindersPaused: (project.leadId && pauses.get(project.leadId)) || null,
       })),
       people,
     };

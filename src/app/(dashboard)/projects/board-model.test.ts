@@ -9,6 +9,7 @@ import {
   nameIn,
   needsApprover,
   patchProject,
+  pausedNote,
   sortCards,
   stagesOfType,
   typeOfStage,
@@ -268,5 +269,36 @@ describe("nameIn", () => {
     expect(nameIn(people, "raul")).toBe("Raul");
     expect(nameIn(people, "gone")).toBe("Someone");
     expect(nameIn(people, null)).toBe("Nobody");
+  });
+});
+
+describe("pausedNote", () => {
+  const now = new Date("2027-01-06T17:00:00Z");
+  const people = [{ id: "u-raul", fullName: "Raul" }];
+  const pause = { leadId: "u-anas", until: "2027-01-15", coverId: "u-raul" };
+
+  it("names the date and the cover", () => {
+    expect(pausedNote({ leadId: "u-anas", leadRemindersPaused: pause }, people, now)).toBe(
+      "Lead's reminders paused until Jan 15 · Raul covering"
+    );
+  });
+
+  it("leaves the cover out when there is none", () => {
+    expect(
+      pausedNote(
+        { leadId: "u-anas", leadRemindersPaused: { ...pause, coverId: null } },
+        people,
+        now
+      )
+    ).toBe("Lead's reminders paused until Jan 15");
+  });
+
+  it("says nothing once the card has a different lead from the one who paused", () => {
+    expect(pausedNote({ leadId: "u-ben", leadRemindersPaused: pause }, people, now)).toBeNull();
+  });
+
+  it("says nothing without a pause", () => {
+    expect(pausedNote({ leadId: "u-anas", leadRemindersPaused: null }, people, now)).toBeNull();
+    expect(pausedNote({ leadId: "u-anas" }, people, now)).toBeNull();
   });
 });

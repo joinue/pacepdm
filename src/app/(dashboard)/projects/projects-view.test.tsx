@@ -172,6 +172,18 @@ describe("ProjectsView", () => {
     expect(within(column("Cutting")).getByText("Update overdue")).toBeInTheDocument();
   });
 
+  it("marks a card whose lead has paused their reminders, naming the cover", async () => {
+    board.projects[1] = card("table", "X-table", {
+      leadRemindersPaused: { leadId: "u-ana", until: "2027-01-15", coverId: "u-raul" },
+    });
+    show();
+    await screen.findByText("X-table");
+
+    const notes = screen.getAllByText(/Lead's reminders paused until/);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toHaveTextContent("Raul Gomez covering");
+  });
+
   it("puts a card back, with the server's reason, when a move is refused", async () => {
     const user = userEvent.setup();
     mutate = async () => {

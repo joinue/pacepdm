@@ -286,6 +286,57 @@ describe("GET /api/projects", () => {
     );
   });
 
+  describe("lead's reminders paused", () => {
+    const paused = async () =>
+      (await (await GET(req("GET"), none)).json()) as {
+        projects: Array<{ leadRemindersPaused: unknown }>;
+        people: Array<{ id: string }>;
+      };
+
+    it("says so while the lead's pause runs, with the cover's name in the people", async () => {
+      Object.assign(
+        state.fake.rows("tenant_users").find((u) => u.id === "u-ana")!,
+        {
+          remindersPausedUntil: "2027-01-15",
+          remindersCoverId: "u-raul",
+        }
+      );
+
+      const body = await paused();
+
+      expect(body.projects[0].leadRemindersPaused).toEqual({
+        leadId: "u-ana",
+        until: "2027-01-15",
+        coverId: "u-raul",
+      });
+      expect(body.people.map((p) => p.id)).toContain("u-raul");
+    });
+
+    it("counts the pause's last day, on the workspace's clock", async () => {
+      // Wednesday 6 January in Phoenix: a pause until the 6th still runs.
+      Object.assign(
+        state.fake.rows("tenant_users").find((u) => u.id === "u-ana")!,
+        {
+          remindersPausedUntil: "2027-01-06",
+        }
+      );
+      expect((await paused()).projects[0].leadRemindersPaused).toMatchObject({
+        until: "2027-01-06",
+      });
+    });
+
+    it("says nothing once the pause has ended, or when there is none", async () => {
+      expect((await paused()).projects[0].leadRemindersPaused).toBeNull();
+      Object.assign(
+        state.fake.rows("tenant_users").find((u) => u.id === "u-ana")!,
+        {
+          remindersPausedUntil: "2027-01-05",
+        }
+      );
+      expect((await paused()).projects[0].leadRemindersPaused).toBeNull();
+    });
+  });
+
   describe("update overdue", () => {
     /** Monday 11 January 2027, 09:00 in Phoenix: Friday the 8th has passed. */
     const MONDAY = new Date("2027-01-11T16:00:00Z");
