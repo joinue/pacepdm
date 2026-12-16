@@ -10,6 +10,7 @@ import {
   CheckCheck,
   ChevronLeft,
   ChevronRight,
+  FileQuestion,
   Keyboard,
   Lock,
   LogOut,
@@ -508,6 +509,12 @@ export function Header({
               <Keyboard className="w-4 h-4 mr-2" />
               Keyboard shortcuts
               <DropdownMenuShortcut>?</DropdownMenuShortcut>
+            </DropdownMenuItem>
+            {/* The hub is a place to browse, so it opens beside the app. An
+                article linked from a screen opens in a panel instead. */}
+            <DropdownMenuItem onClick={() => window.open("/help", "_blank", "noopener")}>
+              <FileQuestion className="w-4 h-4 mr-2" />
+              Help center
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleSignOut}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpArticleLink } from "@/components/help/help-article-link";
 import { useState } from "react";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
@@ -260,7 +261,10 @@ export function SettingsClient({
                   Stop an approver from approving a change order or request they raised themselves.
                   Off by default, because a small team can deadlock on it — with one approver at
                   their desk, the change waits. Turn it on once there are reliably two people who
-                  can decide.
+                  can decide.{" "}
+                  <HelpArticleLink article="changes-and-approvals/self-approval">
+                    More about self-approval
+                  </HelpArticleLink>
                 </p>
               </div>
             </label>

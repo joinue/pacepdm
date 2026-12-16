@@ -4,18 +4,15 @@ import * as React from "react";
 import Link from "next/link";
 import { ChevronRight, Search } from "@/components/icons";
 import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/input-group";
-import { useFetch } from "@/hooks/use-fetch";
+import { useHelpIndex } from "@/hooks/use-help-index";
 import { errorMessage } from "@/lib/api-client";
 import { searchHelp, type HelpSearchResult } from "@/lib/help/search/search";
-import type { HelpSearchDoc } from "@/lib/help/types";
 import { cn } from "@/lib/utils";
 import { HELP_CONTACT_HREF } from "./help-contact";
 
 // The help center's search field. The index (every article's title, summary,
 // keywords and prose by section) is one static file, fetched the first time
 // the field takes focus: most visits open a topic and never search.
-
-export const HELP_SEARCH_INDEX_URL = "/api/help/search-index";
 
 const NO_RESULT: HelpSearchResult = { hits: [], corrected: null };
 
@@ -32,7 +29,7 @@ export function HelpSearch({
   const [reached, setReached] = React.useState(false);
   const [open, setOpen] = React.useState(false);
   const rootRef = React.useRef<HTMLDivElement>(null);
-  const index = useFetch<HelpSearchDoc[]>(HELP_SEARCH_INDEX_URL, { enabled: reached });
+  const index = useHelpIndex(reached);
   const result = React.useMemo(
     () => (index.data ? searchHelp(index.data, query) : NO_RESULT),
     [index.data, query]

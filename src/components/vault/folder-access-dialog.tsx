@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpArticleLink } from "@/components/help/help-article-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { parseLocalDate } from "@/lib/local-date";
 import { useEffect, useState, useCallback } from "react";
@@ -217,7 +218,10 @@ export function FolderAccessDialog({
             </DialogTitle>
             <DialogDescription>
               Folders are public by default. Adding any ALLOW rule restricts the folder to the
-              principals you list — everyone else loses access. DENY rows override ALLOW.
+              principals you list — everyone else loses access. DENY rows override ALLOW.{" "}
+              <HelpArticleLink article="vault/folder-access">
+                How folder access works
+              </HelpArticleLink>
             </DialogDescription>
           </DialogHeader>
 

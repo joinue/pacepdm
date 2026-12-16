@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpArticleLink } from "@/components/help/help-article-link";
 import { useState, useMemo } from "react";
 import { useFetch } from "@/hooks/use-fetch";
 import { fetchJson, errorMessage } from "@/lib/api-client";
@@ -266,7 +267,14 @@ export function ApprovalGroupsClient({ users }: { users: User[] }) {
     <PageContainer>
       <PageHeader
         title="Approval Groups"
-        description="Manage groups of users. Attach groups to approval steps in Admin → Workflows."
+        description={
+          <>
+            Manage groups of users. Attach groups to approval steps in Admin → Workflows.{" "}
+            <HelpArticleLink article="changes-and-approvals/approval-workflows">
+              How groups and workflows fit
+            </HelpArticleLink>
+          </>
+        }
         actions={
           <>
             <Button size="sm" onClick={() => setShowCreate(true)}>

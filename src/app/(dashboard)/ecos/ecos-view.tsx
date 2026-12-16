@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpArticleLink } from "@/components/help/help-article-link";
 import { useOpenOnQuery } from "@/hooks/use-open-on-query";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { usePathname } from "next/navigation";
@@ -593,7 +594,10 @@ export function EcosView() {
           {requestPending && (
             <p className="mb-5 rounded-lg bg-fill p-2.5 text-xs text-muted-foreground">
               An approval request for this ECO is open. Its approvers decide it on the Approvals
-              page, and whoever sent it can recall it there.
+              page, and whoever sent it can recall it there.{" "}
+              <HelpArticleLink article="changes-and-approvals/approve-or-reject">
+                What each decision does
+              </HelpArticleLink>
             </p>
           )}
 

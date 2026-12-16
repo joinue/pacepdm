@@ -1,11 +1,10 @@
 # Help center: articles at pacepdm.com/help that open inside the app
 
 **Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Approved by
-the owner on 16 Dec, with the address `pacepdm.com/help`. **Stage 1 built**
-(16 Dec): public pages, search, link checks and three topics. Next is
-Stage 2, and the remaining topics. Modelled on Joinue's help center, which is live and documented in
-Joinue's `docs/decisions/help-center.md`. Checked against both codebases on
-16 Dec.
+the owner on 16 Dec, with the address `pacepdm.com/help`. **Stages 1 and 2 built**
+(16 Dec): public pages, search and link checks, then help inside the app
+(the panel, the avatar menu, Ctrl-K, links on the screens). Three topics
+written. Next: the remaining topics, then Stage 3.
 
 <!-- plan-metrics
 help-category-files: 3-->
@@ -134,26 +133,39 @@ Found while writing, not yet acted on:
 - While a workflow approval is open, an ECO still shows "Begin Review" and
   "Reject", and the server refuses both with a 409.
 
-### Stage 2: built into the app
+### Stage 2: built into the app (built 16 Dec)
 
-1. `HelpSheetProvider` in the dashboard layout. A click on any
-   `/help/<category>/<article>[#section]` link opens the article in a `Sheet`
-   over the current screen. Links inside the sheet swap the article in place,
-   with a back control. "Open in Help Center" (`data-help-page`) is the one
-   link that leaves.
-2. **Help in the avatar menu** (`src/components/layout/header.tsx`), between
-   Profile and Admin. It opens the hub in a new tab, because the hub is a
-   place to browse.
-3. **Articles in the Ctrl-K palette** (`search-palette.tsx`): a "Help" group
-   under the record results, from the same index and engine. Picking one
-   opens the sheet. This is the integration people will use most.
-4. `HelpGlyph` and contextual links where people get stuck: check-out
-   conflicts, the ECO approval tab, lifecycle admin, role permissions,
-   empty states (`EmptyState` gets an optional help link).
-5. `app-links.test.ts`: fails when any help link in `src/` names an article
-   or heading that does not exist.
-6. Add a line to AGENTS.md: **a feature that changes what an article says
-   updates the article in the same commit.**
+- **The panel.** `HelpSheetProvider` (`src/components/help/sheet/`), mounted
+  in `src/app/(dashboard)/layout.tsx`, catches every plain click on a link to
+  `/help/<category>/<article>[#section]` and opens the article in a right-hand
+  `Sheet` over the screen. A link inside the panel swaps the article in place,
+  with a back control. "Open in the help center" (`data-help-page`, new tab)
+  is the one link out. The panel's chunk loads on first open or on a hover
+  over a help link. `useOpenHelpArticle()` opens one from code.
+- **Avatar menu:** "Help center", beside "Keyboard shortcuts", opens the hub
+  in a new tab (the proxy sends `app.` to the apex).
+- **Ctrl-K:** a "Help" group of up to three articles after the record
+  results, on All only, never ranked against records (`helpRows` in
+  `src/lib/search/palette.ts`). Picking one opens the panel; a modified click
+  opens the page. Help rows are not kept in the palette's recents. The index
+  comes from `useHelpIndex` (`src/hooks/use-help-index.ts`), fetched the first
+  time the palette opens; the palette tests stub that hook.
+- **Links on screens**, with `HelpArticleLink`: Approvals, the ECO "request
+  open" note, Admin Workflows, Approval Groups, Lifecycle, the "Block
+  self-approval" setting, and the folder access dialog.
+- **`src/lib/help/app-links.test.ts`** fails when any of those names an
+  article or heading that does not exist.
+- **AGENTS.md** says a change that alters what an article says updates the
+  article in the same commit. The rest of the rules live here until Stage 3
+  moves them to a decision doc: link a screen to its article with
+  `HelpArticleLink`, one per screen or section at most; quote labels as the
+  app spells them and leave out what the source does not show; articles link
+  only to help pages or out of the site, never to app paths, because they are
+  public.
+
+Not done from the original list: links on check-out conflicts (they are
+toasts, which take no link) and an optional help link on `EmptyState`. Add
+either when an article would answer a question those screens raise.
 
 ### Stage 3: keeping it true
 

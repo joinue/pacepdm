@@ -11,6 +11,14 @@ vi.mock("@/lib/api-client", async () => {
   return { ...actual, fetchJson };
 });
 
+// The help index is its own fetch; each test says what it holds.
+const helpIndex = vi.hoisted(() => ({ data: null as unknown }));
+vi.mock("@/hooks/use-help-index", () => ({ useHelpIndex: () => helpIndex }));
+const openHelp = vi.hoisted(() => vi.fn());
+vi.mock("@/components/help/sheet/help-sheet-provider", () => ({
+  useOpenHelpArticle: () => openHelp,
+}));
+
 import { TenantProvider } from "@/components/providers/tenant-provider";
 import { clearPaletteSearchCache } from "@/hooks/use-palette-search";
 import { SearchPalette } from "./search-palette";
@@ -53,6 +61,8 @@ beforeEach(() => {
   fetchJson.mockReset();
   clearPaletteSearchCache();
   localStorage.clear();
+  helpIndex.data = null;
+  openHelp.mockReset();
 });
 
 describe("SearchPalette", () => {
@@ -206,5 +216,31 @@ describe("SearchPalette", () => {
     // Opened is opened: it is a recent.
     expect(localStorage.getItem("pacepdm:search-recents:tu-1")).toContain("bracket 1");
     open.mockRestore();
+  });
+
+  it("lists matching help articles after the records, and opens one in the help panel", async () => {
+    helpIndex.data = [
+      {
+        title: "Check out and check in",
+        summary: "Lock a file while you edit it.",
+        href: "/help/vault/check-out-and-check-in",
+        category: "Vault",
+        keywords: "",
+        sections: [],
+      },
+    ];
+    fetchJson.mockResolvedValue({ files: [file(1, "checkout jig.SLDPRT")] });
+    renderPalette();
+    await userEvent.type(field(), "check");
+    const article = await screen.findByRole("option", { name: /Check out and check in/ });
+    expect(await screen.findByRole("option", { name: /checkout jig/ })).toBeInTheDocument();
+    // Records first, help after.
+    const options = screen.getAllByRole("option").map((o) => o.textContent ?? "");
+    expect(options.findIndex((t) => t.includes("checkout jig"))).toBeLessThan(
+      options.findIndex((t) => t.includes("Check out and check in"))
+    );
+    await userEvent.click(article);
+    expect(openHelp).toHaveBeenCalledWith({ article: "vault/check-out-and-check-in" });
+    expect(push).not.toHaveBeenCalled();
   });
 });

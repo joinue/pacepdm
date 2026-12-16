@@ -18,7 +18,7 @@ export const PALETTE_LIMIT = 5;
 /** Rows when narrowed to one kind: it has the list to itself. */
 export const NARROWED_LIMIT = 25;
 
-export type RowKind = "file" | "part" | "eco" | "bom" | "folder" | "page";
+export type RowKind = "file" | "part" | "eco" | "bom" | "folder" | "page" | "help";
 
 /**
  * What the palette searches: everything, or one kind. An engineer usually
@@ -32,7 +32,7 @@ export const SCOPES: {
   label: string;
   /** The section its rows render under; null for All. */
   section: string | null;
-  kind: Exclude<RowKind, "page"> | null;
+  kind: Exclude<RowKind, "page" | "help"> | null;
   /** Lowercase, for "More parts" and "No parts match". */
   noun: string;
 }[] = [
@@ -531,4 +531,34 @@ export class TermCache<T> {
   clear(): void {
     this.entries.clear();
   }
+}
+
+// ─── Help articles ──────────────────────────────────────────────────────────
+
+export const HELP_SECTION = "Help";
+
+/** How many help articles the palette shows. Records come first; help is a footnote. */
+export const HELP_PALETTE_LIMIT = 3;
+
+/**
+ * Help articles as palette rows, from the help center's own search
+ * (`searchHelp`). They go after the records, unranked against them: a part
+ * number should never lose its place to an article that mentions parts.
+ */
+export function helpRows(
+  hits: {
+    href: string;
+    doc: { title: string; summary: string };
+    snippet: { text: string } | null;
+  }[]
+): PaletteRow[] {
+  return hits.slice(0, HELP_PALETTE_LIMIT).map((hit) => ({
+    key: `help:${hit.href}`,
+    section: HELP_SECTION,
+    kind: "help",
+    href: hit.href,
+    title: hit.doc.title,
+    subtitle: hit.snippet?.text ?? hit.doc.summary,
+    score: 0,
+  }));
 }

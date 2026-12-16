@@ -7,6 +7,7 @@ import {
   ArrowRight,
   BomsIcon,
   EcosIcon,
+  FileQuestion,
   FileText,
   FolderOpen,
   type IconType,
@@ -29,6 +30,10 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { usePermissions } from "@/hooks/use-permissions";
 import { usePaletteSearch } from "@/hooks/use-palette-search";
+import { useHelpIndex } from "@/hooks/use-help-index";
+import { useOpenHelpArticle } from "@/components/help/sheet/help-sheet-provider";
+import { helpSheetTarget } from "@/components/help/sheet/target";
+import { searchHelp } from "@/lib/help/search/search";
 import { useIsMac } from "@/hooks/use-is-mac";
 import { visibleNavGroups, visibleAdminItems } from "./nav-items";
 import { useTenantUser } from "@/components/providers/tenant-provider";
@@ -46,6 +51,7 @@ import {
   scopeInfo,
   type PaletteScope,
   groupRows,
+  helpRows,
   matchPages,
   mergeRecent,
   readRecents,
@@ -81,6 +87,7 @@ const KIND_ICON: Record<Exclude<RowKind, "page">, IconType> = {
   eco: EcosIcon,
   bom: BomsIcon,
   folder: FolderOpen,
+  help: FileQuestion,
 };
 
 const RECENT_SECTION = "Recent";
@@ -128,6 +135,12 @@ export function SearchPalette({
 
   const trimmed = term.trim();
   const search = usePaletteSearch(term, identity, open, scope);
+  const openHelp = useOpenHelpArticle();
+  // The help center's search index, fetched the first time the palette opens
+  // and kept: help articles answer on All, after the records.
+  const [helpWanted, setHelpWanted] = useState(false);
+  if (open && !helpWanted) setHelpWanted(true);
+  const helpIndex = useHelpIndex(helpWanted);
 
   // Pages the caller may open, with their icons, in the sidebar's words: its
   // groups, then the admin pages it reaches through the admin hub.
@@ -180,8 +193,11 @@ export function SearchPalette({
       found.set(r.section, n);
       return n <= cap;
     });
-    return { rows: kept, found };
-  }, [trimmed, recents, pages, search.data, search.dataTerm, scope, info]);
+    // Help articles last, on All only, from the help center's own search.
+    const help =
+      scope === "all" && helpIndex.data ? helpRows(searchHelp(helpIndex.data, trimmed).hits) : [];
+    return { rows: [...kept, ...help], found };
+  }, [trimmed, recents, pages, search.data, search.dataTerm, scope, info, helpIndex.data]);
 
   const sections = groupRows(rows);
   const searchable = trimmed.length >= MIN_SEARCH;
@@ -224,6 +240,13 @@ export function SearchPalette({
   }
 
   function go(row: Pick<PaletteRow, "key" | "kind" | "href" | "title" | "subtitle">) {
+    // An article opens in the help panel over the page, not as a page.
+    const article = row.kind === "help" ? helpSheetTarget(row.href) : null;
+    if (article) {
+      openHelp(article);
+      close();
+      return;
+    }
     setRecents((prev) => {
       const next = mergeRecent(prev, row);
       writeRecents(identity, next);
@@ -239,6 +262,10 @@ export function SearchPalette({
    * opened from one search. It still counts as opened, for the recents.
    */
   function goInNewTab(row: PaletteRow) {
+    if (row.kind === "help") {
+      window.open(row.href, "_blank", "noopener");
+      return;
+    }
     setRecents((prev) => {
       const next = mergeRecent(prev, row);
       writeRecents(identity, next);

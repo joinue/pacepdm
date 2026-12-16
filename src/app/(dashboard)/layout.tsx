@@ -7,6 +7,7 @@ import { AvatarProvider } from "@/components/providers/avatar-provider";
 import { TenantProvider } from "@/components/providers/tenant-provider";
 import { enabledSections } from "@/lib/workspace-sections";
 import { NotificationProvider } from "@/components/providers/notification-provider";
+import { HelpSheetProvider } from "@/components/help/sheet/help-sheet-provider";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const tenantUser = await getCurrentTenantUser();
@@ -33,7 +34,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
     >
       <AvatarProvider selfId={tenantUser.id} selfAvatarUrl={avatarUrlFor(tenantUser.avatarKey)}>
         <NotificationProvider>
-          <AppShell>{children}</AppShell>
+          {/* Any link to a help article opens it in a panel over the page. */}
+          <HelpSheetProvider>
+            <AppShell>{children}</AppShell>
+          </HelpSheetProvider>
         </NotificationProvider>
       </AvatarProvider>
     </TenantProvider>

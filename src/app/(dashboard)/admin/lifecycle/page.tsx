@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpArticleLink } from "@/components/help/help-article-link";
 import LifecycleLoading from "./loading";
 import { useState } from "react";
 import { useFetch } from "@/hooks/use-fetch";
@@ -248,7 +249,14 @@ export default function LifecyclePage() {
       <PageContainer>
         <PageHeader
           title="Lifecycle Management"
-          description="Define lifecycle states and transitions for files"
+          description={
+            <>
+              Define lifecycle states and transitions for files.{" "}
+              <HelpArticleLink article="vault/lifecycle-states">
+                How lifecycle states work
+              </HelpArticleLink>
+            </>
+          }
         />
         <Card>
           <EmptyState
@@ -270,7 +278,14 @@ export default function LifecyclePage() {
     <PageContainer>
       <PageHeader
         title="Lifecycle Management"
-        description="Define lifecycle states and transitions for files"
+        description={
+          <>
+            Define lifecycle states and transitions for files.{" "}
+            <HelpArticleLink article="vault/lifecycle-states">
+              How lifecycle states work
+            </HelpArticleLink>
+          </>
+        }
         actions={
           <>
             <Button size="sm" onClick={() => setShowCreateLifecycle(true)}>

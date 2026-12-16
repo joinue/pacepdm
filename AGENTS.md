@@ -138,6 +138,10 @@ Anything a wrapped route throws is reported for you, with the route and the call
 
 Read them through `publicEnv` and `serverEnv` from [`src/lib/env.ts`](src/lib/env.ts), never `process.env` directly (`process.env.NODE_ENV` is the one exception). A required variable throws by name when it is missing; optional ones return `undefined`. A new variable gets a getter there and an entry in `.env.example`. `lint:conventions` enforces this (`raw-env`).
 
+## Help center
+
+A change that alters what a help article says (`src/lib/help/categories/`) updates the article in the same commit, written from the code. How the help center works: [`docs/plans/help-center.md`](docs/plans/help-center.md).
+
 ## Audit logging
 
 Every mutation that changes tenant-visible state calls `logAudit`. Audit rows are append-only and are what the compliance story rests on. Read access is gated behind `PERMISSIONS.AUDIT_VIEW`, not general admin. A file, part, ECO or BOM also shows its own history to anyone who can see it: [`docs/decisions/record-history.md`](docs/decisions/record-history.md).

@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpArticleLink } from "@/components/help/help-article-link";
 import WorkflowsLoading from "./loading";
 import { useState } from "react";
 import { useFetch } from "@/hooks/use-fetch";
@@ -272,7 +273,14 @@ export default function WorkflowsPage() {
       <PageContainer>
         <PageHeader
           title="Approval Workflows"
-          description="Define reusable approval sequences with ordered steps, modes, and deadlines"
+          description={
+            <>
+              Define reusable approval sequences with ordered steps, modes, and deadlines.{" "}
+              <HelpArticleLink article="changes-and-approvals/approval-workflows">
+                How workflows decide
+              </HelpArticleLink>
+            </>
+          }
         />
         <Card>
           <EmptyState
@@ -294,7 +302,14 @@ export default function WorkflowsPage() {
     <PageContainer>
       <PageHeader
         title="Approval Workflows"
-        description="Define reusable approval sequences with ordered steps, modes, and deadlines"
+        description={
+          <>
+            Define reusable approval sequences with ordered steps, modes, and deadlines.{" "}
+            <HelpArticleLink article="changes-and-approvals/approval-workflows">
+              How workflows decide
+            </HelpArticleLink>
+          </>
+        }
         actions={
           <>
             <Button size="sm" onClick={() => setShowCreate(true)}>

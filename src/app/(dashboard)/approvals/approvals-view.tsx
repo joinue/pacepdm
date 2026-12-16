@@ -1,5 +1,6 @@
 "use client";
 
+import { HelpArticleLink } from "@/components/help/help-article-link";
 import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -331,7 +332,14 @@ export function ApprovalsView() {
     <PageContainer>
       <PageHeader
         title="Approvals"
-        description="Review pending approvals and track your requests"
+        description={
+          <>
+            Review pending approvals and track your requests.{" "}
+            <HelpArticleLink article="changes-and-approvals/approve-or-reject">
+              What each decision does
+            </HelpArticleLink>
+          </>
+        }
       />
 
       {/* Tabs */}
