@@ -460,3 +460,50 @@ describe("FileDetailPanel — the released version", () => {
     expect(screen.getAllByText("Released", { selector: "[data-slot='badge']" })).toHaveLength(1);
   });
 });
+
+/**
+ * A file opened by a link (`/vault?fileId=…`, from an approval, a search or a
+ * part) is usually not in the folder the vault is listing. The page used to
+ * find the file for these three actions in that listing, so the menu items
+ * were there and did nothing. The panel hands over the file it loaded.
+ */
+describe("FileDetailPanel — actions on a file opened from outside its folder", () => {
+  const actions = { onChangeState: vi.fn(), onRename: vi.fn(), onDelete: vi.fn() };
+
+  async function openMenu() {
+    server.file = fileRow({ lifecycleId: "lc-1" });
+    render(
+      <FileDetailPanel
+        fileId="f1"
+        metadataFields={metadataFields}
+        onClose={vi.fn()}
+        onRefresh={onRefresh}
+        userId="u1"
+        {...actions}
+      />
+    );
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("button", { name: "Actions for bracket.sldprt" }));
+    return user;
+  }
+
+  const theFile = { id: "f1", name: "bracket.sldprt", lifecycleId: "lc-1" };
+
+  it("hands Change State the file and its lifecycle", async () => {
+    const user = await openMenu();
+    await user.click(await screen.findByRole("menuitem", { name: /Change State/ }));
+    expect(actions.onChangeState).toHaveBeenCalledWith(theFile);
+  });
+
+  it("hands Rename the file", async () => {
+    const user = await openMenu();
+    await user.click(await screen.findByRole("menuitem", { name: /Rename/ }));
+    expect(actions.onRename).toHaveBeenCalledWith(theFile);
+  });
+
+  it("hands Delete the file", async () => {
+    const user = await openMenu();
+    await user.click(await screen.findByRole("menuitem", { name: /Delete/ }));
+    expect(actions.onDelete).toHaveBeenCalledWith(theFile);
+  });
+});

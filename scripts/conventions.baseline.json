@@ -5,9 +5,6 @@
   "src/app/(auth)/login/page.tsx": {
     "raw-fetch": 2
   },
-  "src/app/(dashboard)/parts/components/file-preview-dialog.tsx": {
-    "raw-fetch": 2
-  },
   "src/app/(dashboard)/parts/components/part-form-dialog.tsx": {
     "raw-fetch": 2
   },
@@ -33,9 +30,6 @@
   },
   "src/app/api/approval-groups/route.ts": {
     "unwrapped-route": 6
-  },
-  "src/app/api/approvals/requests/route.ts": {
-    "unwrapped-route": 5
   },
   "src/app/api/auth/register/route.ts": {
     "raw-console": 1

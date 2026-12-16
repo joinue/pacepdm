@@ -423,6 +423,13 @@ interface MetadataFieldDef {
   isRequired: boolean;
 }
 
+/** What the panel hands its caller about the file it is showing. */
+export interface PanelFile {
+  id: string;
+  name: string;
+  lifecycleId: string | null;
+}
+
 interface FileDetail {
   id: string;
   name: string;
@@ -434,6 +441,7 @@ interface FileDetail {
   revision: string;
   isFrozen: boolean;
   lifecycleState: string;
+  lifecycleId?: string | null;
   isCheckedOut: boolean;
   checkedOutById: string | null;
   checkedOutBy: { fullName: string; email: string } | null;
@@ -499,14 +507,20 @@ export function FileDetailPanel({
    */
   onDirtyChange?: (dirty: boolean) => void;
   onCheckIn?: () => void;
-  onChangeState?: () => void;
+  /**
+   * These three are handed the file the panel loaded. The caller used to look
+   * it up in the folder listing on screen, so for a file opened by a link
+   * (`/vault?fileId=…`, from an approval or a search) from any other folder
+   * the lookup missed and the menu items did nothing.
+   */
+  onChangeState?: (file: PanelFile) => void;
   /**
    * Reopen this released file for its next revision. The page shows what that
    * will do and asks why (TransitionReasonDialog) before anything changes.
    */
   onStartRevision?: (file: { id: string; name: string }) => void;
-  onRename?: () => void;
-  onDelete?: () => void;
+  onRename?: (file: PanelFile) => void;
+  onDelete?: (file: PanelFile) => void;
   userId?: string;
   /** When true, shows an "Unlock" option for files checked out by others. */
   isAdmin?: boolean;
@@ -880,6 +894,11 @@ export function FileDetailPanel({
   // True when the file is checked out by a different user — disables editing
   // for properties, rename, change state, and linked parts (admins bypass).
   const lockedByOther = file.isCheckedOut && file.checkedOutById !== userId;
+  const panelFile: PanelFile = {
+    id: fileId,
+    name: file.name,
+    lifecycleId: file.lifecycleId ?? null,
+  };
   const editDisabled = file.isFrozen || lockedByOther;
 
   // Share is always available when SHARE_CREATE is granted; lifecycle
@@ -935,7 +954,7 @@ export function FileDetailPanel({
           </DropdownMenuItem>
         )}
         {onChangeState && (
-          <DropdownMenuItem onClick={onChangeState} disabled={lockedByOther}>
+          <DropdownMenuItem onClick={() => onChangeState(panelFile)} disabled={lockedByOther}>
             <ArrowRightLeft className="w-4 h-4 mr-2" />
             Change State
           </DropdownMenuItem>
@@ -944,13 +963,13 @@ export function FileDetailPanel({
           <DropdownMenuSeparator />
         )}
         {showRename && (
-          <DropdownMenuItem onClick={onRename} disabled={lockedByOther}>
+          <DropdownMenuItem onClick={() => onRename?.(panelFile)} disabled={lockedByOther}>
             <Pencil className="w-4 h-4 mr-2" />
             Rename
           </DropdownMenuItem>
         )}
         {showDelete && (
-          <DropdownMenuItem onClick={onDelete} className="text-destructive">
+          <DropdownMenuItem onClick={() => onDelete?.(panelFile)} className="text-destructive">
             <Trash2 className="w-4 h-4 mr-2" />
             Delete
           </DropdownMenuItem>

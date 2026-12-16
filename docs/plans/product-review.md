@@ -1,6 +1,6 @@
 # Product review — what a first-time team hits, and what to fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q and R done, and H1; Stage C is next
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q and R done, H1, and C1 to C4; C5 is next
 
 <!-- plan-metrics
 released-version-readers: 13
@@ -589,27 +589,39 @@ Also here, because it needed this item:
 - The bulk route has no screen. Its new rules are covered by route tests only.
 - Not done: a way back from Obsolete. The confirmation says there is none.
 
-### C4. Approvers can open what they are approving — observed
+### ~~C4. Approvers can open what they are approving — observed~~ Done 2026-12-16
 
-**Today.** An approval card shows a title, "Transition … from In Review to
-Released", the requester, a date and three buttons. Nothing on it is a link,
-it shows no revision, and its chips "Approvers" and "Released" (the group and
-the signature label) read as statuses. The notification links to the Approvals
-list (read in code: `src/lib/approvals/start.ts`, near 277).
+Every approval request now carries its **subject**: the file or ECO it is
+about, as a link, with the revision and version under review
+(`src/lib/approval-subject.ts`). On the Approvals page the card's title is
+that link (`/vault?fileId=…` or `/ecos/{id}`), a file shows "Under review: Rev
+C (version 4)" with a Preview button that draws that exact version, and the
+approve / reject dialog names the file and revision again, opening it in a new
+tab so a typed comment is not lost. The chips read "Group: Approvers" and
+"Signs as: Released". "My Requests" and its detail dialog link the same way.
 
-**Build.**
+Things the next person should know:
 
-- The card's title links to the record: a file at `/vault?fileId=…`, an ECO at
-  `/ecos/{id}`. Show "Rev A · version 2" for a file, with a preview. The same
-  on "My Requests" and in the approve dialog.
-- Label the chips: "Group: Approvers", "Signs as: Released".
-- Opening a file by a bare `?fileId=` is reported to leave Change State, Rename
-  and Delete dead unless the file is in the vault root (read in code:
-  `src/components/vault/vault-browser.tsx`, near 147–193). Check, and fix it
-  here if true, since this item adds another such link.
-
-**Done when.** From the Approvals page, one click opens the exact file version
-or ECO under review.
+- **The version under review is the file's current version, and that is
+  sound only while the request is open.** A file with a pending approval
+  cannot be checked out, so nothing newer can land. Once a request is closed
+  the file may have been revised, so "My Requests" shows the revision only on
+  a pending or rework request. An exact record of what a closed request
+  reviewed would need the version stored on `approval_requests`; nothing asks
+  for it yet.
+- **No link when there is nothing to open.** A file in a folder the approver
+  cannot see, or a deleted record, leaves the title as text. The request is
+  still theirs to decide; the folder ACL is not widened by being asked.
+- **The bare `?fileId=` report was true, and wider than "the vault root".**
+  Change State, Rename and Delete looked the file up in the folder listing on
+  screen, so they did nothing for any file opened by link from another
+  folder. The panel now hands those actions the file it loaded.
+- `approvals/requests` was the last hand-rolled route in this domain; it is on
+  `withTenant` now, with its first tests. The inline preview moved to
+  `src/components/vault/file-preview-inline.tsx`, shared by the part sheet and
+  the approval card.
+- The notification still links to the Approvals list, on purpose: that is
+  where the decision is made, and the file is now one click from there.
 
 ### C5. Releasing is called releasing — observed
 

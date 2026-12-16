@@ -44,6 +44,14 @@ import { useRealtimeEchoGuard } from "@/hooks/use-realtime-echo-guard";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { ApprovalListSkeleton } from "./list-skeleton";
+import type { ApprovalSubject } from "@/lib/approval-subject";
+import { revisionAndVersion } from "@/lib/revision-label";
+import {
+  FileUnderReview,
+  FileUnderReviewDialog,
+  RequestTitle,
+  type FileSubject,
+} from "./components/request-subject";
 
 // --- Types ---
 
@@ -66,6 +74,8 @@ interface PendingDecision {
     createdAt: string;
     currentStepOrder: number;
     requestedBy: { fullName: string; email: string };
+    /** The file or ECO this is about; null when there is nothing to open. */
+    subject?: ApprovalSubject | null;
   };
 }
 
@@ -79,6 +89,7 @@ interface MyRequest {
   updatedAt: string;
   completedAt: string | null;
   workflow: { name: string } | null;
+  subject?: ApprovalSubject | null;
   decisions: {
     id: string;
     status: string;
@@ -99,6 +110,7 @@ interface RequestDetail {
   completedAt: string | null;
   requestedBy: { fullName: string; email: string };
   workflow: { name: string } | null;
+  subject?: ApprovalSubject | null;
   decisions: {
     id: string;
     status: string;
@@ -158,6 +170,9 @@ export function ApprovalsView() {
   // Request detail view
   const [viewRequest, setViewRequest] = useState<RequestDetail | null>(null);
   const [loadingDetail, setLoadingDetail] = useState(false);
+
+  // The file version a card is about, opened for a look before deciding.
+  const [previewFile, setPreviewFile] = useState<FileSubject | null>(null);
 
   // Both lists come through `useFetch`, so a refresh aborts the one before
   // it. The hand-written version only aborted on unmount: with realtime
@@ -396,11 +411,13 @@ export function ApprovalsView() {
                       <div className="flex items-center gap-2 mb-1 flex-wrap">
                         <Badge variant="outline" className="text-xs shrink-0">
                           <Shield className="w-3 h-3 mr-1" />
-                          {decision.group.name}
+                          Group: {decision.group.name}
                         </Badge>
+                        {/* Labelled: bare, "Approvers" and "Released" read as
+                            the request's status, not who signs and as what. */}
                         {decision.signatureLabel && (
                           <Badge variant="secondary" className="text-xs shrink-0">
-                            {decision.signatureLabel}
+                            Signs as: {decision.signatureLabel}
                           </Badge>
                         )}
                         {decision.approvalMode && decision.approvalMode !== "ANY" && (
@@ -427,12 +444,21 @@ export function ApprovalsView() {
                           </Badge>
                         )}
                       </div>
-                      <h3 className="font-medium">{decision.request.title}</h3>
+                      <h3 className="font-medium">
+                        <RequestTitle
+                          title={decision.request.title}
+                          subject={decision.request.subject}
+                        />
+                      </h3>
                       {decision.request.description && (
-                        <p className="text-sm text-muted-foreground mt-0.5">
+                        <p className="text-sm text-muted-foreground mt-0.5 whitespace-pre-line">
                           {decision.request.description}
                         </p>
                       )}
+                      <FileUnderReview
+                        subject={decision.request.subject}
+                        onPreview={setPreviewFile}
+                      />
                       <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
                         <span>Requested by {decision.request.requestedBy.fullName}</span>
                         <span>&middot;</span>
@@ -521,7 +547,15 @@ export function ApprovalsView() {
                           </span>
                         )}
                       </div>
-                      <h3 className="font-medium">{req.title}</h3>
+                      <h3 className="font-medium">
+                        <RequestTitle title={req.title} subject={req.subject} />
+                      </h3>
+                      {/* Only while it is open: afterwards the file may have
+                          moved on, and its current revision is not what was
+                          reviewed. */}
+                      {(req.status === "PENDING" || req.status === "REWORK") && (
+                        <FileUnderReview subject={req.subject} onPreview={setPreviewFile} />
+                      )}
                       <div className="flex items-center gap-3 mt-1.5 text-xs text-muted-foreground">
                         <FormattedDate date={req.createdAt} variant="date" />
                         {totalSteps > 0 && (
@@ -628,6 +662,32 @@ export function ApprovalsView() {
                   : "Provide a reason for rejection."}
             </DialogDescription>
           </DialogHeader>
+          {actionTarget?.decision.request.subject && (
+            <p className="text-sm">
+              <span className="text-muted-foreground">You are deciding on </span>
+              <span className="font-medium">
+                <RequestTitle
+                  title={
+                    actionTarget.decision.request.subject.kind === "file"
+                      ? actionTarget.decision.request.subject.name
+                      : actionTarget.decision.request.subject.ecoNumber
+                  }
+                  subject={actionTarget.decision.request.subject}
+                  newTab
+                />
+              </span>
+              {actionTarget.decision.request.subject.kind === "file" && (
+                <span>
+                  {", "}
+                  {revisionAndVersion(
+                    actionTarget.decision.request.subject.revision,
+                    actionTarget.decision.request.subject.version
+                  )}
+                </span>
+              )}
+              .
+            </p>
+          )}
           <div className="py-4">
             <MentionInput
               value={comment}
@@ -695,7 +755,9 @@ export function ApprovalsView() {
             viewRequest && (
               <>
                 <DialogHeader>
-                  <DialogTitle>{viewRequest.title}</DialogTitle>
+                  <DialogTitle>
+                    <RequestTitle title={viewRequest.title} subject={viewRequest.subject} />
+                  </DialogTitle>
                   <DialogDescription>
                     {viewRequest.workflow
                       ? `Workflow: ${viewRequest.workflow.name}`
@@ -794,6 +856,8 @@ export function ApprovalsView() {
           )}
         </DialogContent>
       </Dialog>
+
+      <FileUnderReviewDialog file={previewFile} onClose={() => setPreviewFile(null)} />
     </PageContainer>
   );
 }

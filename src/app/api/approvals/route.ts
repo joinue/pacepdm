@@ -1,5 +1,6 @@
 import { withTenant } from "@/lib/api-route";
 import { selectAllIn } from "@/lib/paged-query";
+import { loadApprovalSubjects, withSubject, type SubjectRef } from "@/lib/approval-subject";
 
 /**
  * Pending approvals assigned to the current user.
@@ -8,6 +9,10 @@ import { selectAllIn } from "@/lib/paged-query";
  * a user only belongs to groups in their own tenant, so the `groupIds` derived
  * below cannot reach another tenant's decisions. Both tables are child tables
  * with no tenantId of their own.
+ *
+ * Each request carries its `subject`: the file or ECO it is about, as a link,
+ * with the revision and version under review (lib/approval-subject.ts). The
+ * card used to be a title and three buttons, with nothing to open.
  */
 export const GET = withTenant({}, async ({ db, tenantUser }) => {
   // lint-conventions-allow: child-table-direct-query — filtered by the caller's
@@ -47,7 +52,15 @@ export const GET = withTenant({}, async ({ db, tenantUser }) => {
   );
 
   // Only surface decisions whose parent request is still open.
-  return decisions.filter(
-    (d: { request?: { status?: string } }) => d.request?.status === "PENDING"
+  type Inbox = Record<string, unknown> & { request: SubjectRef & { status?: string } };
+  const open = (
+    decisions as Array<Record<string, unknown> & { request?: Inbox["request"] }>
+  ).filter((d): d is Inbox => d.request?.status === "PENDING");
+
+  const subjects = await loadApprovalSubjects(
+    db,
+    tenantUser,
+    open.map((d) => d.request)
   );
+  return open.map((d) => ({ ...d, request: withSubject(d.request, subjects) }));
 });

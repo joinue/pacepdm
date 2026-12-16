@@ -4,9 +4,9 @@
 
 <!-- plan-metrics
 routes-total: 162
-routes-wrapped: 142
-unwrapped-route: 102
-raw-fetch: 22
+routes-wrapped: 143
+unwrapped-route: 97
+raw-fetch: 20
 generic-error-toast: 2
 swallowed-error: 5
 token-violations: 6
@@ -177,7 +177,7 @@ Makes tenant isolation correct by construction rather than by review. Note the r
 node scripts/lint-conventions.mjs --list unwrapped-route
 ```
 
-Remaining (2026-12-16): 18 route files, listed below. Run the `--list` command above rather than trusting this line; it drifts.
+Remaining (2026-12-16): 17 route files, listed below. Run the `--list` command above rather than trusting this line; it drifts.
 
 **`folders` is done (2026-12-15)** — all five files, converted while fixing the
 listing's contents counts (a folder organised into subfolders read "0 files").
@@ -198,13 +198,12 @@ items route's idempotency key and cleared the cost copies. One thing learned:
 the converted routes validate `bomId` as a UUID, so a test fixture with an id
 like `"bom-1"` now gets a 400 before the route runs. Give fixtures real UUIDs.
 
-**The last 18 (2026-12-16), ready to convert.** `approvals/[decisionId]`,
-`auth/sso/resolve` (now `withPublicRoute`) and `lifecycle/transitions` are
-converted. These are left:
+**The last 17 (2026-12-16), ready to convert.** `approvals/[decisionId]`,
+`approvals/requests`, `auth/sso/resolve` (now `withPublicRoute`) and
+`lifecycle/transitions` are converted. These are left:
 
 - `admin/sso/route.ts`, `admin/sso/[id]/route.ts`, `admin/sso/[id]/activate`, `admin/sso/[id]/verify`
 - `approval-groups/route.ts`, `approval-groups/[groupId]/route.ts`, `approval-groups/[groupId]/members`
-- `approvals/requests`
 - `lifecycle/route.ts`, `lifecycle/[lifecycleId]/route.ts`, `lifecycle/[lifecycleId]/states`, `lifecycle/[lifecycleId]/transitions`
 - `tenants/route.ts` (tenant creation: it runs before a tenant exists, so it may belong on `withPublicRoute`, as login does)
 - `users/[userId]/route.ts` (assigns roles, so it must keep its `permissionsExceedingActor` check)
@@ -213,7 +212,7 @@ converted. These are left:
 They waited on one change, now in (722e57b): the wrapper's error handling
 (a 500 shows a fixed sentence and a reference, a Postgres error a request
 can cause maps to 409 or 400, and `serverError` keeps a sentence a person
-needs). These 18 use the wrapper's handler through `errorResponse` in their
+needs). These 17 use the wrapper's handler through `errorResponse` in their
 own catch blocks for now; each block disappears as its route moves onto
 `withTenant`, which answers errors the same way. Watch for
 `throw new Error("…")` with a sentence meant for a person: under the new

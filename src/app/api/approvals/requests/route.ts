@@ -1,33 +1,31 @@
-import { errorResponse } from "@/lib/api-route";
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser } from "@/lib/auth";
+import { withTenant, badRequest, notFound } from "@/lib/api-route";
 import { recallRequest, resubmitAfterRework, getRequestTimeline } from "@/lib/approval-engine";
-import { requireFileAccess } from "@/lib/folder-access-guards";
-import { z, parseBody, nonEmptyString } from "@/lib/validation";
+import { loadApprovalSubjects, withSubject, type SubjectRef } from "@/lib/approval-subject";
+import { loadFile } from "@/lib/folder-access-guards";
+import { z, nonEmptyString } from "@/lib/validation";
+
+const QuerySchema = z.object({ requestId: z.string().max(100).optional() });
 
 const RequestActionSchema = z.object({
   requestId: nonEmptyString,
   action: z.enum(["recall", "resubmit"]),
 });
 
-// Get my approval requests (as requester) + timeline for a specific request
-export async function GET(request: NextRequest) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const db = getServiceClient();
-    const { searchParams } = new URL(request.url);
-    const requestId = searchParams.get("requestId");
-
-    if (requestId) {
-      // Fetch the request first so we can authorize before exposing the
-      // timeline and decisions (which may include reviewer comments and
-      // rework reasons that aren't safe to leak tenant-wide).
-      const { data: req } = await db
-        .from("approval_requests")
-        .select(
-          `
+/**
+ * GET /api/approvals/requests: the requests the caller raised, newest first.
+ * With `?requestId=`, one request with its decisions and timeline.
+ *
+ * Each carries its `subject`: the file or ECO it is about, as a link
+ * (lib/approval-subject.ts).
+ */
+export const GET = withTenant({ query: QuerySchema }, async ({ db, tenantUser, query }) => {
+  if (query.requestId) {
+    // The request first, so the caller is authorized before the timeline and
+    // decisions (reviewer comments, rework reasons) are read.
+    const { data: req } = await db
+      .from("approval_requests")
+      .select(
+        `
         *,
         requestedBy:tenant_users!approval_requests_requestedById_fkey(fullName, email),
         decisions:approval_decisions(
@@ -38,91 +36,63 @@ export async function GET(request: NextRequest) {
         ),
         workflow:approval_workflows!approval_requests_workflowId_fkey(name)
       `
-        )
-        .eq("id", requestId)
-        .eq("tenantId", tenantUser.tenantId)
-        .single();
+      )
+      .eq("id", query.requestId)
+      .maybeSingle();
+    if (!req) throw notFound("Request not found");
 
-      if (!req) return NextResponse.json({ error: "Request not found" }, { status: 404 });
-
-      // Visibility tracks the underlying entity. For file-transition
-      // requests, gate on folder ACL view access — a user who can't see
-      // the file shouldn't see who's reviewing it. For ECOs, tenant
-      // membership is enough (ECOs are tenant-wide change records and
-      // the audit trail is expected to be readable across engineering).
-      // The requester always sees their own request.
-      const isOwnRequest = req.requestedById === tenantUser.id;
-      if (!isOwnRequest && req.entityType === "file") {
-        const { data: file } = await db
-          .from("files")
-          .select("folderId")
-          .eq("id", req.entityId)
-          .eq("tenantId", tenantUser.tenantId)
-          .is("deletedAt", null)
-          .single();
-        if (!file) {
-          return NextResponse.json({ error: "Request not found" }, { status: 404 });
-        }
-        const access = await requireFileAccess(tenantUser, file, "view");
-        if (!access.ok) return access.response;
+    // Visibility tracks the record. A file request is gated on the folder:
+    // someone who cannot see the file does not see who is reviewing it, and
+    // gets the same 404 as for an unknown id. An ECO is a workspace-wide
+    // change record, so membership is enough. The requester always sees
+    // their own request.
+    const isOwnRequest = req.requestedById === tenantUser.id;
+    if (!isOwnRequest && req.entityType === "file") {
+      try {
+        await loadFile(db, tenantUser, req.entityId, "view", "id, folderId, deletedAt");
+      } catch {
+        throw notFound("Request not found");
       }
-
-      const timeline = await getRequestTimeline(requestId);
-      return NextResponse.json({ ...req, timeline });
     }
 
-    // Get all my requests (submitted by me)
-    const { data: myRequests } = await db
-      .from("approval_requests")
-      .select(
-        `
+    const [timeline, subjects] = await Promise.all([
+      getRequestTimeline(query.requestId),
+      loadApprovalSubjects(db, tenantUser, [req as SubjectRef]),
+    ]);
+    return { ...withSubject(req as SubjectRef & Record<string, unknown>, subjects), timeline };
+  }
+
+  const { data: myRequests } = await db
+    .from("approval_requests")
+    .select(
+      `
         id, type, entityType, entityId, title, status, currentStepOrder, createdAt, updatedAt, completedAt,
         workflow:approval_workflows!approval_requests_workflowId_fkey(name),
         decisions:approval_decisions(id, status, signatureLabel, group:approval_groups!approval_decisions_groupId_fkey(name))
       `
-      )
-      .eq("tenantId", tenantUser.tenantId)
-      .eq("requestedById", tenantUser.id)
-      .order("createdAt", { ascending: false })
-      .limit(50);
+    )
+    .eq("requestedById", tenantUser.id)
+    .order("createdAt", { ascending: false })
+    .limit(50);
 
-    return NextResponse.json(myRequests || []);
-  } catch (err) {
-    return errorResponse(err, "Failed to fetch requests");
-  }
-}
+  const requests = (myRequests ?? []) as Array<SubjectRef & Record<string, unknown>>;
+  const subjects = await loadApprovalSubjects(db, tenantUser, requests);
+  return requests.map((r) => withSubject(r, subjects));
+});
 
-// Recall or resubmit a request
-export async function POST(request: NextRequest) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-
-    const parsed = await parseBody(request, RequestActionSchema);
-    if (!parsed.ok) return parsed.response;
-    const { requestId, action } = parsed.data;
-
-    if (action === "recall") {
-      const result = await recallRequest({
-        requestId,
-        tenantId: tenantUser.tenantId,
-        userId: tenantUser.id,
-        userFullName: tenantUser.fullName,
-      });
-      if ("error" in result) return NextResponse.json({ error: result.error }, { status: 400 });
-      return NextResponse.json(result);
-    }
-
-    // resubmit (the only other allowed value via the enum)
-    const result = await resubmitAfterRework({
-      requestId,
-      tenantId: tenantUser.tenantId,
-      userId: tenantUser.id,
-      userFullName: tenantUser.fullName,
-    });
-    if ("error" in result) return NextResponse.json({ error: result.error }, { status: 400 });
-    return NextResponse.json(result);
-  } catch (err) {
-    return errorResponse(err, "Failed to process request");
-  }
-}
+/**
+ * POST /api/approvals/requests: recall a request, or resubmit one sent back
+ * for rework. The engine checks that the caller is the requester.
+ */
+export const POST = withTenant({ body: RequestActionSchema }, async ({ tenantUser, body }) => {
+  const args = {
+    requestId: body.requestId,
+    tenantId: tenantUser.tenantId,
+    userId: tenantUser.id,
+    userFullName: tenantUser.fullName ?? tenantUser.email ?? "Unknown user",
+  };
+  const result =
+    body.action === "recall" ? await recallRequest(args) : await resubmitAfterRework(args);
+  if ("error" in result) throw badRequest(String(result.error));
+  return result;
+});

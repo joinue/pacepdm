@@ -16,7 +16,7 @@ import { toast } from "sonner";
 import { Upload } from "lucide-react";
 import { CreateFolderDialog } from "./create-folder-dialog";
 import { UploadFileDialog } from "./upload-file-dialog";
-import { FileDetailPanel } from "./file-detail-panel";
+import { FileDetailPanel, type PanelFile } from "./file-detail-panel";
 import { CheckInDialog } from "./checkin-dialog";
 import { VaultToolbar } from "./vault-toolbar";
 import { VaultFileList } from "./vault-file-list";
@@ -144,8 +144,6 @@ export function VaultBrowser({
     [vault]
   );
 
-  const selectedFileData = vault.files.find((f) => f.id === vault.selectedFile);
-
   // Pass undefined for actions the user can't perform — the detail panel
   // already hides menu items when their callbacks are missing. Server still
   // enforces permissions; this is purely UX.
@@ -162,42 +160,25 @@ export function VaultBrowser({
         onCheckIn: can(PERMISSIONS.FILE_CHECKIN)
           ? () => vault.setCheckInFileId(vault.selectedFile!)
           : undefined,
+        // Each of these acts on the file the panel hands back, not on a row
+        // looked up in the folder on screen: a file opened by a link
+        // (`/vault?fileId=…`) is usually not in that folder, and the lookup
+        // left Change State, Rename and Delete doing nothing.
         onChangeState: can(PERMISSIONS.FILE_TRANSITION)
-          ? () => {
-              if (selectedFileData)
-                vault.openTransitionDialog(
-                  selectedFileData.id,
-                  selectedFileData.name,
-                  selectedFileData.lifecycleId ?? null
-                );
-            }
+          ? (file: PanelFile) => vault.openTransitionDialog(file.id, file.name, file.lifecycleId)
           : undefined,
-        // Needs only the file's id and name, which the panel has, so it works
-        // for a file opened by a link from outside the folder on screen.
         onStartRevision: can(PERMISSIONS.FILE_TRANSITION)
           ? (file: { id: string; name: string }) => vault.startRevision(file.id, file.name)
           : undefined,
         onRename: can(PERMISSIONS.FILE_EDIT)
-          ? () => {
-              if (selectedFileData) {
-                vault.setRenameTarget({
-                  id: selectedFileData.id,
-                  name: selectedFileData.name,
-                  type: "file",
-                });
-                vault.setNewName(selectedFileData.name);
-              }
+          ? (file: PanelFile) => {
+              vault.setRenameTarget({ id: file.id, name: file.name, type: "file" });
+              vault.setNewName(file.name);
             }
           : undefined,
         onDelete: can(PERMISSIONS.FILE_DELETE)
-          ? () => {
-              if (selectedFileData)
-                vault.setDeleteTarget({
-                  id: selectedFileData.id,
-                  name: selectedFileData.name,
-                  type: "file",
-                });
-            }
+          ? (file: PanelFile) =>
+              vault.setDeleteTarget({ id: file.id, name: file.name, type: "file" })
           : undefined,
         isAdmin: can("admin.settings") || can("*"),
         onDirtyChange: setPanelDirty,

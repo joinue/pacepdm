@@ -206,3 +206,109 @@ describe("ApprovalsView — ECOs decided on the ECO itself", () => {
     expect(await screen.findByText("All caught up")).toBeInTheDocument();
   });
 });
+
+/**
+ * A card was a title and three buttons: nothing on it opened the drawing, and
+ * it did not say which revision was being approved. Its two chips, the group
+ * and the signature label, read as statuses ("Approvers", "Released").
+ */
+describe("ApprovalsView — what is being approved", () => {
+  const fileSubject = {
+    kind: "file",
+    id: "file-1",
+    href: "/vault?fileId=file-1",
+    name: "bracket.sldprt",
+    revision: "R2",
+    version: 3,
+  };
+  const withSubject = (subject: unknown) => ({
+    ...pendingDecision,
+    request: { ...pendingDecision.request, subject },
+  });
+  const queueOf = (decision: unknown) =>
+    fetchJson.mockImplementation((url: string) =>
+      Promise.resolve(url === "/api/approvals" ? [decision] : [])
+    );
+
+  it("links the title to the file and says which revision and version is under review", async () => {
+    queueOf(withSubject(fileSubject));
+    render(<ApprovalsView />);
+
+    const link = await screen.findByRole("link", { name: "Release: bracket.sldprt" });
+    expect(link).toHaveAttribute("href", "/vault?fileId=file-1");
+    expect(screen.getByText("Rev R2 (version 3)")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /Preview/ })).toBeInTheDocument();
+  });
+
+  it("links an ECO request to the ECO, with no file version to show", async () => {
+    queueOf(withSubject({ kind: "eco", id: "eco-9", href: "/ecos/eco-9", ecoNumber: "ECO-0009" }));
+    render(<ApprovalsView />);
+
+    const link = await screen.findByRole("link", { name: "Release: bracket.sldprt" });
+    expect(link).toHaveAttribute("href", "/ecos/eco-9");
+    expect(screen.queryByText(/Under review/)).not.toBeInTheDocument();
+  });
+
+  it("leaves the title as text when there is nothing the approver can open", async () => {
+    queueOf(withSubject(null));
+    render(<ApprovalsView />);
+
+    expect(await screen.findByText("Release: bracket.sldprt")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Release: bracket.sldprt" })).toBeNull();
+  });
+
+  it("labels the group and the signature, so neither reads as a status", async () => {
+    queueOf(withSubject(fileSubject));
+    render(<ApprovalsView />);
+
+    expect(await screen.findByText("Group: Engineering")).toBeInTheDocument();
+    expect(screen.getByText("Signs as: Release sign-off")).toBeInTheDocument();
+  });
+
+  it("names the file and its revision again in the dialog where the decision is made", async () => {
+    const user = userEvent.setup();
+    queueOf(withSubject(fileSubject));
+    render(<ApprovalsView />);
+
+    await user.click(await screen.findByRole("button", { name: /Approve/ }));
+    const dialog = await screen.findByRole("dialog");
+    const link = within(dialog).getByRole("link", { name: "bracket.sldprt" });
+    expect(link).toHaveAttribute("href", "/vault?fileId=file-1");
+    // Beside the dialog, not instead of it: a typed comment is not lost.
+    expect(link).toHaveAttribute("target", "_blank");
+    expect(dialog).toHaveTextContent("Rev R2 (version 3)");
+  });
+
+  it("shows the version on a request of mine only while it is open", async () => {
+    const user = userEvent.setup();
+    const mine = (id: string, status: string) => ({
+      id,
+      title: `Release: ${id}.pdf`,
+      status,
+      entityType: "file",
+      currentStepOrder: 1,
+      createdAt: "2026-09-10T12:00:00.000Z",
+      updatedAt: "2026-09-10T12:00:00.000Z",
+      completedAt: null,
+      workflow: null,
+      decisions: [],
+      subject: { ...fileSubject, id, href: `/vault?fileId=${id}` },
+    });
+    fetchJson.mockImplementation((url: string) =>
+      Promise.resolve(
+        url === "/api/approvals/requests" ? [mine("open", "PENDING"), mine("done", "APPROVED")] : []
+      )
+    );
+    render(<ApprovalsView />);
+    await user.click(await screen.findByRole("button", { name: "My Requests" }));
+
+    expect(await screen.findByRole("link", { name: "Release: open.pdf" })).toHaveAttribute(
+      "href",
+      "/vault?fileId=open"
+    );
+    expect(screen.getByRole("link", { name: "Release: done.pdf" })).toBeInTheDocument();
+    // The approved one may have been revised since: its current version is
+    // not what was reviewed, so it is not claimed.
+    expect(screen.getAllByText("Rev R2 (version 3)")).toHaveLength(1);
+  });
+});
