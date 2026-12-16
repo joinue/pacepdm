@@ -1,6 +1,7 @@
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
+import { ReminderPauseSkeleton } from "./reminder-pause-skeleton";
 
 /** A card's title and description, as every profile card opens. */
 function CardHeadSkeleton() {
@@ -39,8 +40,8 @@ export function EmailPrefsSkeleton({ rows }: { rows: number }) {
 }
 
 /**
- * The profile page's four cards: picture, account details, email
- * notifications, change password. The route's `loading.tsx` used to draw one
+ * The profile page's cards: picture, account details, email notifications,
+ * project board reminders (for those who see the board), change password. The route's `loading.tsx` used to draw one
  * generic form card.
  */
 export function ProfileCardsSkeleton({ prefRows }: { prefRows: number }) {
@@ -75,6 +76,7 @@ export function ProfileCardsSkeleton({ prefRows }: { prefRows: number }) {
           <EmailPrefsSkeleton rows={prefRows} />
         </CardContent>
       </Card>
+      <ReminderPauseSkeleton />
       <Card>
         <CardHeadSkeleton />
         <CardContent className="space-y-4">

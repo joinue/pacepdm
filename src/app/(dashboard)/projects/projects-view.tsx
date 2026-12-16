@@ -266,7 +266,7 @@ export function ProjectsView({
           }
         />
       ) : loading && !data && hasProjects ? (
-        <BoardSkeleton columns={Math.min(lines.length, 5)} />
+        <BoardSkeleton />
       ) : shownLines.length === 0 ? (
         <EmptyState
           icon={SquareKanban}

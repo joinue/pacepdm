@@ -271,7 +271,7 @@ export function VendorsView() {
         </Card>
       ) : (
         <div className={cn("transition-opacity duration-150", loading && "opacity-60")}>
-          <Card>
+          <div className="overflow-x-auto rounded-card bg-card shadow-soft">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -348,7 +348,7 @@ export function VendorsView() {
                 ))}
               </TableBody>
             </Table>
-          </Card>
+          </div>
         </div>
       )}
 

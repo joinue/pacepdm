@@ -19,6 +19,7 @@ import { fetchJson, errorMessage } from "@/lib/api-client";
 import { NOTIFICATION_TYPE_INFO } from "@/lib/notification-types";
 import { PERMISSIONS } from "@/lib/permissions";
 import { REMINDER_PAUSE_DAYS_MAX } from "@/lib/projects";
+import { PauseFormSkeleton } from "./reminder-pause-skeleton";
 
 export const REMINDERS_URL = "/api/profile/reminders";
 
@@ -105,7 +106,7 @@ export function ReminderPauseCard() {
       </CardHeader>
       <CardContent className="space-y-4">
         {loading && !data ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <PauseFormSkeleton />
         ) : error ? (
           <p className="text-sm text-destructive">{errorMessage(error)}</p>
         ) : data ? (

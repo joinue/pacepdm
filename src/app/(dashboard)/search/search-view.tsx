@@ -121,6 +121,10 @@ export function SearchView() {
     isSearchable({ q: initialQuery, type: initialType })
   );
   const [searched, setSearched] = useState(false);
+  // Whether a search has come back since the box was last cleared. Until
+  // then a search draws the skeleton; after it, the answer on screen stays up
+  // while the next one is out, even when that answer was "no results".
+  const [answered, setAnswered] = useState(false);
   const { data: savedSearchData, setData: setSavedSearchData } =
     useFetch<SavedSearch[]>(SAVED_SEARCHES_URL);
   const savedSearches = savedSearchData ?? [];
@@ -179,6 +183,7 @@ export function SearchView() {
         toast.error(errorMessage(err) || "Search failed");
       }
       setLoading(false);
+      setAnswered(true);
     },
     []
   );
@@ -243,6 +248,7 @@ export function SearchView() {
     setBoms([]);
     setFolders([]);
     setSearched(false);
+    setAnswered(false);
     setCategoryFilter("");
     setStateFilter("");
     inputRef.current?.focus();
@@ -310,7 +316,7 @@ export function SearchView() {
 
   const totalResults = files.length + ecos.length + parts.length + boms.length + folders.length;
   const hasActiveFilters = categoryFilter || stateFilter;
-  const firstLoad = loading && totalResults === 0;
+  const firstLoad = loading && !answered;
 
   return (
     <PageContainer>
@@ -567,7 +573,7 @@ export function SearchView() {
       )}
 
       {/* No results state */}
-      {searched && totalResults === 0 && !loading && (
+      {searched && totalResults === 0 && !firstLoad && (
         <EmptyState
           icon={SearchX}
           title="No results found"
