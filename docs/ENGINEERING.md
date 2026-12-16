@@ -117,7 +117,7 @@ If that stops being enough, `setErrorReporter` in [`../src/lib/log.ts`](../src/l
 | The "why" behind a rule              | [`decisions/`](decisions/)                                 |
 | What to work on next                 | [`plans/`](plans/)                                         |
 | What a PDM term means                | [`GLOSSARY.md`](GLOSSARY.md)                               |
-| Every UI primitive, previewed        | `/admin/kitchen-sink` (admin-gated)                        |
+| Every UI primitive, previewed        | `/admin/kitchen-sink` (dev only)                           |
 | The state machines                   | [`../src/lib/status-flows.ts`](../src/lib/status-flows.ts) |
 | What permissions exist               | [`../src/lib/permissions.ts`](../src/lib/permissions.ts)   |
 | Whether a migration is actually live | Introspect the database. Not the files.                    |

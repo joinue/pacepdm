@@ -2,15 +2,15 @@
 
 Start here.
 
-| You want                               | Read                                                  |
-| -------------------------------------- | ----------------------------------------------------- |
-| How to run the app                     | [`../README.md`](../README.md)                        |
-| The engineering tour (read this first) | [`ENGINEERING.md`](ENGINEERING.md)                    |
-| The rules, concisely                   | [`../AGENTS.md`](../AGENTS.md)                        |
-| The "why" behind a rule                | [`decisions/`](decisions/)                            |
-| What to work on next                   | [`plans/`](plans/)                                    |
-| What a PDM term means                  | [`GLOSSARY.md`](GLOSSARY.md)                          |
-| Every UI primitive, previewed          | `/admin/kitchen-sink` (admin-gated, dev + admin only) |
+| You want                               | Read                                          |
+| -------------------------------------- | --------------------------------------------- |
+| How to run the app                     | [`../README.md`](../README.md)                |
+| The engineering tour (read this first) | [`ENGINEERING.md`](ENGINEERING.md)            |
+| The rules, concisely                   | [`../AGENTS.md`](../AGENTS.md)                |
+| The "why" behind a rule                | [`decisions/`](decisions/)                    |
+| What to work on next                   | [`plans/`](plans/)                            |
+| What a PDM term means                  | [`GLOSSARY.md`](GLOSSARY.md)                  |
+| Every UI primitive, previewed          | `/admin/kitchen-sink` (dev only, admin-gated) |
 
 ## How these layers relate
 

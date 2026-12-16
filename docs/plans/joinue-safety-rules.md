@@ -6,7 +6,7 @@
 paged-read-files: 60
 raw-500-passthrough: 0
 gate-tests: 1
-agents-md-bytes: 17466
+agents-md-bytes: 17463
 baselined-swallowed-error: 5-->
 
 Joinue (`~/Documents/projects/joinue-2.0`) runs on the same stack (Next 16,

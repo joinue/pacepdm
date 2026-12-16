@@ -9,6 +9,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
 import { FolderOpen, Plus } from "@/components/icons";
+import { IconGallery } from "./icon-gallery";
 import { BOM_STATUS_FLOW, ECO_STATUS_FLOW } from "@/lib/status-flows";
 
 /**
@@ -18,7 +19,7 @@ import { BOM_STATUS_FLOW, ECO_STATUS_FLOW } from "@/lib/status-flows";
  * answer by looking, rather than by grepping and guessing. A component that is
  * hard to find gets rebuilt, and a rebuilt component is one that drifts.
  *
- * Admin-gated by the layout above. Add a section whenever you add a primitive.
+ * Development only, and admin-gated, by the layout above. Add a section whenever you add a primitive.
  */
 export const metadata = { title: "Kitchen sink" };
 
@@ -46,7 +47,7 @@ export default function KitchenSinkPage() {
       <PageHeader
         title="Kitchen sink"
         description="Every shared primitive, rendered. Compose these instead of re-rolling their class recipes."
-        badge={<Badge variant="outline">admin only</Badge>}
+        badge={<Badge variant="outline">development only</Badge>}
         actions={
           <Button variant="outline" render={<a href="/admin/settings">Back to settings</a>} />
         }
@@ -283,6 +284,15 @@ export default function KitchenSinkPage() {
           <Skeleton className="h-4 w-1/3" />
           <Skeleton className="h-4 w-2/3" />
           <Skeleton className="h-4 w-1/2" />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Icons</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <IconGallery />
         </CardContent>
       </Card>
 
