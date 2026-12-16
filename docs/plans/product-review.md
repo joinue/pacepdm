@@ -1,6 +1,6 @@
 # Product review — what a first-time team hits, and what to fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H, C and V done (the owner delegated the four revision decisions), and F1 to F4; F5 is the last item
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H, C and V done (the owner delegated the four revision decisions), and F: every item is struck
 
 <!-- plan-metrics
 released-version-readers: 13
@@ -953,16 +953,24 @@ follow `boms.fileId`, which nothing sets, so it never found a parent.
 - The walk goes up eight levels and ends a loop (two BOMs carrying each
   other) instead of following it round.
 
-### F5. Building a BOM by hand — picker observed, rest read in code
+### ~~F5. Building a BOM by hand — picker observed, rest read in code~~ Done 2026-12-16
 
-- The part picker shows each part's revision and state (observed missing).
-- "Add item" can add several lines without closing.
-- The BOM list has a search box.
-- The page's "Import" accepts only the QuickBooks build-list layout. An
-  ordinary spreadsheet gets "No BOM rows found…" with no pointer to the per-BOM
-  "Import CSV". Add the pointer, and give the per-BOM import a preview before
-  it writes. [`cad-erp-integration.md`](cad-erp-integration.md) owns import
-  depth; read it first.
+- **The part picker shows each part's revision and state** ("Rev B",
+  Released), so a WIP part is not put on a BOM unnoticed.
+- **"Add and add another"** keeps the Add item dialog open on the next item
+  number, with a fresh idempotency key so the second line is not taken for a
+  retry of the first.
+- **The BOM list has a search box.** Matches are shown flat, whatever level
+  of the tree they sit at.
+- **The page's Import says what it is for.** A file that is not a QuickBooks
+  build list now gets a message pointing at "Import CSV" on the BOM itself.
+- **The per-BOM import shows what it read before it writes:** item number,
+  part number, name, quantity and unit for the first 25 lines, the rows it
+  will skip and why, then "Import N lines". Checked on the test workspace
+  with a two-line file and cancelled: nothing was added.
+
+Import depth (column mapping, sub-assembly matching, encodings) was left to
+[`cad-erp-integration.md`](cad-erp-integration.md), which owns it.
 
 ---
 

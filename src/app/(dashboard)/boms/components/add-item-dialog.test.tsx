@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { AddItemDialog, unlinkableBoms } from "./add-item-dialog";
+import { AddItemDialog, unlinkableBoms, itemNumberAfter } from "./add-item-dialog";
 import type { BOM } from "../types";
 
 /**
@@ -130,6 +130,67 @@ describe("AddItemDialog — from library", () => {
     await user.type(screen.getByRole("combobox"), "SCR");
     await waitFor(() => expect(fetchJson).toHaveBeenCalled());
     expect(await screen.findByText(/no parts match/i)).toBeInTheDocument();
+  });
+});
+
+/**
+ * Building a BOM by hand meant one trip through this dialog per line, and the
+ * picker did not say which revision of a part it was offering, or whether it
+ * was released.
+ */
+describe("AddItemDialog — building a BOM by hand", () => {
+  it("shows each part's revision and state in the picker", async () => {
+    fetchJson.mockImplementation(async (url: string) =>
+      url.startsWith("/api/parts?q=")
+        ? { parts: [{ ...PART, revision: "R2", lifecycleState: "Released" }], total: 1 }
+        : { id: "item-new", itemNumber: "005", linkedBomId: null }
+    );
+    const user = userEvent.setup();
+    renderDialog();
+    await user.type(screen.getByRole("combobox"), "SCR");
+
+    const option = await screen.findByRole("option", { name: /SCR-M6/ });
+    expect(option).toHaveTextContent("Rev R2");
+    expect(option).toHaveTextContent("Released");
+  });
+
+  it("adds a line and stays open for the next one, on the next item number", async () => {
+    const user = userEvent.setup();
+    renderDialog({ initialItemNumber: "005" });
+    await pickLibraryPart(user);
+    await user.click(screen.getByRole("button", { name: "Add and add another" }));
+
+    await waitFor(() => expect(onAdded).toHaveBeenCalledTimes(1));
+    expect(onOpenChange).not.toHaveBeenCalledWith(false);
+    expect(field("Item #")).toHaveValue("006");
+    // The part is cleared, so the next line starts from the picker again.
+    expect(screen.getByRole("button", { name: /add item/i })).toBeDisabled();
+  });
+
+  it("does not take the second line for a retry of the first", async () => {
+    const user = userEvent.setup();
+    renderDialog({ initialItemNumber: "005" });
+    await pickLibraryPart(user);
+    await user.click(screen.getByRole("button", { name: "Add and add another" }));
+    await waitFor(() => expect(itemPosts()).toHaveLength(1));
+    await pickLibraryPart(user);
+    await user.click(screen.getByRole("button", { name: /add item/i }));
+    await waitFor(() => expect(itemPosts()).toHaveLength(2));
+
+    const key = (n: number) =>
+      (itemPosts()[n][1] as { headers: Record<string, string> }).headers["idempotency-key"];
+    expect(key(0)).not.toBe(key(1));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("itemNumberAfter", () => {
+  it("counts on, keeping the padding, and leaves anything else to the server", () => {
+    expect(itemNumberAfter("005")).toBe("006");
+    expect(itemNumberAfter("099")).toBe("100");
+    expect(itemNumberAfter("7")).toBe("8");
+    expect(itemNumberAfter("A-3")).toBe("");
+    expect(itemNumberAfter(null)).toBe("");
   });
 });
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusBadge } from "@/components/ui/status-badge";
 import { useEffect, useId, useRef, useState } from "react";
 import { Loader2, PartsIcon, Search } from "@/components/icons";
 import { Input } from "@/components/ui/input";
@@ -160,7 +161,23 @@ export function PartPicker({
                   </span>
                 )}
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate font-mono text-xs">{p.partNumber}</span>
+                  <span className="flex items-center gap-1.5">
+                    <span className="truncate font-mono text-xs">{p.partNumber}</span>
+                    {/* Which revision, and is it released: the two things to
+                        know before putting a part on a BOM. */}
+                    {p.revision && (
+                      <span className="shrink-0 font-mono text-3xs text-muted-foreground">
+                        Rev {p.revision}
+                      </span>
+                    )}
+                    {p.lifecycleState && (
+                      <StatusBadge
+                        status={p.lifecycleState}
+                        kind="lifecycle"
+                        className="shrink-0 px-1 py-0 text-4xs"
+                      />
+                    )}
+                  </span>
                   <span className="block truncate text-xs text-muted-foreground">{p.name}</span>
                 </span>
                 {cost !== null && (

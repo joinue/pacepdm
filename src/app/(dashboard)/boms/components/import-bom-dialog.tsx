@@ -113,7 +113,7 @@ export function ImportBomDialog({ open, onOpenChange, onImported }: ImportBomDia
     const parsed = parseBuildList(csvText);
     if (parsed.boms.length === 0) {
       setReadError(
-        "No BOM rows found. The first column of each row must be `BOM` or `Item` — this may not be a build list export."
+        "No BOM rows found. This import reads a QuickBooks build list, where the first column of each row is `BOM` or `Item`. For an ordinary spreadsheet of lines (part number, name, quantity), create or open the BOM and use Import CSV on it."
       );
       setPreview(null);
       return;

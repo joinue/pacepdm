@@ -76,6 +76,8 @@ import {
   describeSkippedRows,
   MAX_IMPORT_LINES,
   type BulkImportResult,
+  type ImportedBomLine,
+  type SkippedRow,
 } from "./bom-csv-import";
 import { PageContainer } from "@/components/ui/page-container";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -141,11 +143,26 @@ export function BomsView() {
   // The BOM tree, derived from `usedIn` — which the list endpoint computes
   // from `bom_items.linkedBomId`. The shape therefore follows the real
   // structure and cannot drift from it.
-  const tree = useMemo(() => buildBomTree(boms), [boms]);
+  // The list had no search: finding one BOM among a few dozen meant reading
+  // the tree. A search shows the matches flat, whatever level they sit at.
+  const [bomSearch, setBomSearch] = useState("");
+  const listedBoms = useMemo(() => {
+    const q = bomSearch.trim().toLowerCase();
+    if (!q) return boms;
+    return boms.filter((b) => `${b.name} ${b.revision ?? ""}`.toLowerCase().includes(q));
+  }, [boms, bomSearch]);
+  const tree = useMemo(() => buildBomTree(listedBoms), [listedBoms]);
   // Collapsed by default: one machine brings 25 sub-assemblies, and the
   // point of the tree is that you only open the branch you care about.
   const [expandedBoms, setExpandedBoms] = useState<Set<string>>(new Set());
   const [deleteTarget, setDeleteTarget] = useState<BOM | null>(null);
+  // A CSV read and waiting for a yes before any of it is written.
+  const [pendingImport, setPendingImport] = useState<{
+    bomId: string;
+    fileName: string;
+    lines: ImportedBomLine[];
+    skipped: SkippedRow[];
+  } | null>(null);
   // `/boms?new=1`, from the getting-started checklist, opens New BOM.
   useOpenOnQuery("new", () => setShowCreate(true));
   // A release or an obsolete, asked about before it is sent.
@@ -484,8 +501,20 @@ export function BomsView() {
       return;
     }
 
+    // Nothing is written yet: the person sees what the file was read as
+    // first. It used to go straight in, and a sheet with its columns in an
+    // unexpected order became forty wrong lines to delete by hand.
+    setPendingImport({ bomId: selectedBomId, fileName: file.name, lines, skipped });
+  }
+
+  async function confirmCsvImport() {
+    if (!pendingImport) return;
+    const { bomId, lines, skipped } = pendingImport;
+    const skippedDetail = describeSkippedRows(skipped);
+    setPendingImport(null);
+
     try {
-      const result = await fetchJson<BulkImportResult>(`/api/boms/${selectedBomId}/items`, {
+      const result = await fetchJson<BulkImportResult>(`/api/boms/${bomId}/items`, {
         method: "POST",
         body: { items: lines },
       });
@@ -666,6 +695,19 @@ export function BomsView() {
               <BomListSkeleton compact={!!selectedBomId} />
             ) : (
               <>
+                <Input
+                  type="search"
+                  value={bomSearch}
+                  onChange={(e) => setBomSearch(e.target.value)}
+                  placeholder="Search BOMs"
+                  aria-label="Search BOMs"
+                  className="h-8"
+                />
+                {bomSearch.trim() && listedBoms.length === 0 && (
+                  <p className="py-2 text-xs text-muted-foreground">
+                    No BOM matches &ldquo;{bomSearch.trim()}&rdquo;.
+                  </p>
+                )}
                 <div className="flex items-center justify-between gap-2">
                   {/* Two sections, because they answer different questions.
                     "Products" is declared — someone marked the part an end
@@ -1081,6 +1123,67 @@ export function BomsView() {
           no trash for them yet — unlike files — so from here it is one-way,
           and the copy says so rather than promising a recovery that does not
           exist. */}
+      <AlertDialog open={!!pendingImport} onOpenChange={(open) => !open && setPendingImport(null)}>
+        <AlertDialogContent className="sm:max-w-2xl">
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              Import {pendingImport?.lines.length} line
+              {pendingImport?.lines.length === 1 ? "" : "s"} from {pendingImport?.fileName}?
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              This is how the file was read. Nothing has been added yet. Lines whose part number is
+              in the parts library are linked to that part.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          {pendingImport && (
+            <div className="space-y-2 text-sm" data-testid="import-preview">
+              <div className="max-h-64 overflow-auto rounded-lg bg-fill">
+                <table className="w-full text-xs">
+                  <thead className="text-left text-muted-foreground">
+                    <tr>
+                      <th className="px-2 py-1.5">Item #</th>
+                      <th className="px-2 py-1.5">Part number</th>
+                      <th className="px-2 py-1.5">Name</th>
+                      <th className="px-2 py-1.5 text-right">Qty</th>
+                      <th className="px-2 py-1.5">Unit</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {pendingImport.lines.slice(0, 25).map((line) => (
+                      <tr key={`${line.itemNumber}:${line.sortOrder}`}>
+                        <td className="px-2 py-1 font-mono">{line.itemNumber}</td>
+                        <td className="px-2 py-1 font-mono">{line.partNumber ?? "—"}</td>
+                        <td className="px-2 py-1">{line.name}</td>
+                        <td className="px-2 py-1 text-right font-mono">{line.quantity}</td>
+                        <td className="px-2 py-1">{line.unit}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              {pendingImport.lines.length > 25 && (
+                <p className="text-xs text-muted-foreground">
+                  And {pendingImport.lines.length - 25} more, read the same way.
+                </p>
+              )}
+              {pendingImport.skipped.length > 0 && (
+                <p className="rounded-lg bg-warning/10 p-2 text-xs">
+                  {pendingImport.skipped.length} row
+                  {pendingImport.skipped.length === 1 ? "" : "s"} will be skipped.{" "}
+                  {describeSkippedRows(pendingImport.skipped)}
+                </p>
+              )}
+            </div>
+          )}
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void confirmCsvImport()}>
+              Import {pendingImport?.lines.length} line
+              {pendingImport?.lines.length === 1 ? "" : "s"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {statusConfirm && (
         <BomStatusConfirmDialog
           key={`${statusConfirm.bomId}:${statusConfirm.target}`}

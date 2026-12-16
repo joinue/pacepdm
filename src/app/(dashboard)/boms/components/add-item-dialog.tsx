@@ -92,6 +92,13 @@ const newKey = () =>
  * it is the next free one for this BOM, not the one from when it first
  * mounted. One idempotency key per opening makes a double-click one line.
  */
+/** "003" → "004", keeping the padding. Blank when it is not a number: the server numbers it. */
+export function itemNumberAfter(itemNumber: string | null | undefined): string {
+  const value = (itemNumber ?? "").trim();
+  if (!/^\d+$/.test(value)) return "";
+  return String(Number(value) + 1).padStart(value.length, "0");
+}
+
 export function AddItemDialog({
   open,
   onOpenChange,
@@ -120,6 +127,8 @@ export function AddItemDialog({
   });
   const [submitting, setSubmitting] = useState(false);
   const idempotencyKey = useRef(newKey());
+  // Lines added in this sitting; re-keys the picker so it clears and takes focus.
+  const [linesAdded, setLinesAdded] = useState(0);
   /** A part made by "New part" whose line then failed: retry the line, not the part. */
   const createdPart = useRef<{ id: string; partNumber: string } | null>(null);
 
@@ -204,6 +213,9 @@ export function AddItemDialog({
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!ready || parsedQty === null || !parsedCost.ok) return;
+    // "Add and add another" keeps the dialog open for the next line.
+    const another =
+      ((e.nativeEvent as SubmitEvent).submitter as HTMLElement | null)?.dataset.another === "true";
     setSubmitting(true);
     try {
       let partId: string | null = null;
@@ -239,8 +251,24 @@ export function AddItemDialog({
               ? `${createdPart.current?.partNumber ?? "Part"} created and added`
               : `${part?.partNumber ?? "Part"} added`;
       toast.success(label, { description: `Item ${line.itemNumber}` });
-      onOpenChange(false);
       onAdded(line);
+      if (another) {
+        // Ready for the next line: the item number after this one, the same
+        // kind of line, a fresh key so the next add is not taken for a retry.
+        setItemNumber(itemNumberAfter(line.itemNumber));
+        setQuantity("1");
+        setCostOverride("");
+        setVendorOverride("");
+        setPart(null);
+        setSubBomId(null);
+        setSubSearch("");
+        setNewPart((prev) => ({ ...prev, partNumber: "", name: "", description: "" }));
+        idempotencyKey.current = newKey();
+        createdPart.current = null;
+        setLinesAdded((n) => n + 1);
+      } else {
+        onOpenChange(false);
+      }
     } catch (err) {
       const message = errorMessage(err);
       // The part exists even if the line failed; say so, so nobody makes it twice.
@@ -297,7 +325,12 @@ export function AddItemDialog({
                   onClear={() => setPart(null)}
                 />
               ) : (
-                <PartPicker autoFocus excludeIds={excludeParts} onSelect={setPart} />
+                <PartPicker
+                  key={linesAdded}
+                  autoFocus
+                  excludeIds={excludeParts}
+                  onSelect={setPart}
+                />
               ))}
 
             {mode === "new" && (
@@ -513,6 +546,11 @@ export function AddItemDialog({
           <DialogFooter className="pt-3">
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
+            </Button>
+            {/* For building a BOM by hand: the dialog stays open, on the next
+                item number, so a ten-line BOM is not ten trips through it. */}
+            <Button type="submit" variant="outline" disabled={!ready} data-another="true">
+              Add and add another
             </Button>
             <Button type="submit" disabled={!ready}>
               {submitting ? "Adding…" : mode === "new" ? "Create and add" : "Add item"}

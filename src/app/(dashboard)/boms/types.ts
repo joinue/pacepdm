@@ -146,6 +146,8 @@ export interface PartSearchResult {
   name: string;
   category: string;
   revision?: string;
+  /** Released or not: what someone adding it to a BOM needs to see. */
+  lifecycleState?: string;
   unitCost: number | null;
   estimatedCost?: number | null;
   thumbnailUrl: string | null;
