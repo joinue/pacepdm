@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { v4 as uuid } from "uuid";
-import { withTenant } from "@/lib/api-route";
+import { withTenant, type TenantUser } from "@/lib/api-route";
 import type { ScopedDb } from "@/lib/tenant-db";
-import { getApiTenantUser, PERMISSIONS } from "@/lib/auth";
+import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { getCostSource } from "@/lib/cost-source";
 import { advanceSequencePastNumbers, readPartNumberSettings } from "@/lib/parts";
@@ -26,9 +26,6 @@ import {
   decodeCsv,
 } from "../../../../lib/parts-csv-import";
 import type { RowResult } from "../../../../lib/parts-csv-import";
-
-/** The resolved caller. `getApiTenantUser` infers its own shape, so derive it. */
-type TenantUser = NonNullable<Awaited<ReturnType<typeof getApiTenantUser>>>;
 
 /**
  * POST /api/parts/import

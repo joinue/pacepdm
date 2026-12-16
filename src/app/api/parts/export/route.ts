@@ -1,8 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser } from "@/lib/auth";
+import { NextResponse } from "next/server";
+import { withTenant } from "@/lib/api-route";
 import { toCsv } from "@/lib/csv";
-import { ilikeContains } from "@/lib/validation";
+import { z, ilikeContains } from "@/lib/validation";
 import { selectAll } from "@/lib/paged-query";
 
 /**
@@ -15,7 +14,9 @@ import { selectAll } from "@/lib/paged-query";
  * join payloads that the importer wouldn't know how to reconstruct.
  *
  * Every matching part, paged past PostgREST's row cap. It used to ask for
- * `.limit(10000)`, which the cap quietly turned into 1,000.
+ * `.limit(10000)`, which the cap quietly turned into 1,000. Parts in the
+ * trash are left out, as the list leaves them out: exporting them, then
+ * re-importing the sheet, brought them back.
  */
 
 // The canonical column order for parts import/export. Mirrored by the
@@ -38,59 +39,48 @@ const COLUMNS: { header: string; field: string }[] = [
   { header: "Notes", field: "notes" },
 ];
 
-export async function GET(request: NextRequest) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+const QuerySchema = z.object({
+  q: z.string().optional(),
+  category: z.string().optional(),
+  state: z.string().optional(),
+});
+
+export const GET = withTenant({ query: QuerySchema }, async ({ db, query: params }) => {
+  // Rebuilt for every page: `selectAll` ranges a fresh query each time.
+  const build = () => {
+    let query = db
+      .from("parts")
+      .select(
+        "partNumber, name, description, category, revision, lifecycleState, material, weight, weightUnit, unitCost, currency, unit, notes"
+      )
+      .is("deletedAt", null)
+      .order("partNumber")
+      .order("id");
+
+    if (params.q) {
+      const term = ilikeContains(params.q);
+      query = query.or(`name.ilike.${term},partNumber.ilike.${term},description.ilike.${term}`);
     }
-    const db = getServiceClient();
-    const { searchParams } = new URL(request.url);
+    if (params.category && params.category !== "all") query = query.eq("category", params.category);
+    if (params.state && params.state !== "all") query = query.eq("lifecycleState", params.state);
+    return query;
+  };
 
-    const q = searchParams.get("q");
-    const category = searchParams.get("category");
-    const state = searchParams.get("state");
+  const data = await selectAll<Record<string, unknown>>((from, to) => build().range(from, to));
 
-    // Rebuilt for every page: `selectAll` ranges a fresh query each time.
-    const build = () => {
-      let query = db
-        .from("parts")
-        .select(
-          "partNumber, name, description, category, revision, lifecycleState, material, weight, weightUnit, unitCost, currency, unit, notes"
-        )
-        .eq("tenantId", tenantUser.tenantId)
-        .order("partNumber")
-        .order("id");
+  const rows = data.map((row) => COLUMNS.map((c) => row[c.field]));
+  const csv = toCsv(
+    COLUMNS.map((c) => c.header),
+    rows
+  );
 
-      if (q) {
-        const term = ilikeContains(q);
-        query = query.or(`name.ilike.${term},partNumber.ilike.${term},description.ilike.${term}`);
-      }
-      if (category && category !== "all") query = query.eq("category", category);
-      if (state && state !== "all") query = query.eq("lifecycleState", state);
-      return query;
-    };
-
-    const data = await selectAll((from, to) => build().range(from, to));
-
-    const rows = data.map((row) => COLUMNS.map((c) => (row as Record<string, unknown>)[c.field]));
-    const csv = toCsv(
-      COLUMNS.map((c) => c.header),
-      rows
-    );
-
-    // Filename includes an ISO date stamp so repeated exports don't
-    // overwrite each other in the user's Downloads folder.
-    const stamp = new Date().toISOString().slice(0, 10);
-    return new NextResponse(csv, {
-      headers: {
-        "Content-Type": "text/csv; charset=utf-8",
-        "Content-Disposition": `attachment; filename="parts-${stamp}.csv"`,
-      },
-    });
-  } catch (err) {
-    console.error("Failed to export parts:", err);
-    const message = err instanceof Error ? err.message : "Failed to export parts";
-    return NextResponse.json({ error: message }, { status: 500 });
-  }
-}
+  // Filename includes an ISO date stamp so repeated exports don't
+  // overwrite each other in the user's Downloads folder.
+  const stamp = new Date().toISOString().slice(0, 10);
+  return new NextResponse(csv, {
+    headers: {
+      "Content-Type": "text/csv; charset=utf-8",
+      "Content-Disposition": `attachment; filename="parts-${stamp}.csv"`,
+    },
+  });
+});

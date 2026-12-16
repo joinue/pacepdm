@@ -4,8 +4,8 @@
 
 <!-- plan-metrics
 routes-total: 149
-routes-wrapped: 106
-unwrapped-route: 199
+routes-wrapped: 111
+unwrapped-route: 167
 raw-fetch: 29
 generic-error-toast: 4
 swallowed-error: 6
@@ -173,7 +173,7 @@ Makes tenant isolation correct by construction rather than by review. Note the r
 node scripts/lint-conventions.mjs --list unwrapped-route
 ```
 
-Remaining by domain: `files` 16, `parts` 7, `lifecycle` 5, `workflows` 4, `admin` 4, `public` 3, `approval-groups` 3, then singles. Run the `--list` command above rather than trusting this line; it drifts.
+Remaining by domain: `files` 16, `lifecycle` 5, `workflows` 4, `admin` 4, `public` 3, `approval-groups` 3, then singles. Run the `--list` command above rather than trusting this line; it drifts.
 
 **`folders` is done (2026-12-15)** — all five files, converted while fixing the
 listing's contents counts (a folder organised into subfolders read "0 files").
@@ -193,6 +193,20 @@ assembly links into `src/lib/bom-revision-links.ts`; migration 071 added the
 items route's idempotency key and cleared the cost copies. One thing learned:
 the converted routes validate `bomId` as a UUID, so a test fixture with an id
 like `"bom-1"` now gets a 400 before the route runs. Give fixtures real UUIDs.
+
+**`parts` is done (2026-12-16)**: the list and create, single-part, files,
+vendors and export routes (import was already wrapped, and only needed its
+`TenantUser` type from `api-route`). Numbering, the cost lock and the
+release lock are unchanged. Found on the way:
+
+- **Removing a part's vendor link had no tenant check.** `DELETE /api/parts/[partId]/vendors`
+  deleted by link id and part id alone, so anyone with file.edit in any
+  tenant who knew both ids could remove another tenant's link. It now
+  resolves the part first, like POST.
+- **The parts export included the trash**, so an export → re-import round
+  trip brought deleted parts back.
+- **Where-used listed retired BOM revisions** beside their successors.
+- **A vendor price or lead time of 0 was saved as empty** (`|| null`).
 
 **`ecos` is done (2026-12-16)**: the list and create route and the BOM
 impact route were the last two. Behaviour kept: ECO numbering (one past the

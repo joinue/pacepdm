@@ -1,9 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
-import { logAudit } from "@/lib/audit";
 import { v4 as uuid } from "uuid";
-import { z, parseBody, nonEmptyString, optionalString, ilikeContains } from "@/lib/validation";
+import { withTenant, badRequest, conflict, forbidden } from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/permissions";
+import { logAudit } from "@/lib/audit";
+import { z, nonEmptyString, optionalString, ilikeContains } from "@/lib/validation";
 import {
   nextPartNumberSequence,
   formatPartNumber,
@@ -43,79 +42,61 @@ const CreatePartSchema = z.object({
   notes: optionalString,
 });
 
-export async function GET(request: NextRequest) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const db = getServiceClient();
-    const { searchParams } = new URL(request.url);
+const ListQuerySchema = z.object({
+  q: z.string().optional(),
+  category: z.string().optional(),
+  state: z.string().optional(),
+});
 
-    const q = searchParams.get("q");
-    const category = searchParams.get("category");
-    const state = searchParams.get("state");
+/**
+ * GET /api/parts: the parts library, by part number. `q` searches number,
+ * name and description; `category` and `state` filter ("all" means no
+ * filter). Capped at 200: the picker and the list both search rather than
+ * scroll the whole library. Needs a session and nothing more, like the
+ * library pages that call it.
+ */
+export const GET = withTenant({ query: ListQuerySchema }, async ({ db, query: params }) => {
+  let query = db.from("parts").select("*").is("deletedAt", null).order("partNumber");
 
-    let query = db
-      .from("parts")
-      .select("*")
-      .eq("tenantId", tenantUser.tenantId)
-      .is("deletedAt", null)
-      .order("partNumber");
-
-    if (q) {
-      const term = ilikeContains(q);
-      query = query.or(`name.ilike.${term},partNumber.ilike.${term},description.ilike.${term}`);
-    }
-    if (category && category !== "all") {
-      query = query.eq("category", category);
-    }
-    if (state && state !== "all") {
-      query = query.eq("lifecycleState", state);
-    }
-
-    const { data } = await query.limit(200);
-    const rows = (data || []) as Array<{ thumbnailKey?: string | null }>;
-
-    // Resolve thumbnailKey -> signed URL. The frontend reads `thumbnailUrl`;
-    // the storage layout and expiry live in lib/thumbnails.ts.
-    const urlByKey = await signThumbnailUrls(
-      db.storage,
-      rows.map((row) => row.thumbnailKey)
-    );
-
-    return NextResponse.json(rows.map((row) => withThumbnailUrl(row, urlByKey)));
-  } catch (err) {
-    console.error("Failed to fetch parts:", err);
-    const message = err instanceof Error ? err.message : "Failed to fetch parts";
-    return NextResponse.json({ error: message }, { status: 500 });
+  if (params.q) {
+    const term = ilikeContains(params.q);
+    query = query.or(`name.ilike.${term},partNumber.ilike.${term},description.ilike.${term}`);
   }
-}
+  if (params.category && params.category !== "all") {
+    query = query.eq("category", params.category);
+  }
+  if (params.state && params.state !== "all") {
+    query = query.eq("lifecycleState", params.state);
+  }
 
-export async function POST(request: NextRequest) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.FILE_EDIT)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+  const { data, error } = await query.limit(200);
+  if (error) throw new Error(error.message);
+  const rows = (data || []) as Array<{ thumbnailKey?: string | null }>;
 
-    const parsed = await parseBody(request, CreatePartSchema);
-    if (!parsed.ok) return parsed.response;
-    const body = parsed.data;
+  // Resolve thumbnailKey -> signed URL. The frontend reads `thumbnailUrl`;
+  // the storage layout and expiry live in lib/thumbnails.ts.
+  const urlByKey = await signThumbnailUrls(
+    db.storage,
+    rows.map((row) => row.thumbnailKey)
+  );
+  return rows.map((row) => withThumbnailUrl(row, urlByKey));
+});
 
+/**
+ * POST /api/parts: create a part, numbered automatically or by hand
+ * depending on the tenant's numbering mode. Always starts at WIP.
+ */
+export const POST = withTenant(
+  { permission: PERMISSIONS.FILE_EDIT, body: CreatePartSchema },
+  async ({ db, tenantUser, body }) => {
     if (body.lifecycleState && body.lifecycleState !== PART_EDITABLE_STATE) {
-      return NextResponse.json(
-        {
-          error:
-            `A new part starts at ${PART_EDITABLE_STATE}. It reaches ` +
-            `${body.lifecycleState} by being carried on an ECO that is implemented — or, for a ` +
-            `library that is already released elsewhere, through the parts importer.`,
-        },
-        { status: 400 }
+      throw badRequest(
+        `A new part starts at ${PART_EDITABLE_STATE}. It reaches ` +
+          `${body.lifecycleState} by being carried on an ECO that is implemented — or, for a ` +
+          `library that is already released elsewhere, through the parts importer.`
       );
     }
 
-    const db = getServiceClient();
     const now = new Date().toISOString();
 
     // Resolve part number based on tenant settings. AUTO mode allocates from
@@ -131,10 +112,7 @@ export async function POST(request: NextRequest) {
 
     let partNumber = body.partNumber?.trim() || null;
     if (!partNumber && numberSettings.mode === "MANUAL") {
-      return NextResponse.json(
-        { error: "Part number is required (this workspace is in manual numbering mode)" },
-        { status: 400 }
-      );
+      throw badRequest("Part number is required (this workspace is in manual numbering mode)");
     }
 
     // Same rule as an edit: under a locked cost source only the connected cost
@@ -144,12 +122,11 @@ export async function POST(request: NextRequest) {
       unitCostWouldChange(null, body.unitCost) &&
       (await getCostSource(db, tenantUser.tenantId)) === "LOCKED"
     ) {
-      return NextResponse.json({ error: UNIT_COST_LOCKED_MESSAGE }, { status: 403 });
+      throw forbidden(UNIT_COST_LOCKED_MESSAGE);
     }
 
     const buildRow = (pn: string) => ({
       id: uuid(),
-      tenantId: tenantUser.tenantId,
       partNumber: pn,
       name: body.name,
       description: body.description ?? null,
@@ -183,19 +160,14 @@ export async function POST(request: NextRequest) {
       }
       const { data, error } = await db.from("parts").insert(buildRow(partNumber)).select().single();
       if (!error) {
-        part = data;
+        part = data as PartRow;
         break;
       }
       lastError = error;
-      if (error.code !== "23505") throw error;
+      if (error.code !== "23505") throw new Error(error.message);
       // Collision: a part already exists with this number. If the client
       // supplied it, surface as 409.
-      if (body.partNumber) {
-        return NextResponse.json(
-          { error: "A part with this number already exists" },
-          { status: 409 }
-        );
-      }
+      if (body.partNumber) throw conflict("A part with this number already exists");
       // The counter is behind numbers that arrived some other way — an
       // imported item master, or numbers typed by hand. This used to retry
       // one slot at a time, so a tenant that had imported PRT-00001..00500
@@ -210,12 +182,7 @@ export async function POST(request: NextRequest) {
       );
       partNumber = null;
     }
-    if (!part) {
-      return NextResponse.json(
-        { error: lastError?.message || "Could not allocate a unique part number" },
-        { status: 409 }
-      );
-    }
+    if (!part) throw conflict(lastError?.message || "Could not allocate a unique part number");
 
     // A number typed by hand that the counter could also have minted moves
     // the counter past it, so the next automatic number does not collide.
@@ -237,10 +204,6 @@ export async function POST(request: NextRequest) {
       details: { partNumber: part.partNumber, name: part.name, category: part.category },
     });
 
-    return NextResponse.json(part);
-  } catch (err) {
-    console.error("Failed to create part:", err);
-    const message = err instanceof Error ? err.message : "Failed to create part";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return part;
   }
-}
+);

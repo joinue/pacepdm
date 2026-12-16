@@ -141,29 +141,6 @@
     "raw-console": 1,
     "unwrapped-route": 4
   },
-  "src/app/api/parts/[partId]/files/route.ts": {
-    "raw-console": 2,
-    "unwrapped-route": 6
-  },
-  "src/app/api/parts/[partId]/route.ts": {
-    "raw-console": 3,
-    "unwrapped-route": 8
-  },
-  "src/app/api/parts/[partId]/vendors/route.ts": {
-    "raw-console": 2,
-    "unwrapped-route": 6
-  },
-  "src/app/api/parts/export/route.ts": {
-    "raw-console": 1,
-    "unwrapped-route": 4
-  },
-  "src/app/api/parts/import/route.ts": {
-    "unwrapped-route": 2
-  },
-  "src/app/api/parts/route.ts": {
-    "raw-console": 2,
-    "unwrapped-route": 6
-  },
   "src/app/api/public/share/[token]/content/route.ts": {
     "raw-console": 1,
     "unwrapped-route": 2

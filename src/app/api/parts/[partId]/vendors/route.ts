@@ -1,86 +1,89 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
 import { v4 as uuid } from "uuid";
+import { withTenant, conflict, notFound } from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
+import { z, uuid as uuidSchema, nonEmptyString } from "@/lib/validation";
+import type { ScopedDb } from "@/lib/tenant-db";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ partId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.FILE_EDIT)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+/**
+ * /api/parts/[partId]/vendors: link a vendor to a part with its price and
+ * lead time (POST), or remove the link (DELETE).
+ *
+ * Both resolve the part through the scoped client first. DELETE used not to:
+ * it deleted by (link id, part id) alone, so anyone with file.edit in any
+ * tenant who knew those two ids could remove another tenant's vendor link.
+ */
 
-    const { partId } = await params;
-    const body = await request.json();
-    const db = getServiceClient();
-    const now = new Date().toISOString();
+const ParamsSchema = z.object({ partId: uuidSchema });
 
-    if (!body.vendorId) {
-      return NextResponse.json({ error: "vendorId is required" }, { status: 400 });
-    }
+const AddVendorSchema = z.object({
+  vendorId: nonEmptyString,
+  vendorPartNumber: z.string().optional().nullable(),
+  // Zero is a price and a lead time; only null means "not known".
+  unitCost: z.number().nonnegative().nullable().optional(),
+  currency: z.string().optional(),
+  leadTimeDays: z.number().int().nonnegative().nullable().optional(),
+  isPrimary: z.boolean().optional(),
+  notes: z.string().optional().nullable(),
+});
 
-    // Verify part belongs to this tenant before mutating part_vendors —
-    // missing tenant check was a latent cross-tenant write risk.
-    const { data: part } = await db
-      .from("parts")
-      .select("id, tenantId")
-      .eq("id", partId)
-      .eq("tenantId", tenantUser.tenantId)
-      .is("deletedAt", null)
-      .single();
-    if (!part) {
-      return NextResponse.json({ error: "Part not found" }, { status: 404 });
-    }
+/** `vendorId` here is the part_vendors row id: legacy naming, kept for existing clients. */
+const RemoveVendorSchema = z.object({ vendorId: nonEmptyString });
 
-    // Verify the vendor belongs to the same tenant — prevents linking a part
-    // to another tenant's vendor by guessing IDs
+async function requirePart(db: ScopedDb, partId: string): Promise<void> {
+  const { data } = await db
+    .from("parts")
+    .select("id")
+    .eq("id", partId)
+    .is("deletedAt", null)
+    .maybeSingle();
+  if (!data) throw notFound("Part not found");
+}
+
+export const POST = withTenant(
+  { permission: PERMISSIONS.FILE_EDIT, params: ParamsSchema, body: AddVendorSchema },
+  async ({ db, tenantUser, params, body }) => {
+    const { partId } = params;
+    await requirePart(db, partId);
+
+    // The scoped read refuses another tenant's vendor, whatever id is guessed.
     const { data: vendorRecord } = await db
       .from("vendors")
       .select("id, name")
       .eq("id", body.vendorId)
-      .eq("tenantId", tenantUser.tenantId)
-      .single();
-    if (!vendorRecord) {
-      return NextResponse.json({ error: "Vendor not found" }, { status: 404 });
-    }
+      .maybeSingle();
+    if (!vendorRecord) throw notFound("Vendor not found");
 
-    // If setting as primary, unset others on this part
+    // One primary vendor per part: the BOM line's vendor resolves from it
+    // (lib/bom-line-cost.ts), and two primaries would make that depend on
+    // row order.
     if (body.isPrimary) {
-      // `/api/boms/[bomId]/items` keys its primary-cost lookup by partId and
-      // assumes at most one. Two primaries means the rollup price depends on
-      // row order.
+      // lint-conventions-allow: child-table-direct-query — keyed by a part id
+      // requirePart resolved through the scoped client.
       const { error: demoteError } = await db
         .from("part_vendors")
         .update({ isPrimary: false })
         .eq("partId", partId);
       if (demoteError) {
-        return NextResponse.json(
-          { error: `Could not demote the existing primary vendor: ${demoteError.message}` },
-          { status: 500 }
-        );
+        throw new Error(`Could not demote the existing primary vendor: ${demoteError.message}`);
       }
     }
 
+    const now = new Date().toISOString();
+    // lint-conventions-allow: child-table-direct-query — as above.
     const { data: link, error } = await db
       .from("part_vendors")
       .insert({
         id: uuid(),
         partId,
         vendorId: body.vendorId,
-        // vendorName is the legacy text column, kept in sync until migration 010
-        // drops it. Populating it from the canonical vendor record keeps old
-        // code paths and any external SQL queries working during the transition.
+        // vendorName is the legacy text column, kept in sync until migration
+        // 010 drops it, so old code paths and external SQL keep working.
         vendorName: vendorRecord.name,
         vendorPartNumber: body.vendorPartNumber?.trim() || null,
-        unitCost: body.unitCost || null,
+        unitCost: body.unitCost ?? null,
         currency: body.currency || "USD",
-        leadTimeDays: body.leadTimeDays || null,
+        leadTimeDays: body.leadTimeDays ?? null,
         isPrimary: body.isPrimary || false,
         notes: body.notes?.trim() || null,
         createdAt: now,
@@ -88,8 +91,7 @@ export async function POST(
       })
       .select()
       .single();
-
-    if (error) throw error;
+    if (error) throw new Error(error.message);
 
     await logAudit({
       tenantId: tenantUser.tenantId,
@@ -99,52 +101,35 @@ export async function POST(
       entityId: partId,
       details: { vendorId: body.vendorId, vendorName: vendorRecord.name, linkId: link.id },
     });
-
-    return NextResponse.json(link);
-  } catch (err) {
-    console.error("POST /api/parts/[partId]/vendors failed:", err);
-    return NextResponse.json({ error: "Failed to add vendor" }, { status: 500 });
+    return link;
   }
-}
+);
 
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ partId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.FILE_EDIT)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+export const DELETE = withTenant(
+  { permission: PERMISSIONS.FILE_EDIT, params: ParamsSchema, body: RemoveVendorSchema },
+  async ({ db, tenantUser, params, body }) => {
+    const { partId } = params;
+    const linkId = body.vendorId;
+    await requirePart(db, partId);
 
-    const { partId } = await params;
-    const { vendorId } = await request.json();
-    const db = getServiceClient();
-
-    // Snapshot the vendor label before the link row is deleted. `vendorId` in
-    // the request body is actually the part_vendors row id (see .eq("id",
-    // vendorId) below) — the legacy naming is misleading but load-bearing for
-    // existing clients, so we just read through it here.
+    // Snapshot the vendor label before the link row is deleted.
+    // lint-conventions-allow: child-table-direct-query — keyed by a part id
+    // requirePart resolved through the scoped client.
     const { data: existingLink } = await db
       .from("part_vendors")
       .select("vendorId, vendorName, vendorPartNumber")
-      .eq("id", vendorId)
+      .eq("id", linkId)
       .eq("partId", partId)
-      .single();
+      .maybeSingle();
+    if (!existingLink) throw notFound("Vendor link not found");
 
+    // lint-conventions-allow: child-table-direct-query — as above.
     const { error: removeError } = await db
       .from("part_vendors")
       .delete()
-      .eq("id", vendorId)
+      .eq("id", linkId)
       .eq("partId", partId);
-    if (removeError) {
-      return NextResponse.json(
-        { error: `Could not remove vendor: ${removeError.message}` },
-        { status: 409 }
-      );
-    }
+    if (removeError) throw conflict(`Could not remove vendor: ${removeError.message}`);
 
     await logAudit({
       tenantId: tenantUser.tenantId,
@@ -153,16 +138,12 @@ export async function DELETE(
       entityType: "part",
       entityId: partId,
       details: {
-        linkId: vendorId,
-        vendorId: existingLink?.vendorId ?? null,
-        vendorName: existingLink?.vendorName ?? null,
-        vendorPartNumber: existingLink?.vendorPartNumber ?? null,
+        linkId,
+        vendorId: existingLink.vendorId ?? null,
+        vendorName: existingLink.vendorName ?? null,
+        vendorPartNumber: existingLink.vendorPartNumber ?? null,
       },
     });
-
-    return NextResponse.json({ success: true });
-  } catch (err) {
-    console.error("DELETE /api/parts/[partId]/vendors failed:", err);
-    return NextResponse.json({ error: "Failed to remove vendor" }, { status: 500 });
+    return { success: true };
   }
-}
+);
