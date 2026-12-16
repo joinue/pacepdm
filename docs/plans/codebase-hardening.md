@@ -9,7 +9,7 @@ unwrapped-route: 95
 raw-fetch: 20
 generic-error-toast: 2
 swallowed-error: 5
-token-violations: 6
+token-violations: 0
 component-tests: 56-->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them from
@@ -89,17 +89,17 @@ node scripts/lint-tokens.mjs --list
 npm run probe:rls                                      # live RLS posture
 ```
 
-| Metric                                | At session start | Now                                   | Target                                                |
-| ------------------------------------- | ---------------- | ------------------------------------- | ----------------------------------------------------- |
-| Token violations                      | 373              | **6**                                 | 0 (the 6 are marketing gradient blobs; arguably done) |
-| Pages on `PageContainer`/`PageHeader` | 0                | **18**                                | — done                                                |
-| `StatusBadge` call sites              | 0                | **31**                                | — done, 0 hand-rolled status maps remain              |
-| Routes on `withTenant`                | 0                | **67 / 123**                          | 123                                                   |
-| `raw-fetch` in client components      | 112              | **22**                                | 0                                                     |
-| `generic-error-toast`                 | 14               | **2**                                 | 0                                                     |
-| `swallowed-error`                     | 11               | **5**                                 | 0                                                     |
-| Component tests                       | 0                | **18** files (57 stateful components) | the ones with real logic — the 5 named ones are done  |
-| Route segments with `error.tsx`       | 0                | **4** + `global-error`                | every segment that fetches                            |
+| Metric                                | At session start | Now                                   | Target                                               |
+| ------------------------------------- | ---------------- | ------------------------------------- | ---------------------------------------------------- |
+| Token violations                      | 373              | **0**                                 | 0 (done: the marketing redesign removed the last 6)  |
+| Pages on `PageContainer`/`PageHeader` | 0                | **18**                                | — done                                               |
+| `StatusBadge` call sites              | 0                | **31**                                | — done, 0 hand-rolled status maps remain             |
+| Routes on `withTenant`                | 0                | **67 / 123**                          | 123                                                  |
+| `raw-fetch` in client components      | 112              | **22**                                | 0                                                    |
+| `generic-error-toast`                 | 14               | **2**                                 | 0                                                    |
+| `swallowed-error`                     | 11               | **5**                                 | 0                                                    |
+| Component tests                       | 0                | **18** files (57 stateful components) | the ones with real logic — the 5 named ones are done |
+| Route segments with `error.tsx`       | 0                | **4** + `global-error`                | every segment that fetches                           |
 
 ### How the ratchet works
 

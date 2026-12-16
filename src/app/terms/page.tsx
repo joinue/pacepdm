@@ -1,3 +1,4 @@
+import { MarketingShell } from "@/components/marketing/marketing-shell";
 import Link from "next/link";
 import type { Metadata } from "next";
 
@@ -8,25 +9,9 @@ export const metadata: Metadata = {
 
 export default function TermsOfUsePage() {
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <nav className="sticky top-0 z-40 border-b border-white/6 bg-background/70 backdrop-blur-xl">
-        <div className="max-w-6xl mx-auto flex items-center justify-between px-6 h-14">
-          <Link href="/" className="flex items-center gap-2.5">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/images/pdm-mark-white.svg" alt="PACE PDM" className="h-7 w-7" />
-            <span className="font-semibold text-sm tracking-tight">PACE PDM</span>
-          </Link>
-          <Link
-            href="/register"
-            className="inline-flex h-8 items-center rounded-full bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90 transition-colors"
-          >
-            Start free
-          </Link>
-        </div>
-      </nav>
-
+    <MarketingShell>
       <article className="max-w-3xl mx-auto px-6 py-16 lg:py-24 prose-sm">
-        <h1 className="text-3xl font-bold tracking-tight mb-2">Terms of Use</h1>
+        <h1 className="text-4xl font-semibold tracking-tighter mb-3">Terms of Use</h1>
         <p className="text-sm text-muted-foreground mb-10">Last updated: April 15, 2026</p>
 
         <div className="space-y-8 text-sm text-muted-foreground leading-relaxed [&_h2]:text-foreground [&_h2]:font-semibold [&_h2]:text-base [&_h2]:mb-3 [&_h2]:mt-0 [&_strong]:text-foreground">
@@ -293,22 +278,6 @@ export default function TermsOfUsePage() {
           </section>
         </div>
       </article>
-
-      <footer className="border-t border-white/6">
-        <div className="max-w-6xl mx-auto px-6 py-8 flex flex-col sm:flex-row items-center justify-between gap-4">
-          <span className="text-xs text-muted-foreground/70">
-            &copy; {new Date().getFullYear()} Joinue LLC
-          </span>
-          <div className="flex items-center gap-5 text-xs text-muted-foreground/70">
-            <Link href="/privacy" className="hover:text-foreground transition-colors">
-              Privacy Policy
-            </Link>
-            <Link href="/terms" className="text-foreground font-medium">
-              Terms of Use
-            </Link>
-          </div>
-        </div>
-      </footer>
-    </div>
+    </MarketingShell>
   );
 }

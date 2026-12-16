@@ -69,7 +69,7 @@ A small set of files may carry literal values because a token genuinely cannot w
 
 ## Where it stands
 
-The burn-down is done: 373 violations at the time of the audit, **6 today**, all of them decorative gradient blobs on the marketing page (`w-[800px] blur-[120px]`) where the dimension is art direction and no scale step would mean anything. `scripts/tokens.baseline.json` holds those six and nothing else, so any new violation fails the build.
+The burn-down is done: 373 violations at the time of the audit, **none today**. The last six were decorative gradient blobs on the marketing page (`w-[800px] blur-[120px]`); the redesign sizes them in rem (`w-[64rem] blur-[8rem]`), which is art direction rather than a missing scale step. `scripts/tokens.baseline.json` is empty, so any new violation fails the build.
 
 ## Consequences
 
