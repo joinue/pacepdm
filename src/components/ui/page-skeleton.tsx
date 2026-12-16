@@ -91,13 +91,38 @@ export function TableSkeleton({ rows = 8, columns = 4 }: { rows?: number; column
  * The search + filter row above a list: a search field that fills the row,
  * then `filters` selects or buttons beside it. Every real toolbar here lets
  * the search grow (`flex-1`); a fixed-width search jumped when they landed.
+ *
+ * Two real toolbar shapes:
+ *
+ *   - Stacked on a phone (the default): full-width selects under the search,
+ *     side by side from `sm`. `widths` gives each select its `sm:` width when
+ *     it is not the default `sm:w-28`, so the search field does not resize
+ *     when the page lands.
+ *   - `inline`: one row at every size, the buttons icon-only below `sm`
+ *     (audit log, search). Drawn stacked, the phone skeleton was two rows
+ *     taller than the page it stood in for.
  */
-export function ToolbarSkeleton({ filters = 2 }: { filters?: number }) {
+export function ToolbarSkeleton({
+  filters = 2,
+  inline = false,
+  widths = [],
+}: {
+  filters?: number;
+  inline?: boolean;
+  widths?: string[];
+}) {
   return (
-    <div className="flex flex-col gap-2 sm:flex-row">
+    <div className={cn("flex gap-2", !inline && "flex-col sm:flex-row")}>
       <Skeleton className="h-8 flex-1 rounded-control" />
       {Array.from({ length: filters }).map((_, i) => (
-        <Skeleton key={i} className="h-8 w-full shrink-0 rounded-control sm:w-28" />
+        <Skeleton
+          key={i}
+          className={cn(
+            "h-8 shrink-0 rounded-control",
+            inline ? "w-8" : "w-full",
+            widths[i] ?? "sm:w-28"
+          )}
+        />
       ))}
     </div>
   );
@@ -263,6 +288,7 @@ export function ListPageSkeleton({
   actions = 1,
   toolbar = true,
   filters = 2,
+  filterWidths,
   width,
 }: {
   rows?: number;
@@ -271,12 +297,14 @@ export function ListPageSkeleton({
   actions?: boolean | number | "search";
   toolbar?: boolean;
   filters?: number;
+  /** Each filter's `sm:` width, where it is not the default; see `ToolbarSkeleton`. */
+  filterWidths?: string[];
   width?: PageContainerProps["width"];
 }) {
   return (
     <PageContainer width={width}>
       <PageHeaderSkeleton description={description} actions={actions} />
-      {toolbar && <ToolbarSkeleton filters={filters} />}
+      {toolbar && <ToolbarSkeleton filters={filters} widths={filterWidths} />}
       <TableSkeleton rows={rows} columns={columns} />
     </PageContainer>
   );

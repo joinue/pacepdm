@@ -12,7 +12,7 @@ export default function SearchLoading() {
   return (
     <PageContainer>
       <PageHeaderSkeleton />
-      <ToolbarSkeleton filters={1} />
+      <ToolbarSkeleton filters={1} inline />
       <SearchResultsSkeleton />
     </PageContainer>
   );

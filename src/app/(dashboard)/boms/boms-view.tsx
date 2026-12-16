@@ -563,8 +563,16 @@ export function BomsView() {
         actions={
           <>
             <div className="flex gap-2">
-              {boms.length >= 2 && (
-                <Button variant="outline" size="sm" onClick={() => setShowCompare(true)}>
+              {/* Held while the list loads, disabled: most workspaces have two
+                  BOMs or more, and the header used to grow a button when the
+                  list landed. */}
+              {(!bomsLoaded || boms.length >= 2) && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={!bomsLoaded}
+                  onClick={() => setShowCompare(true)}
+                >
                   Compare
                 </Button>
               )}
@@ -954,7 +962,12 @@ export function BomsView() {
                   until the new ones arrive: the table holds its place
                   instead of collapsing to a spinner and back. */}
               {itemsError ? (
-                <p className="text-sm text-destructive py-4">{errorMessage(itemsError)}</p>
+                // In a card, where the table skeleton was.
+                <Card>
+                  <CardContent className="py-12 text-center text-sm text-destructive">
+                    {errorMessage(itemsError)}
+                  </CardContent>
+                </Card>
               ) : itemsData === null ? (
                 <TableSkeleton rows={6} columns={11} />
               ) : (

@@ -39,6 +39,7 @@ import {
   Hash,
   Tag,
 } from "lucide-react";
+import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
@@ -574,27 +575,29 @@ export function SearchView() {
 
       {/* No results state */}
       {searched && totalResults === 0 && !firstLoad && (
-        <EmptyState
-          icon={SearchX}
-          title="No results found"
-          description={
-            hasActiveFilters
-              ? "Try removing some filters or broadening your search."
-              : "Try different keywords or use filters to narrow by category or state."
-          }
-          action={
-            hasActiveFilters && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="text-xs"
-                onClick={() => handleFilterChange("", "")}
-              >
-                Clear all filters
-              </Button>
-            )
-          }
-        />
+        <Card>
+          <EmptyState
+            icon={SearchX}
+            title="No results found"
+            description={
+              hasActiveFilters
+                ? "Try removing some filters or broadening your search."
+                : "Try different keywords or use filters to narrow by category or state."
+            }
+            action={
+              hasActiveFilters && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="text-xs"
+                  onClick={() => handleFilterChange("", "")}
+                >
+                  Clear all filters
+                </Button>
+              )
+            }
+          />
+        </Card>
       )}
 
       {/* Tabbed results */}

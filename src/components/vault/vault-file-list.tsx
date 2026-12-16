@@ -518,7 +518,8 @@ function MetaLine({ className, children }: { className?: string; children: React
 }
 
 export function VaultFileList({ vault, userId }: VaultFileListProps) {
-  const { filteredFiles, loading, selectedFile, selectedFiles, dragFileId, dropTargetId } = vault;
+  const { filteredFiles, loading, loaded, selectedFile, selectedFiles, dragFileId, dropTargetId } =
+    vault;
   const [accessFolder, setAccessFolder] = useState<{ id: string; name: string } | null>(null);
   const columns = useVisibleColumns();
 
@@ -572,10 +573,10 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
         : "Nothing to show here."
       : "Empty folder. Create a subfolder or upload files.";
 
-  // Show the "Loading…" placeholder only on the very first load. On subsequent
-  // folder navigations, keep the previous rows and fade them via the opacity
-  // transition below so navigation feels continuous instead of flashing.
-  const isInitialLoad = loading && folders.length === 0 && filteredFiles.length === 0;
+  // The skeleton is for the very first load only. Later loads (a folder
+  // opened, a refresh after an upload) keep what is on screen, rows or the
+  // empty message, and fade it via the opacity transition below.
+  const isInitialLoad = !loaded;
   const isEmpty = folders.length === 0 && filteredFiles.length === 0;
 
   // Phone list row: one recipe for folders and files, so the two read as one list.
@@ -599,7 +600,10 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
             {/* Phone: one grouped list, folders then files, in the iOS manner. */}
             <div className="space-y-5 md:hidden">
               {isEmpty ? (
-                <p className="py-8 text-center text-sm text-muted-foreground">{emptyMessage}</p>
+                // In the card the phone skeleton drew, so the list keeps its frame.
+                <p className="rounded-card bg-card py-8 text-center text-sm text-muted-foreground shadow-soft">
+                  {emptyMessage}
+                </p>
               ) : (
                 <>
                   {folders.length > 0 && (

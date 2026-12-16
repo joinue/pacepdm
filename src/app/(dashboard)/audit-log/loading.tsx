@@ -13,7 +13,7 @@ export default function AuditLogLoading() {
       <PageHeaderSkeleton />
       <div className="space-y-4">
         <div className="flex flex-col gap-3">
-          <ToolbarSkeleton filters={2} />
+          <ToolbarSkeleton filters={2} inline />
           <Skeleton className="h-4 w-24" />
         </div>
         <TableSkeleton rows={12} columns={5} />

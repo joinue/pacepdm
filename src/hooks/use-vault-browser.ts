@@ -148,6 +148,7 @@ export function useVaultBrowser({
     folders: contents.folders,
     files: contents.files,
     loading: contents.loading,
+    loaded: contents.loaded,
     refresh,
     refreshFromRemote,
     prefetchFolder: contents.prefetchFolder,

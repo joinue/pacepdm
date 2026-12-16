@@ -94,6 +94,10 @@ export function useVaultContents(viewMode: VaultViewMode, currentFolderId: strin
   const [folders, setFolders] = useState<FolderItem[]>([]);
   const [files, setFiles] = useState<FileItem[]>([]);
   const [loading, setLoading] = useState(true);
+  // Whether any listing has come back yet. `loading` is true for every load,
+  // so on its own it cannot tell the first one from a refresh after an
+  // upload: an empty folder flashed the skeleton for each refresh.
+  const [loaded, setLoaded] = useState(false);
 
   const loadAbortRef = useRef<AbortController | null>(null);
 
@@ -151,9 +155,11 @@ export function useVaultContents(viewMode: VaultViewMode, currentFolderId: strin
         if (controller.signal.aborted) return;
         commitFolders(nextFolders);
         commitFiles(nextFiles);
+        setLoaded(true);
       } catch (err) {
         if (isAbortError(err) || controller.signal.aborted) return;
         toast.error(errorMessage(err) || "Failed to load vault contents");
+        setLoaded(true);
       } finally {
         // Only clear loading if this is still the current request — guards
         // against an aborted load racing with the new one.
@@ -257,6 +263,7 @@ export function useVaultContents(viewMode: VaultViewMode, currentFolderId: strin
     folders,
     files,
     loading,
+    loaded,
     refresh,
     prefetchFolder: prefetchFolderListing,
     patchFile,

@@ -6,5 +6,13 @@ import { ListPageSkeleton } from "@/components/ui/page-skeleton";
  * Cost, actions). The view's first-load state is the same table.
  */
 export default function PartsLoading() {
-  return <ListPageSkeleton actions={3} rows={10} columns={7} />;
+  return (
+    <ListPageSkeleton
+      actions={3}
+      rows={10}
+      columns={7}
+      // The category and state selects, at their real widths.
+      filterWidths={["sm:w-44", "sm:w-36"]}
+    />
+  );
 }

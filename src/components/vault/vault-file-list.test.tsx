@@ -79,6 +79,7 @@ function makeVault(overrides: VaultOverrides = {}) {
     files: [],
     filteredFiles: [],
     loading: false,
+    loaded: true,
     selectedFile: null,
     selectedFiles: new Set<string>(),
     searchQuery: "",
@@ -371,9 +372,16 @@ describe("VaultFileList — thumbnails", () => {
 
 describe("VaultFileList — empty and loading states", () => {
   it("shows a loading placeholder only on the very first load", () => {
-    renderList({ loading: true, folders: [], filteredFiles: [] });
+    renderList({ loading: true, loaded: false, folders: [], filteredFiles: [] });
     expect(screen.getByLabelText("Loading files")).toHaveAttribute("aria-busy", "true");
     expect(screen.queryByText(/empty folder/i)).not.toBeInTheDocument();
+  });
+
+  /** A refresh after an upload into an empty folder used to flash the skeleton. */
+  it("keeps an empty folder's message up while refreshing", () => {
+    renderList({ loading: true, folders: [], filteredFiles: [] });
+    expect(screen.queryByLabelText("Loading files")).not.toBeInTheDocument();
+    expect(table().getByText(/empty folder/i)).toBeInTheDocument();
   });
 
   /**
