@@ -1,6 +1,6 @@
 # Safety rules adopted from joinue
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** items 1 and 2 done; items 3 and 8 started; the rest not started
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** paused 2026-12-16 — items 1 and 2 done; items 3 and 8 started; 4–7 not started. Read [Where this stopped](#where-this-stopped) first.
 
 <!-- plan-metrics
 paged-read-files: 51
@@ -24,6 +24,62 @@ is the one that would corrupt data rather than just look wrong.
 When an item is done, move its rule into `AGENTS.md` (one line) and its
 rationale into `docs/decisions/`, then strike it here. Delete this plan when
 all eight are done.
+
+## Where this stopped
+
+Paused on 2026-12-16 at the owner's request, with nothing in flight: every
+change below is committed, and nothing of this plan's is staged or left in
+the working tree.
+
+**Commits, in order.** `4ff1acc` (paged the reads that copy, release, lock
+or total a BOM), `66fb051` (notification counts in the database, migration
+073; the last BOM reads), `3cf5f41` (parts "Load more", BOM list uncapped),
+`aef88f6` (vault part searches read the new `{ parts, total }`; committed by
+another session from these edits), `39d15d9` (the `unpaged-read` rule),
+`722e57b` (no database text in error responses). All but `722e57b` were on
+`origin/main` when this was written; `722e57b` was local and unpushed.
+
+**Live database.** Migration 073 (`notification_unread_counts`,
+`notification_unread_counts_by_ref`) is applied and was checked against a
+direct row count for every user with unread notifications. Nothing else here
+needs a paste.
+
+**Pick up next, in this order.**
+
+1. **Item 8, finish it.** Fix the 6 baselined `swallowed-error` entries, then
+   add `swallowed-error` and the `unchecked-*` rules to `CORRECTNESS_RULES`
+   in `scripts/lint-conventions.mjs`. Small and mechanical.
+2. **Item 3, the rest of the gates.** Split each rule's matcher out of
+   `lint-conventions`, `lint-tokens` and `lint-plans` the way
+   `scripts/lib/unpaged-read.mjs` is split, and test it in `src/lib/gates/`.
+3. **Item 5**, the `AGENTS.md` budget. Small.
+4. **Item 7**, the `vault` bucket's limits. Needs a live introspection first.
+5. **Item 6**, the migration ledger and the nightly check.
+6. **Item 4** needs the owner's decision before any code: what removing a user
+   and offboarding a tenant mean.
+
+**Things that will trip the next person.**
+
+- **Other sessions share this working tree.** Commit through a private index
+  built from HEAD (`GIT_INDEX_FILE=... git read-tree HEAD`, add only your own
+  paths, build a shared file's blob from HEAD plus only your hunks), and run
+  `npm run check` on an export of that index (`git checkout-index -a
+--prefix=...`, symlink `node_modules`), not on the shared tree. Measure plan
+  metrics on that export.
+- **Never run `lint-conventions --update` in the shared tree.** It rewrites
+  the baseline from everyone's uncommitted work. Run it in the export.
+- **A shape change to an API needs every caller found.** `3cf5f41` changed
+  `GET /api/parts` to `{ parts, total }` and missed two vault searches that
+  built the URL differently; search for the path in every form
+  (`api/parts?`, `` `/api/parts ``, `"/api/parts"`) before committing.
+- **Hand-written route mocks need a `.range()` that slices**, or `selectAll`
+  loops forever. Changing a shared lib helper breaks every such test at once;
+  run the whole suite, not the folder.
+- **A plain `throw new Error("…")` meant for a person now shows the generic
+  sentence.** Use `badRequest`, `conflict` or `serverError`.
+- **The 18 routes the BOM work is converting** still answer through
+  `errorResponse` until each is moved onto `withTenant`; that conversion was
+  in progress in another session when this paused.
 
 ---
 
