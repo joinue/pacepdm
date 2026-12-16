@@ -88,9 +88,9 @@ Stages 0, 1 and 2 are on main and deployed (commits be268c7, c4dba06,
 
 Smaller loose ends:
 
-- The folder listing fills in the 139 SOLIDWORKS thumbnails three files per
-  visit. If some are still missing in a few days, a one-off backfill (run
-  `generateFileThumbnail` over files with no thumbnail) would finish them.
+- The 137 SOLIDWORKS files still without a thumbnail were filled in on
+  2026-12-16 with a one-off run of `generateFileThumbnail`; none is missing
+  now. New uploads get theirs at upload as before.
 - The share content route does not return `fileSize`, so a long text file on
   a share link says "the first 256 KB" without the total.
 - sharp cannot read BMP (§5), so `.bmp` uploads get no thumbnail.
