@@ -1,6 +1,6 @@
 # Product review — what a first-time team hits, and what to fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H and C done; V1 (the revision model, an owner decision) is next
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H and C done. V1 is written and waiting for the owner's answer (V2 is blocked on it); V3 is next
 
 <!-- plan-metrics
 released-version-readers: 13
@@ -689,6 +689,12 @@ Things the next person should know:
 ## Stage V — one revision story
 
 ### V1. Write the revision model down and get the owner's answer — decision before code
+
+> **Where this stands (2026-12-16).** The model is written down:
+> [`../decisions/revisions.md`](../decisions/revisions.md), status "proposed".
+> It ends in four yes/no questions for the owner, each with a recommended
+> answer. **Waiting for that answer.** When it comes: set the doc's status to
+> active, write what was agreed into V2 below, and strike this item.
 
 Do not change when a revision letter moves until this is agreed. V3 to V6 do
 not depend on it.
