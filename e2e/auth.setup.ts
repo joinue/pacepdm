@@ -29,10 +29,10 @@ setup("authenticate", async ({ page }) => {
   // found two buttons and clicked neither.
   await page.getByRole("button", { name: "Sign In", exact: true }).click();
 
-  // Wait for redirect to dashboard. The heading, not the text: "Dashboard" is
+  // Wait for redirect to dashboard. The heading, not the text: "Home" is
   // also a sidebar link.
   await expect(page).toHaveURL("/", { timeout: 15000 });
-  await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
 
   await page.context().storageState({ path: authFile });
 });

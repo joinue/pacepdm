@@ -11,7 +11,7 @@ import {
   Settings,
   Users,
   History,
-  LayoutDashboard,
+  House,
   Tag,
   CheckCircle,
   ShieldCheck,
@@ -65,7 +65,7 @@ export type NavGroup = {
 export const navGroups: NavGroup[] = [
   {
     items: [
-      { name: "Dashboard", href: "/", icon: LayoutDashboard },
+      { name: "Home", href: "/", icon: House },
       // Engineering's project board. Sales and viewers do not hold the
       // permission, so they do not see the entry, the page or its routes.
       {

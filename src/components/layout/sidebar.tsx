@@ -58,14 +58,17 @@ export function Sidebar({
         )}
       >
         {/* Logo */}
-        <div
+        <Link
+          href="/"
+          onClick={onNavigate}
+          aria-label="PACE PDM home"
           className={cn("flex items-center h-12", collapsed ? "justify-center" : "gap-2.5 px-5")}
         >
           <Logo size={20} />
           {!collapsed && (
-            <h1 className="font-semibold text-sm tracking-tight leading-none">PACE PDM</h1>
+            <span className="font-semibold text-sm tracking-tight leading-none">PACE PDM</span>
           )}
-        </div>
+        </Link>
 
         {/* Navigation */}
         <nav

@@ -178,7 +178,7 @@ export default async function DashboardPage() {
 
   return (
     <PageContainer>
-      <PageHeader title="Dashboard" />
+      <PageHeader title="Home" />
 
       <GettingStarted
         hasFiles={(totalFiles ?? 0) > 0}

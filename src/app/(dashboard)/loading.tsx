@@ -4,7 +4,7 @@ import { PageContainer } from "@/components/ui/page-container";
 import { CardGridSkeleton, PageHeaderSkeleton } from "@/components/ui/page-skeleton";
 
 /**
- * The dashboard home: a bare "Dashboard" title, the four "for you" cards, and
+ * The dashboard home: a bare "Home" title, the four "for you" cards, and
  * the recent-activity card (up to ten rows).
  *
  * This is also the fallback for any dashboard route without its own

@@ -20,7 +20,7 @@ const run = Date.now();
 test.describe("Golden path", () => {
   test("dashboard loads", async ({ page }) => {
     await page.goto("/");
-    await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Home", exact: true })).toBeVisible();
   });
 
   test("create a part", async ({ page }) => {
@@ -88,7 +88,7 @@ test.describe("Golden path", () => {
   test("navigate all main sections", async ({ page }) => {
     // Every page's own <h1>. If a page crashes, its heading never appears.
     const sections = [
-      { path: "/", heading: "Dashboard" },
+      { path: "/", heading: "Home" },
       { path: "/vault", heading: /vault/i },
       { path: "/parts", heading: "Parts Library" },
       { path: "/boms", heading: "Bill of Materials" },
