@@ -25,6 +25,7 @@ const apiClient = vi.hoisted(() => ({
   uploadFile: vi.fn(),
   fetchJson: vi.fn(),
 }));
+const uploadNewFile = vi.hoisted(() => vi.fn());
 
 vi.mock("sonner", () => ({ toast: toastCalls }));
 
@@ -32,6 +33,9 @@ vi.mock("@/lib/api-client", () => ({
   ...apiClient,
   errorMessage: (err: unknown) => (err instanceof Error ? err.message : String(err)),
 }));
+
+// The vault's upload path (prepare, PUT to storage, commit) has its own suite.
+vi.mock("@/lib/vault-upload-client", () => ({ uploadNewFile }));
 
 // The picker has its own suite (entity-thumbnail.test.tsx); here it is noise.
 vi.mock("@/components/ui/entity-thumbnail", () => ({
@@ -472,5 +476,72 @@ describe("PartFormDialog — cost fields", () => {
     await user.click(saveButton());
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
     expect(savedRequest().body.unitCost).toBe(4.25);
+  });
+});
+
+/**
+ * Attaching a file while creating a part. The form used to post multipart to
+ * `POST /api/files`, which reads JSON with an upload token, so every attach
+ * failed and was reported in green. It goes through `uploadNewFile` now, the
+ * path the vault's own upload dialog takes.
+ */
+describe("PartFormDialog — attaching a file on create", () => {
+  const drawing = new File(["%PDF-1.7"], "bracket-drawing.pdf", { type: "application/pdf" });
+
+  async function createWithAttachment(user: ReturnType<typeof userEvent.setup>) {
+    renderDialog();
+    await user.type(field("Name"), "Bracket");
+    await user.upload(document.querySelector<HTMLInputElement>('input[type="file"]')!, drawing);
+    await user.click(saveButton());
+    await waitFor(() => expect(onSaved).toHaveBeenCalled());
+  }
+
+  beforeEach(() => {
+    apiClient.fetchJson.mockImplementation(async (url: string) =>
+      url === "/api/folders" ? [{ id: "folder-root" }] : {}
+    );
+    uploadNewFile.mockResolvedValue({ id: "file-new" });
+  });
+
+  it("uploads through the vault's upload path and links the file as primary", async () => {
+    await createWithAttachment(userEvent.setup());
+
+    expect(uploadNewFile).toHaveBeenCalledWith("folder-root", drawing, {
+      partNumber: "PN-AUTO-1",
+      description: undefined,
+    });
+    expect(apiClient.fetchJson).toHaveBeenCalledWith("/api/parts/part-new/files", {
+      method: "POST",
+      body: { fileId: "file-new", role: "DRAWING", isPrimary: true },
+    });
+    // Nothing is posted to the file route as a form any more.
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/parts"]);
+    expect(toastCalls.success).toHaveBeenCalledWith("Part created with file attached");
+    expect(toastCalls.error).not.toHaveBeenCalled();
+  });
+
+  it("says the part exists and the file did not attach when the upload fails", async () => {
+    uploadNewFile.mockRejectedValue(new Error("Storage refused the file"));
+    await createWithAttachment(userEvent.setup());
+
+    expect(toastCalls.error).toHaveBeenCalledWith(
+      "Part PN-AUTO-1 was created, but the file did not attach: Storage refused the file"
+    );
+    expect(toastCalls.success).not.toHaveBeenCalled();
+    // The part was written, so the dialog still closes and the list reloads.
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it("reports a link that fails after the upload, instead of a green toast", async () => {
+    apiClient.fetchJson.mockImplementation(async (url: string) => {
+      if (url === "/api/folders") return [{ id: "folder-root" }];
+      throw new Error("File not found");
+    });
+    await createWithAttachment(userEvent.setup());
+
+    expect(toastCalls.error).toHaveBeenCalledWith(
+      "Part PN-AUTO-1 was created, but the file did not attach: File not found"
+    );
+    expect(toastCalls.success).not.toHaveBeenCalled();
   });
 });

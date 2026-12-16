@@ -25,6 +25,7 @@ import { Upload, Search, X, FileText, Loader2 } from "lucide-react";
 import { ThumbnailPicker } from "@/components/ui/entity-thumbnail";
 import { fetchJson, uploadFile, errorMessage } from "@/lib/api-client";
 import { toast } from "sonner";
+import { uploadNewFile } from "@/lib/vault-upload-client";
 import type { Part } from "../parts-types";
 import { CATEGORIES, FILE_ROLE_LABELS } from "../parts-types";
 
@@ -244,47 +245,43 @@ export function PartFormDialog({
       }
     }
 
-    // Attach file on create
+    // Attach a file on create. The part is already written, so a failure here
+    // is an error that says so: the part exists, the file did not attach, and
+    // why. It used to be a green toast.
     if (!editingPart && attachFile) {
       try {
-        const folderRes = await fetch("/api/folders");
-        const folders = await folderRes.json();
-        const rootFolder = Array.isArray(folders) ? folders[0] : null;
-        if (rootFolder) {
-          const fd = new FormData();
-          fd.append("file", attachFile);
-          fd.append("folderId", rootFolder.id);
-          fd.append("partNumber", partData.partNumber);
-          if (typeof payload.description === "string")
-            fd.append("description", payload.description);
-          const fileRes = await fetch("/api/files", { method: "POST", body: fd });
-          if (fileRes.ok) {
-            const fileData = await fileRes.json();
-            await fetch(`/api/parts/${partData.id}/files`, {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ fileId: fileData.id, role: attachFileRole, isPrimary: true }),
-            });
-            toast.success("Part created with file attached");
-          } else {
-            toast.success("Part created, but file upload failed");
-          }
-        }
-      } catch {
-        toast.success("Part created, but file attachment failed");
+        // The same three steps the vault's upload dialog takes (prepare, PUT
+        // to storage, commit). This form used to post multipart to
+        // `POST /api/files`, which stopped reading multipart, so every attach
+        // failed.
+        const folders = await fetchJson<{ id: string }[]>("/api/folders");
+        const rootFolder = folders[0];
+        if (!rootFolder) throw new Error("the vault has no folder to put it in");
+        const uploaded = await uploadNewFile<{ id: string }>(rootFolder.id, attachFile, {
+          partNumber: partData.partNumber,
+          description: typeof payload.description === "string" ? payload.description : undefined,
+        });
+        await fetchJson(`/api/parts/${partData.id}/files`, {
+          method: "POST",
+          body: { fileId: uploaded.id, role: attachFileRole, isPrimary: true },
+        });
+        toast.success("Part created with file attached");
+      } catch (err) {
+        toast.error(
+          `Part ${partData.partNumber} was created, but the file did not attach: ${errorMessage(err)}`
+        );
       }
     } else if (!editingPart && attachLinkFileId) {
       try {
-        const linkRes = await fetch(`/api/parts/${partData.id}/files`, {
+        await fetchJson(`/api/parts/${partData.id}/files`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ fileId: attachLinkFileId, role: attachFileRole, isPrimary: true }),
+          body: { fileId: attachLinkFileId, role: attachFileRole, isPrimary: true },
         });
-        toast.success(
-          linkRes.ok ? "Part created with file linked" : "Part created, but file linking failed"
+        toast.success("Part created with file linked");
+      } catch (err) {
+        toast.error(
+          `Part ${partData.partNumber} was created, but the file was not linked: ${errorMessage(err)}`
         );
-      } catch {
-        toast.success("Part created, but file linking failed");
       }
     } else {
       toast.success(editingPart ? "Part updated" : "Part created");

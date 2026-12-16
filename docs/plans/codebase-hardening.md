@@ -6,7 +6,7 @@
 routes-total: 151
 routes-wrapped: 131
 unwrapped-route: 102
-raw-fetch: 26
+raw-fetch: 22
 generic-error-toast: 2
 swallowed-error: 5
 token-violations: 6
@@ -95,7 +95,7 @@ npm run probe:rls                                      # live RLS posture
 | Pages on `PageContainer`/`PageHeader` | 0                | **18**                                | — done                                                |
 | `StatusBadge` call sites              | 0                | **31**                                | — done, 0 hand-rolled status maps remain              |
 | Routes on `withTenant`                | 0                | **67 / 123**                          | 123                                                   |
-| `raw-fetch` in client components      | 112              | **26**                                | 0                                                     |
+| `raw-fetch` in client components      | 112              | **22**                                | 0                                                     |
 | `generic-error-toast`                 | 14               | **2**                                 | 0                                                     |
 | `swallowed-error`                     | 11               | **5**                                 | 0                                                     |
 | Component tests                       | 0                | **18** files (57 stateful components) | the ones with real logic — the 5 named ones are done  |

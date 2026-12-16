@@ -165,20 +165,14 @@ Small, independent, and each one is something a new user trips on.
 The link now goes to `/parts?partId={id}`. No other `/parts/{id}` href exists
 in `src/` or `e2e/`.
 
-### Q2. Attaching a file while creating a part always fails — observed
+### ~~Q2. Attaching a file while creating a part always fails — observed~~ Done 2026-12-16
 
-New Part → "Attach file (optional)" → Upload → Create Part gives "Part created,
-but file upload failed". The form
-(`src/app/(dashboard)/parts/components/part-form-dialog.tsx`, near lines
-247–275) posts multipart to `POST /api/files`, which now expects JSON with an
-upload token (`src/app/api/files/route.ts`, near 278–294).
-
-- **Build:** use the same upload path the vault's upload dialog uses. Put the
-  shared piece in `src/lib` or `src/hooks/vault`; a route folder may not import
-  from another route's folder.
-- **Done when:** a part created with an attached PDF shows that file on its
-  sheet and in the vault, and a real failure is an error toast that says the
-  part exists and the file did not attach. A test pins the request shape.
+The form now uploads through `uploadNewFile` in `src/lib/vault-upload-client.ts`,
+the same prepare, PUT, commit path the vault's dialog uses, and a failure is an
+error toast: "Part {number} was created, but the file did not attach: {why}".
+"Link from Vault" had the same green-toast-on-failure fault and got the same
+fix. The file lands in the first top-level folder; a same-named file already
+there is refused as a duplicate and the toast says so.
 
 ### Q3. The file panel does not update after a check-in — observed once
 

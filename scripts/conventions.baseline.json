@@ -9,7 +9,7 @@
     "raw-fetch": 2
   },
   "src/app/(dashboard)/parts/components/part-form-dialog.tsx": {
-    "raw-fetch": 6
+    "raw-fetch": 2
   },
   "src/app/api/admin/sso/[id]/activate/route.ts": {
     "raw-console": 1,
