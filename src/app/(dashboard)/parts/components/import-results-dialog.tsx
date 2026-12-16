@@ -42,7 +42,7 @@ export function ImportResultsDialog({ result, onClose }: ImportResultsDialogProp
         if (!open) onClose();
       }}
     >
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Import results</DialogTitle>
           <DialogDescription>

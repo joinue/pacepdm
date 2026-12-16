@@ -258,7 +258,7 @@ export function AddItemDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-xl flex max-h-[85vh] flex-col">
+      <DialogContent className="flex flex-col sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Add item</DialogTitle>
           <DialogDescription>

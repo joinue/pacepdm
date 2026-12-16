@@ -158,7 +158,7 @@ export function ImportBomDialog({ open, onOpenChange, onImported }: ImportBomDia
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Import build list</DialogTitle>
           <DialogDescription>

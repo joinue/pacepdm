@@ -70,7 +70,7 @@ export function CompareBomDialog({ open, onOpenChange, boms }: CompareBomDialogP
 
   return (
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Compare BOMs</DialogTitle>
           <DialogDescription>
@@ -78,7 +78,7 @@ export function CompareBomDialog({ open, onOpenChange, boms }: CompareBomDialogP
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-4">
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1">
               <Label className="text-xs">BOM A (baseline)</Label>
               <select
@@ -143,7 +143,7 @@ function CompareResultView({ result }: { result: CompareResult }) {
   return (
     <div className="space-y-3 mt-2">
       {/* Summary chips */}
-      <div className="flex gap-3 text-sm">
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-sm">
         <SummaryChip color="bg-success" count={result.summary.added} label="added" />
         <SummaryChip color="bg-destructive" count={result.summary.removed} label="removed" />
         <SummaryChip color="bg-warning" count={result.summary.changed} label="changed" />
@@ -226,7 +226,7 @@ function CompareResultView({ result }: { result: CompareResult }) {
 
 function SummaryChip({ color, count, label }: { color: string; count: number; label: string }) {
   return (
-    <div className="flex items-center gap-1.5">
+    <div className="flex items-center gap-1.5 whitespace-nowrap">
       <span className={`w-2 h-2 rounded-full ${color}`} />
       <span>
         {count} {label}

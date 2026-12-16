@@ -638,7 +638,7 @@ export function ApprovalsView() {
           if (!open) setViewRequest(null);
         }}
       >
-        <DialogContent className="max-w-lg">
+        <DialogContent className="sm:max-w-lg">
           {loadingDetail ? (
             <div className="flex justify-center py-8">
               <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />

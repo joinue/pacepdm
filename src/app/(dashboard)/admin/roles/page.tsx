@@ -380,7 +380,7 @@ export default function RolesPage() {
 
         {/* Read-only view — the only way to inspect a system role. */}
         <Dialog open={!!viewRole} onOpenChange={(open) => !open && setViewRole(null)}>
-          <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+          <DialogContent className="sm:max-w-lg">
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2">
                 {viewRole?.name}
@@ -449,7 +449,7 @@ export default function RolesPage() {
             if (!open) resetForm();
           }}
         >
-          <DialogContent className="max-w-lg max-h-[80vh] overflow-y-auto">
+          <DialogContent className="sm:max-w-lg">
             <DialogHeader>
               <DialogTitle>{editRole ? "Edit Role" : "New Role"}</DialogTitle>
               <DialogDescription>Configure role name and permissions.</DialogDescription>

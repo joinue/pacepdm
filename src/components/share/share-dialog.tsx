@@ -213,7 +213,7 @@ export function ShareDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
+      <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <LinkIcon className="w-5 h-5" />
@@ -325,7 +325,7 @@ export function ShareDialog({
                             <Lock className="w-3 h-3 text-muted-foreground shrink-0" />
                           )}
                         </div>
-                        <div className="text-2xs text-muted-foreground flex gap-3 mt-0.5">
+                        <div className="text-2xs text-muted-foreground flex flex-wrap gap-x-3 mt-0.5">
                           {link.label && <span className="truncate max-w-45">{link.label}</span>}
                           <button
                             type="button"
