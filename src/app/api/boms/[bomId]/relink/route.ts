@@ -1,6 +1,7 @@
 import { withTenant, notFound, badRequest, conflict } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
+import { selectAll, selectAllIn } from "@/lib/paged-query";
 import { looseKey } from "@/lib/bom-import";
 import { wouldCreateCycle, type RollupBom } from "@/lib/bom-rollup";
 import { findBomContentLocks } from "@/lib/bom-lock";
@@ -78,11 +79,16 @@ export const POST = withTenant(
 
     // Every BOM in the tenant, so candidate lines can be found and the cycle
     // check has the graph it needs.
-    const { data: bomRows } = await db
-      .from("boms")
-      .select("id, name, revision, status")
-      .is("deletedAt", null);
-    const boms = (bomRows ?? []) as unknown as Array<{
+    // Paged, like the line read below: the cycle check is only sound over the
+    // whole graph, and a cut-off read would miss a cycle rather than fail.
+    const boms = (await selectAll((from, to) =>
+      db
+        .from("boms")
+        .select("id, name, revision, status")
+        .is("deletedAt", null)
+        .order("id")
+        .range(from, to)
+    )) as unknown as Array<{
       id: string;
       name: string;
       revision: string;
@@ -94,11 +100,14 @@ export const POST = withTenant(
     // lint-conventions-allow: child-table-direct-query — `bom_items` has no
     // tenantId; scoped by `bomId` in the id set above, every one of which
     // came from the tenant-scoped read.
-    const { data: itemRows } = await db
-      .from("bom_items")
-      .select("id, bomId, linkedBomId, itemNumber, partNumber, name, quantity, unit, unitCost")
-      .in("bomId", bomIds);
-    const items = (itemRows ?? []) as unknown as Array<{
+    const items = (await selectAllIn(bomIds, (chunk, from, to) =>
+      db
+        .from("bom_items")
+        .select("id, bomId, linkedBomId, itemNumber, partNumber, name, quantity, unit, unitCost")
+        .in("bomId", chunk)
+        .order("id")
+        .range(from, to)
+    )) as unknown as Array<{
       id: string;
       bomId: string;
       linkedBomId: string | null;

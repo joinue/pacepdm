@@ -8,6 +8,7 @@ import {
 } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { z, parseBody, nonEmptyString } from "@/lib/validation";
+import { selectAll } from "@/lib/paged-query";
 
 const UpdateUserSchema = z
   .object({
@@ -137,13 +138,20 @@ export async function PATCH(
     // they don't become permanent blockers for the rest of the team.
     let releasedCheckouts = 0;
     if (body.isActive === false) {
-      const { data: checkedOut } = await db
-        .from("files")
-        .select("id, name")
-        .eq("tenantId", tenantUser.tenantId)
-        .is("deletedAt", null)
-        .eq("checkedOutById", userId)
-        .eq("isCheckedOut", true);
+      // Paged (src/lib/paged-query.ts): the release below is by filter, so it
+      // frees every file, but the count and the audit rows come from this
+      // read, and an unpaged one stops at 1,000 with no error.
+      const checkedOut = await selectAll<{ id: string; name: string }>((from, to) =>
+        db
+          .from("files")
+          .select("id, name")
+          .eq("tenantId", tenantUser.tenantId)
+          .is("deletedAt", null)
+          .eq("checkedOutById", userId)
+          .eq("isCheckedOut", true)
+          .order("id")
+          .range(from, to)
+      );
 
       if (checkedOut && checkedOut.length > 0) {
         const now = new Date().toISOString();
@@ -313,13 +321,18 @@ export async function DELETE(
     // nobody can check in. Clear the flag and audit the release the
     // same way deactivate does.
     let releasedCheckouts = 0;
-    const { data: checkedOut } = await db
-      .from("files")
-      .select("id, name")
-      .eq("tenantId", tenantUser.tenantId)
-      .is("deletedAt", null)
-      .eq("checkedOutById", userId)
-      .eq("isCheckedOut", true);
+    // Paged, as in PATCH above: the audit rows come from this read.
+    const checkedOut = await selectAll<{ id: string; name: string }>((from, to) =>
+      db
+        .from("files")
+        .select("id, name")
+        .eq("tenantId", tenantUser.tenantId)
+        .is("deletedAt", null)
+        .eq("checkedOutById", userId)
+        .eq("isCheckedOut", true)
+        .order("id")
+        .range(from, to)
+    );
 
     if (checkedOut && checkedOut.length > 0) {
       const now = new Date().toISOString();

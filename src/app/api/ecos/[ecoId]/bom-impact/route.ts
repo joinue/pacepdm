@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/db";
 import { getApiTenantUser } from "@/lib/auth";
+import { selectAll, selectAllIn } from "@/lib/paged-query";
 
 /**
  * GET /api/ecos/[ecoId]/bom-impact
@@ -69,13 +70,21 @@ export async function GET(
 
     // Step 1: collect every part this ECO affects along with the
     // planned revision transition.
-    const { data: ecoItems } = await db
-      .from("eco_items")
-      .select("partId, fromRevision, toRevision")
-      .eq("ecoId", ecoId)
-      .not("partId", "is", null);
+    //
+    // Every read here is paged (src/lib/paged-query.ts): impact is reviewed
+    // before approval, and a list cut off at PostgREST's row cap would
+    // understate it with nothing to say so.
+    const ecoItems = await selectAll((from, to) =>
+      db
+        .from("eco_items")
+        .select("id, partId, fromRevision, toRevision")
+        .eq("ecoId", ecoId)
+        .not("partId", "is", null)
+        .order("id")
+        .range(from, to)
+    );
 
-    if (!ecoItems || ecoItems.length === 0) {
+    if (ecoItems.length === 0) {
       const empty: BomImpactResponse = {
         affectedBoms: [],
         summary: { totalBoms: 0, totalItemsAffected: 0 },
@@ -94,24 +103,27 @@ export async function GET(
 
     // Step 2: find every BOM item that references one of these parts.
     // Join through to the BOM header and the part row for display fields.
-    const { data: bomItemRows, error: biErr } = await db
-      .from("bom_items")
-      .select(
-        `
-        itemNumber, quantity, unitCost,
+    const bomItemRows = await selectAllIn(affectedPartIds, (chunk, from, to) =>
+      db
+        .from("bom_items")
+        .select(
+          `
+        id, itemNumber, quantity, unitCost,
         part:parts!bom_items_partId_fkey(id, partNumber, name, revision, deletedAt),
         bom:boms!bom_items_bomId_fkey(id, name, revision, status, tenantId, deletedAt)
       `
-      )
-      .in("partId", affectedPartIds);
-    if (biErr) throw biErr;
+        )
+        .in("partId", chunk)
+        .order("id")
+        .range(from, to)
+    );
 
     // Step 3: group by BOM, filtering to this tenant and enriching with
     // the ECO's planned revision transition.
     const bomMap = new Map<string, AffectedBom>();
     const bomTotalItems = new Map<string, number>();
 
-    for (const row of bomItemRows ?? []) {
+    for (const row of bomItemRows) {
       const bom = (Array.isArray(row.bom) ? row.bom[0] : row.bom) as {
         id: string;
         name: string;
@@ -161,8 +173,10 @@ export async function GET(
     // "3 of 15 items affected." Done in one query for all affected BOMs.
     if (bomMap.size > 0) {
       const bomIds = Array.from(bomMap.keys());
-      const { data: countRows } = await db.from("bom_items").select("bomId").in("bomId", bomIds);
-      for (const r of countRows ?? []) {
+      const countRows = await selectAllIn(bomIds, (chunk, from, to) =>
+        db.from("bom_items").select("id, bomId").in("bomId", chunk).order("id").range(from, to)
+      );
+      for (const r of countRows) {
         bomTotalItems.set(r.bomId as string, (bomTotalItems.get(r.bomId as string) ?? 0) + 1);
       }
       for (const [bomId, entry] of bomMap) {

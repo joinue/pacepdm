@@ -17,8 +17,15 @@
 // walker returns every candidate it finds and stops at MAX_DEPTH to
 // bound worst-case work. Cycles are prevented by a visited set keyed
 // on part id.
+//
+// Every read is paged (src/lib/paged-query.ts). PostgREST stops at 1,000
+// rows without an error, so a common part (a fastener on every assembly)
+// would otherwise show a where-used list that quietly ends, and the parent
+// walk would miss assemblies. A failed read throws rather than reading as
+// "used nowhere", which is the one answer this module must never fake.
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { selectAll, selectAllIn } from "@/lib/paged-query";
 
 /** Maximum depth for transitive parent-assembly walks. */
 const MAX_DEPTH = 8;
@@ -123,29 +130,41 @@ export async function getPartWhereUsed(
   tenantId: string,
   partId: string
 ): Promise<PartWhereUsed> {
-  const [bomsResult, filesResult, ecosResult] = await Promise.all([
-    db
-      .from("bom_items")
-      .select(
-        "quantity, unit, bom:boms!bom_items_bomId_fkey(id, name, revision, status, tenantId, deletedAt)"
-      )
-      .eq("partId", partId),
-    db
-      .from("part_files")
-      .select(
-        "role, isPrimary, file:files!part_files_fileId_fkey(id, name, fileType, category, revision, lifecycleState, tenantId, deletedAt)"
-      )
-      .eq("partId", partId),
-    db
-      .from("eco_items")
-      .select(
-        "changeType, fromRevision, toRevision, eco:ecos!eco_items_ecoId_fkey(id, ecoNumber, title, status, implementedAt, createdAt, tenantId, deletedAt)"
-      )
-      .eq("partId", partId),
+  const [bomRows, fileRows, ecoRows] = await Promise.all([
+    selectAll<AnyRow>((from, to) =>
+      db
+        .from("bom_items")
+        .select(
+          "quantity, unit, bom:boms!bom_items_bomId_fkey(id, name, revision, status, tenantId, deletedAt)"
+        )
+        .eq("partId", partId)
+        .order("id")
+        .range(from, to)
+    ),
+    selectAll<AnyRow>((from, to) =>
+      db
+        .from("part_files")
+        .select(
+          "role, isPrimary, file:files!part_files_fileId_fkey(id, name, fileType, category, revision, lifecycleState, tenantId, deletedAt)"
+        )
+        .eq("partId", partId)
+        .order("id")
+        .range(from, to)
+    ),
+    selectAll<AnyRow>((from, to) =>
+      db
+        .from("eco_items")
+        .select(
+          "changeType, fromRevision, toRevision, eco:ecos!eco_items_ecoId_fkey(id, ecoNumber, title, status, implementedAt, createdAt, tenantId, deletedAt)"
+        )
+        .eq("partId", partId)
+        .order("id")
+        .range(from, to)
+    ),
   ]);
 
   const boms: WhereUsedBom[] = [];
-  for (const row of (bomsResult.data ?? []) as AnyRow[]) {
+  for (const row of bomRows) {
     const bom = row.bom as {
       id: string;
       name: string;
@@ -166,7 +185,7 @@ export async function getPartWhereUsed(
   }
 
   const linkedFiles: WhereUsedFile[] = [];
-  for (const row of (filesResult.data ?? []) as AnyRow[]) {
+  for (const row of fileRows) {
     const file = row.file as {
       id: string;
       name: string;
@@ -191,7 +210,7 @@ export async function getPartWhereUsed(
   }
 
   const ecos: WhereUsedEco[] = [];
-  for (const row of (ecosResult.data ?? []) as AnyRow[]) {
+  for (const row of ecoRows) {
     const eco = row.eco as {
       id: string;
       ecoNumber: string;
@@ -242,14 +261,18 @@ async function walkParentAssemblies(
 
   for (let depth = 1; depth <= MAX_DEPTH && frontier.length > 0; depth++) {
     // Step 1: for every part in the frontier, find BOMs that contain it.
-    const { data: bomItems } = await db
-      .from("bom_items")
-      .select("partId, bomId")
-      .in("partId", frontier);
+    const bomItems = await selectAllIn<AnyRow>(frontier, (chunk, from, to) =>
+      db
+        .from("bom_items")
+        .select("id, partId, bomId")
+        .in("partId", chunk)
+        .order("id")
+        .range(from, to)
+    );
 
     const bomIds = Array.from(
       new Set(
-        (bomItems ?? [])
+        bomItems
           .map((row) => (row as { bomId?: string }).bomId)
           .filter((id): id is string => typeof id === "string")
       )
@@ -257,15 +280,19 @@ async function walkParentAssemblies(
     if (bomIds.length === 0) break;
 
     // Step 2: fetch the files those BOMs are attached to.
-    const { data: boms } = await db
-      .from("boms")
-      .select("id, fileId, tenantId")
-      .in("id", bomIds)
-      .is("deletedAt", null);
+    const boms = await selectAllIn<AnyRow>(bomIds, (chunk, from, to) =>
+      db
+        .from("boms")
+        .select("id, fileId, tenantId")
+        .in("id", chunk)
+        .is("deletedAt", null)
+        .order("id")
+        .range(from, to)
+    );
 
     const fileIds = Array.from(
       new Set(
-        (boms ?? [])
+        boms
           .filter((b) => (b as { tenantId?: string }).tenantId === tenantId)
           .map((b) => (b as { fileId?: string | null }).fileId)
           .filter((id): id is string => typeof id === "string")
@@ -276,15 +303,19 @@ async function walkParentAssemblies(
     // Step 3: resolve those files to their linked parts via part_files,
     // joining the parts row so we can return a proper display payload
     // without a second round-trip.
-    const { data: links } = await db
-      .from("part_files")
-      .select(
-        "partId, part:parts!part_files_partId_fkey(id, partNumber, name, revision, lifecycleState, category, tenantId, deletedAt)"
-      )
-      .in("fileId", fileIds);
+    const links = await selectAllIn<AnyRow>(fileIds, (chunk, from, to) =>
+      db
+        .from("part_files")
+        .select(
+          "id, partId, part:parts!part_files_partId_fkey(id, partNumber, name, revision, lifecycleState, category, tenantId, deletedAt)"
+        )
+        .in("fileId", chunk)
+        .order("id")
+        .range(from, to)
+    );
 
     const nextFrontier: string[] = [];
-    for (const row of (links ?? []) as AnyRow[]) {
+    for (const row of links) {
       const part = row.part as {
         id: string;
         partNumber: string;
@@ -325,37 +356,53 @@ export async function getFileWhereUsed(
   tenantId: string,
   fileId: string
 ): Promise<FileWhereUsed> {
-  const [bomItemsResult, representsResult, partsResult, ecosResult] = await Promise.all([
-    db
-      .from("bom_items")
-      .select(
-        "quantity, unit, bom:boms!bom_items_bomId_fkey(id, name, revision, status, tenantId, deletedAt)"
-      )
-      .eq("fileId", fileId),
+  const [bomItemRows, representsRows, partRows, ecoRows] = await Promise.all([
+    selectAll<AnyRow>((from, to) =>
+      db
+        .from("bom_items")
+        .select(
+          "quantity, unit, bom:boms!bom_items_bomId_fkey(id, name, revision, status, tenantId, deletedAt)"
+        )
+        .eq("fileId", fileId)
+        .order("id")
+        .range(from, to)
+    ),
     // Files that ARE the drawing the BOM is attached to — boms.fileId.
     // This is a qualitatively different signal ("this file represents
     // that BOM") so we surface it as a separate list in the UI.
-    db
-      .from("boms")
-      .select("id, name, revision, status, tenantId")
-      .eq("fileId", fileId)
-      .is("deletedAt", null),
-    db
-      .from("part_files")
-      .select(
-        "role, isPrimary, part:parts!part_files_partId_fkey(id, partNumber, name, revision, lifecycleState, category, tenantId, deletedAt)"
-      )
-      .eq("fileId", fileId),
-    db
-      .from("eco_items")
-      .select(
-        "changeType, eco:ecos!eco_items_ecoId_fkey(id, ecoNumber, title, status, implementedAt, createdAt, tenantId, deletedAt)"
-      )
-      .eq("fileId", fileId),
+    selectAll<AnyRow>((from, to) =>
+      db
+        .from("boms")
+        .select("id, name, revision, status, tenantId")
+        .eq("fileId", fileId)
+        .is("deletedAt", null)
+        .order("id")
+        .range(from, to)
+    ),
+    selectAll<AnyRow>((from, to) =>
+      db
+        .from("part_files")
+        .select(
+          "role, isPrimary, part:parts!part_files_partId_fkey(id, partNumber, name, revision, lifecycleState, category, tenantId, deletedAt)"
+        )
+        .eq("fileId", fileId)
+        .order("id")
+        .range(from, to)
+    ),
+    selectAll<AnyRow>((from, to) =>
+      db
+        .from("eco_items")
+        .select(
+          "changeType, eco:ecos!eco_items_ecoId_fkey(id, ecoNumber, title, status, implementedAt, createdAt, tenantId, deletedAt)"
+        )
+        .eq("fileId", fileId)
+        .order("id")
+        .range(from, to)
+    ),
   ]);
 
   const boms: WhereUsedBom[] = [];
-  for (const row of (bomItemsResult.data ?? []) as AnyRow[]) {
+  for (const row of bomItemRows) {
     const bom = row.bom as {
       id: string;
       name: string;
@@ -376,7 +423,7 @@ export async function getFileWhereUsed(
   }
 
   const representsBoms: WhereUsedBom[] = [];
-  for (const row of (representsResult.data ?? []) as AnyRow[]) {
+  for (const row of representsRows) {
     if ((row.tenantId as string) !== tenantId) continue;
     representsBoms.push({
       bomId: row.id as string,
@@ -392,7 +439,7 @@ export async function getFileWhereUsed(
   }
 
   const linkedParts: WhereUsedPart[] = [];
-  for (const row of (partsResult.data ?? []) as AnyRow[]) {
+  for (const row of partRows) {
     const part = row.part as {
       id: string;
       partNumber: string;
@@ -417,7 +464,7 @@ export async function getFileWhereUsed(
   }
 
   const ecos: WhereUsedEco[] = [];
-  for (const row of (ecosResult.data ?? []) as AnyRow[]) {
+  for (const row of ecoRows) {
     const eco = row.eco as {
       id: string;
       ecoNumber: string;

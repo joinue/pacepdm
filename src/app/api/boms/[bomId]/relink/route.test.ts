@@ -25,6 +25,22 @@ const { tables, updates, mockFrom } = vi.hoisted(() => {
     };
 
     for (const m of ["select", "is", "not", "order", "limit"] as const) chain[m] = () => chain;
+
+    // Pages the way PostgREST does, so `selectAll` reaches an empty page and stops.
+    chain.range = (from: unknown, to: unknown) => {
+      const resolveAll = chain.then as unknown as (r: (v: unknown) => void) => void;
+      return {
+        then: (r: (v: unknown) => void) =>
+          resolveAll((v) => {
+            const res = v as { data: unknown; error: unknown };
+            r(
+              Array.isArray(res.data)
+                ? { ...res, data: res.data.slice(from as number, (to as number) + 1) }
+                : res
+            );
+          }),
+      };
+    };
     chain.eq = (...a: unknown[]) => {
       filters[a[0] as string] = a[1];
       return chain;

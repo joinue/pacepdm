@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/db";
 import { getApiTenantUser } from "@/lib/auth";
+import { selectAll } from "@/lib/paged-query";
 
 interface BomItemRow {
   id: string;
@@ -50,21 +51,18 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "One or both BOMs not found" }, { status: 404 });
     }
 
-    const [{ data: itemsA }, { data: itemsB }] = await Promise.all([
-      db
-        .from("bom_items")
-        .select("id, itemNumber, partNumber, name, quantity, unit, unitCost, material, vendor")
-        .eq("bomId", bomAId)
-        .order("sortOrder"),
-      db
-        .from("bom_items")
-        .select("id, itemNumber, partNumber, name, quantity, unit, unitCost, material, vendor")
-        .eq("bomId", bomBId)
-        .order("sortOrder"),
-    ]);
-
-    const a = (itemsA || []) as BomItemRow[];
-    const b = (itemsB || []) as BomItemRow[];
+    // Paged: a line cut off at PostgREST's row cap would show as removed.
+    const lines = (bomId: string) =>
+      selectAll<BomItemRow>((from, to) =>
+        db
+          .from("bom_items")
+          .select("id, itemNumber, partNumber, name, quantity, unit, unitCost, material, vendor")
+          .eq("bomId", bomId)
+          .order("sortOrder")
+          .order("id")
+          .range(from, to)
+      );
+    const [a, b] = await Promise.all([lines(bomAId), lines(bomBId)]);
 
     // Match items by itemNumber (primary) or name (fallback)
     const bByItem = new Map(b.map((i) => [i.itemNumber, i]));

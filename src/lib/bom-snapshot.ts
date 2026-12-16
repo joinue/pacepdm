@@ -16,6 +16,7 @@
 
 import { v4 as uuid } from "uuid";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { selectAll } from "@/lib/paged-query";
 
 /** Each line item frozen in time. Joined part/file fields are inlined. */
 export interface BomSnapshotItem {
@@ -126,23 +127,28 @@ export async function captureBomSnapshot(
   // Sub-BOM linkage is intentionally followed one level only — a baseline
   // captures this BOM as it is, not the transitive tree. The parent-child
   // rollup can re-walk from any snapshot because linkedBom.id is stored.
-  const { data: rawItemsData, error: itemsError } = await db
-    .from("bom_items")
-    .select(
-      "id, itemNumber, partNumber, name, description, quantity, unit, level, parentItemId, material, vendor, unitCost, sortOrder, " +
-        "part:parts!bom_items_partId_fkey(id, partNumber, name, revision, lifecycleState, category, material, unit, unitCost, currency), " +
-        "file:files!bom_items_fileId_fkey(id, name, partNumber, revision, lifecycleState), " +
-        "linkedBom:boms!bom_items_linkedBomId_fkey(id, name, revision, status)"
-    )
-    .eq("bomId", bomId)
-    .order("sortOrder");
-  if (itemsError) throw itemsError;
-
+  //
+  // Paged: a baseline is a record of what the BOM was, so one cut off at
+  // PostgREST's row cap would be a false record that nothing flags.
+  //
   // Supabase's generated type narrows to an error shape when an embed
   // string gets complicated; the runtime rows are fine. Cast once to a
   // loose row shape so the mapper below can read known columns without
   // fighting the compiler per-field.
-  const rawItems = (rawItemsData ?? []) as unknown as Array<Record<string, unknown>>;
+  const rawItems = (await selectAll((from, to) =>
+    db
+      .from("bom_items")
+      .select(
+        "id, itemNumber, partNumber, name, description, quantity, unit, level, parentItemId, material, vendor, unitCost, sortOrder, " +
+          "part:parts!bom_items_partId_fkey(id, partNumber, name, revision, lifecycleState, category, material, unit, unitCost, currency), " +
+          "file:files!bom_items_fileId_fkey(id, name, partNumber, revision, lifecycleState), " +
+          "linkedBom:boms!bom_items_linkedBomId_fkey(id, name, revision, status)"
+      )
+      .eq("bomId", bomId)
+      .order("sortOrder")
+      .order("id")
+      .range(from, to)
+  )) as unknown as Array<Record<string, unknown>>;
 
   const items: BomSnapshotItem[] = rawItems.map((r) => {
     // Supabase returns joined rows as a single object OR a single-element

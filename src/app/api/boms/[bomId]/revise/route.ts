@@ -3,6 +3,7 @@ import { withTenant, notFound, conflict, badRequest, forbidden } from "@/lib/api
 import { PERMISSIONS, hasPermission } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { nextRevision } from "@/lib/revision";
+import { selectAll } from "@/lib/paged-query";
 import { z, uuid as uuidSchema, optionalString } from "@/lib/validation";
 
 /**
@@ -160,13 +161,17 @@ export const POST = withTenant(
     // lint-conventions-allow: child-table-direct-query — `bom_items` has no
     // tenantId; read by the source BOM's id, which came from the scoped read
     // above, and written against a BOM this handler just created.
-    const { data: sourceItems } = await db
-      .from("bom_items")
-      .select("*")
-      .eq("bomId", params.bomId)
-      .order("sortOrder");
-
-    const items = (sourceItems ?? []) as unknown as Array<Record<string, unknown>>;
+    // Paged: the new revision is a copy, so a read cut off at PostgREST's row
+    // cap would mint a revision missing its tail with nothing to say so.
+    const items = (await selectAll((from, to) =>
+      db
+        .from("bom_items")
+        .select("*")
+        .eq("bomId", params.bomId)
+        .order("sortOrder")
+        .order("id")
+        .range(from, to)
+    )) as Array<Record<string, unknown>>;
     if (items.length > 0) {
       const copies = items.map((item) => ({
         ...item,

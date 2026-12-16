@@ -19,6 +19,7 @@
 // between the items editor, the relink repair and the header edit.
 
 import type { ScopedDb } from "@/lib/tenant-db";
+import { selectAllIn } from "@/lib/paged-query";
 import {
   BOM_STATUS_LABELS,
   ECO_STATES_LOCKING_CARRIED_BOMS,
@@ -106,30 +107,34 @@ export async function findBomContentLocks(
   const unissued = [...new Set(boms.filter((b) => !locks.has(b.id)).map((b) => b.id))];
   if (unissued.length === 0) return locks;
 
-  const { data: carriedRows, error: carriedError } = await db
-    .from("eco_items")
-    .select("bomId, ecoId")
-    .in("bomId", unissued);
-  if (carriedError) {
+  // Paged and chunked (src/lib/paged-query.ts): the BOM list asks about every
+  // BOM it shows, and a read cut off at PostgREST's row cap would leave a
+  // carried BOM unlocked. A lock check must not fail open.
+  let carried: Array<{ bomId: string | null; ecoId: string }>;
+  let ecos: Array<{ id: string; ecoNumber: string | null; status: string }>;
+  try {
+    carried = await selectAllIn(unissued, (chunk, from, to) =>
+      db.from("eco_items").select("id, bomId, ecoId").in("bomId", chunk).order("id").range(from, to)
+    );
+    const ecoIds = [...new Set(carried.map((r) => r.ecoId))];
+    if (ecoIds.length === 0) return locks;
+
+    ecos = await selectAllIn(ecoIds, (chunk, from, to) =>
+      db
+        .from("ecos")
+        .select("id, ecoNumber, status")
+        .eq("tenantId", tenantId)
+        .is("deletedAt", null)
+        .in("id", chunk)
+        .in("status", [...ECO_STATES_LOCKING_CARRIED_BOMS])
+        .order("id")
+        .range(from, to)
+    );
+  } catch (err) {
     throw new Error(
-      `Could not check whether the BOM is on a change order: ${carriedError.message}`
+      `Could not check whether the BOM is on a change order: ${err instanceof Error ? err.message : String(err)}`
     );
   }
-  const carried = (carriedRows ?? []) as Array<{ bomId: string | null; ecoId: string }>;
-  const ecoIds = [...new Set(carried.map((r) => r.ecoId))];
-  if (ecoIds.length === 0) return locks;
-
-  const { data: ecoRows, error: ecoError } = await db
-    .from("ecos")
-    .select("id, ecoNumber, status")
-    .eq("tenantId", tenantId)
-    .is("deletedAt", null)
-    .in("id", ecoIds)
-    .in("status", [...ECO_STATES_LOCKING_CARRIED_BOMS]);
-  if (ecoError) {
-    throw new Error(`Could not check whether the BOM is on a change order: ${ecoError.message}`);
-  }
-  const ecos = (ecoRows ?? []) as Array<{ id: string; ecoNumber: string | null; status: string }>;
 
   // A BOM on more than one in-flight ECO names the lowest-numbered, so the
   // message is stable between requests.

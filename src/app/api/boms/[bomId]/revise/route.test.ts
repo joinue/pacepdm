@@ -28,6 +28,15 @@ const { tables, inserts, updates, mockFrom } = vi.hoisted(() => {
     };
 
     for (const m of ["select", "not", "order", "limit", "in"] as const) chain[m] = () => chain;
+
+    // Pages the way PostgREST does, so `selectAll` reaches an empty page and stops.
+    chain.range = (from: unknown, to: unknown) => ({
+      then: (r: (v: unknown) => void) =>
+        r({
+          data: rows().slice(from as number, Math.min(to as number, (from as number) + 999) + 1),
+          error: null,
+        }),
+    });
     chain.is = (...a: unknown[]) => {
       isFilters[a[0] as string] = a[1];
       return chain;
@@ -56,7 +65,9 @@ const { tables, inserts, updates, mockFrom } = vi.hoisted(() => {
       c.then = ((r: (v: unknown) => void) => r({ data: null, error: null })) as never;
       return c;
     };
-    chain.then = ((r: (v: unknown) => void) => r({ data: rows(), error: null })) as never;
+    // PostgREST caps an unranged read at max_rows (1,000), with no error.
+    chain.then = ((r: (v: unknown) => void) =>
+      r({ data: rows().slice(0, 1000), error: null })) as never;
     return chain;
   }
 
@@ -180,6 +191,15 @@ describe("POST /api/boms/[bomId]/revise", () => {
 
     // The whole point: revision A is not modified by revising it.
     expect(updates).toHaveLength(0);
+  });
+
+  it("copies every line of a BOM longer than one PostgREST response", async () => {
+    // An unpaged read stops at 1,000 rows with no error, so the new revision
+    // would have silently lost its last 500 lines.
+    state({}, 1500);
+    const body = await (await POST(req(), { params })).json();
+    expect(body.itemsCopied).toBe(1500);
+    expect(inserts["bom_items"]).toHaveLength(1500);
   });
 
   it("copies every item onto the new revision with fresh ids", async () => {

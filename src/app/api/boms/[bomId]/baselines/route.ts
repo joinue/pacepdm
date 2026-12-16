@@ -3,6 +3,7 @@ import { getServiceClient } from "@/lib/db";
 import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { captureBomSnapshot } from "@/lib/bom-snapshot";
+import { selectAll } from "@/lib/paged-query";
 import { z, parseBody, optionalString } from "@/lib/validation";
 
 /**
@@ -36,22 +37,22 @@ export async function GET(
       return NextResponse.json({ error: "BOM not found" }, { status: 404 });
     }
 
-    const { data: snapshots, error } = await db
-      .from("bom_snapshots")
-      .select(
-        "id, bomName, bomRevision, bomStatus, trigger, ecoId, snapshotAt, createdById, note, metrics, " +
-          "createdBy:tenant_users!bom_snapshots_createdById_fkey(fullName)"
-      )
-      .eq("bomId", bomId)
-      .eq("tenantId", tenantUser.tenantId)
-      .order("snapshotAt", { ascending: false });
+    // Paged (src/lib/paged-query.ts): PostgREST stops at 1,000 rows with no error.
+    const snapshots = await selectAll((from, to) =>
+      db
+        .from("bom_snapshots")
+        .select(
+          "id, bomName, bomRevision, bomStatus, trigger, ecoId, snapshotAt, createdById, note, metrics, " +
+            "createdBy:tenant_users!bom_snapshots_createdById_fkey(fullName)"
+        )
+        .eq("bomId", bomId)
+        .eq("tenantId", tenantUser.tenantId)
+        .order("snapshotAt", { ascending: false })
+        .order("id")
+        .range(from, to)
+    );
 
-    if (error) {
-      console.error(`[boms/${bomId}/baselines] GET failed:`, error);
-      return NextResponse.json({ error: `Query failed: ${error.message}` }, { status: 500 });
-    }
-
-    return NextResponse.json(snapshots ?? []);
+    return NextResponse.json(snapshots);
   } catch (err) {
     console.error("Failed to fetch baselines:", err);
     const message = err instanceof Error ? err.message : "Failed to fetch baselines";

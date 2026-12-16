@@ -51,6 +51,21 @@ const { mockFrom, rows } = vi.hoisted(() => {
       return { data: (r.data as unknown[])[0] ?? null, error: null };
     };
     chain.single = chain.maybeSingle;
+    // Pages the way PostgREST does, so `selectAll` reaches an empty page and stops.
+    chain.range = (from: unknown, to: unknown) => {
+      const resolveAll = chain.then as unknown as (r: (v: unknown) => void) => void;
+      return {
+        then: (r: (v: unknown) => void) =>
+          resolveAll((v) => {
+            const res = v as { data: unknown; error: unknown };
+            r(
+              Array.isArray(res.data)
+                ? { ...res, data: res.data.slice(from as number, (to as number) + 1) }
+                : res
+            );
+          }),
+      };
+    };
     chain.then = ((res: (v: unknown) => void) => res(resolve())) as unknown as (
       ...a: unknown[]
     ) => unknown;

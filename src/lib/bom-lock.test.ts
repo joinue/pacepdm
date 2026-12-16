@@ -12,22 +12,31 @@ import { ECO_STATUS_FLOW } from "./status-flows";
 
 type Row = Record<string, unknown>;
 
-/** Minimal query builder: eq / is / in filter, awaiting resolves the rows. */
+/**
+ * Minimal query builder: eq / is / in filter, `.range()` pages the way
+ * PostgREST does, awaiting resolves the rows.
+ */
 function fakeDb(tables: Record<string, Row[]>, failOn?: string) {
   return {
     from(table: string) {
       const preds: Array<(r: Row) => boolean> = [];
+      let page: [number, number] | null = null;
       const chain: Record<string, unknown> = {
         select: () => chain,
+        order: () => chain,
+        range: (from: number, to: number) => ((page = [from, to]), chain),
         eq: (col: string, v: unknown) => (preds.push((r) => r[col] === v), chain),
         is: (col: string, v: unknown) => (preds.push((r) => (r[col] ?? null) === v), chain),
         in: (col: string, vs: unknown[]) => (preds.push((r) => vs.includes(r[col])), chain),
-        then: (resolve: (v: unknown) => void) =>
-          resolve(
-            table === failOn
-              ? { data: null, error: { message: "connection reset" } }
-              : { data: (tables[table] ?? []).filter((r) => preds.every((p) => p(r))), error: null }
-          ),
+        then: (resolve: (v: unknown) => void) => {
+          if (table === failOn) {
+            return resolve({ data: null, error: { message: "connection reset" } });
+          }
+          const rows = (tables[table] ?? []).filter((r) => preds.every((p) => p(r)));
+          // PostgREST answers at most 1,000 rows, ranged or not, with no error.
+          const [from, to] = page ?? [0, rows.length - 1];
+          resolve({ data: rows.slice(from, Math.min(to, from + 999) + 1), error: null });
+        },
       };
       return chain;
     },
@@ -170,5 +179,27 @@ describe("BOM content lock — a change order carrying it", () => {
     await expect(getBomContentLock(fakeDb(tables, table), TENANT, draftBom)).rejects.toThrow(
       /connection reset/
     );
+  });
+});
+
+describe("BOM content lock — many BOMs at once", () => {
+  it("locks every carried BOM, past one PostgREST response and one URL", async () => {
+    // The BOM list asks about every BOM it shows. 1,200 carried BOMs is past
+    // the row cap, and an unpaged read would leave the last 200 editable.
+    const boms = Array.from({ length: 1200 }, (_, i) => ({ id: `bom-${i}`, status: "DRAFT" }));
+    const db = fakeDb({
+      eco_items: boms.map((b) => ({ id: `item-${b.id}`, ecoId: "eco-1", bomId: b.id })),
+      ecos: [
+        {
+          id: "eco-1",
+          tenantId: TENANT,
+          ecoNumber: "ECO-0042",
+          status: "IN_REVIEW",
+          deletedAt: null,
+        },
+      ],
+    });
+    const locks = await findBomContentLocks(db, TENANT, boms);
+    expect(locks.size).toBe(1200);
   });
 });

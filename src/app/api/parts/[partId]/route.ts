@@ -6,6 +6,7 @@ import { getCostSource, unitCostWouldChange, UNIT_COST_LOCKED_MESSAGE } from "@/
 import { z, parseBody, optionalString } from "@/lib/validation";
 import { partEditRefusal, changedFields, PART_REVISION_REFUSAL } from "@/lib/part-lock";
 import { attachThumbnailUrl } from "@/lib/thumbnails";
+import { selectAll } from "@/lib/paged-query";
 
 // Update is partial — any of these fields can be supplied. The schema
 // keeps the route from blindly trusting arbitrary keys.
@@ -64,37 +65,56 @@ export async function GET(
     // ECO history comes from `eco_items` rows linked to this part (added in
     // migration-017) joined to the parent ECO — one row per time the part
     // was touched by an ECO, in reverse chronological order.
-    const [{ data: vendors }, { data: partFiles }, { data: bomItems }, { data: ecoItems }] =
-      await Promise.all([
-        // Join the canonical vendors row so we get a stable name even if the
-        // legacy `vendorName` text column is later dropped. Order by isPrimary
-        // first so the primary vendor lands at index 0.
+    //
+    // Each list is paged (src/lib/paged-query.ts): a common part is on more
+    // BOM lines than one PostgREST response carries, and the where-used list
+    // would end at 1,000 with nothing to say so.
+    const [vendors, partFiles, bomItems, ecoItems] = await Promise.all([
+      // Join the canonical vendors row so we get a stable name even if the
+      // legacy `vendorName` text column is later dropped. Order by isPrimary
+      // first so the primary vendor lands at index 0.
+      selectAll((from, to) =>
         db
           .from("part_vendors")
           .select(
             "*, vendor:vendors!part_vendors_vendorId_fkey(id, name, website, contactName, contactEmail, contactPhone)"
           )
           .eq("partId", partId)
-          .order("isPrimary", { ascending: false }),
+          .order("isPrimary", { ascending: false })
+          .order("id")
+          .range(from, to)
+      ),
+      selectAll((from, to) =>
         db
           .from("part_files")
           .select(
             "*, file:files!part_files_fileId_fkey(id, name, partNumber, revision, lifecycleState, fileType)"
           )
-          .eq("partId", partId),
+          .eq("partId", partId)
+          .order("id")
+          .range(from, to)
+      ),
+      selectAll((from, to) =>
         db
           .from("bom_items")
           .select(
             "id, itemNumber, name, quantity, unit, bomId, bom:boms!bom_items_bomId_fkey(id, name, revision, status, tenantId, deletedAt)"
           )
-          .eq("partId", partId),
+          .eq("partId", partId)
+          .order("id")
+          .range(from, to)
+      ),
+      selectAll((from, to) =>
         db
           .from("eco_items")
           .select(
             "id, fromRevision, toRevision, eco:ecos!eco_items_ecoId_fkey(id, ecoNumber, title, status, implementedAt, createdAt, tenantId, deletedAt)"
           )
-          .eq("partId", partId),
-      ]);
+          .eq("partId", partId)
+          .order("id")
+          .range(from, to)
+      ),
+    ]);
 
     // Filter where-used to current tenant
     const whereUsed = (bomItems || [])

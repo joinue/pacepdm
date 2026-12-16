@@ -44,6 +44,7 @@ import {
   type ZipOutcome,
   type ZipTextEntry,
 } from "@/lib/vault-zip";
+import { selectAll } from "@/lib/paged-query";
 
 /** Lifecycle states whose files are safe to put in front of a supplier. */
 const SHAREABLE_STATES = ["Released"];
@@ -136,13 +137,19 @@ export async function buildPartPackage(
 
   // Linked files. `part_files` has no tenantId of its own — it is reached
   // through the part, which was just resolved under the tenant filter.
-  const { data: linkRows } = await db
-    .from("part_files")
-    .select(
-      `role, isPrimary,
+  // Paged (src/lib/paged-query.ts), like every read here: a package is the
+  // part's whole record, and PostgREST stops at 1,000 rows with no error.
+  const linkRows = await selectAll((from, to) =>
+    db
+      .from("part_files")
+      .select(
+        `id, role, isPrimary,
        file:files!part_files_fileId_fkey(id, name, fileType, currentVersion, revision, lifecycleState, tenantId, deletedAt)`
-    )
-    .eq("partId", partId);
+      )
+      .eq("partId", partId)
+      .order("id")
+      .range(from, to)
+  );
 
   type LinkedFile = {
     id: string;
@@ -207,16 +214,20 @@ export async function buildPartPackage(
 
   // BOMs this part heads. Released revisions only, and superseded ones
   // excluded — the same "is this current" predicate the BOM list uses.
-  const { data: bomRows } = await db
-    .from("boms")
-    .select("id, name, revision, status")
-    .eq("partId", partId)
-    .eq("tenantId", tenantId)
-    .eq("status", "RELEASED")
-    .is("supersededById", null)
-    .is("deletedAt", null);
+  const bomRows = await selectAll((from, to) =>
+    db
+      .from("boms")
+      .select("id, name, revision, status")
+      .eq("partId", partId)
+      .eq("tenantId", tenantId)
+      .eq("status", "RELEASED")
+      .is("supersededById", null)
+      .is("deletedAt", null)
+      .order("id")
+      .range(from, to)
+  );
 
-  const boms: PartPackageBom[] = (bomRows ?? []).map((b) => ({
+  const boms: PartPackageBom[] = bomRows.map((b) => ({
     bomId: b.id as string,
     name: (b.name as string) ?? "",
     revision: (b.revision as string | null) ?? null,

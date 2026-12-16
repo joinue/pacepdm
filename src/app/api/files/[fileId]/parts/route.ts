@@ -4,6 +4,7 @@ import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
 import { v4 as uuid } from "uuid";
 import { logAudit } from "@/lib/audit";
 import { z, parseBody, nonEmptyString } from "@/lib/validation";
+import { selectAll } from "@/lib/paged-query";
 
 const LinkPartSchema = z.object({
   partId: nonEmptyString,
@@ -32,14 +33,19 @@ export async function GET(
       .single();
     if (!fileRecord) return NextResponse.json({ error: "File not found" }, { status: 404 });
 
-    const { data } = await db
-      .from("part_files")
-      .select(
-        "id, role, isPrimary, createdAt, part:parts!part_files_partId_fkey(id, partNumber, name, lifecycleState, category)"
-      )
-      .eq("fileId", fileId);
+    // Paged (src/lib/paged-query.ts): PostgREST stops at 1,000 rows with no error.
+    const data = await selectAll((from, to) =>
+      db
+        .from("part_files")
+        .select(
+          "id, role, isPrimary, createdAt, part:parts!part_files_partId_fkey(id, partNumber, name, lifecycleState, category)"
+        )
+        .eq("fileId", fileId)
+        .order("id")
+        .range(from, to)
+    );
 
-    return NextResponse.json(data || []);
+    return NextResponse.json(data);
   } catch (err) {
     console.error("Failed to fetch linked parts:", err);
     const message = err instanceof Error ? err.message : "Failed to fetch linked parts";

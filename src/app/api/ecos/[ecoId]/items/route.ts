@@ -5,6 +5,7 @@ import { logAudit } from "@/lib/audit";
 import { nextRevision, revisionTargetProblem } from "@/lib/revision";
 import type { ScopedDb } from "@/lib/tenant-db";
 import { z, nonEmptyString, optionalString, uuid } from "@/lib/validation";
+import { selectAll, selectAllIn } from "@/lib/paged-query";
 
 // An ECO item targets a part (preferred — the part is the PDM's central
 // object, and changing a part cascades to its linked files on implement), a
@@ -99,33 +100,60 @@ async function hydrateItems(db: ScopedDb, rows: RawItem[]): Promise<HydratedItem
   const partIds = ids("partId");
   const fileIds = ids("fileId");
   const bomIds = ids("bomId");
-  const none = Promise.resolve({ data: [], error: null });
+  // Chunked and paged (src/lib/paged-query.ts): an ECO that sweeps a product
+  // line names more ids than one URL carries, and an item whose record was
+  // cut off would render as if its part, file or BOM had been deleted.
+  const load = async <T>(what: string, read: Promise<T>): Promise<T> => {
+    try {
+      return await read;
+    } catch (err) {
+      throw new Error(
+        `Could not load the ECO's ${what}: ${err instanceof Error ? err.message : String(err)}`
+      );
+    }
+  };
 
-  const [partsRes, filesRes, bomsRes] = await Promise.all([
-    partIds.length
-      ? db
+  const [parts, files, boms] = await Promise.all([
+    load(
+      "parts",
+      selectAllIn<NonNullable<HydratedItem["part"]>>(partIds, (chunk, from, to) =>
+        db
           .from("parts")
           .select("id, partNumber, name, revision, lifecycleState, category")
-          .in("id", partIds)
-      : none,
-    fileIds.length
-      ? db
+          .in("id", chunk)
+          .order("id")
+          .range(from, to)
+      )
+    ),
+    load(
+      "files",
+      selectAllIn<NonNullable<HydratedItem["file"]>>(fileIds, (chunk, from, to) =>
+        db
           .from("files")
           .select("id, name, partNumber, lifecycleState, currentVersion")
-          .in("id", fileIds)
-      : none,
-    bomIds.length ? db.from("boms").select("id, name, revision, status").in("id", bomIds) : none,
+          .in("id", chunk)
+          .order("id")
+          .range(from, to)
+      )
+    ),
+    load(
+      "BOMs",
+      selectAllIn<NonNullable<HydratedItem["bom"]>>(bomIds, (chunk, from, to) =>
+        db
+          .from("boms")
+          .select("id, name, revision, status")
+          .in("id", chunk)
+          .order("id")
+          .range(from, to)
+      )
+    ),
   ]);
 
-  if (partsRes.error) throw new Error(`Could not load the ECO's parts: ${partsRes.error.message}`);
-  if (filesRes.error) throw new Error(`Could not load the ECO's files: ${filesRes.error.message}`);
-  if (bomsRes.error) throw new Error(`Could not load the ECO's BOMs: ${bomsRes.error.message}`);
-
-  const byId = <T extends { id: string }>(list: T[] | null) =>
-    new Map((list ?? []).map((row) => [row.id, row] as const));
-  const partById = byId<NonNullable<HydratedItem["part"]>>(partsRes.data);
-  const fileById = byId<NonNullable<HydratedItem["file"]>>(filesRes.data);
-  const bomById = byId<NonNullable<HydratedItem["bom"]>>(bomsRes.data);
+  const byId = <T extends { id: string }>(list: T[]) =>
+    new Map(list.map((row) => [row.id, row] as const));
+  const partById = byId(parts);
+  const fileById = byId(files);
+  const bomById = byId(boms);
 
   return rows.map((r) => ({
     ...r,
@@ -183,14 +211,17 @@ export const GET = withTenant({ params: ParamsSchema }, async ({ db, params }) =
 
   // lint-conventions-allow: child-table-direct-query — keyed by an ECO just
   // loaded through the scoped client.
-  const { data: rawItems, error } = await db
-    .from("eco_items")
-    .select(ITEM_COLUMNS)
-    .eq("ecoId", eco.id)
-    .order("id", { ascending: true });
-  if (error) throw new Error(`Query failed: ${error.message}`);
+  // Paged (src/lib/paged-query.ts): PostgREST stops at 1,000 rows with no error.
+  const rawItems = await selectAll((from, to) =>
+    db
+      .from("eco_items")
+      .select(ITEM_COLUMNS)
+      .eq("ecoId", eco.id)
+      .order("id", { ascending: true })
+      .range(from, to)
+  );
 
-  return hydrateItems(db, (rawItems ?? []) as RawItem[]);
+  return hydrateItems(db, rawItems as RawItem[]);
 });
 
 export const POST = withTenant(

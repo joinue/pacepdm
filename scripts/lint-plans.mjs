@@ -180,6 +180,38 @@ const METRICS = {
   instrumentation: () => (existsSync(join(ROOT, "src/instrumentation.ts")) ? 1 : 0),
   /** 1 once generated Supabase types are committed at src/types/database.ts. */
   "db-types-generated": () => (existsSync(join(ROOT, "src/types/database.ts")) ? 1 : 0),
+
+  // ── Joinue safety rules (docs/plans/joinue-safety-rules.md) ──
+
+  /** Source files that read through the paged helpers (`selectAll`,
+   *  `selectAllIn` in src/lib/paged-query.ts). Goes UP as unbounded reads
+   *  move onto them. */
+  "paged-read-files": () =>
+    grepCountFiles(
+      join(ROOT, "src"),
+      /\bselectAll(?:In)?(?:<[^>]*>)?\(/,
+      (p) => /\.tsx?$/.test(p) && !/\.test\.tsx?$/.test(p) && !p.endsWith("paged-query.ts")
+    ),
+  /** 1 while the route wrapper hands an unexpected error's raw message to the
+   *  client on a 500. Goes to 0. */
+  "raw-500-passthrough": () =>
+    /err instanceof Error \? err\.message/.test(
+      readFileSync(join(ROOT, "src/lib/api-route.ts"), "utf8")
+    )
+      ? 1
+      : 0,
+  /** Test files that prove a scripts/ gate fails. Goes UP from 0. */
+  "gate-tests": () => countFiles(join(ROOT, "scripts"), (p) => /\.test\.m?[jt]s$/.test(p)),
+  /** AGENTS.md size in bytes. Once a budget gate exists it only goes down. */
+  "agents-md-bytes": () => statSync(join(ROOT, "AGENTS.md")).size,
+  /** Correctness violations frozen in the conventions baseline. Goes to 0: a
+   *  correctness rule does not inherit a scope decision. */
+  "baselined-swallowed-error": () => {
+    const baseline = JSON.parse(
+      readFileSync(join(ROOT, "scripts/conventions.baseline.json"), "utf8")
+    );
+    return Object.values(baseline).reduce((n, rules) => n + (rules["swallowed-error"] ?? 0), 0);
+  },
 };
 
 // ─── Scan ───────────────────────────────────────────────────────────────────

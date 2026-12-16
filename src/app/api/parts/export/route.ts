@@ -3,6 +3,7 @@ import { getServiceClient } from "@/lib/db";
 import { getApiTenantUser } from "@/lib/auth";
 import { toCsv } from "@/lib/csv";
 import { ilikeContains } from "@/lib/validation";
+import { selectAll } from "@/lib/paged-query";
 
 /**
  * GET /api/parts/export?q=...&category=...&state=...
@@ -13,11 +14,9 @@ import { ilikeContains } from "@/lib/validation";
  * the import endpoint — same column names, no computed fields, no
  * join payloads that the importer wouldn't know how to reconstruct.
  *
- * Max result set is capped at 10,000 rows. That's a huge catalog for a
- * small-medium team; anything over that probably wants pagination or a
- * different tool.
+ * Every matching part, paged past PostgREST's row cap. It used to ask for
+ * `.limit(10000)`, which the cap quietly turned into 1,000.
  */
-const EXPORT_LIMIT = 10000;
 
 // The canonical column order for parts import/export. Mirrored by the
 // import route so a round-trip (export → edit in Excel → re-import)
@@ -52,30 +51,29 @@ export async function GET(request: NextRequest) {
     const category = searchParams.get("category");
     const state = searchParams.get("state");
 
-    let query = db
-      .from("parts")
-      .select(
-        "partNumber, name, description, category, revision, lifecycleState, material, weight, weightUnit, unitCost, currency, unit, notes"
-      )
-      .eq("tenantId", tenantUser.tenantId)
-      .order("partNumber");
+    // Rebuilt for every page: `selectAll` ranges a fresh query each time.
+    const build = () => {
+      let query = db
+        .from("parts")
+        .select(
+          "partNumber, name, description, category, revision, lifecycleState, material, weight, weightUnit, unitCost, currency, unit, notes"
+        )
+        .eq("tenantId", tenantUser.tenantId)
+        .order("partNumber")
+        .order("id");
 
-    if (q) {
-      const term = ilikeContains(q);
-      query = query.or(`name.ilike.${term},partNumber.ilike.${term},description.ilike.${term}`);
-    }
-    if (category && category !== "all") query = query.eq("category", category);
-    if (state && state !== "all") query = query.eq("lifecycleState", state);
+      if (q) {
+        const term = ilikeContains(q);
+        query = query.or(`name.ilike.${term},partNumber.ilike.${term},description.ilike.${term}`);
+      }
+      if (category && category !== "all") query = query.eq("category", category);
+      if (state && state !== "all") query = query.eq("lifecycleState", state);
+      return query;
+    };
 
-    const { data, error } = await query.limit(EXPORT_LIMIT);
-    if (error) {
-      console.error("[parts/export] query failed:", error);
-      return NextResponse.json({ error: `Query failed: ${error.message}` }, { status: 500 });
-    }
+    const data = await selectAll((from, to) => build().range(from, to));
 
-    const rows = (data ?? []).map((row) =>
-      COLUMNS.map((c) => (row as Record<string, unknown>)[c.field])
-    );
+    const rows = data.map((row) => COLUMNS.map((c) => (row as Record<string, unknown>)[c.field]));
     const csv = toCsv(
       COLUMNS.map((c) => c.header),
       rows

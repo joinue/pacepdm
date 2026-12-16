@@ -1,6 +1,7 @@
 import { withTenant } from "@/lib/api-route";
 import { loadFile } from "@/lib/folder-access-guards";
 import { z, uuid } from "@/lib/validation";
+import { selectAll } from "@/lib/paged-query";
 
 const ParamsSchema = z.object({ fileId: uuid });
 
@@ -18,14 +19,19 @@ export const GET = withTenant({ params: ParamsSchema }, async ({ db, tenantUser,
   // lint-conventions-allow: child-table-direct-query — keyed on the file
   // resolved through the scoped client above, so it cannot reach another
   // tenant's eco_items.
-  const { data: ecoItems } = await db
-    .from("eco_items")
-    .select(
-      "id, changeType, reason, eco:ecos!eco_items_ecoId_fkey(id, ecoNumber, title, status, priority)"
-    )
-    .eq("fileId", params.fileId);
+  // Paged (src/lib/paged-query.ts): PostgREST stops at 1,000 rows with no error.
+  const ecoItems = await selectAll<{ eco: unknown }>((from, to) =>
+    db
+      .from("eco_items")
+      .select(
+        "id, changeType, reason, eco:ecos!eco_items_ecoId_fkey(id, ecoNumber, title, status, priority)"
+      )
+      .eq("fileId", params.fileId)
+      .order("id")
+      .range(from, to)
+  );
 
   // A null `eco` means the joined row resolved to nothing — drop those rather
   // than rendering an empty linkage.
-  return (ecoItems || []).filter((item: { eco: unknown }) => item.eco !== null);
+  return ecoItems.filter((item) => item.eco !== null);
 });

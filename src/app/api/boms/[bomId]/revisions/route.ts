@@ -1,6 +1,7 @@
 import { withTenant, notFound } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { z, uuid } from "@/lib/validation";
+import { selectAllIn } from "@/lib/paged-query";
 
 /**
  * GET /api/boms/[bomId]/revisions
@@ -112,15 +113,21 @@ export const GET = withTenant(
     // lint-conventions-allow: child-table-direct-query — `eco_items` has no
     // tenantId; read by the BOM ids resolved above, every one of which came
     // through the tenant-scoped client.
-    const { data: ecoLinks } = await db
-      .from("eco_items")
-      .select(
-        "bomId, fromRevision, toRevision, eco:ecos!eco_items_ecoId_fkey(id, ecoNumber, title, status, implementedAt)"
-      )
-      .in(
-        "bomId",
-        chain.map((c) => c.id)
-      );
+    //
+    // Chunked and paged (src/lib/paged-query.ts), like the author lookup
+    // below: a long revision history is more ids than one URL carries.
+    const ecoLinks = await selectAllIn<{ bomId: string | null; eco: unknown }>(
+      chain.map((c) => c.id),
+      (chunk, from, to) =>
+        db
+          .from("eco_items")
+          .select(
+            "id, bomId, fromRevision, toRevision, eco:ecos!eco_items_ecoId_fkey(id, ecoNumber, title, status, implementedAt)"
+          )
+          .in("bomId", chunk)
+          .order("id")
+          .range(from, to)
+    );
 
     type EcoRef = {
       id: string;
@@ -130,7 +137,7 @@ export const GET = withTenant(
       implementedAt: string | null;
     };
     const ecoByBom = new Map<string, EcoRef>();
-    for (const link of ecoLinks ?? []) {
+    for (const link of ecoLinks) {
       const eco = link.eco as unknown as EcoRef | null;
       if (eco && link.bomId) ecoByBom.set(link.bomId as string, eco);
     }
@@ -139,11 +146,12 @@ export const GET = withTenant(
     const authorIds = [...new Set(chain.map((c) => c.createdById).filter((v): v is string => !!v))];
     const authorById = new Map<string, string | null>();
     if (authorIds.length > 0) {
-      const { data: users } = await db
-        .from("tenant_users")
-        .select("id, fullName")
-        .in("id", authorIds);
-      for (const u of users ?? []) authorById.set(u.id as string, (u.fullName as string) ?? null);
+      const users = await selectAllIn<{ id: string; fullName: string | null }>(
+        authorIds,
+        (chunk, from, to) =>
+          db.from("tenant_users").select("id, fullName").in("id", chunk).order("id").range(from, to)
+      );
+      for (const u of users) authorById.set(u.id as string, (u.fullName as string) ?? null);
     }
 
     return chain.map((c) => ({

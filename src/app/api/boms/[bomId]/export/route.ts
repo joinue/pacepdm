@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/db";
 import { getApiTenantUser } from "@/lib/auth";
+import { selectAll } from "@/lib/paged-query";
 
 interface BomItemRow {
   itemNumber: string;
@@ -34,14 +35,19 @@ async function getItemsForBom(
   db: ReturnType<typeof getServiceClient>,
   bomId: string
 ): Promise<BomItemRow[]> {
-  const { data } = await db
-    .from("bom_items")
-    .select(
-      "itemNumber, partNumber, name, description, quantity, unit, level, material, vendor, unitCost, linkedBomId, file:files!bom_items_fileId_fkey(name, partNumber, revision, lifecycleState), part:parts!bom_items_partId_fkey(partNumber, name, category)"
-    )
-    .eq("bomId", bomId)
-    .order("sortOrder");
-  return (data || []) as BomItemRow[];
+  // Paged: an export is someone's copy of the whole BOM.
+  const rows = await selectAll((from, to) =>
+    db
+      .from("bom_items")
+      .select(
+        "itemNumber, partNumber, name, description, quantity, unit, level, material, vendor, unitCost, linkedBomId, file:files!bom_items_fileId_fkey(name, partNumber, revision, lifecycleState), part:parts!bom_items_partId_fkey(partNumber, name, category)"
+      )
+      .eq("bomId", bomId)
+      .order("sortOrder")
+      .order("id")
+      .range(from, to)
+  );
+  return rows as unknown as BomItemRow[];
 }
 
 export async function GET(

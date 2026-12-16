@@ -17,7 +17,7 @@
 // `lockingEcoForPart`, so the answer cannot differ between them.
 
 import { getServiceClient } from "@/lib/db";
-import { selectAllIn } from "@/lib/paged-query";
+import { selectAll, selectAllIn } from "@/lib/paged-query";
 import { pendingApprovalRefusal } from "@/lib/pending-approval";
 import { ECO_STATES_LOCKING_CARRIED_BOMS, ECO_STATUS_LABELS } from "@/lib/status-flows";
 
@@ -52,8 +52,18 @@ async function firstLockingEco(tenantId: string, ecoIds: string[]): Promise<Lock
   return ecos[0] ?? null;
 }
 
-function throwOn(error: { message: string } | null, what: string) {
-  if (error) throw new Error(`Could not check whether ${what}: ${error.message}`);
+/**
+ * Every row a lock check reads, paged past PostgREST's row cap: a check cut
+ * off there fails open. A failed read rethrows, naming what was being checked.
+ */
+async function checking<T>(what: string, read: Promise<T>): Promise<T> {
+  try {
+    return await read;
+  } catch (err) {
+    throw new Error(
+      `Could not check whether ${what}: ${err instanceof Error ? err.message : String(err)}`
+    );
+  }
 }
 
 /**
@@ -67,12 +77,14 @@ export async function lockingEcoForPart(
   tenantId: string,
   partId: string
 ): Promise<LockingEco | null> {
-  const { data, error } = await getServiceClient()
-    .from("eco_items")
-    .select("ecoId")
-    .eq("partId", partId);
-  throwOn(error, "the part is on a change order");
-  return firstLockingEco(tenantId, [...new Set((data ?? []).map((r) => r.ecoId as string))]);
+  const db = getServiceClient();
+  const rows = await checking(
+    "the part is on a change order",
+    selectAll<{ ecoId: string }>((from, to) =>
+      db.from("eco_items").select("id, ecoId").eq("partId", partId).order("id").range(from, to)
+    )
+  );
+  return firstLockingEco(tenantId, [...new Set(rows.map((r) => r.ecoId))]);
 }
 
 /**
@@ -86,16 +98,23 @@ export async function lockingEcoForFile(
   fileId: string
 ): Promise<LockingEco | null> {
   const db = getServiceClient();
-  const [{ data: direct, error: directError }, { data: links, error: linkError }] =
-    await Promise.all([
-      db.from("eco_items").select("ecoId").eq("fileId", fileId),
-      db.from("part_files").select("partId").eq("fileId", fileId),
-    ]);
-  throwOn(directError, "the file is on a change order");
-  throwOn(linkError, "the file is linked to a part on a change order");
+  const [direct, links] = await Promise.all([
+    checking(
+      "the file is on a change order",
+      selectAll<{ ecoId: string }>((from, to) =>
+        db.from("eco_items").select("id, ecoId").eq("fileId", fileId).order("id").range(from, to)
+      )
+    ),
+    checking(
+      "the file is linked to a part on a change order",
+      selectAll<{ partId: string }>((from, to) =>
+        db.from("part_files").select("id, partId").eq("fileId", fileId).order("id").range(from, to)
+      )
+    ),
+  ]);
 
-  const ecoIds = new Set((direct ?? []).map((r) => r.ecoId as string));
-  const partIds = [...new Set((links ?? []).map((r) => r.partId as string))];
+  const ecoIds = new Set(direct.map((r) => r.ecoId));
+  const partIds = [...new Set(links.map((r) => r.partId))];
   if (partIds.length > 0) {
     const viaParts = await selectAllIn<{ id: string; ecoId: string }>(partIds, (chunk, from, to) =>
       db.from("eco_items").select("id, ecoId").in("partId", chunk).order("id").range(from, to)

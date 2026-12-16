@@ -33,6 +33,12 @@ function makeDb(tables: Record<string, Row[]>) {
         rows = rows.filter((r) => (r[col] ?? null) === val);
         return api;
       },
+      order: () => api,
+      // Pages the way PostgREST does, so `selectAll` reaches an empty page and stops.
+      range: (from: number, to: number) => {
+        rows = rows.slice(from, to + 1);
+        return api;
+      },
       maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
       then: (resolve: (v: { data: Row[]; error: null }) => unknown) =>
         resolve({ data: rows, error: null }),

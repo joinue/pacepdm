@@ -10,6 +10,7 @@ import {
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getReleaseById, type ReleaseManifest } from "@/lib/releases";
 import { buildPartPackage, type PartPackageBom } from "@/lib/part-package";
+import { selectAll } from "@/lib/paged-query";
 
 // Type dispatch for the preview path — mirrors the authenticated
 // /api/files/[fileId]/preview route. Kept in sync manually; if the
@@ -450,18 +451,23 @@ export async function GET(
       );
     }
 
-    const { data: items } = await db
-      .from("bom_items")
-      .select("itemNumber, partNumber, name, quantity, unit, material, vendor, sortOrder")
-      .eq("bomId", bom.id)
-      .order("sortOrder");
+    // Paged (src/lib/paged-query.ts): PostgREST stops at 1,000 rows with no error.
+    const items = await selectAll((from, to) =>
+      db
+        .from("bom_items")
+        .select("id, itemNumber, partNumber, name, quantity, unit, material, vendor, sortOrder")
+        .eq("bomId", bom.id)
+        .order("sortOrder")
+        .order("id")
+        .range(from, to)
+    );
 
     const payload: BomContent = {
       kind: "bom",
       bomName: bom.name as string,
       revision: (bom.revision as string | null) ?? null,
       status: (bom.status as string | null) ?? null,
-      items: (items ?? []).map((i) => ({
+      items: items.map((i) => ({
         itemNumber: (i.itemNumber as string | null) ?? null,
         partNumber: (i.partNumber as string | null) ?? null,
         name: (i.name as string | null) ?? null,

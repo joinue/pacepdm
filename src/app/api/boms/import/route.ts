@@ -2,6 +2,7 @@ import { v4 as uuid } from "uuid";
 import { withTenant, badRequest } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
+import { selectAll, selectAllIn } from "@/lib/paged-query";
 import { parseBuildList, collectParts, findNearMissLinks, type ParsedBom } from "@/lib/bom-import";
 
 /**
@@ -105,11 +106,22 @@ export const POST = withTenant(
     const partSummaries = collectParts(parsed);
     const partNumbers = [...partSummaries.keys()];
 
-    const { data: existingParts, error: partReadError } = await db
-      .from("parts")
-      .select("id, partNumber, revision, category")
-      .in("partNumber", partNumbers);
-    if (partReadError) throw new Error(partReadError.message);
+    // Chunked and paged: a SolidWorks export can name more part numbers than
+    // fit in one URL or one PostgREST response. A part missed here would be
+    // created again as a duplicate.
+    const existingParts = await selectAllIn<{
+      id: string;
+      partNumber: string;
+      revision: string | null;
+      category: string | null;
+    }>(partNumbers, (chunk, from, to) =>
+      db
+        .from("parts")
+        .select("id, partNumber, revision, category")
+        .in("partNumber", chunk)
+        .order("id")
+        .range(from, to)
+    );
 
     const partIdByNumber = new Map<string, string>();
     /** The revision each existing part is at, to compare against the file's. */
@@ -183,11 +195,10 @@ export const POST = withTenant(
     // All of them, before any item row, so `linkedBomId` resolves regardless
     // of the order BOMs appear in the file — the top-level NANO-1000S
     // references sub-assemblies defined 150 lines below it.
-    const { data: existingBoms, error: bomReadError } = await db
-      .from("boms")
-      .select("id, name")
-      .is("deletedAt", null);
-    if (bomReadError) throw new Error(bomReadError.message);
+    // Paged: every BOM in the tenant, which outgrows one response.
+    const existingBoms = await selectAll((from, to) =>
+      db.from("boms").select("id, name").is("deletedAt", null).order("id").range(from, to)
+    );
 
     const bomIdByNumber = new Map<string, string>();
     const existingNames = new Set(

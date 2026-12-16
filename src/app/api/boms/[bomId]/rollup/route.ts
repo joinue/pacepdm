@@ -8,6 +8,7 @@ import {
   type RollupBom,
   type CostBasis,
 } from "@/lib/bom-rollup";
+import { selectAllIn } from "@/lib/paged-query";
 
 /**
  * GET /api/boms/[bomId]/rollup
@@ -76,20 +77,31 @@ export async function GET(
       const ids = Array.from(toFetch);
       toFetch.clear();
 
-      const [{ data: bomRows }, { data: itemRows }] = await Promise.all([
-        db
-          .from("boms")
-          .select("id, name, revision")
-          .eq("tenantId", tenantUser.tenantId)
-          .is("deletedAt", null)
-          .in("id", ids),
-        db
-          .from("bom_items")
-          .select(
-            "id, bomId, linkedBomId, partId, itemNumber, partNumber, name, quantity, unit, unitCost, optionGroup"
-          )
-          .in("bomId", ids)
-          .order("sortOrder"),
+      // Paged and chunked (src/lib/paged-query.ts): one level of a large
+      // product is past PostgREST's 1,000-row cap, and a line cut off there
+      // would leave the total short with nothing to say so.
+      const [bomRows, itemRows] = await Promise.all([
+        selectAllIn(ids, (chunk, from, to) =>
+          db
+            .from("boms")
+            .select("id, name, revision")
+            .eq("tenantId", tenantUser.tenantId)
+            .is("deletedAt", null)
+            .in("id", chunk)
+            .order("id")
+            .range(from, to)
+        ),
+        selectAllIn(ids, (chunk, from, to) =>
+          db
+            .from("bom_items")
+            .select(
+              "id, bomId, linkedBomId, partId, itemNumber, partNumber, name, quantity, unit, unitCost, optionGroup"
+            )
+            .in("bomId", chunk)
+            .order("sortOrder")
+            .order("id")
+            .range(from, to)
+        ),
       ]);
 
       /**
@@ -119,13 +131,17 @@ export async function GET(
         { unitCost: number | null; estimatedCost: number | null }
       >();
       if (partIds.length > 0) {
-        const { data: partRows } = await db
-          .from("parts")
-          .select("id, unitCost, estimatedCost")
-          .eq("tenantId", tenantUser.tenantId)
-          .is("deletedAt", null)
-          .in("id", partIds);
-        for (const p of partRows || []) {
+        const partRows = await selectAllIn(partIds, (chunk, from, to) =>
+          db
+            .from("parts")
+            .select("id, unitCost, estimatedCost")
+            .eq("tenantId", tenantUser.tenantId)
+            .is("deletedAt", null)
+            .in("id", chunk)
+            .order("id")
+            .range(from, to)
+        );
+        for (const p of partRows) {
           partCosts.set(p.id as string, {
             unitCost: (p.unitCost as number | null) ?? null,
             estimatedCost: (p.estimatedCost as number | null) ?? null,

@@ -61,7 +61,17 @@ const { tableResults, readFilters, ops, storage, mockFrom, mockStorage } = vi.ho
       }) as never;
       return d;
     };
-    chain.then = ((r: (v: unknown) => void) => r(resolvable())) as never;
+    // PostgREST answers at most 1,000 rows, ranged or not, with no error.
+    const page = (from: number, to: number) => {
+      const res = resolvable() as { data: unknown; error: unknown };
+      return Array.isArray(res.data)
+        ? { ...res, data: res.data.slice(from, Math.min(to, from + 999) + 1) }
+        : res;
+    };
+    chain.range = (from: unknown, to: unknown) => ({
+      then: (r: (v: unknown) => void) => r(page(from as number, to as number)),
+    });
+    chain.then = ((r: (v: unknown) => void) => r(page(0, Infinity))) as never;
     return chain;
   }
 
@@ -228,6 +238,26 @@ describe("DELETE /api/files/[fileId]/purge — what refuses it, before anything 
   it("refuses a file whose version an ECO released", async () => {
     tableResults.file_versions = {
       data: [{ id: "v1", storageKey: "vault/t1/f1/v1", ecoId: "eco-7" }],
+      error: null,
+    };
+    tableResults.ecos = { data: [{ id: "eco-7", ecoNumber: "ECO-0007" }], error: null };
+
+    const res = await DELETE(req(), { params });
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("released under ECO-0007");
+    expect(ops).toHaveLength(0);
+  });
+
+  it("checks every version's release stamp, past one PostgREST response", async () => {
+    // An unpaged read stops at 1,000 rows with no error, so a stamp on the
+    // 1,100th version would go unseen and a released file would be destroyed.
+    tableResults.file_versions = {
+      data: Array.from({ length: 1200 }, (_, i) => ({
+        id: `v${i}`,
+        storageKey: `vault/t1/f1/v${i}`,
+        ecoId: i === 1100 ? "eco-7" : null,
+      })),
       error: null,
     };
     tableResults.ecos = { data: [{ id: "eco-7", ecoNumber: "ECO-0007" }], error: null };

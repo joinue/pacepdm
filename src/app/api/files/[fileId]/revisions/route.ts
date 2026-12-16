@@ -1,6 +1,7 @@
 import { withTenant } from "@/lib/api-route";
 import { loadFile } from "@/lib/folder-access-guards";
 import { z, uuid } from "@/lib/validation";
+import { selectAll } from "@/lib/paged-query";
 
 /**
  * GET /api/files/[fileId]/revisions
@@ -23,10 +24,13 @@ export const GET = withTenant({ params: ParamsSchema }, async ({ db, tenantUser,
 
   // lint-conventions-allow: child-table-direct-query — keyed on the file
   // resolved immediately above, which 404s on another tenant's id.
-  const { data: versions } = await db
-    .from("file_versions")
-    .select(
-      `
+  // Paged (src/lib/paged-query.ts): a file checked in daily passes 1,000
+  // versions in a few years, and the history would end there silently.
+  return selectAll((from, to) =>
+    db
+      .from("file_versions")
+      .select(
+        `
         id,
         version,
         revision,
@@ -37,9 +41,10 @@ export const GET = withTenant({ params: ParamsSchema }, async ({ db, tenantUser,
         uploadedBy:tenant_users!file_versions_uploadedById_fkey(fullName),
         eco:ecos!file_versions_ecoId_fkey(id, ecoNumber, title, status)
       `
-    )
-    .eq("fileId", params.fileId)
-    .order("version", { ascending: false });
-
-  return versions || [];
+      )
+      .eq("fileId", params.fileId)
+      .order("version", { ascending: false })
+      .order("id")
+      .range(from, to)
+  );
 });

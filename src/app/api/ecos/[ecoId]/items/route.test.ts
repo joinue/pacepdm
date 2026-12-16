@@ -194,6 +194,39 @@ describe("GET and DELETE /api/ecos/[ecoId]/items", () => {
     expect(body[0]).toMatchObject({ id: "item-1", part: { partNumber: "PN-1042" } });
   });
 
+  it("lists every item with its part, past one PostgREST response and one URL", async () => {
+    // An ECO sweeping a product line: 1,200 items naming 1,200 parts. An
+    // unpaged read stops at 1,000 items, and one `.in()` of 1,200 part ids is
+    // refused for its URL length.
+    state.fake.tables.parts = Array.from({ length: 1200 }, (_, i) => ({
+      id: `part-${String(i).padStart(4, "0")}`,
+      tenantId: TENANT,
+      partNumber: `PN-${i}`,
+      name: `Part ${i}`,
+      revision: "A",
+      lifecycleState: "Released",
+      category: "Machined",
+      deletedAt: null,
+    }));
+    state.fake.tables.eco_items = state.fake.tables.parts.map((p, i) => ({
+      id: `item-${String(i).padStart(4, "0")}`,
+      ecoId: ECO_ID,
+      partId: p.id,
+      fileId: null,
+      bomId: null,
+      changeType: "MODIFY",
+      reason: null,
+      fromRevision: "A",
+      toRevision: "B",
+    }));
+
+    const res = await GET(req("GET"), params);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Array<{ part: unknown }>;
+    expect(body).toHaveLength(1200);
+    expect(body.every((item) => item.part !== null)).toBe(true);
+  });
+
   it("404s an ECO in another tenant", async () => {
     state.fake.tables.ecos[0].tenantId = "tenant-OTHER";
     expect((await GET(req("GET"), params)).status).toBe(404);

@@ -3,6 +3,7 @@ import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { loadDeletedFile } from "@/lib/folder-access-guards";
 import { z, uuid } from "@/lib/validation";
+import { selectAll, selectAllIn } from "@/lib/paged-query";
 
 /**
  * DELETE /api/files/[fileId]/purge
@@ -62,48 +63,78 @@ export const DELETE = withTenant(
 
     // Every read below fails closed. A purge that could not check what refers
     // to the file cannot know it is safe to destroy it.
-    const unchecked = (what: string, message: string) =>
-      new Error(`Could not check ${what} before purging: ${message}. Nothing was deleted.`);
+    //
+    // And every read is paged (src/lib/paged-query.ts). A file with more than
+    // 1,000 versions is reachable, and an unpaged read stops there with no
+    // error: the release stamp on a later version would go unchecked, and its
+    // stored contents would never be removed.
+    const unchecked = async <T>(what: string, read: Promise<T>): Promise<T> => {
+      try {
+        return await read;
+      } catch (err) {
+        throw new Error(
+          `Could not check ${what} before purging: ${err instanceof Error ? err.message : String(err)}. Nothing was deleted.`
+        );
+      }
+    };
 
-    // lint-conventions-allow: child-table-direct-query — file_versions has no
-    // tenantId. The parent file is resolved through the scoped client above,
-    // which 404s on another tenant's fileId before this runs.
-    const { data: versions, error: versionsError } = await db
-      .from("file_versions")
-      .select("id, storageKey, ecoId")
-      .eq("fileId", params.fileId);
-    if (versionsError) throw unchecked("the file's versions", versionsError.message);
+    const [versionRows, ecoItems, releaseRows] = await Promise.all([
+      // lint-conventions-allow: child-table-direct-query — file_versions has no
+      // tenantId. The parent file is resolved through the scoped client above,
+      // which 404s on another tenant's fileId before this runs.
+      unchecked(
+        "the file's versions",
+        selectAll<{ storageKey: string | null; ecoId: string | null }>((from, to) =>
+          db
+            .from("file_versions")
+            .select("id, storageKey, ecoId")
+            .eq("fileId", params.fileId)
+            .order("id")
+            .range(from, to)
+        )
+      ),
+      // lint-conventions-allow: child-table-direct-query — eco_items has no
+      // tenantId; filtered by the file id resolved through the scoped client
+      // above. Only the ECO ids are read, and the ECO numbers are looked up
+      // through the scoped client below.
+      unchecked(
+        "the ECOs listing this file",
+        selectAll<{ ecoId: string }>((from, to) =>
+          db
+            .from("eco_items")
+            .select("id, ecoId")
+            .eq("fileId", params.fileId)
+            .order("id")
+            .range(from, to)
+        )
+      ),
+      unchecked(
+        "the releases containing this file",
+        selectAll<{ ecoId: string; ecoNumber: string }>((from, to) =>
+          db
+            .from("releases")
+            .select("id, ecoId, ecoNumber")
+            .contains("manifest", { files: [{ fileId: params.fileId }] })
+            .order("id")
+            .range(from, to)
+        )
+      ),
+    ]);
 
-    // lint-conventions-allow: child-table-direct-query — eco_items has no
-    // tenantId; filtered by the file id resolved through the scoped client
-    // above. Only the count and ECO ids are read, and the ECO numbers are
-    // looked up through the scoped client below.
-    const { data: ecoItems, error: ecoItemsError } = await db
-      .from("eco_items")
-      .select("ecoId")
-      .eq("fileId", params.fileId);
-    if (ecoItemsError) throw unchecked("the ECOs listing this file", ecoItemsError.message);
-
-    const { data: releases, error: releasesError } = await db
-      .from("releases")
-      .select("ecoId, ecoNumber")
-      .contains("manifest", { files: [{ fileId: params.fileId }] });
-    if (releasesError) throw unchecked("the releases containing this file", releasesError.message);
-
-    const versionRows = (versions ?? []) as Array<{
-      storageKey: string | null;
-      ecoId: string | null;
-    }>;
-    const listedEcoIds = ((ecoItems ?? []) as Array<{ ecoId: string }>).map((i) => i.ecoId);
-    const releaseRows = (releases ?? []) as Array<{ ecoId: string; ecoNumber: string }>;
+    const listedEcoIds = ecoItems.map((i) => i.ecoId);
     const releasedEcoIds = versionRows.map((v) => v.ecoId).filter((id): id is string => !!id);
 
     if (listedEcoIds.length > 0 || releasedEcoIds.length > 0 || releaseRows.length > 0) {
       const ecoIds = Array.from(new Set([...listedEcoIds, ...releasedEcoIds]));
       const numberById = new Map(releaseRows.map((r) => [r.ecoId, r.ecoNumber]));
       if (ecoIds.length > 0) {
-        const { data: ecos } = await db.from("ecos").select("id, ecoNumber").in("id", ecoIds);
-        for (const eco of (ecos ?? []) as Array<{ id: string; ecoNumber: string }>) {
+        const ecos = await unchecked(
+          "the ECOs naming this file",
+          selectAllIn<{ id: string; ecoNumber: string }>(ecoIds, (chunk, from, to) =>
+            db.from("ecos").select("id, ecoNumber").in("id", chunk).order("id").range(from, to)
+          )
+        );
+        for (const eco of ecos) {
           numberById.set(eco.id, eco.ecoNumber);
         }
       }

@@ -1,6 +1,7 @@
 import { withTenant } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
+import { selectAllIn } from "@/lib/paged-query";
 import { v4 as uuidv4 } from "uuid";
 import { z, nonEmptyString } from "@/lib/validation";
 import { looseKey } from "@/lib/bom-import";
@@ -48,15 +49,19 @@ export const GET = withTenant({}, async ({ db }) => {
   // read through the scoped client rather than filtered directly.
   // lint-conventions-allow: child-table-direct-query — scoped by `bomId` in
   // the id set above, every one of which came from the tenant-scoped read.
-  const { data: rows } = await db
-    .from("bom_items")
-    .select("bomId, linkedBomId, partNumber")
-    .in(
-      "bomId",
-      boms.map((b) => b.id)
-    );
-
-  const items = (rows ?? []) as unknown as Array<{
+  //
+  // Chunked and paged: up to 500 BOMs' lines is far past one response, and a
+  // line cut off here drops a parent, so its sub-assembly reads as a product.
+  const items = (await selectAllIn(
+    boms.map((b) => b.id),
+    (chunk, from, to) =>
+      db
+        .from("bom_items")
+        .select("bomId, linkedBomId, partNumber")
+        .in("bomId", chunk)
+        .order("id")
+        .range(from, to)
+  )) as unknown as Array<{
     bomId: string;
     linkedBomId: string | null;
     partNumber: string | null;

@@ -18,6 +18,7 @@
 import { v4 as uuid } from "uuid";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { captureBomSnapshot } from "@/lib/bom-snapshot";
+import { selectAll, selectAllIn } from "@/lib/paged-query";
 
 // ─── Manifest shapes ──────────────────────────────────────────────────────
 
@@ -115,11 +116,18 @@ export async function createReleaseFromEco(args: CreateReleaseArgs): Promise<Rel
   //           parts.revision is the post-state and eco_items.toRevision is
   //           set. files are covered via direct eco_items.fileId AND via
   //           part_files linkage from any part items.
-  const { data: items, error: itemsError } = await db
-    .from("eco_items")
-    .select("id, partId, fileId, bomId, fromRevision, toRevision")
-    .eq("ecoId", ecoId);
-  if (itemsError) throw itemsError;
+  //
+  //           Every read in this builder is paged (src/lib/paged-query.ts):
+  //           a release is the permanent record of what shipped, and one cut
+  //           off at PostgREST's row cap would be wrong forever, silently.
+  const items = await selectAll((from, to) =>
+    db
+      .from("eco_items")
+      .select("id, partId, fileId, bomId, fromRevision, toRevision")
+      .eq("ecoId", ecoId)
+      .order("id")
+      .range(from, to)
+  );
 
   const partItemById = new Map<
     string,
@@ -150,13 +158,16 @@ export async function createReleaseFromEco(args: CreateReleaseArgs): Promise<Rel
   // it would also give the release zip a storage key nothing can stream.
   const parts: ReleasePart[] = [];
   if (partItemById.size > 0) {
-    const { data: partRows, error: partErr } = await db
-      .from("parts")
-      .select("id, partNumber, name, revision, lifecycleState, category")
-      .in("id", Array.from(partItemById.keys()))
-      .is("deletedAt", null);
-    if (partErr) throw partErr;
-    for (const p of partRows ?? []) {
+    const partRows = await selectAllIn(Array.from(partItemById.keys()), (chunk, from, to) =>
+      db
+        .from("parts")
+        .select("id, partNumber, name, revision, lifecycleState, category")
+        .in("id", chunk)
+        .is("deletedAt", null)
+        .order("id")
+        .range(from, to)
+    );
+    for (const p of partRows) {
       const item = partItemById.get(p.id as string);
       parts.push({
         partId: p.id as string,
@@ -176,25 +187,26 @@ export async function createReleaseFromEco(args: CreateReleaseArgs): Promise<Rel
   //           and storage key the manifest can later stream from.
   const allFileIds = new Set<string>(directFileIds);
   if (partItemById.size > 0) {
-    const { data: partFileRows, error: pfErr } = await db
-      .from("part_files")
-      .select("fileId")
-      .in("partId", Array.from(partItemById.keys()));
-    if (pfErr) throw pfErr;
-    for (const row of partFileRows ?? []) {
+    const partFileRows = await selectAllIn(Array.from(partItemById.keys()), (chunk, from, to) =>
+      db.from("part_files").select("id, fileId").in("partId", chunk).order("id").range(from, to)
+    );
+    for (const row of partFileRows) {
       if (row.fileId) allFileIds.add(row.fileId as string);
     }
   }
 
   const files: ReleaseFile[] = [];
   if (allFileIds.size > 0) {
-    const { data: fileRows, error: fileErr } = await db
-      .from("files")
-      .select("id, name, fileType, currentVersion, revision, lifecycleState, tenantId")
-      .in("id", Array.from(allFileIds))
-      .is("deletedAt", null);
-    if (fileErr) throw fileErr;
-    for (const f of fileRows ?? []) {
+    const fileRows = await selectAllIn(Array.from(allFileIds), (chunk, from, to) =>
+      db
+        .from("files")
+        .select("id, name, fileType, currentVersion, revision, lifecycleState, tenantId")
+        .in("id", chunk)
+        .is("deletedAt", null)
+        .order("id")
+        .range(from, to)
+    );
+    for (const f of fileRows) {
       if (f.tenantId !== tenantId) continue;
       // Pull the current version row for the frozen storageKey + versionId.
       // We intentionally capture the version that's current *right now*,
@@ -234,24 +246,30 @@ export async function createReleaseFromEco(args: CreateReleaseArgs): Promise<Rel
   const bomRowsById = new Map<string, Record<string, unknown>>();
 
   if (directBomIds.size > 0) {
-    const { data: rows, error } = await db
-      .from("boms")
-      .select("id, name, revision, status")
-      .in("id", Array.from(directBomIds))
-      .eq("tenantId", tenantId)
-      .is("deletedAt", null);
-    if (error) throw error;
-    for (const b of rows ?? []) bomRowsById.set(b.id as string, b);
+    const rows = await selectAllIn(Array.from(directBomIds), (chunk, from, to) =>
+      db
+        .from("boms")
+        .select("id, name, revision, status")
+        .in("id", chunk)
+        .eq("tenantId", tenantId)
+        .is("deletedAt", null)
+        .order("id")
+        .range(from, to)
+    );
+    for (const b of rows) bomRowsById.set(b.id as string, b);
   }
 
   if (allFileIds.size > 0) {
-    const { data: rows, error } = await db
-      .from("boms")
-      .select("id, name, revision, status")
-      .in("fileId", Array.from(allFileIds))
-      .eq("tenantId", tenantId)
-      .is("deletedAt", null);
-    if (error) throw error;
+    const rows = await selectAllIn(Array.from(allFileIds), (chunk, from, to) =>
+      db
+        .from("boms")
+        .select("id, name, revision, status")
+        .in("fileId", chunk)
+        .eq("tenantId", tenantId)
+        .is("deletedAt", null)
+        .order("id")
+        .range(from, to)
+    );
     // Map keyed by id, so a BOM reachable both ways is snapshotted once.
     for (const b of rows ?? []) bomRowsById.set(b.id as string, b);
   }
