@@ -10,11 +10,14 @@ import {
   CheckCheck,
   ChevronLeft,
   ChevronRight,
+  Keyboard,
+  Lock,
   LogOut,
   Menu,
   PanelLeft,
-  SettingsIcon,
+  User,
 } from "@/components/icons";
+import { ShortcutsDialog } from "@/components/layout/shortcuts-dialog";
 import { adminItems, navGroups, visibleAdminItems } from "@/components/layout/nav-items";
 import { useTenantUser } from "@/components/providers/tenant-provider";
 import { useNotifications } from "@/components/providers/notification-provider";
@@ -179,6 +182,7 @@ export function Header({
   const up = crumbs.length > 1 ? crumbs[crumbs.length - 2] : null;
 
   const [notifOpen, setNotifOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
 
   // Refresh notifications when popover opens
   useEffect(() => {
@@ -475,9 +479,19 @@ export function Header({
               </DropdownMenuLabel>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
+            {/* One entry per page of the person's own settings, so each is
+                a click away rather than a tab inside Profile. */}
             <DropdownMenuItem onClick={() => router.push("/settings/profile")}>
-              <SettingsIcon className="w-4 h-4 mr-2" />
-              Settings
+              <User className="w-4 h-4 mr-2" />
+              Profile
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => router.push("/settings/notifications")}>
+              <Bell className="w-4 h-4 mr-2" />
+              Notifications
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => router.push("/settings/security")}>
+              <Lock className="w-4 h-4 mr-2" />
+              Security
             </DropdownMenuItem>
             {canAdmin && (
               <DropdownMenuItem onClick={() => router.push("/admin")}>
@@ -488,12 +502,18 @@ export function Header({
             <DropdownMenuSeparator />
             <ThemeMenuItems />
             <DropdownMenuSeparator />
+            <DropdownMenuItem onClick={() => setShortcutsOpen(true)}>
+              <Keyboard className="w-4 h-4 mr-2" />
+              Keyboard shortcuts
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleSignOut}>
               <LogOut className="w-4 h-4 mr-2" />
               Sign out
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
+        <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
       </div>
     </header>
   );

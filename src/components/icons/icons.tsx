@@ -835,6 +835,19 @@ export const Compass = draw(
     <path d="m15.5 8.5-2 5-5 2 2-5Z" />
   </>
 );
+export const Keyboard = draw(
+  "Keyboard",
+  <>
+    <rect x="2.5" y="5.5" width="19" height="13" rx="2" />
+    <path d="M6.5 9.5h.01" />
+    <path d="M10 9.5h.01" />
+    <path d="M14 9.5h.01" />
+    <path d="M17.5 9.5h.01" />
+    <path d="M6.5 13h.01" />
+    <path d="M17.5 13h.01" />
+    <path d="M9.5 15h5" />
+  </>
+);
 export const PanelLeft = draw(
   "PanelLeft",
   <>
