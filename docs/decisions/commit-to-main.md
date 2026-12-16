@@ -1,0 +1,49 @@
+# Work goes straight to main
+
+**Status:** active
+**Decided:** 2026-12-14
+**Applies to:** every commit, by people and AI sessions alike
+
+## The rule
+
+Commit and push directly to `main`. No feature branches, no pull requests, no
+work left waiting on a branch. Keep half-built features unreachable instead: no
+code on a live path that touches a table before its hand-applied migration is
+confirmed live.
+
+## Why
+
+The owner wants changes live as they land, not queued behind review. Several
+sessions work in the same folder at the same time, which shapes how a commit
+gets to `main` safely.
+
+## How
+
+1. **Stage by explicit path.** Never `git add -A` or `git add .`. The working
+   folder holds other sessions' uncommitted work. Never switch its branch,
+   stash, or reset it.
+2. **Use a scratch worktree when the folder is dirty.**
+   `git worktree add --detach <scratch>/work origin/main`, link
+   `node_modules` in as a junction, commit there, and push with
+   `git push origin HEAD:refs/heads/main`. Then try
+   `git merge --ff-only origin/main` in the shared folder; if it refuses
+   because someone's dirty file overlaps, leave it and tell that session.
+3. **Run the full gate on the committed state.** A push deploys. Run
+   `npm run check`, tests included, even for a commit that is only SQL or docs:
+   some tests read migration files and plans. A green gate in the shared folder
+   does not prove `HEAD` is green, because others' uncommitted edits are in it.
+4. **Fetch right before pushing.** If `origin/main` moved, rebase and re-run
+   the gate. Migration numbers and plan metric blocks collide most often:
+   check `git ls-tree origin/main supabase/migrations/` before committing a
+   migration, and re-run `npm run lint:plans -- --update` after a rebase.
+5. **Never force-push `main`.** If your commit was dropped by someone else's
+   force-push, cherry-pick it onto the current `main` and push normally.
+6. **Push in the same turn you commit.** An unpushed commit in the shared
+   folder can vanish when another session resets it. A few minutes after
+   pushing, confirm with `git merge-base --is-ancestor <sha> origin/main`.
+
+## Removing a scratch worktree
+
+Remove the `node_modules` junction first, with `cmd /c rmdir <copy>\node_modules`,
+and only then run `git worktree remove --force`. Removing the worktree first
+follows the junction and deletes the shared `node_modules/.bin`.

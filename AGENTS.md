@@ -175,4 +175,9 @@ A finished plan gets deleted, not archived. Anything durable in it belongs in [`
 `npm run check` (typecheck + lint + token lint + conventions lint + plan lint + tests) is the gate. The pre-commit hook runs a fast subset; CI runs the whole thing.
 
 Never add AI attribution or `Co-Authored-By` trailers to commit messages. Keep them concise and human.
+
+## Commit and push straight to main
+
+Work goes directly to `main`: no feature branches, no pull requests. Other sessions share the working folder, so stage by explicit path, never stash, reset or switch its branch, run the full gate before every push (a push deploys), never force-push, and push in the same turn you commit. How, including the scratch-worktree route: [`docs/decisions/commit-to-main.md`](docs/decisions/commit-to-main.md).
+
 <!-- END:pace-conventions -->
