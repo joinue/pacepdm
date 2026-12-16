@@ -174,18 +174,16 @@ error toast: "Part {number} was created, but the file did not attach: {why}".
 fix. The file lands in the first top-level folder; a same-named file already
 there is refused as a duplicate and the toast says so.
 
-### Q3. The file panel does not update after a check-in — observed once
+### ~~Q3. The file panel does not update after a check-in — observed once~~ Done 2026-12-16
 
-After "Checked in as version 2" the open panel's header and Versions tab still
-said "Rev A.1 · Current" until the page was reloaded.
-
-- **Reproduce first:** open a file's panel, check out, check in a new file,
-  read the header and the Versions tab without reloading.
-- **Look at:** `src/hooks/vault/use-file-actions.ts`, the panel's own fetches in
-  `src/components/vault/file-detail-panel.tsx`, and the hover-prefetch cache
-  (`AGENTS.md`: invalidate it on every mutation).
-- **Done when:** header, Properties and Versions are correct immediately after
-  check-in, a state change, and a reopen.
+Not reproduced on the running app; fixed from the code, where the cause is
+plain. Check-in, Change State and Rename run in dialogs the page owns, and the
+panel, which holds its own copy of the file, heard about them only through the
+realtime feed. The vault now counts those mutations (`fileMutations` in
+`use-vault-browser.ts`) and the open panel re-reads when the count moves
+(`refreshSignal`). The preview is keyed by version, so a check-in also swaps
+the preview. There is no hover-prefetch cache for file details, only for
+folder listings, and that one was already cleared on every refresh.
 
 ### Q4. A link to a part outside the first 200 opens nothing — read in code
 

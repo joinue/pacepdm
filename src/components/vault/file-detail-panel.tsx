@@ -430,6 +430,7 @@ export function FileDetailPanel({
   metadataFields,
   onClose,
   onRefresh,
+  refreshSignal,
   onCheckIn,
   onChangeState,
   onRename,
@@ -443,6 +444,13 @@ export function FileDetailPanel({
   metadataFields: MetadataFieldDef[];
   onClose: () => void;
   onRefresh: () => void;
+  /**
+   * Moves whenever the page changed this file from outside the panel: a
+   * check-in, a state change, a rename. The panel re-reads when it does.
+   * Realtime alone was not enough: after "Checked in as version 2" the header
+   * and the Versions tab still showed version 1.
+   */
+  refreshSignal?: number;
   /**
    * Told whenever the panel starts or stops holding unsaved property edits, so
    * the page can ask before navigating away from them. Called with `false` on
@@ -579,6 +587,15 @@ export function FileDetailPanel({
     if (isEcho()) return;
     void refreshFile();
   }, [isEcho, refreshFile]);
+
+  // A change the page made from outside the panel. Not run on mount: the
+  // initial load above has that.
+  const seenSignal = useRef(refreshSignal);
+  useEffect(() => {
+    if (seenSignal.current === refreshSignal) return;
+    seenSignal.current = refreshSignal;
+    void refreshAfterWrite();
+  }, [refreshSignal, refreshAfterWrite]);
 
   useRealtimeTable({
     table: "files",
@@ -1311,7 +1328,10 @@ export function FileDetailPanel({
           {/* Preview left, sidebar right */}
           <div className="flex flex-1 min-h-0">
             <div className="flex-1 min-w-0 p-4 mb-4 ml-4 overflow-auto rounded-xl bg-fill">
+              {/* Keyed by version, so a check-in shows the new file and not
+                  the preview fetched for the one it replaced. */}
               <FilePreview
+                key={file.currentVersion}
                 fileId={fileId}
                 className="h-full"
                 shouldCaptureCadThumbnail={!file.thumbnailKey && !file.isFrozen}
@@ -1360,6 +1380,7 @@ export function FileDetailPanel({
           </div>
           <TabsContent value="preview" className="flex-1 overflow-auto p-4 mt-0">
             <FilePreview
+              key={file.currentVersion}
               fileId={fileId}
               className="min-h-[50vh]"
               shouldCaptureCadThumbnail={!file.thumbnailKey && !file.isFrozen}

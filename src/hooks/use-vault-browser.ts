@@ -82,6 +82,17 @@ export function useVaultBrowser({
     return contentsRefresh();
   }, [markLocalWrite, contentsRefresh]);
 
+  // Check-in, change state, rename, move and delete all run outside the file
+  // detail panel, which holds its own copy of the file. This counts them, and
+  // the open panel re-reads when it moves. The panel used to learn of them
+  // only from the realtime feed, so a check-in could leave it showing the old
+  // version until the page was reloaded.
+  const [fileMutations, setFileMutations] = useState(0);
+  const refreshAfterMutation = useCallback(() => {
+    setFileMutations((n) => n + 1);
+    return refresh();
+  }, [refresh]);
+
   // What the realtime subscriptions call. Skips the refetch when the event is
   // this tab's own write coming back around.
   const refreshFromRemote = useCallback(() => {
@@ -91,7 +102,7 @@ export function useVaultBrowser({
 
   // Single-file mutations (rename, delete, transition, move) + their dialogs
   const fileActions = useFileActions({
-    refresh,
+    refresh: refreshAfterMutation,
     selectedFile: navigation.selectedFile,
     // The file is gone, so there is nothing left to save: no leave check.
     onSelectedFileDeleted: () => navigation.selectFile(null, { force: true }),
@@ -107,7 +118,7 @@ export function useVaultBrowser({
   const bulkActions = useBulkActions({
     selectedFiles: selection.selectedFiles,
     clearSelection: () => selection.setSelectedFiles(new Set()),
-    refresh,
+    refresh: refreshAfterMutation,
     downloadSingle: fileActions.handleDownload,
     currentFolderId: navigation.currentFolderId,
     rootFolderId,
@@ -119,7 +130,7 @@ export function useVaultBrowser({
   // Drag-and-drop file moves
   const dnd = useDragAndDrop({
     files: contents.files,
-    refresh,
+    refresh: refreshAfterMutation,
     removeFile: contents.removeFile,
   });
 
@@ -150,6 +161,8 @@ export function useVaultBrowser({
     loading: contents.loading,
     loaded: contents.loaded,
     refresh,
+    refreshAfterMutation,
+    fileMutations,
     refreshFromRemote,
     prefetchFolder: contents.prefetchFolder,
 

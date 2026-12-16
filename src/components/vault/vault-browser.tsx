@@ -154,7 +154,10 @@ export function VaultBrowser({
         fileId: vault.selectedFile,
         metadataFields,
         onClose: () => vault.selectFile(null),
+        // The panel's own writes reload the list only; it has already re-read
+        // itself. `refreshSignal` is the other direction.
         onRefresh: () => vault.refresh(),
+        refreshSignal: vault.fileMutations,
         userId: user.id,
         onCheckIn: can(PERMISSIONS.FILE_CHECKIN)
           ? () => vault.setCheckInFileId(vault.selectedFile!)
@@ -281,7 +284,7 @@ export function VaultBrowser({
           fileId={vault.checkInFileId}
           onCheckedIn={() => {
             vault.setCheckInFileId(null);
-            vault.refresh();
+            vault.refreshAfterMutation();
           }}
         />
       )}

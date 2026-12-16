@@ -287,3 +287,44 @@ describe("FileDetailPanel — linking a part", () => {
     expect(server.partSearches).toEqual(["/api/parts?q=brac&limit=8"]);
   });
 });
+
+/**
+ * Check-in, change state and rename run in dialogs the page owns, outside the
+ * panel. The panel used to hear about them only through realtime, and after
+ * "Checked in as version 2" it went on showing version 1 until a reload. The
+ * page now moves `refreshSignal` after each of them.
+ */
+describe("FileDetailPanel — a change made outside the panel", () => {
+  function panel(refreshSignal: number) {
+    return (
+      <FileDetailPanel
+        fileId="f1"
+        metadataFields={metadataFields}
+        onClose={vi.fn()}
+        onRefresh={onRefresh}
+        refreshSignal={refreshSignal}
+        userId="u1"
+      />
+    );
+  }
+
+  it("re-reads the file when the page says it changed, with no realtime event", async () => {
+    const { rerender } = render(panel(0));
+    await waitFor(() => expect(screen.getByText(/Rev A\.1/)).toBeInTheDocument());
+
+    server.file = fileRow({ currentVersion: 2, lifecycleState: "In Review" });
+    rerender(panel(1));
+
+    await waitFor(() => expect(screen.getByText(/Rev A\.2/)).toBeInTheDocument());
+    expect(screen.getByText("In Review")).toBeInTheDocument();
+  });
+
+  it("does not read the file a second time on mount", async () => {
+    const { fetchJson } = await import("@/lib/api-client");
+    render(panel(0));
+    await waitFor(() => expect(screen.getByText(/Rev A\.1/)).toBeInTheDocument());
+
+    const fileReads = vi.mocked(fetchJson).mock.calls.filter(([url]) => url === "/api/files/f1");
+    expect(fileReads).toHaveLength(1);
+  });
+});
