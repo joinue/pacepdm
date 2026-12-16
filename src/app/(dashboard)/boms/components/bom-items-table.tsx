@@ -124,6 +124,9 @@ export function BomItemsTable({
   const treeItems = buildTree(items);
   const hasChildren = new Set(items.filter((i) => i.parentItemId).map((i) => i.parentItemId!));
   const excludeParts = bomPartId ? new Set([bomPartId]) : undefined;
+  // A column of identical placeholders says nothing and costs the width Qty
+  // needs, so the image column shows only once some line has a picture.
+  const showImages = items.some((i) => displayOf(i).thumbnailUrl);
 
   function toggleCollapse(itemId: string) {
     setCollapsed((prev) => {
@@ -253,7 +256,7 @@ export function BomItemsTable({
     }
   }
 
-  const columns = isEditable ? 12 : 11;
+  const columns = 9 + (showImages ? 1 : 0) + (isEditable ? 1 : 0);
 
   return (
     <div className="rounded-card bg-card shadow-soft overflow-x-auto">
@@ -262,10 +265,12 @@ export function BomItemsTable({
           <TableRow>
             {/* Unlabelled: the pictures are the label. Same leading-image
                 column the parts list uses. */}
-            <TableHead className="w-10" />
+            {showImages && <TableHead className="w-10" />}
             <TableHead className="w-16">Item #</TableHead>
+            {/* Name and part number share a column: on most BOMs they are
+                the same string, and two columns of it pushed Qty off the
+                edge of a laptop screen. */}
             <TableHead>Name</TableHead>
-            <TableHead>Part #</TableHead>
             <TableHead className="w-16">Qty</TableHead>
             <TableHead className="w-14">Unit</TableHead>
             <TableHead>Source</TableHead>
@@ -299,13 +304,15 @@ export function BomItemsTable({
 
               return (
                 <TableRow key={item.id} className={item.level > 0 ? "bg-muted/20" : ""}>
-                  <TableCell>
-                    <EntityThumbnail
-                      src={display.thumbnailUrl}
-                      kind={display.thumbnailKind}
-                      size="sm"
-                    />
-                  </TableCell>
+                  {showImages && (
+                    <TableCell>
+                      <EntityThumbnail
+                        src={display.thumbnailUrl}
+                        kind={display.thumbnailKind}
+                        size="sm"
+                      />
+                    </TableCell>
+                  )}
 
                   {/* Item # with tree indent */}
                   <TableCell className="font-mono text-xs">
@@ -346,56 +353,70 @@ export function BomItemsTable({
                     </div>
                   </TableCell>
 
-                  {/* Name */}
+                  {/* Name, with the part number under it when it says
+                      something the name does not. */}
                   <TableCell className="font-medium text-sm">
                     {isEditing && !linked ? (
-                      <Input
-                        value={editValues.name}
-                        onChange={(e) => setEditValues({ ...editValues, name: e.target.value })}
-                        aria-label="Name"
-                        className="h-6 text-xs px-1"
-                      />
+                      <div className="flex flex-col gap-1">
+                        <Input
+                          value={editValues.name}
+                          onChange={(e) => setEditValues({ ...editValues, name: e.target.value })}
+                          aria-label="Name"
+                          className="h-6 text-xs px-1"
+                        />
+                        <Input
+                          value={editValues.partNumber}
+                          onChange={(e) =>
+                            setEditValues({ ...editValues, partNumber: e.target.value })
+                          }
+                          aria-label="Part number"
+                          placeholder="Part number, matched on save"
+                          className="h-6 font-mono text-xs px-1"
+                        />
+                      </div>
                     ) : (
-                      <span className="inline-flex items-center gap-1.5">
-                        {display.name}
-                        {/* One variant of a configure-to-order group. The BOM
+                      <div className="min-w-0">
+                        <span className="inline-flex items-center gap-1.5">
+                          {/* A sub-assembly opens its own BOM from here, which
+                            is how you walk down a product without the list. */}
+                          {item.linkedBomId ? (
+                            <button
+                              type="button"
+                              onClick={() => router.push(`/boms/${item.linkedBomId}`)}
+                              className="text-left hover:underline"
+                            >
+                              {display.name}
+                            </button>
+                          ) : (
+                            display.name
+                          )}
+                          {/* One variant of a configure-to-order group. The BOM
                             lists every variant side by side; only one ships,
                             and the base rollup total excludes the group. */}
-                        {item.optionGroup && (
-                          <Badge
-                            variant="secondary"
-                            className="text-4xs px-1 py-0 font-normal"
-                            title={item.optionPrompt ?? `Option: ${item.optionGroup}`}
-                          >
-                            {item.optionGroup}
-                          </Badge>
-                        )}
-                        {/* Not linked to a part or a sub-assembly: it cannot be
+                          {item.optionGroup && (
+                            <Badge
+                              variant="secondary"
+                              className="text-4xs px-1 py-0 font-normal"
+                              title={item.optionPrompt ?? `Option: ${item.optionGroup}`}
+                            >
+                              {item.optionGroup}
+                            </Badge>
+                          )}
+                          {/* Not linked to a part or a sub-assembly: it cannot be
                             sent for review until it is. Said on the line, so
                             the release refusal is never the first anyone hears. */}
-                        {unresolved && (
-                          <span className="rounded-full bg-warning/10 px-1.5 py-px text-4xs font-normal text-warning">
-                            Not linked
-                          </span>
+                          {unresolved && (
+                            <span className="rounded-full bg-warning/10 px-1.5 py-px text-4xs font-normal text-warning">
+                              Not linked
+                            </span>
+                          )}
+                        </span>
+                        {display.partNumber && display.partNumber !== display.name && (
+                          <div className="font-mono text-xs font-normal text-muted-foreground">
+                            {display.partNumber}
+                          </div>
                         )}
-                      </span>
-                    )}
-                  </TableCell>
-
-                  {/* Part # */}
-                  <TableCell className="text-sm">
-                    {isEditing && !linked ? (
-                      <Input
-                        value={editValues.partNumber}
-                        onChange={(e) =>
-                          setEditValues({ ...editValues, partNumber: e.target.value })
-                        }
-                        aria-label="Part number"
-                        placeholder="Matches a part on save"
-                        className="h-6 text-xs px-1"
-                      />
-                    ) : (
-                      <span className="font-mono text-xs">{display.partNumber || "—"}</span>
+                      </div>
                     )}
                   </TableCell>
 

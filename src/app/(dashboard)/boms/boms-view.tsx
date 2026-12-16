@@ -1,7 +1,7 @@
 "use client";
 
 import { useOpenOnQuery } from "@/hooks/use-open-on-query";
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useFetch } from "@/hooks/use-fetch";
 import { usePathname } from "next/navigation";
 import { TableSkeleton } from "@/components/ui/page-skeleton";
@@ -262,6 +262,9 @@ export function BomsView() {
   const [showAddItem, setShowAddItem] = useState(false);
   const [showCompare, setShowCompare] = useState(false);
   const [showShare, setShowShare] = useState(false);
+  const [browseOpen, setBrowseOpen] = useState(false);
+  const [partPickerOpen, setPartPickerOpen] = useState(false);
+  const csvInputRef = useRef<HTMLInputElement>(null);
 
   // Inline rename
   const [renamingBom, setRenamingBom] = useState<string | null>(null);
@@ -599,6 +602,22 @@ export function BomsView() {
     !itemsStale &&
     (selectedBomData?.status === "DRAFT" || selectedBomData?.status === "IN_REVIEW");
 
+  // The path down to this BOM, for the breadcrumb: its first parent, that
+  // one's first parent, and so on to a root. A sub-assembly used in two
+  // machines shows the first; Browse has the rest.
+  const ancestors = useMemo(() => {
+    const byId = new Map(boms.map((b) => [b.id, b]));
+    const chain: { id: string; name: string }[] = [];
+    const seen = new Set<string>(selectedBomData ? [selectedBomData.id] : []);
+    let parent = selectedBomData?.usedIn?.find((p) => byId.has(p.id));
+    while (parent && !seen.has(parent.id)) {
+      seen.add(parent.id);
+      chain.unshift(parent);
+      parent = byId.get(parent.id)?.usedIn?.find((p) => byId.has(p.id));
+    }
+    return chain;
+  }, [boms, selectedBomData]);
+
   // The URL can point at a BOM that doesn't exist (stale bookmark, deleted
   // BOM, guessed id). Surface that once the list has loaded instead of
   // silently showing an empty detail panel.
@@ -623,41 +642,150 @@ export function BomsView() {
     [loadBoms, selectBom]
   );
 
+  // The BOM tree: the page itself with nothing open, the sidebar beside an
+  // open BOM on a wide screen, and the Browse popover on anything narrower.
+  function renderBomList(onPick: (id: string) => void) {
+    return (
+      <>
+        {!bomsLoaded ? (
+          <BomListSkeleton compact={!!selectedBomId} />
+        ) : (
+          <>
+            {/* The shared toolbar. Beside an open BOM the column is 16rem,
+              so it keeps the search and drops the status segments. */}
+            <DataToolbar
+              className="pb-2"
+              search={{
+                value: bomSearch,
+                onChange: setBomSearch,
+                placeholder: "Search BOMs",
+                label: "Search BOMs",
+              }}
+              filters={
+                selectedBomId ? undefined : (
+                  <FilterSegments
+                    label="Status"
+                    value={bomStatus}
+                    onChange={setBomStatus}
+                    options={[
+                      { value: "all", label: "All", count: bomStatusCounts.all },
+                      ...Object.entries(BOM_STATUS_LABELS).map(([value, label]) => ({
+                        value,
+                        label,
+                        count: bomStatusCounts[value] ?? 0,
+                      })),
+                    ]}
+                  />
+                )
+              }
+            />
+            {(bomSearch.trim() || bomStatus !== "all") && listedBoms.length === 0 && (
+              <p className="py-2 text-xs text-muted-foreground">
+                {bomSearch.trim() ? (
+                  <>No BOM matches &ldquo;{bomSearch.trim()}&rdquo;.</>
+                ) : (
+                  "No BOMs in this status."
+                )}
+              </p>
+            )}
+            <div className="flex items-center justify-between gap-2">
+              {/* Two sections, because they answer different questions.
+              "Products" is declared — someone marked the part an end
+              item. "Top level" is derived — nothing references it yet.
+              A draft BOM is the second and not the first, and the old
+              single "Products" label claimed otherwise. */}
+              <SectionLabel>
+                {tree.products.length > 0
+                  ? `${tree.products.length} product${tree.products.length === 1 ? "" : "s"}`
+                  : "Top level"}
+                {tree.subAssemblyCount > 0 && ` · ${tree.subAssemblyCount} sub-assemblies`}
+              </SectionLabel>
+              {tree.subAssemblyCount > 0 && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 text-3xs text-muted-foreground"
+                  onClick={toggleExpandAll}
+                >
+                  {expandedBoms.size > 0 ? "Collapse all" : "Expand all"}
+                </Button>
+              )}
+            </div>
+
+            {tree.products.length > 0 && tree.topLevel.length > 0 && (
+              <p className="text-3xs text-muted-foreground pt-1">
+                Products are parts marked as end items. Anything below is unreferenced but not
+                designated.
+              </p>
+            )}
+
+            {/* Pulled out by the row padding, so a row's thumbnail lines
+              up with the page title, as the ECO list's numbers do. */}
+            <div className="-mx-2 space-y-0.5">
+              {visibleRows(tree.roots, expandedBoms).map((node) => (
+                <BomTreeRow
+                  key={`${node.bom.id}@${node.depth}`}
+                  node={node}
+                  compact={!!selectedBomId}
+                  gutter={tree.subAssemblyCount > 0}
+                  expanded={expandedBoms.has(node.bom.id)}
+                  onToggle={() => toggleExpanded(node.bom.id)}
+                  selectedBomId={selectedBomId}
+                  unread={bomUnread[node.bom.id] || 0}
+                  onSelect={onPick}
+                  canEdit={canEdit}
+                  relinkingId={relinkingId}
+                  onRelink={handleRelink}
+                  onDelete={requestDeleteBom}
+                />
+              ))}
+            </div>
+          </>
+        )}
+      </>
+    );
+  }
+
   return (
     <PageContainer>
       <PageHeader
         title="Bill of Materials"
         description="Assemblies and the parts that go into them."
         actions={
-          <>
-            <div className="flex gap-2">
-              {/* Held while the list loads, disabled: the header used to grow
+          // The list's actions. With a BOM open they sat on a second row of
+          // buttons above that BOM's own, two of them called Import; Compare
+          // moves into the BOM's menu and the rest wait for the list.
+          !selectedBomId && (
+            <>
+              <div className="flex gap-2">
+                {/* Held while the list loads, disabled: the header used to grow
                   a button when the list landed. One BOM is enough to compare:
                   it may have earlier revisions, which the list leaves out. */}
-              {(!bomsLoaded || boms.length >= 1) && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={!bomsLoaded}
-                  onClick={() => setShowCompare(true)}
-                >
-                  Compare
-                </Button>
-              )}
-              {canEdit && (
-                <Button variant="outline" size="sm" onClick={() => setShowImport(true)}>
-                  <Upload className="w-4 h-4 mr-2" />
-                  Import
-                </Button>
-              )}
-              {canEdit && (
-                <Button size="sm" onClick={() => setShowCreate(true)}>
-                  <Plus className="w-4 h-4 mr-2" />
-                  New BOM
-                </Button>
-              )}
-            </div>
-          </>
+                {(!bomsLoaded || boms.length >= 1) && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={!bomsLoaded}
+                    onClick={() => setShowCompare(true)}
+                  >
+                    Compare
+                  </Button>
+                )}
+                {canEdit && (
+                  <Button variant="outline" size="sm" onClick={() => setShowImport(true)}>
+                    <Upload className="w-4 h-4 mr-2" />
+                    Import
+                  </Button>
+                )}
+                {canEdit && (
+                  <Button size="sm" onClick={() => setShowCreate(true)}>
+                    <Plus className="w-4 h-4 mr-2" />
+                    New BOM
+                  </Button>
+                )}
+              </div>
+            </>
+          )
         }
       />
 
@@ -697,104 +825,20 @@ export function BomsView() {
             grouped under their parent, and a link broken by a typo is called
             out rather than sitting among the products looking deliberate.
           */}
+          {/*
+            Beside an open BOM the list only fits on a wide screen. Below
+            that it truncated every name to the prefix they all share, and
+            listed the same children as the items table beside it, so the
+            BOM takes the full width and the list moves into Browse.
+          */}
           <div
-            className={selectedBomId ? "lg:w-64 shrink-0 space-y-2" : "flex-1 min-w-0 space-y-2"}
+            className={
+              selectedBomId
+                ? "hidden 2xl:block 2xl:w-64 shrink-0 space-y-2"
+                : "flex-1 min-w-0 space-y-2"
+            }
           >
-            {!bomsLoaded ? (
-              <BomListSkeleton compact={!!selectedBomId} />
-            ) : (
-              <>
-                {/* The shared toolbar. Beside an open BOM the column is 16rem,
-                    so it keeps the search and drops the status segments. */}
-                <DataToolbar
-                  className="pb-2"
-                  search={{
-                    value: bomSearch,
-                    onChange: setBomSearch,
-                    placeholder: "Search BOMs",
-                    label: "Search BOMs",
-                  }}
-                  filters={
-                    selectedBomId ? undefined : (
-                      <FilterSegments
-                        label="Status"
-                        value={bomStatus}
-                        onChange={setBomStatus}
-                        options={[
-                          { value: "all", label: "All", count: bomStatusCounts.all },
-                          ...Object.entries(BOM_STATUS_LABELS).map(([value, label]) => ({
-                            value,
-                            label,
-                            count: bomStatusCounts[value] ?? 0,
-                          })),
-                        ]}
-                      />
-                    )
-                  }
-                />
-                {(bomSearch.trim() || bomStatus !== "all") && listedBoms.length === 0 && (
-                  <p className="py-2 text-xs text-muted-foreground">
-                    {bomSearch.trim() ? (
-                      <>No BOM matches &ldquo;{bomSearch.trim()}&rdquo;.</>
-                    ) : (
-                      "No BOMs in this status."
-                    )}
-                  </p>
-                )}
-                <div className="flex items-center justify-between gap-2">
-                  {/* Two sections, because they answer different questions.
-                    "Products" is declared — someone marked the part an end
-                    item. "Top level" is derived — nothing references it yet.
-                    A draft BOM is the second and not the first, and the old
-                    single "Products" label claimed otherwise. */}
-                  <SectionLabel>
-                    {tree.products.length > 0
-                      ? `${tree.products.length} product${tree.products.length === 1 ? "" : "s"}`
-                      : "Top level"}
-                    {tree.subAssemblyCount > 0 && ` · ${tree.subAssemblyCount} sub-assemblies`}
-                  </SectionLabel>
-                  {tree.subAssemblyCount > 0 && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      className="h-6 text-3xs text-muted-foreground"
-                      onClick={toggleExpandAll}
-                    >
-                      {expandedBoms.size > 0 ? "Collapse all" : "Expand all"}
-                    </Button>
-                  )}
-                </div>
-
-                {tree.products.length > 0 && tree.topLevel.length > 0 && (
-                  <p className="text-3xs text-muted-foreground pt-1">
-                    Products are parts marked as end items. Anything below is unreferenced but not
-                    designated.
-                  </p>
-                )}
-
-                {/* Pulled out by the row padding, so a row's thumbnail lines
-                    up with the page title, as the ECO list's numbers do. */}
-                <div className="-mx-2 space-y-0.5">
-                  {visibleRows(tree.roots, expandedBoms).map((node) => (
-                    <BomTreeRow
-                      key={`${node.bom.id}@${node.depth}`}
-                      node={node}
-                      compact={!!selectedBomId}
-                      gutter={tree.subAssemblyCount > 0}
-                      expanded={expandedBoms.has(node.bom.id)}
-                      onToggle={() => toggleExpanded(node.bom.id)}
-                      selectedBomId={selectedBomId}
-                      unread={bomUnread[node.bom.id] || 0}
-                      onSelect={selectBom}
-                      canEdit={canEdit}
-                      relinkingId={relinkingId}
-                      onRelink={handleRelink}
-                      onDelete={requestDeleteBom}
-                    />
-                  ))}
-                </div>
-              </>
-            )}
+            {renderBomList(selectBom)}
           </div>
 
           {/* Selection points at a BOM that no longer exists */}
@@ -824,11 +868,56 @@ export function BomsView() {
               the breakpoints have to measure.
             */
             <div className="@container flex-1 space-y-4 min-w-0">
+              {/* Where this BOM sits, and the way to any other. The sidebar
+                  does this on a wide screen; everywhere else this row is the
+                  list's stand-in. */}
+              <nav
+                aria-label="BOM path"
+                className="2xl:hidden flex items-center gap-1.5 min-w-0 text-sm text-muted-foreground"
+              >
+                <button
+                  type="button"
+                  onClick={clearSelection}
+                  className="shrink-0 hover:text-foreground"
+                >
+                  BOMs
+                </button>
+                {ancestors.map((a) => (
+                  <span key={a.id} className="flex items-center gap-1.5 min-w-0">
+                    <ChevronRight className="w-3 h-3 shrink-0" aria-hidden="true" />
+                    <button
+                      type="button"
+                      onClick={() => selectBom(a.id)}
+                      className="truncate hover:text-foreground"
+                      title={a.name}
+                    >
+                      {a.name}
+                    </button>
+                  </span>
+                ))}
+                <Popover open={browseOpen} onOpenChange={setBrowseOpen}>
+                  <PopoverTrigger
+                    render={
+                      <Button variant="ghost" size="sm" className="ml-auto shrink-0">
+                        Browse
+                        <ChevronDown className="w-3 h-3 ml-1" />
+                      </Button>
+                    }
+                  />
+                  <PopoverContent align="end" className="w-96 gap-2">
+                    {renderBomList((id) => {
+                      setBrowseOpen(false);
+                      selectBom(id);
+                    })}
+                  </PopoverContent>
+                </Popover>
+              </nav>
+
               {/* Detail header. Side by side only once the pane can hold both
                   the name and the full action row; below that they stack and
                   each gets the whole width. */}
               {selectedBomData ? (
-                <div className="flex flex-col gap-3 @4xl:flex-row @4xl:items-start @4xl:justify-between">
+                <div className="flex flex-col gap-3 @2xl:flex-row @2xl:items-start @2xl:justify-between">
                   {/* The image sits beside the title, where it identifies the
                       assembly you are looking at. Click it to replace, and the
                       corner ✕ to clear — the same control the vendor dialog and
@@ -900,6 +989,11 @@ export function BomsView() {
                           keeps its separator and refuses to break internally. */}
                       <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
                         <StatusBadge status={selectedBomData.status} kind="bom" />
+                        {selectedBomData.part?.isEndItem && (
+                          <span className="rounded-full bg-success/10 px-1.5 py-px text-4xs text-success">
+                            Product
+                          </span>
+                        )}
                         <span className="whitespace-nowrap">Rev {selectedBomData.revision}</span>
                         {itemsReady ? (
                           <>
@@ -919,6 +1013,9 @@ export function BomsView() {
                         line names when it uses this BOM. */}
                       <BomPartLine
                         part={selectedBomData.part ?? null}
+                        title={selectedBomData.name}
+                        open={partPickerOpen}
+                        onOpenChange={setPartPickerOpen}
                         canEdit={canEdit}
                         onLink={(p) => handleLinkPart(selectedBomId, p)}
                       />
@@ -950,7 +1047,7 @@ export function BomsView() {
                   </div>
                   {/* Wraps rather than squeezing the title, and right-aligns
                       once it is on its own line. */}
-                  <div className="flex flex-wrap items-center justify-end gap-2 @4xl:shrink-0">
+                  <div className="flex flex-wrap items-center justify-end gap-2 @2xl:shrink-0">
                     {/* Status transitions. The current status is already shown
                         as a Badge in the header above, so the trigger is an
                         action-only "Change status" button — no duplication.
@@ -984,85 +1081,98 @@ export function BomsView() {
                         </DropdownMenuContent>
                       </DropdownMenu>
                     )}
-                    <Button variant="outline" size="sm" onClick={() => handleExport(selectedBomId)}>
-                      <Download className="w-4 h-4 mr-1" />
-                      <span className="hidden @sm:inline">Export</span>
-                    </Button>
                     {isEditable && (
-                      <>
-                        <label className="inline-flex items-center justify-center rounded-control bg-fill hover:bg-fill-hover text-sm font-semibold tracking-tight h-8 gap-1.5 px-2.5 cursor-pointer transition-colors">
-                          <Upload className="w-4 h-4" />
-                          <span className="hidden @sm:inline">Import CSV</span>
-                          <input
-                            type="file"
-                            accept=".csv"
-                            className="hidden"
-                            onChange={handleCsvImport}
-                          />
-                        </label>
-                        <Button size="sm" onClick={() => setShowAddItem(true)}>
-                          <Plus className="w-4 h-4 mr-1" />
-                          <span className="hidden @sm:inline">Add Item</span>
-                        </Button>
-                      </>
+                      <Button size="sm" onClick={() => setShowAddItem(true)}>
+                        <Plus className="w-4 h-4 mr-1" />
+                        Add item
+                      </Button>
                     )}
-                    {(canEdit || canShare) && (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          render={
-                            <Button variant="ghost" size="icon-sm">
-                              <MoreHorizontal className="w-4 h-4" />
-                            </Button>
-                          }
-                        />
-                        <DropdownMenuContent align="end">
-                          {canShare && (
-                            <DropdownMenuItem onClick={() => setShowShare(true)}>
-                              <LinkIcon className="w-3.5 h-3.5 mr-2" /> Share link
-                            </DropdownMenuItem>
-                          )}
-                          {canShare && canEdit && <DropdownMenuSeparator />}
-                          {/* Revising is the only way forward from a released
+                    {/* Kept outside the menu: a file input inside a menu item
+                        unmounts as the menu closes, before the pick lands. */}
+                    <input
+                      ref={csvInputRef}
+                      type="file"
+                      accept=".csv"
+                      className="hidden"
+                      onChange={handleCsvImport}
+                    />
+                    {/* Everything used now and then. Two buttons stay out:
+                        the status move and adding a line, the two things a
+                        BOM is opened to do. */}
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button variant="ghost" size="icon-sm" aria-label="More actions">
+                            <MoreHorizontal className="w-4 h-4" />
+                          </Button>
+                        }
+                      />
+                      <DropdownMenuContent align="end" className="w-auto min-w-48">
+                        <DropdownMenuItem onClick={() => handleExport(selectedBomId)}>
+                          <Download className="w-3.5 h-3.5 mr-2" /> Export CSV
+                        </DropdownMenuItem>
+                        {isEditable && (
+                          <DropdownMenuItem onClick={() => csvInputRef.current?.click()}>
+                            <Upload className="w-3.5 h-3.5 mr-2" /> Import lines from CSV
+                          </DropdownMenuItem>
+                        )}
+                        {boms.length >= 2 && (
+                          <DropdownMenuItem onClick={() => setShowCompare(true)}>
+                            <GitBranch className="w-3.5 h-3.5 mr-2" /> Compare with…
+                          </DropdownMenuItem>
+                        )}
+                        {canShare && (
+                          <DropdownMenuItem onClick={() => setShowShare(true)}>
+                            <LinkIcon className="w-3.5 h-3.5 mr-2" /> Share link
+                          </DropdownMenuItem>
+                        )}
+                        {canEdit && <DropdownMenuSeparator />}
+                        {/* Revising is the only way forward from a released
                               BOM: RELEASED goes to OBSOLETE and stops, and the
                               items route refuses edits on both. It creates the
                               next revision as a draft copy and leaves this one
                               frozen and citable. */}
-                          {canEdit &&
-                            (selectedBomData.status === "RELEASED" ||
-                              selectedBomData.status === "OBSOLETE") && (
-                              <DropdownMenuItem
-                                disabled={revisingBom}
-                                onClick={() => handleReviseBom(selectedBomData)}
-                              >
-                                <GitBranch className="w-3.5 h-3.5 mr-2" />
-                                {revisingBom ? "Creating revision..." : "Create next revision"}
-                              </DropdownMenuItem>
-                            )}
-                          {canEdit && (
+                        {canEdit &&
+                          (selectedBomData.status === "RELEASED" ||
+                            selectedBomData.status === "OBSOLETE") && (
                             <DropdownMenuItem
-                              onClick={() => {
-                                setRenamingBom(selectedBomId);
-                                setRenameValue(selectedBomData.name);
-                              }}
+                              disabled={revisingBom}
+                              onClick={() => handleReviseBom(selectedBomData)}
                             >
-                              <Pencil className="w-3.5 h-3.5 mr-2" /> Rename
+                              <GitBranch className="w-3.5 h-3.5 mr-2" />
+                              {revisingBom ? "Creating revision..." : "Create next revision"}
                             </DropdownMenuItem>
                           )}
-                          {canEdit && <DropdownMenuSeparator />}
-                          {canEdit && (
-                            <DropdownMenuItem
-                              className="text-destructive"
-                              // The list's confirmation: this one used to
-                              // delete on the click.
-                              onClick={() => requestDeleteBom(selectedBomData)}
-                              disabled={selectedBomData.status === "RELEASED"}
-                            >
-                              <Trash2 className="w-3.5 h-3.5 mr-2" /> Delete
-                            </DropdownMenuItem>
-                          )}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    )}
+                        {canEdit && (
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setRenamingBom(selectedBomId);
+                              setRenameValue(selectedBomData.name);
+                            }}
+                          >
+                            <Pencil className="w-3.5 h-3.5 mr-2" /> Rename
+                          </DropdownMenuItem>
+                        )}
+                        {canEdit && selectedBomData.part?.partNumber === selectedBomData.name && (
+                          <DropdownMenuItem onClick={() => setPartPickerOpen(true)}>
+                            <LinkIcon className="w-3.5 h-3.5 mr-2" />
+                            Change linked part
+                          </DropdownMenuItem>
+                        )}
+                        {canEdit && <DropdownMenuSeparator />}
+                        {canEdit && (
+                          <DropdownMenuItem
+                            className="text-destructive"
+                            // The list's confirmation: this one used to
+                            // delete on the click.
+                            onClick={() => requestDeleteBom(selectedBomData)}
+                            disabled={selectedBomData.status === "RELEASED"}
+                          >
+                            <Trash2 className="w-3.5 h-3.5 mr-2" /> Delete
+                          </DropdownMenuItem>
+                        )}
+                      </DropdownMenuContent>
+                    </DropdownMenu>
                   </div>
                 </div>
               ) : (
@@ -1538,14 +1648,21 @@ function BomTreeRow({
  */
 function BomPartLine({
   part,
+  title,
+  open,
+  onOpenChange: setOpen,
   canEdit,
   onLink,
 }: {
   part: { id: string; partNumber: string; isEndItem: boolean } | null;
+  /** The BOM's name. "Builds X" under a title that already says X is noise. */
+  title: string;
+  /** Controlled, so the BOM's menu can open the picker when the line is hidden. */
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
   canEdit: boolean;
   onLink: (part: { id: string; partNumber: string } | null) => void;
 }) {
-  const [open, setOpen] = useState(false);
   const picker = (
     <PopoverContent align="start" className="w-80">
       <p className="text-sm font-medium">The part this BOM builds</p>
@@ -1575,6 +1692,21 @@ function BomPartLine({
     </PopoverContent>
   );
 
+  // Same name as the BOM: nothing to say. The picker stays mounted, anchored
+  // to an empty point, so "Change linked part" in the menu still opens it.
+  if (part && part.partNumber === title) {
+    if (!canEdit) return null;
+    return (
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger
+          nativeButton={false}
+          render={<span aria-hidden="true" className="block h-0 w-0" />}
+        />
+        {picker}
+      </Popover>
+    );
+  }
+
   return (
     <div className="mt-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
       {part ? (
@@ -1586,11 +1718,6 @@ function BomPartLine({
           >
             {part.partNumber}
           </Link>
-          {part.isEndItem && (
-            <span className="rounded-full bg-success/10 px-1.5 py-px text-4xs text-success">
-              Product
-            </span>
-          )}
         </>
       ) : (
         <span>Not linked to a part</span>
