@@ -9,6 +9,7 @@ import { selectAll, selectAllIn } from "@/lib/paged-query";
 import { releasedVersionOf } from "@/lib/released-version";
 import { FILE_ROLES } from "@/lib/file-roles";
 import type { ScopedDb } from "@/lib/tenant-db";
+import { canViewFolder, getFolderAccessScope } from "@/lib/folder-access";
 
 // Update is partial — any of these fields can be supplied. The schema
 // keeps the route from blindly trusting arbitrary keys.
@@ -91,7 +92,7 @@ export const GET = withTenant({ params: ParamsSchema }, async ({ db, tenantUser,
       db
         .from("part_files")
         .select(
-          "*, file:files!part_files_fileId_fkey(id, name, partNumber, revision, lifecycleState, fileType, currentVersion, releasedVersion, deletedAt)"
+          "*, file:files!part_files_fileId_fkey(id, name, partNumber, revision, lifecycleState, fileType, currentVersion, releasedVersion, deletedAt, folderId)"
         )
         .eq("partId", partId)
         .order("id")
@@ -187,7 +188,18 @@ export const GET = withTenant({ params: ParamsSchema }, async ({ db, tenantUser,
       return bT.localeCompare(aT);
     });
 
-  const files = await linkedDocuments(db, partFiles);
+  // A part is the whole workspace's to see; its documents are not. One in a
+  // folder the caller cannot open is left out by name and counted instead:
+  // the sheet used to list every linked file, whatever the folder's rules.
+  const linked = (partFiles as Row[]).filter((pf) => {
+    const file = pf.file as LinkedFile | null;
+    return file && !file.deletedAt;
+  });
+  const scope = linked.length > 0 ? await getFolderAccessScope(tenantUser) : null;
+  const visible = linked.filter(
+    (pf) => scope && canViewFolder(scope, (pf.file as LinkedFile).folderId ?? "")
+  );
+  const files = await linkedDocuments(db, visible);
 
   // Resolve the storage key into a short-lived signed URL so the frontend
   // can read `thumbnailUrl` directly. Shared with BOMs and vendors — see
@@ -196,6 +208,8 @@ export const GET = withTenant({ params: ParamsSchema }, async ({ db, tenantUser,
     ...(await attachThumbnailUrl(db.storage, part as { thumbnailKey?: string | null })),
     vendors: vendors || [],
     files,
+    /** Documents linked to the part that this person may not open. */
+    hiddenFiles: linked.length - visible.length,
     whereUsed,
     ecoHistory,
   };
@@ -211,6 +225,7 @@ type LinkedFile = {
   currentVersion: number;
   releasedVersion?: number | null;
   deletedAt?: string | null;
+  folderId?: string | null;
 };
 
 /**

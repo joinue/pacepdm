@@ -35,6 +35,7 @@ import {
 import { useRealtimeTable } from "@/hooks/use-realtime-table";
 import { useRealtimeEchoGuard } from "@/hooks/use-realtime-echo-guard";
 import { useTenantUser } from "@/components/providers/tenant-provider";
+import { PERMISSIONS, hasPermission } from "@/lib/permissions";
 import type { PartWhereUsed } from "@/lib/where-used";
 import {
   Download,
@@ -80,6 +81,7 @@ export function PartsView() {
   /** Monotonic id for detail fetches; only the latest may write state. */
   const detailRequestSeq = useRef(0);
   const user = useTenantUser();
+  const canEditParts = hasPermission(user.permissions, PERMISSIONS.FILE_EDIT);
   const [partNumberMode, setPartNumberMode] = useState<"AUTO" | "MANUAL">("AUTO");
   // OPEN unless the tenant has a connected source of cost truth. Only a UI
   // affordance — the parts route enforces it. See lib/cost-source.ts.
@@ -464,31 +466,37 @@ export function PartsView() {
               <Download className="w-4 h-4 sm:mr-1.5" />
               <span className="hidden sm:inline">Export CSV</span>
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => csvImportRef.current?.click()}
-              disabled={importingCsv}
-              aria-label="Import CSV"
-            >
-              {importingCsv ? (
-                <Loader2 className="w-4 h-4 sm:mr-1.5 animate-spin" />
-              ) : (
-                <Upload className="w-4 h-4 sm:mr-1.5" />
-              )}
-              <span className="hidden sm:inline">Import CSV</span>
-            </Button>
-            <input
-              ref={csvImportRef}
-              type="file"
-              accept=".csv,text/csv"
-              className="hidden"
-              onChange={handleImportCsv}
-            />
-            <Button size="sm" onClick={openCreateDialog}>
-              <Plus className="w-4 h-4 mr-2" />
-              New Part
-            </Button>
+            {/* Creating and importing parts takes Edit Files. A Viewer was
+                shown both buttons and answered with a 403. */}
+            {canEditParts && (
+              <>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => csvImportRef.current?.click()}
+                  disabled={importingCsv}
+                  aria-label="Import CSV"
+                >
+                  {importingCsv ? (
+                    <Loader2 className="w-4 h-4 sm:mr-1.5 animate-spin" />
+                  ) : (
+                    <Upload className="w-4 h-4 sm:mr-1.5" />
+                  )}
+                  <span className="hidden sm:inline">Import CSV</span>
+                </Button>
+                <input
+                  ref={csvImportRef}
+                  type="file"
+                  accept=".csv,text/csv"
+                  className="hidden"
+                  onChange={handleImportCsv}
+                />
+                <Button size="sm" onClick={openCreateDialog}>
+                  <Plus className="w-4 h-4 mr-2" />
+                  New Part
+                </Button>
+              </>
+            )}
           </>
         }
       />
@@ -562,12 +570,18 @@ export function PartsView() {
               <EmptyState
                 icon={Package}
                 title="No parts yet"
-                description="Add a part to give it a number, a cost and a lifecycle state."
+                description={
+                  canEditParts
+                    ? "Add a part to give it a number, a cost and a lifecycle state."
+                    : "Nobody has added a part yet."
+                }
                 action={
-                  <Button size="sm" onClick={openCreateDialog}>
-                    <Plus className="w-4 h-4 mr-2" />
-                    New Part
-                  </Button>
+                  canEditParts ? (
+                    <Button size="sm" onClick={openCreateDialog}>
+                      <Plus className="w-4 h-4 mr-2" />
+                      New Part
+                    </Button>
+                  ) : undefined
                 }
               />
             )

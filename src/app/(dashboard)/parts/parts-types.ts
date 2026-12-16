@@ -32,6 +32,8 @@ export interface PartDetail extends Part {
    */
   isEndItem?: boolean;
   vendors: PartVendorLink[];
+  /** Documents linked to the part in folders this person cannot open: counted, never named. */
+  hiddenFiles?: number;
   files: {
     id: string;
     fileId: string;

@@ -151,7 +151,7 @@ export function Header({
     return null;
   }, [pathname]);
 
-  // If the lookup fails the crumb keeps the id: the page itself reports the
+  // If the lookup fails the crumb stays an ellipsis: the page itself reports the
   // error, so the trail does not toast a second time. The id check drops a
   // name still held from the previous record while the next one loads.
   const { data: dynamicRecord } = useFetch<{
@@ -166,7 +166,8 @@ export function Header({
     dynamicRecord && dynamicRecord.id === dynamicSegment?.id
       ? typeof dynamicRecord.number === "number"
         ? formatIssueNumber(dynamicRecord.number)
-        : dynamicRecord.name || dynamicRecord.title || dynamicRecord.ecoNumber || null
+        : // An ECO goes by its number, as it does everywhere else.
+          dynamicRecord.name || dynamicRecord.ecoNumber || dynamicRecord.title || null
       : null;
 
   const crumbs = segments.map((seg, i) => {
@@ -175,10 +176,12 @@ export function Header({
     // A page's crumb uses the name the sidebar or the admin hub gives it, so
     // /admin/projects reads "Board Setup", the card that led there, not
     // "projects".
-    const label =
-      isLast && dynamicSegment?.id === seg && dynamicLabel
-        ? dynamicLabel
-        : (pageLabels.get(href) ?? breadcrumbLabels[seg] ?? seg);
+    // A record's crumb is its name. Until that has loaded it is an ellipsis,
+    // never the record's id: a 36-character id in the trail read as a fault.
+    const isRecord = isLast && dynamicSegment?.id === seg;
+    const label = isRecord
+      ? (dynamicLabel ?? "…")
+      : (pageLabels.get(href) ?? breadcrumbLabels[seg] ?? seg);
     return {
       label,
       href,

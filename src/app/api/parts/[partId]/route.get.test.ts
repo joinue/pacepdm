@@ -13,6 +13,15 @@ const state: { fake: FakeSupabase; user: unknown } = { fake: createFakeSupabase(
 
 vi.mock("@/lib/db", () => ({ getServiceClient: () => state.fake.client }));
 vi.mock("@/lib/auth", () => ({ getApiTenantUser: () => Promise.resolve(state.user) }));
+const hiddenFolders = vi.hoisted(() => new Set<string>());
+vi.mock("@/lib/folder-access", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/folder-access")>("@/lib/folder-access");
+  return {
+    ...actual,
+    getFolderAccessScope: vi.fn(async () => actual.openScope()),
+    canViewFolder: (_scope: unknown, folderId: string) => !hiddenFolders.has(folderId),
+  };
+});
 
 import { GET } from "./route";
 
@@ -167,5 +176,60 @@ describe("GET /api/parts/[partId] — its documents", () => {
     );
     const body = await (await get()).json();
     expect(body.files.map((f: { fileId: string }) => f.fileId)).toEqual(["kept"]);
+  });
+});
+
+/**
+ * A part is the whole workspace's to see; its documents are not. The sheet
+ * used to list every linked file by name, whatever its folder's access rules.
+ */
+describe("GET /api/parts/[partId] — linked documents and folder access", () => {
+  const doc = (id: string, folderId: string) => ({
+    id: `pf-${id}`,
+    partId: PART,
+    fileId: id,
+    role: "DRAWING",
+    isPrimary: false,
+    file: {
+      id,
+      name: `${id}.pdf`,
+      partNumber: null,
+      revision: "R2",
+      lifecycleState: "WIP",
+      fileType: "pdf",
+      currentVersion: 1,
+      releasedVersion: null,
+      deletedAt: null,
+      folderId,
+    },
+  });
+
+  beforeEach(() => {
+    hiddenFolders.clear();
+    state.fake.tables.part_files = [
+      doc("open-drawing", "f-open"),
+      doc("secret-drawing", "f-closed"),
+    ];
+  });
+
+  it("lists every document when the reader can open every folder", async () => {
+    const body = await (await get()).json();
+    expect(body.files.map((f: { file: { name: string } }) => f.file.name).sort()).toEqual([
+      "open-drawing.pdf",
+      "secret-drawing.pdf",
+    ]);
+    expect(body.hiddenFiles).toBe(0);
+  });
+
+  it("counts, and does not name, a document in a folder the reader cannot open", async () => {
+    hiddenFolders.add("f-closed");
+    const res = await get();
+    const body = await res.json();
+
+    expect(body.files.map((f: { file: { name: string } }) => f.file.name)).toEqual([
+      "open-drawing.pdf",
+    ]);
+    expect(body.hiddenFiles).toBe(1);
+    expect(JSON.stringify(body)).not.toContain("secret-drawing");
   });
 });

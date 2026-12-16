@@ -6,6 +6,8 @@
  * URL differs from the fetched one is not reused: the request is made twice.
  */
 
+import { LIFECYCLES_URL } from "@/lib/lifecycle-states";
+
 export const SAVED_SEARCHES_URL = "/api/saved-searches";
 
 export interface SearchRequest {
@@ -31,10 +33,11 @@ export function searchRequestUrl({ q, type = "all", category, state }: SearchReq
 
 /**
  * What the view fetches the moment it mounts at `/search?q=…&type=…`: the
- * saved searches always, and the search itself when the link carries a query.
+ * saved searches and the lifecycle states its State filter lists always, and
+ * the search itself when the link carries a query.
  */
 export function initialSearchRequests(q: string, type: string): string[] {
-  const urls = [SAVED_SEARCHES_URL];
+  const urls = [SAVED_SEARCHES_URL, LIFECYCLES_URL];
   if (q && isSearchable({ q })) urls.push(searchRequestUrl({ q, type }));
   return urls;
 }

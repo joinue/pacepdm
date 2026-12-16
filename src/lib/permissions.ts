@@ -340,10 +340,11 @@ export const DEFAULT_METADATA_FIELDS = [
     options: ["Manufactured", "Purchased", "Modified Off-Shelf"],
     sortOrder: 6,
   },
-  { name: "Vendor", fieldType: "TEXT", sortOrder: 7 },
-  { name: "Vendor Part Number", fieldType: "TEXT", sortOrder: 8 },
-  { name: "Unit Cost", fieldType: "NUMBER", sortOrder: 9 },
-  { name: "Lead Time (days)", fieldType: "NUMBER", sortOrder: 10 },
+  // Vendor, Vendor Part Number, Unit Cost and Lead Time used to be seeded
+  // here too, which put four fields on every file that a part already holds
+  // (its vendors, their part numbers and lead times, its cost). Two places
+  // for one fact is how they come to disagree. A workspace created before
+  // this still has them; an admin can remove them under Admin → Metadata.
   { name: "Project", fieldType: "TEXT", sortOrder: 11 },
   {
     name: "Department",

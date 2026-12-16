@@ -1,5 +1,6 @@
 "use client";
 
+import { useLifecycleStateNames } from "@/hooks/use-lifecycle-states";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
@@ -100,6 +101,7 @@ function sortResults<
 // --- Component ---
 
 export function SearchView() {
+  const stateNames = useLifecycleStateNames();
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get("q") || "";
   const initialType = searchParams.get("type") || "all";
@@ -451,10 +453,12 @@ export function SearchView() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="all">All states</SelectItem>
-                  <SelectItem value="WIP">WIP</SelectItem>
-                  <SelectItem value="In Review">In Review</SelectItem>
-                  <SelectItem value="Released">Released</SelectItem>
-                  <SelectItem value="Obsolete">Obsolete</SelectItem>
+                  {/* The workspace's own states, not a fixed four. */}
+                  {stateNames.map((name) => (
+                    <SelectItem key={name} value={name}>
+                      {name}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
               {/* BOMs and folders have no lifecycle state, and an ECO's

@@ -204,6 +204,7 @@ export function PartDetailPanel({
         {/* Linked Files */}
         <LinkedFilesSection
           files={detail.files}
+          hiddenFiles={detail.hiddenFiles ?? 0}
           partIsReleased={isReleasedState(detail.lifecycleState)}
           onShowLinkFile={onShowLinkFile}
           onPreviewFile={onPreviewFile}
@@ -278,12 +279,15 @@ export function PartDetailPanel({
 
 function LinkedFilesSection({
   files,
+  hiddenFiles,
   partIsReleased,
   onShowLinkFile,
   onPreviewFile,
   onUnlinkFile,
 }: {
   files: PartDetail["files"];
+  /** Linked documents in folders this person cannot open. */
+  hiddenFiles: number;
   partIsReleased: boolean;
   onShowLinkFile: () => void;
   onPreviewFile: (file: PartDocument) => void;
@@ -297,8 +301,15 @@ function LinkedFilesSection({
           <Plus className="w-3 h-3" />
         </Button>
       </div>
+      {hiddenFiles > 0 && (
+        <p className="mb-1.5 text-xs text-muted-foreground" data-testid="hidden-files">
+          {hiddenFiles === 1
+            ? "1 more document is linked, in a folder you cannot open."
+            : `${hiddenFiles} more documents are linked, in folders you cannot open.`}
+        </p>
+      )}
       {files.length === 0 ? (
-        <p className="text-xs text-muted-foreground">No files linked.</p>
+        hiddenFiles === 0 && <p className="text-xs text-muted-foreground">No files linked.</p>
       ) : (
         <div className="space-y-1.5">
           {files.map((pf) => {

@@ -71,6 +71,8 @@ export interface WhereUsedFile {
   lifecycleState: string;
   role?: string;
   isPrimary?: boolean;
+  /** For the caller to check folder access by; a part is public, its documents are not. */
+  folderId?: string | null;
 }
 
 export interface WhereUsedEco {
@@ -158,7 +160,7 @@ export async function getPartWhereUsed(
       db
         .from("part_files")
         .select(
-          "role, isPrimary, file:files!part_files_fileId_fkey(id, name, fileType, category, revision, lifecycleState, tenantId, deletedAt)"
+          "role, isPrimary, file:files!part_files_fileId_fkey(id, name, fileType, category, revision, lifecycleState, tenantId, deletedAt, folderId)"
         )
         .eq("partId", partId)
         .order("id")
@@ -220,6 +222,7 @@ export async function getPartWhereUsed(
       lifecycleState: file.lifecycleState,
       role: (row.role as string) ?? undefined,
       isPrimary: (row.isPrimary as boolean) ?? undefined,
+      folderId: (file as { folderId?: string | null }).folderId ?? null,
     });
   }
 

@@ -34,3 +34,9 @@ export function isObsoleteState(name: string | null | undefined): boolean {
 export function isReopenTransition(fromState: string, toState: string): boolean {
   return isReleasedState(fromState) && toState === WORK_IN_PROGRESS_STATE;
 }
+
+/**
+ * Every lifecycle of the workspace, with its states. A page whose filter
+ * lists the states preloads this, and `useLifecycleStateNames` fetches it.
+ */
+export const LIFECYCLES_URL = "/api/lifecycle";
