@@ -2,8 +2,10 @@
 
 import { StatusBadge } from "@/components/ui/status-badge";
 import { FormattedDate } from "@/components/ui/formatted-date";
-import { EcosIcon, Plus } from "@/components/icons";
+import { EmptyState } from "@/components/ui/empty-state";
+import { EcosIcon, Plus, SearchX } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { EcoListSkeleton } from "./eco-skeletons";
 import type { ECO } from "../types";
 
@@ -14,64 +16,88 @@ interface EcoListProps {
   onSelect: (eco: ECO) => void;
   /** Present for someone who may raise an ECO: the empty list offers it. */
   onCreate?: () => void;
+  /** A search or filter is narrowing the list, so empty means "no match", not "none yet". */
+  filtered?: boolean;
 }
 
 /**
- * Left-side list of ECOs. Each card shows ECO number, status, priority,
- * title, and a snippet of the description. Selected card gets a primary
- * border highlight.
+ * The list of change orders beside the open one. Flat rows on the page, the
+ * same as the BOM list: number, status and date on the first line, the
+ * title, then a line of the description. The open ECO's row is tinted.
+ *
+ * They were floating cards that lifted under the pointer. Every other list
+ * in the app now sits flat, and a card per row was a box around each line
+ * of text.
  */
-export function EcoList({ ecos, loading, selectedEcoId, onSelect, onCreate }: EcoListProps) {
+export function EcoList({
+  ecos,
+  loading,
+  selectedEcoId,
+  onSelect,
+  onCreate,
+  filtered = false,
+}: EcoListProps) {
   if (loading) return <EcoListSkeleton />;
 
   if (ecos.length === 0) {
-    return (
-      <div className="text-center py-16 text-muted-foreground">
-        <EcosIcon className="w-10 h-10 mx-auto mb-3 opacity-30" />
-        <p className="font-medium">No ECOs yet</p>
-        <p className="text-sm mt-1">
-          An ECO carries a change to released parts, files or BOMs through approval.
-        </p>
-        {onCreate && (
-          <Button size="sm" className="mt-4" onClick={onCreate}>
-            <Plus className="w-4 h-4 mr-2" />
-            New ECO
-          </Button>
-        )}
-      </div>
+    return filtered ? (
+      <EmptyState
+        icon={SearchX}
+        title="No ECOs match"
+        description="Try another number or title, or choose All."
+      />
+    ) : (
+      <EmptyState
+        icon={EcosIcon}
+        title="No ECOs yet"
+        description="An ECO carries a change to released parts, files or BOMs through approval."
+        action={
+          onCreate ? (
+            <Button size="sm" onClick={onCreate}>
+              <Plus className="w-4 h-4 mr-2" />
+              New ECO
+            </Button>
+          ) : undefined
+        }
+      />
     );
   }
 
   return (
-    <div className="space-y-1.5">
-      {ecos.map((eco) => (
-        <div
-          key={eco.id}
-          onClick={() => onSelect(eco)}
-          className={`rounded-xl p-3.5 cursor-pointer shadow-soft transition-[background-color,box-shadow,translate] duration-260 ease-ios ${
-            selectedEcoId === eco.id
-              ? "bg-primary-tint"
-              : "bg-card hover:-translate-y-0.5 hover:shadow-lift"
-          }`}
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="flex items-center gap-2 mb-0.5">
-                <span className="text-2xs font-mono text-muted-foreground">{eco.ecoNumber}</span>
-                <StatusBadge status={eco.status} kind="eco" className="text-3xs" />
-              </div>
-              <p className="font-medium text-sm leading-snug">{eco.title}</p>
-              {eco.description && (
-                <p className="text-xs text-muted-foreground mt-1 line-clamp-1">{eco.description}</p>
+    <ul className="-mx-2 space-y-0.5">
+      {ecos.map((eco) => {
+        const selected = selectedEcoId === eco.id;
+        return (
+          <li key={eco.id}>
+            <button
+              type="button"
+              onClick={() => onSelect(eco)}
+              aria-current={selected ? "true" : undefined}
+              className={cn(
+                "block w-full rounded-lg px-2 py-2.5 text-left transition-colors duration-150 ease-ios outline-none focus-visible:ring-4 focus-visible:ring-focus-ring",
+                selected ? "bg-primary-tint" : "hover:bg-muted/70"
               )}
-            </div>
-            <StatusBadge status={eco.priority} kind="priority" className="text-3xs shrink-0" />
-          </div>
-          <p className="text-3xs text-muted-foreground/60 mt-2">
-            <FormattedDate date={eco.createdAt} variant="date" />
-          </p>
-        </div>
-      ))}
-    </div>
+            >
+              <div className="flex items-center gap-2">
+                <span className="font-mono text-xs text-muted-foreground">{eco.ecoNumber}</span>
+                <StatusBadge status={eco.status} kind="eco" />
+                {eco.priority && eco.priority !== "MEDIUM" && eco.priority !== "LOW" && (
+                  <StatusBadge status={eco.priority} kind="priority" />
+                )}
+                <span className="ml-auto shrink-0 text-xs text-muted-foreground">
+                  <FormattedDate date={eco.createdAt} variant="date" />
+                </span>
+              </div>
+              <p className="mt-1 truncate text-sm font-medium" title={eco.title}>
+                {eco.title}
+              </p>
+              {eco.description && (
+                <p className="mt-0.5 truncate text-xs text-muted-foreground">{eco.description}</p>
+              )}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
   );
 }

@@ -1,3 +1,4 @@
+import { DataToolbarSkeleton } from "@/components/ui/page-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
@@ -16,6 +17,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 export function BomListSkeleton({ rows = 6, compact }: { rows?: number; compact: boolean }) {
   return (
     <div className="space-y-2" aria-busy="true" aria-label="Loading BOMs">
+      {/* The toolbar: search, and the status segments beside it when the
+          list has the page to itself. */}
+      <div className="pb-2">
+        <DataToolbarSkeleton filters={compact ? [] : ["w-96"]} />
+      </div>
       <div className="flex h-6 items-center">
         <Skeleton className="h-3 w-32" />
       </div>

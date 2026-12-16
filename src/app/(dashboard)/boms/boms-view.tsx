@@ -39,7 +39,8 @@ import {
 } from "@/components/icons";
 import { ShareDialog } from "@/components/share/share-dialog";
 import { toast } from "sonner";
-import { BOM_STATUS_FLOW } from "@/lib/status-flows";
+import { BOM_STATUS_FLOW, BOM_STATUS_LABELS } from "@/lib/status-flows";
+import { DataToolbar, FilterSegments } from "@/components/ui/data-toolbar";
 import { BomStatusConfirmDialog } from "./components/bom-status-confirm-dialog";
 import { fetchJson, errorMessage, uploadFile } from "@/lib/api-client";
 import { EntityThumbnail, ThumbnailPicker } from "@/components/ui/entity-thumbnail";
@@ -146,11 +147,23 @@ export function BomsView() {
   // The list had no search: finding one BOM among a few dozen meant reading
   // the tree. A search shows the matches flat, whatever level they sit at.
   const [bomSearch, setBomSearch] = useState("");
+  // The status filter, like the search, shows its matches flat: a draft
+  // sub-assembly is listed even when its released parent is filtered out.
+  const [bomStatus, setBomStatus] = useState("all");
+  const bomStatusCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: boms.length };
+    for (const b of boms) counts[b.status] = (counts[b.status] ?? 0) + 1;
+    return counts;
+  }, [boms]);
   const listedBoms = useMemo(() => {
     const q = bomSearch.trim().toLowerCase();
-    if (!q) return boms;
-    return boms.filter((b) => `${b.name} ${b.revision ?? ""}`.toLowerCase().includes(q));
-  }, [boms, bomSearch]);
+    if (!q && bomStatus === "all") return boms;
+    return boms.filter(
+      (b) =>
+        (bomStatus === "all" || b.status === bomStatus) &&
+        (!q || `${b.name} ${b.revision ?? ""}`.toLowerCase().includes(q))
+    );
+  }, [boms, bomSearch, bomStatus]);
   const tree = useMemo(() => buildBomTree(listedBoms), [listedBoms]);
   // Collapsed by default: one machine brings 25 sub-assemblies, and the
   // point of the tree is that you only open the branch you care about.
@@ -649,30 +662,26 @@ export function BomsView() {
       />
 
       {bomsError && boms.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center space-y-3">
-            <p className="text-sm text-destructive">{errorMessage(bomsError)}</p>
-            <Button variant="outline" size="sm" onClick={() => void loadBoms()}>
-              Try again
-            </Button>
-          </CardContent>
-        </Card>
+        <div className="space-y-3 py-12 text-center">
+          <p className="text-sm text-destructive">{errorMessage(bomsError)}</p>
+          <Button variant="outline" size="sm" onClick={() => void loadBoms()}>
+            Try again
+          </Button>
+        </div>
       ) : bomsLoaded && boms.length === 0 && !selectedBomId ? (
-        <Card>
-          <EmptyState
-            icon={Package}
-            title="No BOMs yet"
-            description="A BOM is a list of parts and materials needed to build something."
-            action={
-              canEdit ? (
-                <Button size="sm" onClick={() => setShowCreate(true)}>
-                  <Plus className="w-4 h-4 mr-2" />
-                  New BOM
-                </Button>
-              ) : undefined
-            }
-          />
-        </Card>
+        <EmptyState
+          icon={Package}
+          title="No BOMs yet"
+          description="A BOM is a list of parts and materials needed to build something."
+          action={
+            canEdit ? (
+              <Button size="sm" onClick={() => setShowCreate(true)}>
+                <Plus className="w-4 h-4 mr-2" />
+                New BOM
+              </Button>
+            ) : undefined
+          }
+        />
       ) : (
         <div className="flex gap-4 flex-col lg:flex-row">
           {/*
@@ -695,17 +704,41 @@ export function BomsView() {
               <BomListSkeleton compact={!!selectedBomId} />
             ) : (
               <>
-                <Input
-                  type="search"
-                  value={bomSearch}
-                  onChange={(e) => setBomSearch(e.target.value)}
-                  placeholder="Search BOMs"
-                  aria-label="Search BOMs"
-                  className="h-8"
+                {/* The shared toolbar. Beside an open BOM the column is 16rem,
+                    so it keeps the search and drops the status segments. */}
+                <DataToolbar
+                  className="pb-2"
+                  search={{
+                    value: bomSearch,
+                    onChange: setBomSearch,
+                    placeholder: "Search BOMs",
+                    label: "Search BOMs",
+                  }}
+                  filters={
+                    selectedBomId ? undefined : (
+                      <FilterSegments
+                        label="Status"
+                        value={bomStatus}
+                        onChange={setBomStatus}
+                        options={[
+                          { value: "all", label: "All", count: bomStatusCounts.all },
+                          ...Object.entries(BOM_STATUS_LABELS).map(([value, label]) => ({
+                            value,
+                            label,
+                            count: bomStatusCounts[value] ?? 0,
+                          })),
+                        ]}
+                      />
+                    )
+                  }
                 />
-                {bomSearch.trim() && listedBoms.length === 0 && (
+                {(bomSearch.trim() || bomStatus !== "all") && listedBoms.length === 0 && (
                   <p className="py-2 text-xs text-muted-foreground">
-                    No BOM matches &ldquo;{bomSearch.trim()}&rdquo;.
+                    {bomSearch.trim() ? (
+                      <>No BOM matches &ldquo;{bomSearch.trim()}&rdquo;.</>
+                    ) : (
+                      "No BOMs in this status."
+                    )}
                   </p>
                 )}
                 <div className="flex items-center justify-between gap-2">
@@ -739,23 +772,27 @@ export function BomsView() {
                   </p>
                 )}
 
-                {visibleRows(tree.roots, expandedBoms).map((node) => (
-                  <BomTreeRow
-                    key={`${node.bom.id}@${node.depth}`}
-                    node={node}
-                    compact={!!selectedBomId}
-                    gutter={tree.subAssemblyCount > 0}
-                    expanded={expandedBoms.has(node.bom.id)}
-                    onToggle={() => toggleExpanded(node.bom.id)}
-                    selectedBomId={selectedBomId}
-                    unread={bomUnread[node.bom.id] || 0}
-                    onSelect={selectBom}
-                    canEdit={canEdit}
-                    relinkingId={relinkingId}
-                    onRelink={handleRelink}
-                    onDelete={requestDeleteBom}
-                  />
-                ))}
+                {/* Pulled out by the row padding, so a row's thumbnail lines
+                    up with the page title, as the ECO list's numbers do. */}
+                <div className="-mx-2 space-y-0.5">
+                  {visibleRows(tree.roots, expandedBoms).map((node) => (
+                    <BomTreeRow
+                      key={`${node.bom.id}@${node.depth}`}
+                      node={node}
+                      compact={!!selectedBomId}
+                      gutter={tree.subAssemblyCount > 0}
+                      expanded={expandedBoms.has(node.bom.id)}
+                      onToggle={() => toggleExpanded(node.bom.id)}
+                      selectedBomId={selectedBomId}
+                      unread={bomUnread[node.bom.id] || 0}
+                      onSelect={selectBom}
+                      canEdit={canEdit}
+                      relinkingId={relinkingId}
+                      onRelink={handleRelink}
+                      onDelete={requestDeleteBom}
+                    />
+                  ))}
+                </div>
               </>
             )}
           </div>
@@ -763,17 +800,15 @@ export function BomsView() {
           {/* Selection points at a BOM that no longer exists */}
           {selectionMissing && (
             <div className="flex-1 min-w-0">
-              <Card>
-                <EmptyState
-                  icon={Package}
-                  title="This BOM no longer exists"
-                  action={
-                    <Button variant="outline" size="sm" onClick={clearSelection}>
-                      Back to BOM list
-                    </Button>
-                  }
-                />
-              </Card>
+              <EmptyState
+                icon={Package}
+                title="This BOM no longer exists"
+                action={
+                  <Button variant="outline" size="sm" onClick={clearSelection}>
+                    Back to BOM list
+                  </Button>
+                }
+              />
             </div>
           )}
 
@@ -1314,7 +1349,7 @@ function BomTreeRow({
 
       <button
         title={bom.name}
-        className={`flex-1 min-w-0 text-left px-3 py-2 rounded-lg transition-colors duration-150 ${
+        className={`flex-1 min-w-0 text-left px-2 py-2 rounded-lg transition-colors duration-150 ease-ios ${
           selectedBomId === bom.id || selectedBomId === bom.pendingRevision?.id
             ? "bg-primary-tint text-foreground font-medium"
             : "text-foreground hover:bg-accent"

@@ -1,6 +1,6 @@
 import { Separator } from "@/components/ui/separator";
 import { Skeleton } from "@/components/ui/skeleton";
-import { PageHeaderSkeleton } from "@/components/ui/page-skeleton";
+import { DataToolbarSkeleton, PageHeaderSkeleton } from "@/components/ui/page-skeleton";
 import { cn } from "@/lib/utils";
 
 /**
@@ -12,31 +12,26 @@ import { cn } from "@/lib/utils";
  * pane no longer borrows the BOM editor's thumbnail-and-table shape.
  */
 
-/** One ECO card: number and status, title, a line of description, priority, date. */
+/** One ECO row: number, status and date; the title; a line of description. */
 export function EcoListSkeleton({ count = 6 }: { count?: number }) {
   return (
-    <div className="space-y-1.5">
+    <div className="space-y-0.5">
       {Array.from({ length: count }).map((_, i) => (
-        <div key={i} className="rounded-xl bg-card p-3.5 shadow-soft">
-          <div className="flex items-start justify-between gap-3">
-            <div className="min-w-0 flex-1 space-y-1.5">
-              <div className="flex items-center gap-2">
-                <Skeleton className="h-3 w-16" />
-                <Skeleton className="h-4 w-16" />
-              </div>
-              <Skeleton className="h-4 w-3/4" />
-              <Skeleton className="h-3 w-1/2" />
-            </div>
-            <Skeleton className="h-4 w-12 shrink-0" />
+        <div key={i} className="space-y-1.5 py-2.5">
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-3 w-16" />
+            <Skeleton className="h-4 w-16" />
+            <Skeleton className="ml-auto h-3 w-16" />
           </div>
-          <Skeleton className="mt-2 h-3 w-20" />
+          <Skeleton className="h-4 w-3/4" />
+          <Skeleton className="h-3 w-1/2" />
         </div>
       ))}
     </div>
   );
 }
 
-/** The list column: the page header (description, New ECO) above the cards. */
+/** The list column: the page header (description, New ECO), the toolbar, then the rows. */
 export function EcoListColumnSkeleton({ selected }: { selected: boolean }) {
   return (
     <div
@@ -46,6 +41,7 @@ export function EcoListColumnSkeleton({ selected }: { selected: boolean }) {
       )}
     >
       <PageHeaderSkeleton actions />
+      <DataToolbarSkeleton filters={["w-56"]} />
       <EcoListSkeleton />
     </div>
   );

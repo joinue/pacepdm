@@ -2,7 +2,7 @@
 
 import { HelpArticleLink } from "@/components/help/help-article-link";
 import { useOpenOnQuery } from "@/hooks/use-open-on-query";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -35,6 +35,10 @@ import { EcoDecisionDialog } from "./components/eco-decision-dialog";
 import { ReleaseChangesDialog } from "./components/release-changes-dialog";
 import { availableTransitions, DELETABLE_STATUSES, approvalStatusConfig } from "./constants";
 import { ECO_STATUS_LABELS } from "@/lib/status-flows";
+import { DataToolbar, FilterSegments } from "@/components/ui/data-toolbar";
+
+/** Done: the change is in, or the ECO is closed. Anything else is still moving. */
+const ECO_DONE_STATUSES = new Set(["IMPLEMENTED", "CLOSED"]);
 import { RecordHistory } from "@/components/history/record-history";
 import { CreateEcoDialog } from "./components/create-eco-dialog";
 import { AddEcoItemDialog } from "./components/add-eco-item-dialog";
@@ -83,6 +87,23 @@ export function EcosView() {
   }, [selectedEcoId, clearRef]);
 
   const [ecos, setEcos] = useState<ECO[]>([]);
+  // Search and the progress filter run over the list already loaded.
+  const [ecoQuery, setEcoQuery] = useState("");
+  const [ecoGroup, setEcoGroup] = useState<"all" | "open" | "done">("all");
+  const ecoCounts = useMemo(() => {
+    const done = ecos.filter((e) => ECO_DONE_STATUSES.has(e.status)).length;
+    return { all: ecos.length, open: ecos.length - done, done };
+  }, [ecos]);
+  const listedEcos = useMemo(() => {
+    const q = ecoQuery.trim().toLowerCase();
+    return ecos.filter((e) => {
+      const done = ECO_DONE_STATUSES.has(e.status);
+      if (ecoGroup === "open" && done) return false;
+      if (ecoGroup === "done" && !done) return false;
+      if (!q) return true;
+      return `${e.ecoNumber} ${e.title} ${e.description ?? ""}`.toLowerCase().includes(q);
+    });
+  }, [ecos, ecoQuery, ecoGroup]);
   const [loading, setLoading] = useState(true);
 
   // Detail panel state — items and approval still need their own fetches
@@ -491,12 +512,36 @@ export function EcosView() {
           }
         />
 
+        {(loading || ecos.length > 0) && (
+          <DataToolbar
+            search={{
+              value: ecoQuery,
+              onChange: setEcoQuery,
+              placeholder: "Search ECOs",
+              label: "Search ECOs by number, title or description",
+            }}
+            filters={
+              <FilterSegments
+                label="Progress"
+                value={ecoGroup}
+                onChange={setEcoGroup}
+                options={[
+                  { value: "all", label: "All", count: loading ? null : ecoCounts.all },
+                  { value: "open", label: "In progress", count: loading ? null : ecoCounts.open },
+                  { value: "done", label: "Done", count: loading ? null : ecoCounts.done },
+                ]}
+              />
+            }
+          />
+        )}
+
         <EcoList
-          ecos={ecos}
+          ecos={listedEcos}
           loading={loading}
           selectedEcoId={selectedEcoId}
           onSelect={selectEco}
           onCreate={canCreate ? () => setShowCreate(true) : undefined}
+          filtered={ecoQuery.trim() !== "" || ecoGroup !== "all"}
         />
       </div>
 
