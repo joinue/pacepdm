@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import {
   ArrowRight,
+  RotateCw,
   ClipboardList,
   Cpu,
   FileText,
@@ -34,6 +35,7 @@ import type { AnchoredBox } from "@/lib/search/anchored-box";
 import { FIELD_HEIGHT_PX, FIELD_INSET_PX } from "@/lib/search/anchored-box";
 import {
   MIN_SEARCH,
+  NARROWED_LIMIT,
   PALETTE_LIMIT,
   PLACEHOLDER,
   SCOPES,
@@ -82,6 +84,19 @@ const KIND_ICON: Record<Exclude<RowKind, "page">, LucideIcon> = {
 const RECENT_SECTION = "Recent";
 const SEE_ALL = "__see-all__";
 const CLEAR_RECENTS = "__clear-recents__";
+const RETRY = "__retry__";
+const EVERYTHING = "__everything__";
+/** Keys a focused segment handles itself (base-ui Tabs), kept from cmdk. */
+const TAB_KEYS = new Set([
+  "Enter",
+  " ",
+  "ArrowLeft",
+  "ArrowRight",
+  "ArrowUp",
+  "ArrowDown",
+  "Home",
+  "End",
+]);
 const moreKey = (section: string) => `__more__${section.toLowerCase()}`;
 
 export function SearchPalette({
@@ -131,40 +146,52 @@ export function SearchPalette({
   );
   const pageIcon = useMemo(() => new Map(pages.map((p) => [p.href, p.icon])), [pages]);
 
-  const rows = useMemo<PaletteRow[]>(() => {
+  // `found` counts each group's rows before the cut to what is shown: the
+  // route sends one more than the palette shows, so a group that arrives
+  // with more has more to offer.
+  const { rows, found } = useMemo<{ rows: PaletteRow[]; found: Map<string, number> }>(() => {
+    const found = new Map<string, number>();
     if (!trimmed) {
-      return recents
-        .filter((r) => !info.kind || r.kind === info.kind)
-        .map((r) => ({ ...r, section: RECENT_SECTION, score: 0 }));
+      return {
+        rows: recents
+          .filter((r) => !info.kind || r.kind === info.kind)
+          .map((r) => ({ ...r, section: RECENT_SECTION, score: 0 })),
+        found,
+      };
     }
     // Pages answer on All only: a narrowed scope says what kind of thing is wanted.
     const pageRows = scope === "all" ? matchPages(trimmed, pages) : [];
-    if (trimmed.length < MIN_SEARCH) return pageRows;
+    if (trimmed.length < MIN_SEARCH) return { rows: pageRows, found };
     const built = buildRows(search.data, search.dataTerm || trimmed, pageRows);
-    // While a new scope loads, the last answer stays up, so trim it to what
-    // this scope shows: its own kind, or on All five of each.
-    if (info.section) return built.filter((r) => r.section === info.section);
-    const seen = new Map<string, number>();
-    return built.filter((r) => {
-      const n = (seen.get(r.section) ?? 0) + 1;
-      seen.set(r.section, n);
-      return n <= PALETTE_LIMIT;
+    // While a new scope loads, a related answer may stand in, so cut it to
+    // what this scope shows: its own kind, or on All five of each.
+    const mine = info.section ? built.filter((r) => r.section === info.section) : built;
+    const cap = info.section ? NARROWED_LIMIT : PALETTE_LIMIT;
+    const kept = mine.filter((r) => {
+      const n = (found.get(r.section) ?? 0) + 1;
+      found.set(r.section, n);
+      return n <= cap;
     });
+    return { rows: kept, found };
   }, [trimmed, recents, pages, search.data, search.dataTerm, scope, info]);
 
   const sections = groupRows(rows);
-  // A full group on All may hold more than it shows: offer its scope.
-  const offersMore = (section: string, count: number) =>
+  const searchable = trimmed.length >= MIN_SEARCH;
+  // A group on All that arrived with more than it shows offers its scope.
+  const offersMore = (section: string) =>
     scope === "all" &&
-    trimmed.length >= MIN_SEARCH &&
-    count >= PALETTE_LIMIT &&
+    searchable &&
+    (found.get(section) ?? 0) > PALETTE_LIMIT &&
     scopeForSection(section) !== null;
+  const noMatches = searchable && !search.loading && !search.error && rows.length === 0;
   const keys: string[] = [];
+  if (search.error) keys.push(RETRY);
   for (const { section, rows: sectionRows } of sections) {
     keys.push(...sectionRows.map((r) => r.key));
-    if (offersMore(section, sectionRows.length)) keys.push(moreKey(section));
+    if (offersMore(section)) keys.push(moreKey(section));
   }
   if (!trimmed && rows.length > 0) keys.push(CLEAR_RECENTS);
+  if (noMatches && scope !== "all") keys.push(EVERYTHING);
   if (trimmed) keys.push(SEE_ALL);
   // The first row is active until the user moves, and again after each
   // keystroke; a selection whose row has refined away falls back to it.
@@ -207,10 +234,8 @@ export function SearchPalette({
     inputRef.current?.focus();
   }
 
-  const searchable = trimmed.length >= MIN_SEARCH;
   const showSkeleton = searchable && search.loading && rows.length === 0;
   const showProgress = searchable && search.loading && rows.length > 0;
-  const noMatches = searchable && !search.loading && !search.error && rows.length === 0;
   const keepTyping = !!trimmed && !searchable && rows.length === 0;
 
   const anchored = box !== null;
@@ -266,7 +291,15 @@ export function SearchPalette({
             />
             {/* A mouse click on a segment would take focus from the field,
                 and the typing after it would go nowhere. The click still lands. */}
-            <div className="px-1 pt-1.5" onMouseDown={(e) => e.preventDefault()}>
+            {/* Keys pressed on a segment stay with it: cmdk listens on its
+                root, so an Enter here also opened the selected result. */}
+            <div
+              className="px-1 pt-1.5"
+              onMouseDown={(e) => e.preventDefault()}
+              onKeyDown={(e) => {
+                if (TAB_KEYS.has(e.key)) e.stopPropagation();
+              }}
+            >
               <Tabs value={scope} onValueChange={(v) => changeScope(v as PaletteScope)}>
                 <TabsList aria-label="What to search" className="w-full">
                   {SCOPES.map((s) => (
@@ -287,7 +320,15 @@ export function SearchPalette({
               {showSkeleton ? <ResultsSkeleton /> : null}
 
               {search.error ? (
-                <p className="px-3 py-4 text-sm text-destructive">{search.error}</p>
+                <CommandGroup>
+                  <p role="alert" className="px-2.5 pt-2 pb-1 text-sm text-destructive">
+                    {search.error}
+                  </p>
+                  <CommandItem value={RETRY} onSelect={search.retry}>
+                    <RotateCw className="text-muted-foreground" aria-hidden />
+                    <span>Try again</span>
+                  </CommandItem>
+                </CommandGroup>
               ) : null}
 
               {noMatches ? (
@@ -302,7 +343,7 @@ export function SearchPalette({
 
               {keepTyping ? (
                 <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-                  Keep typing to search the vault.
+                  Keep typing to search.
                 </p>
               ) : null}
 
@@ -344,7 +385,7 @@ export function SearchPalette({
                       </CommandItem>
                     );
                   })}
-                  {offersMore(section, sectionRows.length) ? (
+                  {offersMore(section) ? (
                     <CommandItem
                       value={moreKey(section)}
                       onSelect={() => changeScope(scopeForSection(section)!.value)}
@@ -361,6 +402,15 @@ export function SearchPalette({
                   ) : null}
                 </CommandGroup>
               ))}
+
+              {noMatches && scope !== "all" ? (
+                <CommandGroup>
+                  <CommandItem value={EVERYTHING} onSelect={() => changeScope("all")}>
+                    <ArrowRight className="text-muted-foreground" aria-hidden />
+                    <span className="truncate">Search everything for &ldquo;{trimmed}&rdquo;</span>
+                  </CommandItem>
+                </CommandGroup>
+              ) : null}
 
               {trimmed ? (
                 <CommandGroup>

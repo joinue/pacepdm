@@ -10,7 +10,7 @@ raw-fetch: 27
 generic-error-toast: 4
 swallowed-error: 6
 token-violations: 6
-component-tests: 34-->
+component-tests: 35-->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them from
 > the codebase and fails the build if this plan has drifted. If it fails, fix the
@@ -405,6 +405,13 @@ concurrent edit or a realtime refresh that landed in between survives), and a
 things the approval engine now returns that the UI used to drop: a decision's
 `warning` — an approved request whose file did not move must say so — and the
 `NOT_NEEDED` seat status, which the ECO tab rendered as "Pending".
+
+`search-palette.test.tsx` (2026-12-16) drives the ⌘K palette with real keys.
+Two gotchas: the palette highlights the typed term in a `<mark>`, so a row's
+title is split across elements and `findByText` misses it; match on
+`findByRole("option", { name })` instead. And cmdk listens for keys on its
+root, so a control inside it (the kind tabs) has to stop the keys it handles
+itself, or Enter on a tab also opens the selected result.
 
 ### 5. Split the oversized files
 

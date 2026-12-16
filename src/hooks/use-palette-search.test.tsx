@@ -9,6 +9,7 @@ vi.mock("@/lib/api-client", async () => {
 
 import {
   DEBOUNCE_MS,
+  mayStandIn,
   clearPaletteSearchCache,
   paletteSearchUrl,
   usePaletteSearch,
@@ -43,7 +44,7 @@ describe("usePaletteSearch", () => {
     await settle();
     const url = fetchJson.mock.calls[0][0] as string;
     expect(url).toContain("type=parts");
-    expect(url).toContain("limit=25");
+    expect(url).toContain("limit=26");
   });
 
   it("does not answer a narrowed scope from All's cache", async () => {
@@ -65,7 +66,7 @@ describe("usePaletteSearch", () => {
     renderHook(() => usePaletteSearch("bracket", "tu-1", true));
     await settle();
     expect(fetchJson).toHaveBeenCalledWith(paletteSearchUrl("bracket"), expect.anything());
-    expect(paletteSearchUrl("bracket")).toContain("limit=5");
+    expect(paletteSearchUrl("bracket")).toContain("limit=6");
   });
 
   it("does not search under two letters or while closed", async () => {
@@ -153,5 +154,72 @@ describe("usePaletteSearch", () => {
     await settle();
     expect(result.current.error).toBe("Search is down");
     expect(result.current.loading).toBe(false);
+  });
+
+  it("does not keep an unrelated term's rows up while the new one loads", async () => {
+    fetchJson.mockResolvedValueOnce(answer("bracket")).mockReturnValueOnce(new Promise(() => {}));
+    const { result, rerender } = renderHook(({ term }) => usePaletteSearch(term, "tu-1", true), {
+      initialProps: { term: "bracket" },
+    });
+    await settle();
+    expect(result.current.data).toEqual(answer("bracket"));
+    rerender({ term: "mo" });
+    expect(result.current.loading).toBe(true);
+    expect(result.current.data).toBeNull();
+  });
+
+  it("asks again when the term is typed back to one that failed", async () => {
+    fetchJson
+      .mockRejectedValueOnce(new Error("Search is unavailable"))
+      .mockResolvedValueOnce(answer("brk"));
+    const { result, rerender } = renderHook(({ term }) => usePaletteSearch(term, "tu-1", true), {
+      initialProps: { term: "" },
+    });
+    rerender({ term: "brk" });
+    await settle();
+    expect(result.current.error).toBe("Search is unavailable");
+    // A quick fix-up inside the debounce: back to the same term.
+    rerender({ term: "br" });
+    rerender({ term: "brk" });
+    await settle();
+    expect(fetchJson).toHaveBeenCalledTimes(2);
+    expect(result.current.error).toBeNull();
+    expect(result.current.data).toEqual(answer("brk"));
+  });
+
+  it("retries the same term on request", async () => {
+    fetchJson
+      .mockRejectedValueOnce(new Error("Search is unavailable"))
+      .mockResolvedValueOnce(answer("brk"));
+    const { result } = renderHook(() => usePaletteSearch("brk", "tu-1", true));
+    await settle();
+    expect(result.current.error).toBe("Search is unavailable");
+    act(() => result.current.retry());
+    expect(result.current.loading).toBe(true);
+    await settle(0);
+    expect(fetchJson).toHaveBeenCalledTimes(2);
+    expect(result.current.data).toEqual(answer("brk"));
+  });
+
+  it("forgets every answer when the palette opens again", async () => {
+    fetchJson.mockResolvedValue(answer("brk"));
+    const { rerender } = renderHook(({ open }) => usePaletteSearch("brk", "tu-1", open), {
+      initialProps: { open: true },
+    });
+    await settle();
+    rerender({ open: false });
+    rerender({ open: true });
+    await settle();
+    expect(fetchJson).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("mayStandIn", () => {
+  it("lets a refined term or a changed kind keep the rows up, and nothing else", () => {
+    expect(mayStandIn("bra", "all", "bracket", "all")).toBe(true);
+    expect(mayStandIn("bracket", "all", "brac", "all")).toBe(true);
+    expect(mayStandIn("bracket", "all", "bracket", "parts")).toBe(true);
+    expect(mayStandIn("bracket", "all", "mo", "all")).toBe(false);
+    expect(mayStandIn("bra", "all", "bracket", "parts")).toBe(false);
   });
 });
