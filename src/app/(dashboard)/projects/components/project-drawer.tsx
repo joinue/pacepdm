@@ -45,6 +45,7 @@ import {
 import { projectUrl } from "../initial-requests";
 import { HealthBadge } from "./health-badge";
 import { UpdateForm, type ProjectUpdate } from "./update-form";
+import { UpdateEntry } from "./update-entry";
 
 interface ProjectChange {
   id: string;
@@ -109,7 +110,7 @@ export function ProjectDrawer({
   onArchived: () => void;
   onRestored: () => void;
 }) {
-  const { data, loading, error, refetch } = useFetch<DrawerData>(projectUrl(projectId));
+  const { data, loading, error, refetch, setData } = useFetch<DrawerData>(projectUrl(projectId));
   const [confirmArchive, setConfirmArchive] = useState(false);
 
   // A change made outside the drawer (an edit, a stage move) reloads its
@@ -341,30 +342,24 @@ export function ProjectDrawer({
             />
           )}
           {fresh?.updates.map((update) => (
-            <article key={update.id} className="space-y-2 rounded-lg bg-fill p-3">
-              <header className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                <span className="font-medium text-foreground">{who(update.authorId)}</span>
-                <FormattedDate date={update.createdAt} />
-                <HealthBadge health={update.health} />
-                {update.noChange && <Badge variant="outline">No change</Badge>}
-                {update.editedAt && <span>edited</span>}
-              </header>
-              <p className="text-sm whitespace-pre-line">{update.changed}</p>
-              {update.next && (
-                <p className="text-sm whitespace-pre-line">
-                  <span className="text-xs text-muted-foreground">Next: </span>
-                  {update.next}
-                </p>
-              )}
-              {update.blockedOrDecision && (
-                <p className="text-sm whitespace-pre-line">
-                  <span className="text-xs text-muted-foreground">
-                    Blocking, or decision needed:{" "}
-                  </span>
-                  {update.blockedOrDecision}
-                </p>
-              )}
-            </article>
+            <UpdateEntry
+              key={update.id}
+              update={update}
+              authorName={who(update.authorId)}
+              canEdit={canEdit}
+              onCorrected={(corrected) =>
+                setData((prev) =>
+                  prev
+                    ? {
+                        ...prev,
+                        updates: prev.updates.map((entry) =>
+                          entry.id === corrected.id ? corrected : entry
+                        ),
+                      }
+                    : prev
+                )
+              }
+            />
           ))}
         </section>
 

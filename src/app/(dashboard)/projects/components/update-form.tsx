@@ -31,6 +31,8 @@ export interface ProjectUpdate {
   noChange: boolean;
   createdAt: string;
   editedAt: string | null;
+  /** The caller wrote it and its deadline has not passed (set by the project GET). */
+  correctable?: boolean;
 }
 
 /**

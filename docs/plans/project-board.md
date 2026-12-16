@@ -883,8 +883,6 @@ route; until then, do not sign off a layout from tests alone.
 
 **Known gaps in the launch minimum**, none of which block the rule:
 
-- An update's author can correct it until its deadline through the API, but
-  there is no button for it yet. Until there is, post a second update.
 - An archived card can be restored only from a link to it (a notification,
   or `/projects?project=<id>`). "Show archived" comes with the toolbar.
 - The dry run (5.6) is still a request to the cron route with the secret,
@@ -922,7 +920,9 @@ Each ships when ready. None of them blocks the reporting rule.
       commit; the mentions filter)
 - [x] `/api/project-settings` and the reporting settings form on
       `/admin/projects` (2026-12-15, brought forward once 067 was live)
-- [ ] "Correct this update" on your own update, before its deadline
+- [x] "Correct this update" on your own update, before its deadline: a
+      "Correct" button on the update in the drawer, offered where the card's
+      GET marks it `correctable` (the PATCH route's own rule) (2026-12-15)
 - [ ] Reminder pause on the profile page (5.5)
 - [ ] Attachments
 - [ ] Toolbar filters

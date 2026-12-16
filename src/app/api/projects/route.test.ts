@@ -504,6 +504,24 @@ describe("GET /api/projects/[projectId]", () => {
     );
   });
 
+  it("marks the updates the caller may still correct: their own, before the deadline", async () => {
+    updates().push(
+      { id: "up-mine", tenantId: TENANT, projectId: CARD, authorId: "u-ana", dueFor: "2027-01-08" },
+      { id: "up-ben", tenantId: TENANT, projectId: CARD, authorId: "u-ben", dueFor: "2027-01-08" },
+      { id: "up-old", tenantId: TENANT, projectId: CARD, authorId: "u-ana", dueFor: "2027-01-01" }
+    );
+
+    const body = await (await cardRoute.GET(req("GET"), card())).json();
+    const correctable = Object.fromEntries(
+      (body.updates as Array<{ id: string; correctable: boolean }>).map((u) => [
+        u.id,
+        u.correctable,
+      ])
+    );
+
+    expect(correctable).toEqual({ "up-mine": true, "up-ben": false, "up-old": false });
+  });
+
   it("404s for a card that does not exist or is another workspace's", async () => {
     expect((await cardRoute.GET(req("GET"), card(UNKNOWN))).status).toBe(404);
     expect((await cardRoute.GET(req("GET"), card(OTHER_TENANT_CARD))).status).toBe(404);

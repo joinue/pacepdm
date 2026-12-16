@@ -10,6 +10,7 @@ import {
   isProjectSourcing,
   type ProjectHealth,
 } from "@/lib/projects";
+import { deadlinePassed } from "@/lib/project-reminders";
 import {
   CHANGE_COLUMNS,
   UPDATE_COLUMNS,
@@ -17,6 +18,7 @@ import {
   assertLiveItem,
   changeTargetDate,
   loadProject,
+  loadSettings,
   membersOf,
   namesOf,
   projectLink,
@@ -62,7 +64,7 @@ export const GET = withTenant(
   async ({ db, tenantUser, params }) => {
     const project = await loadProject(db, tenantUser, params.projectId);
 
-    const [members, updates, changes] = await Promise.all([
+    const [members, updates, changes, settings] = await Promise.all([
       membersOf(db, [project.id]),
       db
         .from("project_updates")
@@ -76,12 +78,13 @@ export const GET = withTenant(
         .eq("projectId", project.id)
         .order("createdAt", { ascending: false })
         .limit(50),
+      loadSettings(db),
     ]);
     if (updates.error) throw new Error(`Could not load the updates: ${updates.error.message}`);
     if (changes.error) throw new Error(`Could not load the history: ${changes.error.message}`);
 
     const memberIds = members.get(project.id) ?? [];
-    const updateRows = (updates.data ?? []) as Array<{ authorId: string | null }>;
+    const updateRows = (updates.data ?? []) as Array<{ authorId: string | null; dueFor: string }>;
     const changeRows = (changes.data ?? []) as Array<{
       changedById: string | null;
       approvedById: string | null;
@@ -95,7 +98,17 @@ export const GET = withTenant(
       ...changeRows.flatMap((change) => [change.changedById, change.approvedById]),
     ]);
 
-    return { project: { ...project, memberIds }, updates: updateRows, changes: changeRows, people };
+    // Which updates the caller may still correct: their own, before the
+    // deadline they count toward. The PATCH route enforces the same rule; this
+    // only decides where the drawer offers the button.
+    const now = new Date();
+    const updatesOut = updateRows.map((update) => ({
+      ...update,
+      correctable:
+        update.authorId === tenantUser.id && !deadlinePassed(update.dueFor, now, settings.schedule),
+    }));
+
+    return { project: { ...project, memberIds }, updates: updatesOut, changes: changeRows, people };
   }
 );
 
