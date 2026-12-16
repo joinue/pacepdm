@@ -5,7 +5,6 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
@@ -37,7 +36,16 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  TableSortHead,
 } from "@/components/ui/table";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { DataToolbar, FilterSegments } from "@/components/ui/data-toolbar";
+import { sortRows, useTableSort } from "@/hooks/use-table-sort";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { PageContainer } from "@/components/ui/page-container";
@@ -53,8 +61,8 @@ import {
   Flag,
   History,
   Loader2,
+  MoreHorizontal,
   Plus,
-  Search,
   SettingsIcon,
   StickyNote,
 } from "@/components/icons";
@@ -312,9 +320,14 @@ export function LeadTimesView() {
   const [flagFor, setFlagFor] = useState<LeadTimeRow | null>(null);
   const [showOptions, setShowOptions] = useState(false);
 
+  const { sort, toggle: toggleSort } = useTableSort<"model" | "current" | "updated">({
+    key: "model",
+    dir: "asc",
+  });
+
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return rows.filter((r) => {
+    const matching = rows.filter((r) => {
       if (needsAttention && leadTimeFreshness(r) === "fresh" && !r.flaggedAt) return false;
       if (!q) return true;
       return (
@@ -323,7 +336,21 @@ export function LeadTimesView() {
         (r.notes ?? "").toLowerCase().includes(q)
       );
     });
-  }, [rows, query, needsAttention]);
+    // Current sorts by where the value sits in the workspace's own list of
+    // lead times ("2-4 weeks" before "6-8 weeks"), not by its spelling. A
+    // value since taken off the list sorts after every listed one.
+    const order: readonly string[] = options;
+    return sortRows(matching, sort, {
+      model: (r) => r.model,
+      current: (r) =>
+        r.currentLeadTime == null
+          ? null
+          : order.indexOf(r.currentLeadTime) === -1
+            ? order.length
+            : order.indexOf(r.currentLeadTime),
+      updated: (r) => (r.updatedAt ? Date.parse(r.updatedAt) : null),
+    });
+  }, [rows, query, needsAttention, sort, options]);
 
   const staleCount = rows.filter((r) => leadTimeFreshness(r) === "stale").length;
   const unsetCount = rows.filter((r) => leadTimeFreshness(r) === "unset").length;
@@ -414,46 +441,44 @@ export function LeadTimesView() {
       {/* The toolbar and the line that explains its count, kept together: in
           the page's 24px rhythm the line read as a heading for the table. */}
       <div className="space-y-2">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className="relative flex-1 min-w-0">
-            <Search className="absolute left-2.5 top-2.5 w-4 h-4 text-muted-foreground" />
-            <Input
-              type="search"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search items, descriptions or notes…"
-              className="pl-8"
+        <DataToolbar
+          search={{
+            value: query,
+            onChange: setQuery,
+            placeholder: "Search items",
+            label: "Search items, descriptions or notes",
+          }}
+          filters={
+            <FilterSegments
+              label="Show"
+              value={needsAttention ? "attention" : "all"}
+              onChange={(v) => setNeedsAttention(v === "attention")}
+              options={[
+                { value: "all", label: "All", count: rows.length },
+                { value: "attention", label: "Needs attention", count: attentionCount },
+              ]}
             />
-          </div>
-          {/* One row on a phone too, rather than two full-width bars. */}
-          <div className="flex items-center gap-2">
-            {attentionCount > 0 && (
+          }
+          actions={
+            <>
               <Button
-                variant={needsAttention ? "default" : "outline"}
+                variant="outline"
                 size="sm"
-                aria-pressed={needsAttention}
-                onClick={() => setNeedsAttention((on) => !on)}
+                disabled={shown.length === 0}
+                onClick={() => exportCsv(shown)}
               >
-                {`${attentionCount} need${attentionCount === 1 ? "s" : ""} attention`}
+                <Download className="w-4 h-4 mr-2" />
+                Export
               </Button>
-            )}
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={shown.length === 0}
-              onClick={() => exportCsv(shown)}
-            >
-              <Download className="w-4 h-4 mr-2" />
-              Export
-            </Button>
-            {canEdit && (
-              <Button variant="outline" size="sm" onClick={() => setShowOptions(true)}>
-                <SettingsIcon className="w-4 h-4 mr-2" />
-                Options
-              </Button>
-            )}
-          </div>
-        </div>
+              {canEdit && (
+                <Button variant="outline" size="sm" onClick={() => setShowOptions(true)}>
+                  <SettingsIcon className="w-4 h-4 mr-2" />
+                  Options
+                </Button>
+              )}
+            </>
+          }
+        />
 
         {attentionCount > 0 && (
           <p className="text-xs text-muted-foreground">
@@ -472,158 +497,205 @@ export function LeadTimesView() {
           realtime echo, an add — and the table used to blank to bars for
           each of them. */}
       {loading && !data ? (
-        <TableSkeleton rows={10} columns={7} />
+        <TableSkeleton rows={10} columns={5} flat />
       ) : error ? (
-        <Card>
-          <CardContent className="py-12 text-center text-sm text-destructive">
-            {errorMessage(error)}
-          </CardContent>
-        </Card>
+        <p className="py-12 text-center text-sm text-destructive">{errorMessage(error)}</p>
       ) : shown.length === 0 ? (
-        <Card>
-          <EmptyState
-            icon={Clock}
-            title={
-              needsAttention
-                ? "Every lead time is current"
-                : query
-                  ? "No items match that"
-                  : "No items yet"
-            }
-            description={
-              needsAttention
-                ? `Nothing is flagged, unset or older than ${LEAD_TIME_STALE_DAYS} days.`
-                : query
-                  ? "Try a different name or description."
-                  : "Add the items you quote or order, with their typical lead time."
-            }
-          />
-        </Card>
+        <EmptyState
+          icon={Clock}
+          title={
+            needsAttention
+              ? "Every lead time is current"
+              : query
+                ? "No items match that"
+                : "No items yet"
+          }
+          description={
+            needsAttention
+              ? `Nothing is flagged, unset or older than ${LEAD_TIME_STALE_DAYS} days.`
+              : query
+                ? "Try a different name or description."
+                : "Add the items you quote or order, with their typical lead time."
+          }
+        />
       ) : (
-        <div className="overflow-x-auto rounded-card bg-card shadow-soft">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Item</TableHead>
-                <TableHead>Description</TableHead>
-                <TableHead>Typical</TableHead>
-                <TableHead>Current</TableHead>
-                <TableHead>Notes</TableHead>
-                <TableHead>Last updated</TableHead>
-                <TableHead className="w-10" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {shown.map((row) => {
-                const who = personName(row.updatedBy);
-                return (
-                  <TableRow key={row.id}>
-                    <TableCell className="font-mono text-xs font-medium">{row.model}</TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {row.description}
-                    </TableCell>
-                    <TableCell>
-                      {canEdit ? (
-                        <LeadTimePicker
-                          subdued
-                          label={`Typical lead time for ${row.model}`}
-                          options={options}
-                          value={row.typicalLeadTime}
-                          disabled={savingId === row.id}
-                          onChange={(v) => void save(row, { typicalLeadTime: v })}
-                        />
-                      ) : (
-                        <span className="text-sm text-muted-foreground">
-                          {row.typicalLeadTime ?? "—"}
+        /* Fixed widths, so the columns hold still while a search narrows the
+           rows. The description rides under the item rather than taking a
+           column of its own. Notes drop below `lg`, Typical and Last updated
+           below `md`; on a phone a lead time that needs attention says so
+           under the item, and notes open from the row menu. */
+        <Table variant="flat" className="table-fixed">
+          <TableHeader>
+            <TableRow>
+              <TableSortHead sortKey="model" sort={sort} onSort={toggleSort}>
+                Item
+              </TableSortHead>
+              <TableHead className="hidden w-36 md:table-cell">Typical</TableHead>
+              <TableSortHead sortKey="current" sort={sort} onSort={toggleSort} className="w-40">
+                Current
+              </TableSortHead>
+              <TableHead className="hidden w-52 lg:table-cell">Notes</TableHead>
+              <TableSortHead
+                sortKey="updated"
+                sort={sort}
+                onSort={toggleSort}
+                firstDir="desc"
+                className="hidden w-52 md:table-cell"
+              >
+                Last updated
+              </TableSortHead>
+              <TableHead className="w-10">
+                <span className="sr-only">Actions</span>
+              </TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {shown.map((row) => {
+              const who = personName(row.updatedBy);
+              const needsCheck = !!row.flaggedAt || leadTimeFreshness(row) !== "fresh";
+              return (
+                <TableRow key={row.id}>
+                  <TableCell>
+                    <p className="truncate font-mono text-xs font-medium" title={row.model}>
+                      {row.model}
+                    </p>
+                    {row.description && (
+                      <p className="truncate text-xs text-muted-foreground" title={row.description}>
+                        {row.description}
+                      </p>
+                    )}
+                    {needsCheck && (
+                      <div className="mt-1 md:hidden">
+                        {/* Short labels: the full ones in Last updated would
+                            run into the Current column at a phone's width. */}
+                        <Badge
+                          variant={
+                            row.flaggedAt
+                              ? "warning"
+                              : leadTimeFreshness(row) === "stale"
+                                ? "warning"
+                                : "muted"
+                          }
+                          className="w-fit"
+                        >
+                          {row.flaggedAt && <Flag className="w-3 h-3" />}
+                          {row.flaggedAt
+                            ? "Check asked for"
+                            : leadTimeFreshness(row) === "stale"
+                              ? `Older than ${LEAD_TIME_STALE_DAYS} days`
+                              : "Not set yet"}
+                        </Badge>
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell className="hidden md:table-cell">
+                    {canEdit ? (
+                      <LeadTimePicker
+                        subdued
+                        label={`Typical lead time for ${row.model}`}
+                        options={options}
+                        value={row.typicalLeadTime}
+                        disabled={savingId === row.id}
+                        onChange={(v) => void save(row, { typicalLeadTime: v })}
+                      />
+                    ) : (
+                      <span className="text-muted-foreground">{row.typicalLeadTime ?? "—"}</span>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {canEdit ? (
+                      <LeadTimePicker
+                        label={`Current lead time for ${row.model}`}
+                        options={options}
+                        value={row.currentLeadTime}
+                        disabled={savingId === row.id}
+                        onChange={(v) => void save(row, { currentLeadTime: v })}
+                      />
+                    ) : (
+                      <span className="font-medium">{row.currentLeadTime ?? "—"}</span>
+                    )}
+                  </TableCell>
+                  <TableCell className="hidden lg:table-cell">
+                    <NoteCell row={row} canNote={canNote} onOpen={() => setNotesFor(row)} />
+                  </TableCell>
+                  <TableCell className="hidden md:table-cell">
+                    <div className="flex min-w-0 flex-col items-start gap-0.5">
+                      {row.flaggedAt && (
+                        <Badge variant="warning" className="w-fit max-w-full">
+                          <Flag className="w-3 h-3" />
+                          <span className="truncate">
+                            {personName(row.flaggedBy) ?? "Someone"} asked for a check
+                          </span>
+                        </Badge>
+                      )}
+                      {row.flagReason && (
+                        <span className="max-w-full truncate text-2xs" title={row.flagReason}>
+                          {row.flagReason}
                         </span>
                       )}
-                    </TableCell>
-                    <TableCell>
-                      {canEdit ? (
-                        <LeadTimePicker
-                          label={`Current lead time for ${row.model}`}
-                          options={options}
-                          value={row.currentLeadTime}
-                          disabled={savingId === row.id}
-                          onChange={(v) => void save(row, { currentLeadTime: v })}
-                        />
-                      ) : (
-                        <span className="text-sm font-medium">{row.currentLeadTime ?? "—"}</span>
+                      <FreshnessBadge row={row} />
+                      {who && (
+                        <span className="max-w-full truncate text-2xs text-muted-foreground">
+                          {who}
+                          {row.updatedAt && (
+                            <>
+                              {" · "}
+                              <FormattedDate date={row.updatedAt} variant="date" />
+                            </>
+                          )}
+                        </span>
                       )}
-                    </TableCell>
-                    <TableCell className="max-w-64">
-                      <NoteCell row={row} canNote={canNote} onOpen={() => setNotesFor(row)} />
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex flex-col gap-0.5">
-                        {row.flaggedAt && (
-                          <Badge variant="warning" className="w-fit">
-                            <Flag className="w-3 h-3" />
-                            {personName(row.flaggedBy) ?? "Someone"} asked for a check
-                          </Badge>
-                        )}
-                        {row.flagReason && <span className="text-2xs">{row.flagReason}</span>}
-                        <FreshnessBadge row={row} />
-                        {who && (
-                          <span className="text-2xs text-muted-foreground">
-                            {who}
-                            {row.updatedAt && (
-                              <>
-                                {" · "}
-                                <FormattedDate date={row.updatedAt} variant="date" />
-                              </>
-                            )}
-                          </span>
-                        )}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      {savingId === row.id ? (
-                        <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
-                      ) : (
-                        <div className="flex items-center gap-0.5">
-                          {(canFlag || (canEdit && row.flaggedAt)) && (
+                    </div>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    {savingId === row.id ? (
+                      <Loader2
+                        className="ml-auto w-4 h-4 animate-spin text-muted-foreground"
+                        aria-label="Saving"
+                      />
+                    ) : (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
                             <Button
                               variant="ghost"
-                              size="sm"
-                              className="h-8 w-8 p-0"
-                              aria-label={
-                                row.flaggedAt
-                                  ? `Clear the flag on ${row.model}`
-                                  : `Ask for ${row.model} to be confirmed`
-                              }
-                              title={
-                                row.flaggedAt
-                                  ? "Checked — clear the flag"
-                                  : "Ask for this lead time to be confirmed"
-                              }
-                              onClick={() => (row.flaggedAt ? void setFlag(row) : setFlagFor(row))}
+                              size="icon-xs"
+                              aria-label={`Actions for ${row.model}`}
                             >
-                              {row.flaggedAt ? (
-                                <Check className="w-4 h-4" />
-                              ) : (
-                                <Flag className="w-4 h-4" />
-                              )}
+                              <MoreHorizontal className="w-4 h-4" />
                             </Button>
+                          }
+                        />
+                        <DropdownMenuContent align="end">
+                          {row.flaggedAt
+                            ? canEdit && (
+                                <DropdownMenuItem onClick={() => void setFlag(row)}>
+                                  <Check className="w-3.5 h-3.5 mr-2" /> Checked — clear the flag
+                                </DropdownMenuItem>
+                              )
+                            : canFlag && (
+                                <DropdownMenuItem onClick={() => setFlagFor(row)}>
+                                  <Flag className="w-3.5 h-3.5 mr-2" /> Ask for a check
+                                </DropdownMenuItem>
+                              )}
+                          {(canNote || row.notes) && (
+                            <DropdownMenuItem onClick={() => setNotesFor(row)}>
+                              <StickyNote className="w-3.5 h-3.5 mr-2" />
+                              {row.notes ? "Notes" : "Add note"}
+                            </DropdownMenuItem>
                           )}
-                          <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-8 w-8 p-0"
-                            aria-label={`History for ${row.model}`}
-                            onClick={() => setHistoryFor(row)}
-                          >
-                            <History className="w-4 h-4" />
-                          </Button>
-                        </div>
-                      )}
-                    </TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
+                          <DropdownMenuItem onClick={() => setHistoryFor(row)}>
+                            <History className="w-3.5 h-3.5 mr-2" /> History
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    )}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
       )}
 
       <LeadTimeOptionsDialog

@@ -1,10 +1,12 @@
 "use client";
 
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useFetch } from "@/hooks/use-fetch";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { DataToolbar } from "@/components/ui/data-toolbar";
+import { sortRows, useTableSort } from "@/hooks/use-table-sort";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -15,6 +17,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  TableSortHead,
 } from "@/components/ui/table";
 import {
   Dialog,
@@ -48,7 +51,6 @@ import {
   Pencil,
   Phone,
   Plus,
-  Search,
   SearchX,
   Trash2,
   User,
@@ -150,7 +152,17 @@ export function VendorsView() {
   // first request. Do not assemble this URL by hand here.
   const vendorsUrl = vendorsListUrl(debouncedQuery);
   const { data: vendorData, loading, error, refetch: loadVendors } = useFetch<Vendor[]>(vendorsUrl);
-  const vendors = vendorData ?? [];
+  // The whole list is here (the route pages through every vendor), so it
+  // sorts in the browser.
+  const { sort, toggle: toggleSort } = useTableSort<"name" | "parts">({ key: "name", dir: "asc" });
+  const vendors = useMemo(
+    () =>
+      sortRows(vendorData ?? [], sort, {
+        name: (v) => v.name,
+        parts: (v) => v.partCount ?? 0,
+      }),
+    [vendorData, sort]
+  );
 
   // Detail is keyed off the selected id, so opening the sheet is a URL
   // change rather than a hand-rolled fetch — and switching vendors quickly
@@ -272,17 +284,14 @@ export function VendorsView() {
         }
       />
 
-      <div className="relative w-full sm:max-w-xs">
-        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-        <Input
-          type="search"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search vendors"
-          aria-label="Search vendors by name"
-          className="pl-8"
-        />
-      </div>
+      <DataToolbar
+        search={{
+          value: searchQuery,
+          onChange: setSearchQuery,
+          placeholder: "Search vendors",
+          label: "Search vendors by name",
+        }}
+      />
 
       {/* First load only: `useFetch` reports every refetch as loading, and
           each search keystroke used to swap the table for a spinner. */}
@@ -318,10 +327,21 @@ export function VendorsView() {
           <Table variant="flat" className="table-fixed">
             <TableHeader>
               <TableRow>
-                <TableHead>Name</TableHead>
+                <TableSortHead sortKey="name" sort={sort} onSort={toggleSort}>
+                  Name
+                </TableSortHead>
                 <TableHead className="hidden w-64 sm:table-cell">Contact</TableHead>
                 <TableHead className="hidden w-48 md:table-cell">Website</TableHead>
-                <TableHead className="w-20 text-right">Parts</TableHead>
+                <TableSortHead
+                  sortKey="parts"
+                  sort={sort}
+                  onSort={toggleSort}
+                  firstDir="desc"
+                  align="right"
+                  className="w-20"
+                >
+                  Parts
+                </TableSortHead>
                 <TableHead className="w-10">
                   <span className="sr-only">Actions</span>
                 </TableHead>

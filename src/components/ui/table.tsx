@@ -2,7 +2,9 @@
 
 import * as React from "react";
 
+import { ArrowDown, ArrowUp } from "@/components/icons";
 import { cn } from "@/lib/utils";
+import type { SortDir, SortState } from "@/hooks/use-table-sort";
 
 /**
  * `card`: the table sits in a card the caller draws (a table among other
@@ -93,6 +95,61 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
   );
 }
 
+/**
+ * A column header that sorts the table. Click to sort by it; click again to
+ * flip. The arrow shows on the sorted column, and faintly under the pointer
+ * on the others. `align="right"` for a number column keeps the label on the
+ * column's right edge, the arrow on its inside.
+ *
+ * `firstDir` is the direction a first click picks: "desc" for counts and
+ * dates (the most, the newest), "asc" for names.
+ */
+function TableSortHead<K extends string>({
+  sortKey,
+  sort,
+  onSort,
+  firstDir = "asc",
+  align = "left",
+  className,
+  children,
+  ...props
+}: Omit<React.ComponentProps<"th">, "align"> & {
+  sortKey: K;
+  sort: SortState<K>;
+  onSort: (key: K, firstDir: SortDir) => void;
+  firstDir?: SortDir;
+  align?: "left" | "right";
+}) {
+  const active = sort.key === sortKey;
+  const Arrow = (active ? sort.dir : firstDir) === "asc" ? ArrowUp : ArrowDown;
+  return (
+    <TableHead
+      aria-sort={active ? (sort.dir === "asc" ? "ascending" : "descending") : undefined}
+      className={cn(align === "right" && "text-right", className)}
+      {...props}
+    >
+      <button
+        type="button"
+        onClick={() => onSort(sortKey, firstDir)}
+        className={cn(
+          "group/sort inline-flex max-w-full items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-4 focus-visible:ring-focus-ring",
+          align === "right" && "flex-row-reverse",
+          active && "text-foreground"
+        )}
+      >
+        <span className="truncate">{children}</span>
+        <Arrow
+          aria-hidden="true"
+          className={cn(
+            "size-3 shrink-0 transition-opacity duration-150 ease-ios",
+            active ? "opacity-100" : "opacity-0 group-hover/sort:opacity-60"
+          )}
+        />
+      </button>
+    </TableHead>
+  );
+}
+
 function TableCell({ className, ...props }: React.ComponentProps<"td">) {
   const flat = React.useContext(TableVariantContext) === "flat";
   return (
@@ -118,4 +175,14 @@ function TableCaption({ className, ...props }: React.ComponentProps<"caption">) 
   );
 }
 
-export { Table, TableBody, TableFooter, TableHead, TableRow, TableCell, TableCaption, TableHeader };
+export {
+  Table,
+  TableBody,
+  TableFooter,
+  TableHead,
+  TableSortHead,
+  TableRow,
+  TableCell,
+  TableCaption,
+  TableHeader,
+};

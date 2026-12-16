@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { initialPartsRequests, partsListUrl } from "./initial-requests";
+import { initialPartsRequests, partsCountsUrl, partsListUrl } from "./initial-requests";
 
 /**
  * These strings are preloaded by the server page and fetched by the view. They
@@ -7,8 +7,25 @@ import { initialPartsRequests, partsListUrl } from "./initial-requests";
  * not reused; the request is made twice, and nothing fails.
  */
 describe("parts requests", () => {
-  it("preloads the unfiltered list and the settings the view reads on mount", () => {
-    expect(initialPartsRequests()).toEqual(["/api/parts", "/api/settings"]);
+  it("preloads the unfiltered list, its counts and the settings the view reads on mount", () => {
+    expect(initialPartsRequests()).toEqual(["/api/parts", "/api/parts/counts", "/api/settings"]);
+  });
+
+  it("leaves the default sort off, and sends any other", () => {
+    expect(partsListUrl({ sort: "partNumber", dir: "asc" })).toBe("/api/parts");
+    expect(partsListUrl({ sort: "unitCost", dir: "desc" })).toBe(
+      "/api/parts?sort=unitCost&dir=desc"
+    );
+    expect(partsListUrl({ sort: "partNumber", dir: "desc" })).toBe(
+      "/api/parts?sort=partNumber&dir=desc"
+    );
+  });
+
+  it("counts under the search and category, never the state", () => {
+    expect(partsCountsUrl()).toBe("/api/parts/counts");
+    expect(partsCountsUrl({ q: "bolt", category: "PURCHASED" })).toBe(
+      "/api/parts/counts?q=bolt&category=PURCHASED"
+    );
   });
 
   it("leaves out filters that are not set", () => {

@@ -5,10 +5,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from "react"
 import { useFetch } from "@/hooks/use-fetch";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { Card, CardContent } from "@/components/ui/card";
 import {
   Table,
   TableBody,
@@ -16,7 +13,11 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  TableSortHead,
 } from "@/components/ui/table";
+import { DataToolbar, FilterSegments } from "@/components/ui/data-toolbar";
+import { useTableSort } from "@/hooks/use-table-sort";
+import { PART_LIST_STATES, type PartSortKey } from "@/lib/parts-list";
 import {
   Select,
   SelectContent,
@@ -42,7 +43,6 @@ import {
   Package,
   Pencil,
   Plus,
-  Search,
   SearchX,
   Trash2,
   Upload,
@@ -51,9 +51,15 @@ import { toast } from "sonner";
 import { ApiError, fetchJson, errorMessage, uploadFile } from "@/lib/api-client";
 import type { Part, PartDetail, PartDocument } from "./parts-types";
 import { usePartDeepLink } from "./use-part-deep-link";
-import { PARTS_PAGE_SIZE, PARTS_SETTINGS_URL, partsListUrl } from "./initial-requests";
+import {
+  PARTS_DEFAULT_SORT,
+  PARTS_PAGE_SIZE,
+  PARTS_SETTINGS_URL,
+  partsCountsUrl,
+  partsListUrl,
+} from "./initial-requests";
 import { useLoadedPages } from "./use-loaded-pages";
-import { CATEGORIES, categoryVariants } from "./parts-types";
+import { CATEGORIES } from "./parts-types";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { PartDetailPanel } from "./components/part-detail-panel";
@@ -82,6 +88,7 @@ export function PartsView() {
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [categoryFilter, setCategoryFilter] = useState("all");
   const [stateFilter, setStateFilter] = useState("all");
+  const { sort, toggle: toggleSort } = useTableSort<PartSortKey>(PARTS_DEFAULT_SORT);
 
   // Detail panel
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
@@ -133,6 +140,8 @@ export function PartsView() {
     q: debouncedQuery,
     category: categoryFilter,
     state: stateFilter,
+    sort: sort.key,
+    dir: sort.dir,
   });
   const { pages, loadMore: loadMoreParts } = useLoadedPages(filterKey);
   const partsUrl = useMemo(
@@ -141,9 +150,11 @@ export function PartsView() {
         q: debouncedQuery,
         category: categoryFilter,
         state: stateFilter,
+        sort: sort.key,
+        dir: sort.dir,
         limit: pages * PARTS_PAGE_SIZE,
       }),
-    [debouncedQuery, categoryFilter, stateFilter, pages]
+    [debouncedQuery, categoryFilter, stateFilter, sort, pages]
   );
 
   const {
@@ -158,13 +169,21 @@ export function PartsView() {
   /** How many parts match in all; the list shows the first `parts.length`. */
   const totalParts = partsData?.total ?? parts.length;
 
+  // The number beside each state filter. Fetched as counts, never by
+  // tallying the list: the list holds a page, the counts are the library.
+  const { data: counts, refetch: loadCounts } = useFetch<{
+    all: number;
+    states: Record<string, number>;
+  }>(partsCountsUrl({ q: debouncedQuery, category: categoryFilter }));
+
   // Realtime on `parts` replays this tab's own writes. Mutations reload
   // through `reloadParts`, which marks the write so the echo is ignored.
   const { markLocalWrite, isEcho } = useRealtimeEchoGuard();
   const reloadParts = useCallback(() => {
     markLocalWrite();
+    void loadCounts();
     return loadParts();
-  }, [markLocalWrite, loadParts]);
+  }, [markLocalWrite, loadParts, loadCounts]);
 
   /**
    * Designate the part as an end item, or take the designation away. Written
@@ -254,6 +273,7 @@ export function PartsView() {
     onChange: () => {
       if (isEcho()) return;
       void loadParts();
+      void loadCounts();
       if (selectedPartId) void loadPartDetail(selectedPartId);
     },
   });
@@ -440,221 +460,268 @@ export function PartsView() {
         description="Every part the workspace builds or buys, with its cost and lifecycle state."
         actions={
           <>
-            <div className="flex items-center gap-2">
-              <Button variant="outline" size="sm" onClick={handleExportCsv}>
-                <Download className="w-4 h-4 mr-1.5" />
-                <span className="hidden sm:inline">Export CSV</span>
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => csvImportRef.current?.click()}
-                disabled={importingCsv}
-              >
-                {importingCsv ? (
-                  <Loader2 className="w-4 h-4 mr-1.5 animate-spin" />
-                ) : (
-                  <Upload className="w-4 h-4 mr-1.5" />
-                )}
-                <span className="hidden sm:inline">Import CSV</span>
-              </Button>
-              <input
-                ref={csvImportRef}
-                type="file"
-                accept=".csv,text/csv"
-                className="hidden"
-                onChange={handleImportCsv}
-              />
-              <Button size="sm" onClick={openCreateDialog}>
-                <Plus className="w-4 h-4 mr-2" />
-                New Part
-              </Button>
-            </div>
+            <Button variant="outline" size="sm" onClick={handleExportCsv} aria-label="Export CSV">
+              <Download className="w-4 h-4 sm:mr-1.5" />
+              <span className="hidden sm:inline">Export CSV</span>
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => csvImportRef.current?.click()}
+              disabled={importingCsv}
+              aria-label="Import CSV"
+            >
+              {importingCsv ? (
+                <Loader2 className="w-4 h-4 sm:mr-1.5 animate-spin" />
+              ) : (
+                <Upload className="w-4 h-4 sm:mr-1.5" />
+              )}
+              <span className="hidden sm:inline">Import CSV</span>
+            </Button>
+            <input
+              ref={csvImportRef}
+              type="file"
+              accept=".csv,text/csv"
+              className="hidden"
+              onChange={handleImportCsv}
+            />
+            <Button size="sm" onClick={openCreateDialog}>
+              <Plus className="w-4 h-4 mr-2" />
+              New Part
+            </Button>
           </>
         }
       />
 
-      {/* Search and filters */}
-      <div className="flex flex-col sm:flex-row gap-3">
-        <div className="relative flex-1">
-          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-          <Input
-            type="search"
-            value={searchQuery}
-            onChange={(e) => handleSearchInput(e.target.value)}
-            placeholder="Search by part number, name, or description..."
-            className="pl-8"
-          />
-        </div>
-        <Select
-          value={categoryFilter}
-          onValueChange={(v) => handleFilterChange(v ?? "all", stateFilter)}
-        >
-          <SelectTrigger className="w-full sm:w-44">
-            <SelectValue placeholder="Category">
-              {(v) =>
-                v === "all"
-                  ? "All Categories"
-                  : (CATEGORIES.find((c) => c.value === v)?.label ?? "Category")
-              }
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All Categories</SelectItem>
-            {CATEGORIES.map((c) => (
-              <SelectItem key={c.value} value={c.value}>
-                {c.label}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-        <Select
-          value={stateFilter}
-          onValueChange={(v) => handleFilterChange(categoryFilter, v ?? "all")}
-        >
-          <SelectTrigger className="w-full sm:w-36">
-            <SelectValue placeholder="State">{(v) => (v === "all" ? "All States" : v)}</SelectValue>
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">All States</SelectItem>
-            <SelectItem value="WIP">WIP</SelectItem>
-            <SelectItem value="In Review">In Review</SelectItem>
-            <SelectItem value="Released">Released</SelectItem>
-            <SelectItem value="Obsolete">Obsolete</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
+      <DataToolbar
+        search={{
+          value: searchQuery,
+          onChange: handleSearchInput,
+          placeholder: "Search parts",
+          label: "Search by part number, name, or description",
+        }}
+        filters={
+          <>
+            <FilterSegments
+              label="Lifecycle state"
+              value={stateFilter}
+              onChange={(v) => handleFilterChange(categoryFilter, v)}
+              options={[
+                { value: "all", label: "All", count: counts?.all },
+                ...PART_LIST_STATES.map((st) => ({
+                  value: st,
+                  label: st,
+                  count: counts?.states[st],
+                })),
+              ]}
+            />
+            <Select
+              value={categoryFilter}
+              onValueChange={(v) => handleFilterChange(v ?? "all", stateFilter)}
+            >
+              <SelectTrigger className="w-40" aria-label="Category">
+                <SelectValue placeholder="Category">
+                  {(v) =>
+                    v === "all"
+                      ? "All categories"
+                      : (CATEGORIES.find((c) => c.value === v)?.label ?? "Category")
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All categories</SelectItem>
+                {CATEGORIES.map((c) => (
+                  <SelectItem key={c.value} value={c.value}>
+                    {c.label}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </>
+        }
+      />
 
       {/* The skeleton is for the first load only. `useFetch` reports every
           refetch as loading — each debounced keystroke, filter change and
           reload — and swapping the table out for each of those made the page
           blink while you typed. Later loads keep the rows and dim them. */}
       {loading && !partsData ? (
-        <TableSkeleton rows={10} columns={7} />
+        <TableSkeleton rows={10} columns={6} flat />
       ) : partsError ? (
-        <Card>
-          <CardContent className="py-12 text-center text-destructive text-sm">
-            {errorMessage(partsError)}
-          </CardContent>
-        </Card>
+        <p className="py-12 text-center text-sm text-destructive">{errorMessage(partsError)}</p>
       ) : (
-        <div
-          className={cn(
-            "flex gap-4 flex-col lg:flex-row transition-opacity duration-150",
-            loading && "opacity-60"
-          )}
-        >
-          {/* Parts table. Full width always now — the detail is a sheet. */}
-          <div className="flex-1 min-w-0">
-            {parts.length === 0 ? (
-              <Card>
-                {searchQuery || categoryFilter !== "all" || stateFilter !== "all" ? (
-                  <EmptyState
-                    icon={SearchX}
-                    title="No parts match your search"
-                    description="Try another part number, or clear the category and state filters."
-                  />
-                ) : (
-                  <EmptyState
-                    icon={Package}
-                    title="No parts yet"
-                    description="Add a part to give it a number, a cost and a lifecycle state."
-                    action={
-                      <Button size="sm" onClick={openCreateDialog}>
-                        <Plus className="w-4 h-4 mr-2" />
-                        New Part
-                      </Button>
-                    }
-                  />
-                )}
-              </Card>
+        <div className={cn("transition-opacity duration-150", loading && "opacity-60")}>
+          {parts.length === 0 ? (
+            searchQuery || categoryFilter !== "all" || stateFilter !== "all" ? (
+              <EmptyState
+                icon={SearchX}
+                title="No parts match your search"
+                description="Try another part number, or clear the category and state filters."
+              />
             ) : (
-              <div className="rounded-card bg-card shadow-soft overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead className="w-10"></TableHead>
-                      <TableHead>Part #</TableHead>
-                      <TableHead>Name</TableHead>
-                      <TableHead>Category</TableHead>
-                      <TableHead>State</TableHead>
-                      <TableHead>Cost</TableHead>
-                      <TableHead className="w-10"></TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {parts.map((part) => (
-                      <TableRow
-                        key={part.id}
-                        className={`cursor-pointer ${selectedPartId === part.id ? "bg-muted/50" : ""}`}
-                        onClick={() => loadPartDetail(part.id)}
+              <EmptyState
+                icon={Package}
+                title="No parts yet"
+                description="Add a part to give it a number, a cost and a lifecycle state."
+                action={
+                  <Button size="sm" onClick={openCreateDialog}>
+                    <Plus className="w-4 h-4 mr-2" />
+                    New Part
+                  </Button>
+                }
+              />
+            )
+          ) : (
+            /* Fixed widths, so the columns hold still while a search or a
+               page of "Load more" changes the rows. Sorted on the server: the
+               view holds only the pages it has loaded. On a phone the part
+               number and state move under the name. */
+            <Table variant="flat" className="table-fixed">
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-12">
+                    <span className="sr-only">Thumbnail</span>
+                  </TableHead>
+                  <TableSortHead
+                    sortKey="partNumber"
+                    sort={sort}
+                    onSort={toggleSort}
+                    className="hidden w-36 sm:table-cell"
+                  >
+                    Part #
+                  </TableSortHead>
+                  <TableSortHead sortKey="name" sort={sort} onSort={toggleSort}>
+                    Name
+                  </TableSortHead>
+                  <TableSortHead
+                    sortKey="category"
+                    sort={sort}
+                    onSort={toggleSort}
+                    className="hidden w-32 md:table-cell"
+                  >
+                    Category
+                  </TableSortHead>
+                  <TableSortHead
+                    sortKey="lifecycleState"
+                    sort={sort}
+                    onSort={toggleSort}
+                    className="hidden w-28 sm:table-cell"
+                  >
+                    State
+                  </TableSortHead>
+                  <TableSortHead
+                    sortKey="unitCost"
+                    sort={sort}
+                    onSort={toggleSort}
+                    firstDir="desc"
+                    align="right"
+                    className="w-24"
+                  >
+                    Cost
+                  </TableSortHead>
+                  <TableHead className="w-10">
+                    <span className="sr-only">Actions</span>
+                  </TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {parts.map((part) => (
+                  <TableRow
+                    key={part.id}
+                    className="cursor-pointer"
+                    data-state={selectedPartId === part.id ? "selected" : undefined}
+                    onClick={() => loadPartDetail(part.id)}
+                  >
+                    <TableCell>
+                      <EntityThumbnail src={part.thumbnailUrl} kind="part" size="sm" />
+                    </TableCell>
+                    <TableCell className="hidden font-mono text-xs sm:table-cell">
+                      <span className="block truncate" title={part.partNumber}>
+                        {part.partNumber}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      {/* A real button, so the row opens from the keyboard too. */}
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          loadPartDetail(part.id);
+                        }}
+                        className="block max-w-full truncate text-left font-medium focus-visible:underline focus-visible:outline-none"
+                        title={part.name}
                       >
-                        <TableCell>
-                          <EntityThumbnail src={part.thumbnailUrl} kind="part" size="sm" />
-                        </TableCell>
-                        <TableCell className="font-mono text-sm">{part.partNumber}</TableCell>
-                        <TableCell className="font-medium text-sm">{part.name}</TableCell>
-                        <TableCell>
-                          <Badge
-                            variant={categoryVariants[part.category] || "secondary"}
-                            className="text-3xs"
+                        {part.name}
+                      </button>
+                      <p className="truncate text-xs text-muted-foreground sm:hidden">
+                        <span className="font-mono">{part.partNumber}</span> · {part.lifecycleState}
+                      </p>
+                    </TableCell>
+                    <TableCell className="hidden text-muted-foreground md:table-cell">
+                      <span className="block truncate">
+                        {CATEGORIES.find((c) => c.value === part.category)?.label || part.category}
+                      </span>
+                    </TableCell>
+                    <TableCell className="hidden sm:table-cell">
+                      <StatusBadge status={part.lifecycleState} kind="lifecycle" />
+                    </TableCell>
+                    <TableCell
+                      className={cn(
+                        "text-right tabular-nums",
+                        part.unitCost == null && "text-muted-foreground"
+                      )}
+                    >
+                      {part.unitCost != null
+                        ? `$${part.unitCost.toLocaleString(undefined, {
+                            minimumFractionDigits: 2,
+                            maximumFractionDigits: 2,
+                          })}`
+                        : "—"}
+                    </TableCell>
+                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              aria-label={`Actions for ${part.partNumber}`}
+                            >
+                              <MoreHorizontal className="w-4 h-4" />
+                            </Button>
+                          }
+                        />
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => openEditDialog(part)}>
+                            <Pencil className="w-3.5 h-3.5 mr-2" /> Edit
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          <DropdownMenuItem
+                            className="text-destructive"
+                            onClick={() => handleDeletePart(part.id)}
                           >
-                            {CATEGORIES.find((c) => c.value === part.category)?.label ||
-                              part.category}
-                          </Badge>
-                        </TableCell>
-                        <TableCell>
-                          <StatusBadge
-                            status={part.lifecycleState}
-                            kind="lifecycle"
-                            className="text-3xs"
-                          />
-                        </TableCell>
-                        <TableCell className="font-mono text-sm">
-                          {part.unitCost != null ? `$${part.unitCost.toFixed(2)}` : "—"}
-                        </TableCell>
-                        <TableCell onClick={(e) => e.stopPropagation()}>
-                          <DropdownMenu>
-                            <DropdownMenuTrigger
-                              render={
-                                <Button variant="ghost" size="icon-xs">
-                                  <MoreHorizontal className="w-3.5 h-3.5" />
-                                </Button>
-                              }
-                            />
-                            <DropdownMenuContent align="end">
-                              <DropdownMenuItem onClick={() => openEditDialog(part)}>
-                                <Pencil className="w-3.5 h-3.5 mr-2" /> Edit
-                              </DropdownMenuItem>
-                              <DropdownMenuSeparator />
-                              <DropdownMenuItem
-                                className="text-destructive"
-                                onClick={() => handleDeletePart(part.id)}
-                              >
-                                <Trash2 className="w-3.5 h-3.5 mr-2" /> Delete
-                              </DropdownMenuItem>
-                            </DropdownMenuContent>
-                          </DropdownMenu>
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
-            {/* The list is a page of the library, so it says so rather than
-                ending at 200 as if that were everything. */}
-            {parts.length > 0 && parts.length < totalParts && (
-              <div className="mt-3 flex items-center justify-between gap-3">
-                <p className="text-xs text-muted-foreground tabular-nums">
-                  Showing {parts.length.toLocaleString()} of {totalParts.toLocaleString()} parts
-                </p>
-                <Button variant="outline" size="sm" onClick={loadMoreParts} disabled={loading}>
-                  Load {Math.min(PARTS_PAGE_SIZE, totalParts - parts.length).toLocaleString()} more
-                </Button>
-              </div>
-            )}
-          </div>
+                            <Trash2 className="w-3.5 h-3.5 mr-2" /> Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+          {/* The list is a page of the library, so it says so rather than
+              ending at 200 as if that were everything. */}
+          {parts.length > 0 && parts.length < totalParts && (
+            <div className="mt-3 flex items-center justify-between gap-3">
+              <p className="text-xs text-muted-foreground tabular-nums">
+                Showing {parts.length.toLocaleString()} of {totalParts.toLocaleString()} parts
+              </p>
+              <Button variant="outline" size="sm" onClick={loadMoreParts} disabled={loading}>
+                Load {Math.min(PARTS_PAGE_SIZE, totalParts - parts.length).toLocaleString()} more
+              </Button>
+            </div>
+          )}
 
           {/*
             Detail is a slide-over rather than a column, for two reasons.

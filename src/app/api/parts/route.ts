@@ -3,7 +3,8 @@ import { withTenant, badRequest, conflict, forbidden } from "@/lib/api-route";
 import { startingRevisionProblem } from "@/lib/revision";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
-import { z, nonEmptyString, optionalString, ilikeContains } from "@/lib/validation";
+import { z, nonEmptyString, optionalString } from "@/lib/validation";
+import { PART_SORT_KEYS, applyPartSearch } from "@/lib/parts-list";
 import {
   nextPartNumberSequence,
   formatPartNumber,
@@ -49,6 +50,9 @@ const ListQuerySchema = z.object({
   state: z.string().optional(),
   /** How many parts the view has asked for: a page more with each "Load more". */
   limit: z.string().optional(),
+  /** The column to sort by; part number when left off. */
+  sort: z.enum(PART_SORT_KEYS).optional(),
+  dir: z.enum(["asc", "desc"]).optional(),
 });
 
 /** Parts in the library's first page, and in each "Load more". */
@@ -74,22 +78,26 @@ export const GET = withTenant({ query: ListQuerySchema }, async ({ db, query: pa
   const asked = Number.parseInt(params.limit ?? "", 10);
   const limit = Number.isFinite(asked) && asked > 0 ? Math.min(asked, MAX_LIMIT) : PARTS_PAGE_SIZE;
 
-  // Rebuilt for each range, with the count asked for on the first only.
-  const build = (withCount: boolean) => {
-    let query = db
-      .from("parts")
-      .select("*", withCount ? { count: "exact" } : undefined)
-      .is("deletedAt", null)
-      .order("partNumber")
-      .order("id");
+  const sort = params.sort ?? "partNumber";
+  const ascending = params.dir !== "desc";
 
-    if (params.q) {
-      const term = ilikeContains(params.q);
-      query = query.or(`name.ilike.${term},partNumber.ilike.${term},description.ilike.${term}`);
-    }
-    if (params.category && params.category !== "all") {
-      query = query.eq("category", params.category);
-    }
+  // Rebuilt for each range, with the count asked for on the first only.
+  // Sorted on the server, because the view holds only the pages it has
+  // loaded: sorting those in the browser would sort 200 of 3,412. Blanks
+  // (no cost yet) go last either way, and id breaks ties so ranges never
+  // overlap or skip a row.
+  const build = (withCount: boolean) => {
+    let query = applyPartSearch(
+      db
+        .from("parts")
+        .select("*", withCount ? { count: "exact" } : undefined)
+        .is("deletedAt", null)
+        .order(sort, { ascending, nullsFirst: false }),
+      params
+    );
+    if (sort !== "partNumber") query = query.order("partNumber");
+    query = query.order("id");
+
     if (params.state && params.state !== "all") {
       query = query.eq("lifecycleState", params.state);
     }

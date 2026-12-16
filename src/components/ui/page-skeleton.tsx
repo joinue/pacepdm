@@ -155,6 +155,35 @@ export function ToolbarSkeleton({
   );
 }
 
+/**
+ * Stands in for a `DataToolbar`: the fixed-width search, then one block per
+ * filter (give each its width, e.g. "w-72" for segments), then `actions`
+ * small buttons on the right.
+ */
+export function DataToolbarSkeleton({
+  filters = [],
+  actions = 0,
+}: {
+  filters?: string[];
+  actions?: number;
+}) {
+  return (
+    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+      <Skeleton className="h-8 w-full rounded-control sm:w-64" />
+      {filters.map((width, i) => (
+        <Skeleton key={i} className={cn("h-8 max-w-full rounded-control", width)} />
+      ))}
+      {actions > 0 && (
+        <div className="flex gap-2 sm:ml-auto">
+          {Array.from({ length: actions }).map((_, i) => (
+            <Skeleton key={i} className="h-8 w-24 rounded-control" />
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 /** A row of summary cards. */
 export function CardGridSkeleton({ count = 4 }: { count?: number }) {
   return (

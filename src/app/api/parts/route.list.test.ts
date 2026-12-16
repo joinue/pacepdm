@@ -84,3 +84,15 @@ describe("GET /api/parts", () => {
     expect((await list("?limit=lots")).parts).toHaveLength(200);
   });
 });
+
+describe("GET /api/parts sorting", () => {
+  it("accepts a column it knows", async () => {
+    const res = await GET(new NextRequest("http://localhost/api/parts?sort=unitCost&dir=desc"));
+    expect(res.status).toBe(200);
+  });
+
+  it("refuses a column it does not, rather than passing it to the database", async () => {
+    const res = await GET(new NextRequest("http://localhost/api/parts?sort=tenantId"));
+    expect(res.status).toBe(400);
+  });
+});
