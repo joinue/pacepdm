@@ -15,6 +15,7 @@ import {
   EcosIcon,
   HomeIcon,
   type IconType,
+  IssuesIcon,
   KitchenSinkIcon,
   LeadTimesIcon,
   LifecycleIcon,
@@ -106,6 +107,15 @@ export const navGroups: NavGroup[] = [
         icon: UpdatesIcon,
         badge: "changeLog",
         workspaceSection: "changeLog",
+      },
+      // The way back in: problems and complaints reported to engineering.
+      // Everyone reports and reads them, so there is no permission on it.
+      {
+        name: "Issues",
+        href: "/issues",
+        icon: IssuesIcon,
+        badge: "issues",
+        workspaceSection: "issues",
       },
       {
         name: "Lead Times",

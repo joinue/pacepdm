@@ -133,6 +133,7 @@ export const NOTIFICATION_CATEGORIES = [
   "vendors",
   "leadTimes",
   "changeLog",
+  "issues",
 ] as const;
 
 export type NotificationCategory = (typeof NOTIFICATION_CATEGORIES)[number];
@@ -145,6 +146,7 @@ const CATEGORY_BY_PREFIX: Array<[string, NotificationCategory]> = [
   ["/vendors", "vendors"],
   ["/lead-times", "leadTimes"],
   ["/updates", "changeLog"],
+  ["/issues", "issues"],
   // Where Updates was until 16 Dec 2026: notifications sent before then still
   // carry this link, and it redirects.
   ["/change-log", "changeLog"],

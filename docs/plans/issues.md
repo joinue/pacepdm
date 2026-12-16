@@ -1,6 +1,6 @@
 # Issues — problems reported to engineering, followed through to the fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** steps 1–4 built (report, own, link, close, reopen); nothing links to the page until migration 082 is confirmed live; steps 5–7 not started
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** steps 1–4 built and live (report, own, link, close, reopen), in the sidebar; steps 5–7 not started
 
 <!-- plan-metrics
 issue-routes: 14
@@ -27,13 +27,11 @@ everyone who can manage issues is told, someone picks it up, links the ECO or
 project that answers it, and closes it with the sentence the reporter is sent.
 The reporter can reopen it.
 
-**Not reachable yet.** Migration 082 is hand-applied. Until it is confirmed
-live, the sidebar and ⌘K have no Issues entry, so nothing reads the tables.
-The page is at `/issues` for anyone who types it, and shows the error page
-while the tables are missing. Once 082 is live: add the entry to
-`src/components/layout/nav-items.ts` (with `workspaceSection: "issues"`), the
-⌘K page row, and an `issues` entry in `NOTIFICATION_CATEGORIES` for the
-sidebar badge, then look at both pages signed in.
+**Live (2026-12-16).** Migration 082 was pasted and confirmed from the live
+schema: the four tables are there, and every role holding `file.edit` holds
+`issue.manage`, which is the migration's last statement. Issues is in the
+sidebar beside Updates, with a badge for unread issue notifications
+(`NOTIFICATION_CATEGORIES`), and in ⌘K, which reads the same list.
 
 **Still to build, in this order:**
 
@@ -307,8 +305,7 @@ Following the project board's rule (optional, per workspace, nothing fixed):
   ECOs. The view shows "Issue not found" inside the app when its route
   answers 404.
 - Each segment has a `loading.tsx` shaped like its page and an `error.tsx`.
-- **Held back:** the sidebar entry beside Updates and the ⌘K entry (see Where
-  it stands).
+- A sidebar entry beside Updates, and with it the ⌘K entry.
 
 **History** follows [`record-history.md`](../decisions/record-history.md): it
 is a reading of `audit_logs` through `loadRecordHistory`, not a second table.
@@ -378,8 +375,8 @@ same change as the id checks on `POST /api/change-log`, and update that plan.
    tests. Built.
 3. ~~**Comments and attachments.**~~ Built, with the thread and the pictures
    lifted to `src/components/feed/`.
-4. ~~**Pages.**~~ Built: list, detail, section switch. The sidebar and ⌘K
-   entries wait for 082 to be live.
+4. ~~**Pages.**~~ Built: list, detail, section switch, sidebar and ⌘K
+   entries.
 5. **The record picker**, in the issue composer and in Updates, with the
    "about" ids on the issue routes and the id checks on the Updates route.
 6. **Start a project or ECO from an issue**, and the reverse markers on the

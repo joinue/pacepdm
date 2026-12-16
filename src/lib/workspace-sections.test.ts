@@ -77,7 +77,9 @@ describe("the sidebar with every optional section off", () => {
       "Approvals",
       "Releases",
     ]);
-    expect(names(on)).toEqual(expect.arrayContaining(["Projects", "Updates", "Lead Times"]));
+    expect(names(on)).toEqual(
+      expect.arrayContaining(["Projects", "Updates", "Issues", "Lead Times"])
+    );
   });
 
   it("drops the board's setup page from the admin hub too", () => {
