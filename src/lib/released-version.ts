@@ -21,7 +21,7 @@ export interface ReleasableFile {
   /** Migration 074. Undefined until it is applied; null when never released. */
   releasedVersion?: number | null;
   /**
-   * Migration 076: when the file last entered the Released state. Undefined
+   * Migration 077: when the file last entered the Released state. Undefined
    * until it is applied; null when never released, or released before it with
    * no audit row to date it from.
    */
@@ -122,7 +122,7 @@ export interface ReleasedVersionInfo {
   /** When that version was checked in. Not the date it was released. */
   checkedInAt: string | null;
   /**
-   * When it was released (`files.releasedAt`, migration 076). Null when that
+   * When it was released (`files.releasedAt`, migration 077). Null when that
    * is not known; never filled in from the check-in date, which can be weeks
    * earlier.
    */

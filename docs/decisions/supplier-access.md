@@ -181,10 +181,10 @@ page has: the link always shows the current released version, so check back
 instead of saving a copy.
 
 **The release date is recorded, never borrowed.** `files.releasedAt`
-(migration 076) is stamped by the same trigger as `releasedVersion`, when the
+(migration 077) is stamped by the same trigger as `releasedVersion`, when the
 file enters the Released state. A version's check-in date is when the bytes
 were uploaded, which can be weeks before anyone approved them, so it is not
-shown as a release date anywhere. A file released before migration 076 was
+shown as a release date anywhere. A file released before migration 077 was
 dated from the audit log where a row recorded the release; where none did, the
 page shows the revision with no date.
 

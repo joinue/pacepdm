@@ -56,7 +56,7 @@ interface FileContent {
   withdrawn?: boolean;
   /**
    * When the version shown was released. Only for a released version, and
-   * only when it is recorded (migration 076): never the upload date.
+   * only when it is recorded (migration 077): never the upload date.
    */
   releasedAt?: string | null;
   /** The parts this file is a document of, so the guest can tell what it is for. */

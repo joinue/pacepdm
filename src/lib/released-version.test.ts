@@ -118,7 +118,7 @@ describe("releasedVersionInfo", () => {
   });
 
   /**
-   * The release date is the recorded one (migration 076) or nothing. The
+   * The release date is the recorded one (migration 077) or nothing. The
    * check-in date is when the bytes were uploaded, which can be weeks before
    * anyone approved them.
    */

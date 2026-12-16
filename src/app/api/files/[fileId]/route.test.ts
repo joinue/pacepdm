@@ -77,7 +77,7 @@ describe("GET /api/files/[fileId]", () => {
       version: 3,
       revision: "R2",
       checkedInAt: "2026-11-02T00:00:00Z",
-      // No `releasedAt` column on this row: migration 076 not applied yet.
+      // No `releasedAt` column on this row: migration 077 not applied yet.
       releasedAt: null,
     });
     expect(body.versions).toHaveLength(3);
@@ -88,7 +88,7 @@ describe("GET /api/files/[fileId]", () => {
     expect((await (await get()).json()).released).toMatchObject({ version: 4, revision: "Z" });
   });
 
-  it("gives the recorded release date once migration 076 supplies it", async () => {
+  it("gives the recorded release date once migration 077 supplies it", async () => {
     setup({ releasedAt: "2026-11-20T09:00:00Z" });
     expect((await (await get()).json()).released.releasedAt).toBe("2026-11-20T09:00:00Z");
   });

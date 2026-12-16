@@ -1,4 +1,4 @@
--- migration-076-file-released-at.sql
+-- migration-077-file-released-at.sql
 --
 -- What this enables
 -- -----------------
@@ -71,7 +71,7 @@
 ALTER TABLE "files" ADD COLUMN IF NOT EXISTS "releasedAt" TIMESTAMP(3);
 
 COMMENT ON COLUMN "files"."releasedAt" IS
-  'When this file last entered the Released state (UTC). NULL: never released, or released before migration 076 with no audit row to date it from. Stamped by trigger files_stamp_released_version alongside releasedVersion.';
+  'When this file last entered the Released state (UTC). NULL: never released, or released before migration 077 with no audit row to date it from. Stamped by trigger files_stamp_released_version alongside releasedVersion.';
 
 -- ─── 2. Backfill from the audit log ────────────────────────────────────────
 

@@ -160,7 +160,7 @@ and paste each migration the items produce.
 **Migrations waiting to be pasted** (Supabase → SQL editor; each is safe to
 paste twice):
 
-- `supabase/migrations/migration-076-file-released-at.sql` (R5). Until it is
+- `supabase/migrations/migration-077-file-released-at.sql` (R5). Until it is
   pasted, released files show their revision with no release date; nothing
   else depends on it.
 
@@ -376,7 +376,7 @@ current. Owner decision D3 is built as recommended: an Obsolete file's link
 shows "This document has been withdrawn…" and signs nothing, on either kind of
 link, and the attempt is logged with the reason `withdrawn`.
 
-**Migration: `supabase/migrations/migration-076-file-released-at.sql`, not yet
+**Migration: `supabase/migrations/migration-077-file-released-at.sql`, not yet
 pasted.** No release date was stored, so it adds `files.releasedAt`, stamped
 by the trigger that stamps `releasedVersion`, and dates already-released files
 from the audit log. Test-run twice on a local PostgreSQL 15 cluster. The app
