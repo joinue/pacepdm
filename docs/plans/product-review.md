@@ -1,6 +1,6 @@
 # Product review — what a first-time team hits, and what to fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H and C done. V1 is written and waiting for the owner's answer (V2 is blocked on it); V3 and V4 done; V5 is next
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H and C done. V1 is written and waiting for the owner's answer (V2 is blocked on it); V3 to V5 done; V6 is next
 
 <!-- plan-metrics
 released-version-readers: 13
@@ -783,27 +783,28 @@ has no way back. Delete on the BOM's own ⋯ menu uses the list's confirmation.
 - Found on the way: a BOM's history printed a raw part id for "Linked to
   part …". It now names the part by number.
 
-### V5. A released BOM shows what it was released with — read in code
+### ~~V5. A released BOM shows what it was released with — read in code~~ Done 2026-12-16
 
-**Today.** A part line stores no revision. The items table and Export show the
-part's revision and state as they are now, on released and superseded BOMs
-too. The as-released picture exists only behind "View" in the Baselines panel,
-which cannot be exported.
+A Released or Obsolete BOM now shows the revision each part was released
+with, read from the baseline captured at release
+(`src/lib/bom-as-released.ts`). When the part has since moved, a chip beside
+it says "now Rev C". Export of such a BOM writes the as-released revision in
+"Part Rev" and adds "Current Rev", "BOM Status" and "BOM Released"; the file
+is named "… Rev A (Released 2026-12-16).csv". The baseline viewer has an
+Export button.
 
-**Do not** repoint parents or store structure; `bom-structure.md` and
-`change-control.md` section 4 say why.
-
-**Build.**
-
-- On a Released or Obsolete BOM, the revision column shows the value from the
-  baseline captured at release, with a chip when the part has since moved
-  ("now Rev C").
-- Export of a released BOM writes the as-released values and adds a "Current
-  Rev" column. The file states the BOM's status and release date.
-- The baseline view gets Export.
-
-**Done when.** After a child part is released at a new revision, its released
-parent still shows the revision it was released with, plus the chip.
+- **Nothing is stored or repointed.** The baseline already held the answer;
+  the items read attaches it (`asReleased`) and the table prefers it.
+- **Status and release date are columns and the file name, not lines above
+  the header.** A preamble would stop the sheet being read back in by the BOM
+  line import.
+- **A BOM released before baselines were captured shows live values**, as it
+  always did: there is nothing to read. The same for a line the baseline does
+  not hold.
+- In an export, a released sub-assembly's lines answer from that
+  sub-assembly's own release baseline.
+- On the review records no part has moved since RVW-2000 was released, so no
+  chip shows there; the route tests cover the moved case with `R2` and `Z`.
 
 ### V6. A starting revision for existing data — read in code
 

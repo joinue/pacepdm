@@ -25,7 +25,8 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { FormattedDate } from "@/components/ui/formatted-date";
-import { Archive, Camera, Eye, Loader2 } from "lucide-react";
+import { Archive, Camera, Download, Eye, Loader2 } from "lucide-react";
+import { baselineCsv } from "../baseline-csv";
 import { BomPanelRowsSkeleton } from "./bom-skeletons";
 import { bomBaselinesUrl } from "../initial-requests";
 import { fetchJson, errorMessage } from "@/lib/api-client";
@@ -373,6 +374,24 @@ function BaselineViewerDialog({
           </div>
         )}
         <DialogFooter>
+          {/* The as-released picture, as a file: it could only be read here. */}
+          <Button
+            variant="outline"
+            disabled={!detail}
+            onClick={() => {
+              if (!detail) return;
+              const { filename, csv } = baselineCsv(detail);
+              const url = URL.createObjectURL(new Blob([csv], { type: "text/csv" }));
+              const a = document.createElement("a");
+              a.href = url;
+              a.download = filename;
+              a.click();
+              URL.revokeObjectURL(url);
+            }}
+          >
+            <Download className="w-3.5 h-3.5 mr-1.5" />
+            Export
+          </Button>
           <Button variant="outline" onClick={onClose}>
             Close
           </Button>

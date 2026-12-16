@@ -17,6 +17,7 @@ import { selectAll, selectAllIn } from "@/lib/paged-query";
 import { loadPartCostFacts, resolveLineCost, resolveLineVendor } from "@/lib/bom-line-cost";
 import { assemblyBomsForParts, currentRevisionsOf } from "@/lib/bom-revision-links";
 import type { ScopedDb } from "@/lib/tenant-db";
+import { loadReleaseBaseline, showsAsReleased } from "@/lib/bom-as-released";
 
 /**
  * /api/boms/[bomId]/items: the lines of one BOM.
@@ -512,11 +513,17 @@ export const GET = withTenant(
   async ({ db, tenantUser, params }) => {
     const { data: bom } = await db
       .from("boms")
-      .select("id")
+      .select("id, status")
       .eq("id", params.bomId)
       .is("deletedAt", null)
       .maybeSingle();
     if (!bom) throw notFound("BOM not found");
+
+    // A released or obsolete BOM also says what it was released with: the
+    // revision each part was at, from the baseline captured at release.
+    const baseline = showsAsReleased(bom.status as string)
+      ? await loadReleaseBaseline(db, params.bomId)
+      : null;
 
     // The `part:` join fetches *live* identity so the table can prefer it over
     // the line's copy: a renamed or rev-bumped part shows on every BOM at once.
@@ -578,6 +585,18 @@ export const GET = withTenant(
         /** The vendor this line shows: its override, else the part's primary vendor. */
         effectiveVendor: vendor.vendor,
         vendorIsOverride: vendor.vendorIsOverride,
+        /**
+         * The part revision this line was released with. Absent on a BOM that
+         * is not released, and on a line the baseline does not hold.
+         */
+        ...(baseline && baseline.partRevisionByItem.has(r.id as string)
+          ? {
+              asReleased: {
+                partRevision: baseline.partRevisionByItem.get(r.id as string) ?? null,
+                snapshotAt: baseline.snapshotAt,
+              },
+            }
+          : {}),
       };
     });
   }

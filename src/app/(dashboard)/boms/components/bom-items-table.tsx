@@ -731,6 +731,11 @@ export function ItemSourceCell({
   }
   if (item.part) {
     const part = item.part;
+    // A released BOM shows the revision it was released with. The part's
+    // revision today is a different fact, said beside it when it has moved.
+    const releasedRevision = item.asReleased?.partRevision ?? null;
+    const shownRevision = releasedRevision ?? part.revision;
+    const movedSince = releasedRevision !== null && releasedRevision !== part.revision;
     return (
       <div className="flex items-center gap-1.5">
         <Cpu className="w-3 h-3 text-muted-foreground shrink-0" />
@@ -738,11 +743,20 @@ export function ItemSourceCell({
           type="button"
           className="text-xs hover:underline truncate max-w-28"
           onClick={() => onNavigateToParts(part.id)}
-          title={`${part.name} · Rev ${part.revision}`}
+          title={`${part.name} · Rev ${shownRevision}${releasedRevision !== null ? " when this BOM was released" : ""}`}
         >
           {part.partNumber}
         </button>
-        <span className="text-3xs font-mono text-muted-foreground">Rev {part.revision}</span>
+        <span className="text-3xs font-mono text-muted-foreground">Rev {shownRevision}</span>
+        {movedSince && (
+          <span
+            className="rounded bg-warning/15 px-1 text-4xs font-medium whitespace-nowrap"
+            title={`This BOM was released with Rev ${releasedRevision}. The part is at Rev ${part.revision} now.`}
+            data-testid="part-moved-since"
+          >
+            now Rev {part.revision}
+          </span>
+        )}
         {/* The part's lifecycle, which is what a reader of a BOM needs to
             know: is this part released? Its category used to sit here,
             passed to a BOM status badge that had no colour for it. */}

@@ -111,6 +111,12 @@ export interface BOMItem {
     unitCost: number | null;
     thumbnailUrl: string | null;
   } | null;
+  /**
+   * On a released or obsolete BOM: the part revision this line was released
+   * with, from the baseline captured then. `part.revision` is what the part
+   * is at now, which may have moved since.
+   */
+  asReleased?: { partRevision: string | null; snapshotAt: string };
   linkedBom: {
     id: string;
     name: string;
