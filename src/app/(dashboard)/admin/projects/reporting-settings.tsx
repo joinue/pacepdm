@@ -2,10 +2,17 @@
 
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
+import { Plus, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -17,14 +24,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { useHasMounted } from "@/hooks/use-has-mounted";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import {
@@ -46,25 +45,15 @@ type TimeKey =
   "updateDueTime" | "leadReminderTime" | "chaseTime" | "digestTime" | "workdayStart" | "workdayEnd";
 type ListKey = "chaseUserIds" | "escalateUserIds" | "alertUserIds" | "digestUserIds";
 
-/** The four lists a person can be on, in the order their columns are drawn. */
-const LISTS: ReadonlyArray<{ key: ListKey; label: string; hint: string }> = [
-  {
-    key: "chaseUserIds",
-    label: "Chase list",
-    hint: "Gets the list of late cards each week, to chase them.",
-  },
-  {
-    key: "escalateUserIds",
-    label: "Escalation",
-    hint: "Told when a card has missed its update too many weeks in a row.",
-  },
-  {
-    key: "alertUserIds",
-    label: "Same-day alerts",
-    hint: "Told the same day a target date slips or a card is blocked.",
-  },
-  { key: "digestUserIds", label: "Weekly digest", hint: "Gets the weekly digest." },
-];
+/**
+ * One message's row: what it is, when it goes, who gets it. Three columns on
+ * a wide screen; on a narrower one the people drop to a line of their own.
+ * The middle column is the same width in every row so the columns line up.
+ */
+const MESSAGE_GRID =
+  "grid items-center gap-x-8 gap-y-2 md:grid-cols-[minmax(0,1fr)_auto] xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]";
+const WHEN_CELL = "flex flex-wrap items-center gap-2 md:w-80";
+const TO_CELL = "md:col-span-2 xl:col-span-1";
 
 /**
  * What the form sends. `reportingSince` is the server's to set: it is stamped
@@ -76,23 +65,161 @@ function valuesOf(state: ReportingFormState): ReportingFormValues {
   return values as ReportingFormValues;
 }
 
+/** Whether the form holds what was last saved. A list is the same in any order. */
+function sameValues(a: ReportingFormValues, b: ReportingFormValues): boolean {
+  return (Object.keys(a) as Array<keyof ReportingFormValues>).every((key) => {
+    const [mine, theirs] = [a[key], b[key]];
+    return Array.isArray(mine) && Array.isArray(theirs)
+      ? mine.length === theirs.length && mine.every((id) => theirs.includes(id))
+      : mine === theirs;
+  });
+}
+
 /** One setting: what it is and what it does on the left, its control on the right. */
 function Setting({
   label,
   hint,
+  invalid = false,
   children,
 }: {
   label: React.ReactNode;
   hint: string;
+  /** The hint is the reason the form will be refused. */
+  invalid?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
       <div className="min-w-48 flex-1 space-y-0.5">
         {label}
-        <p className="text-xs text-muted-foreground">{hint}</p>
+        <p className={invalid ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
+          {hint}
+        </p>
       </div>
       <div className="flex shrink-0 items-center gap-2">{children}</div>
+    </div>
+  );
+}
+
+/** One message the board sends: what it is, when it goes, and who gets it. */
+function Message({
+  id,
+  title,
+  about,
+  when,
+  children,
+}: {
+  /** The id of the title, which names the row's controls. */
+  id: string;
+  title: string;
+  about: string;
+  when: React.ReactNode;
+  /** Who gets it. */
+  children: React.ReactNode;
+}) {
+  return (
+    <div className={`${MESSAGE_GRID} py-3`}>
+      <div className="space-y-0.5">
+        <Label id={id}>{title}</Label>
+        <p className="text-xs text-muted-foreground">{about}</p>
+      </div>
+      <div className={WHEN_CELL}>{when}</div>
+      <div className={TO_CELL}>{children}</div>
+    </div>
+  );
+}
+
+/**
+ * Who gets one message: a chip per person, and a menu to add more.
+ *
+ * Everyone on the list is always on screen, and a click on a name takes it
+ * off. Someone who was on a list and can no longer see the board is still
+ * shown, because the server refuses to save a list with them on it: without
+ * the chip there would be nothing to remove and no way to save.
+ */
+function Recipients({
+  list,
+  people,
+  ids,
+  onToggle,
+}: {
+  /** The message's name, for the labels: "Chase list". */
+  list: string;
+  people: Person[];
+  ids: string[];
+  onToggle: (id: string, on: boolean) => void;
+}) {
+  const known = new Set(people.map((person) => person.id));
+  const chosen = people.filter((person) => ids.includes(person.id));
+  const gone = ids.filter((id) => !known.has(id));
+
+  return (
+    <div
+      role="group"
+      aria-label={`${list}: sent to`}
+      className="flex flex-wrap items-center gap-1.5"
+    >
+      <span className="text-xs text-muted-foreground xl:hidden">Sent to</span>
+      {ids.length === 0 && <span className="text-sm text-muted-foreground">Nobody yet</span>}
+      {chosen.map((person) => {
+        const name = person.fullName ?? "Unnamed";
+        return (
+          <Button
+            key={person.id}
+            type="button"
+            variant="outline"
+            size="xs"
+            onClick={() => onToggle(person.id, false)}
+            aria-label={`Remove ${name} from ${list}`}
+            title="Remove"
+          >
+            {name}
+            <X data-icon="inline-end" />
+          </Button>
+        );
+      })}
+      {gone.map((id) => (
+        <Button
+          key={id}
+          type="button"
+          variant="destructive"
+          size="xs"
+          onClick={() => onToggle(id, false)}
+          aria-label={`Remove someone who can no longer see the board from ${list}`}
+          title="Remove. The settings cannot be saved while they are on this list."
+        >
+          Can no longer see the board
+          <X data-icon="inline-end" />
+        </Button>
+      ))}
+      {people.length > 0 && (
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                aria-label={`Add people to ${list}`}
+              />
+            }
+          >
+            <Plus data-icon="inline-start" />
+            Add
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            {people.map((person) => (
+              <DropdownMenuCheckboxItem
+                key={person.id}
+                checked={ids.includes(person.id)}
+                onCheckedChange={(checked) => onToggle(person.id, checked)}
+              >
+                {person.fullName ?? "Unnamed"}
+              </DropdownMenuCheckboxItem>
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
     </div>
   );
 }
@@ -102,15 +229,15 @@ function Setting({
  *
  * Off by default. A workspace that never switches it on has a plain board
  * that sends nothing on a schedule. Everything here is the workspace's own
- * choice: its timezone, its deadline, its working hours, and the people on
- * each list. Only people who can see the board can be put on a list, because
- * every list emails the names of cards.
+ * choice: its timezone, its deadline, its working hours, and the people each
+ * message goes to. Only people who can see the board can be chosen, because
+ * every message names cards.
  *
- * The schedule is one setting per row, with space and no rule between rows
- * (docs/decisions/ios-design.md). The four lists are one table, a row per
- * person and a column per list, so who is told what is all on screen at
- * once: as four scrolling boxes, a person ticked below the fold looked like
- * a list with nobody on it.
+ * The form reads in the order the week runs: the switch, the deadline, then
+ * each message the board sends as one row saying what it is, when it goes and
+ * who gets it. A message's time and its people used to sit in two different
+ * halves of the card, with what the message was in a third place below.
+ * Rows are told apart by spacing, not rules (docs/decisions/ios-design.md).
  *
  * Nothing is saved until Save, and the server's reason is shown if it
  * refuses: switching on without a timezone is the usual one.
@@ -144,6 +271,8 @@ export function ReportingSettings({
     set(key, on ? [...new Set([...values[key], id])] : values[key].filter((other) => other !== id));
 
   const turningOn = values.reportingEnabled && !saved.reportingEnabled;
+  const unsaved = !sameValues(values, valuesOf(saved));
+  const needsTimezone = values.reportingEnabled && !values.timezone.trim();
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -183,14 +312,14 @@ export function ReportingSettings({
     />
   );
 
-  /** A day and a time: "Monday at 09:00". */
-  const slot = (label: string, hint: string, dayKey: DayKey, timeKey: TimeKey) => (
-    <Setting label={<Label id={`reporting-${dayKey}`}>{label}</Label>} hint={hint}>
+  /** A day and a time: "Monday at 09:00". Named by the element with `labelId`. */
+  const dayAndTime = (labelId: string, label: string, dayKey: DayKey, timeKey: TimeKey) => (
+    <>
       <Select
         value={String(values[dayKey])}
         onValueChange={(next) => next !== null && set(dayKey, Number(next))}
       >
-        <SelectTrigger className="w-36" aria-labelledby={`reporting-${dayKey}`}>
+        <SelectTrigger className="w-36" aria-labelledby={labelId}>
           <SelectValue>{(day) => WEEKDAYS[Number(day)] ?? ""}</SelectValue>
         </SelectTrigger>
         <SelectContent alignItemWithTrigger={false} align="start">
@@ -203,31 +332,16 @@ export function ReportingSettings({
       </Select>
       <span className="text-xs text-muted-foreground">at</span>
       {time(timeKey, `${label}: time`)}
-    </Setting>
+    </>
   );
 
-  const count = (
-    id: string,
-    label: string,
-    unit: string,
-    hint: string,
-    key: "newCardGraceDays" | "missedWeeksToEscalate",
-    min: number,
-    max: number
-  ) => (
-    <Setting label={<Label htmlFor={id}>{label}</Label>} hint={hint}>
-      <Input
-        id={id}
-        type="number"
-        className="w-20"
-        min={min}
-        max={max}
-        value={values[key]}
-        onChange={(e) => set(key, Number(e.target.value))}
-        required
-      />
-      <span className="text-xs text-muted-foreground">{unit}</span>
-    </Setting>
+  const recipients = (list: string, key: ListKey) => (
+    <Recipients
+      list={list}
+      people={people}
+      ids={values[key]}
+      onToggle={(id, on) => toggle(key, id, on)}
+    />
   );
 
   return (
@@ -253,179 +367,205 @@ export function ReportingSettings({
           Weekly reporting
         </SectionLabel>
         <p className="text-sm text-muted-foreground">
-          Every live project owes one update a week. When this is on, the board reminds the lead of
-          a late card, tells the chase list what is still missing, escalates a card that keeps
-          missing, and sends a weekly digest. When it is off, the board sends nothing on a schedule.
+          Every live project owes one update a week. Switch this on and the board chases the late
+          ones and sends a weekly digest, at the times and to the people chosen here.
         </p>
 
         <Card>
           <CardContent>
-            <form onSubmit={save} className="space-y-5">
-              <div className="grid gap-x-10 gap-y-6 xl:grid-cols-2">
-                <div>
-                  <SectionLabel as="h3">Schedule</SectionLabel>
-                  <div>
-                    <label className="flex items-start gap-2.5 py-3">
-                      <Checkbox
-                        checked={values.reportingEnabled}
-                        onCheckedChange={(checked) => set("reportingEnabled", checked === true)}
-                        className="mt-0.5"
-                      />
-                      <span className="space-y-0.5">
-                        <span className="block text-sm font-medium">
-                          Send reminders and digests
-                        </span>
-                        <span className="block text-xs text-muted-foreground">
-                          {turningOn
-                            ? "The clock starts when you save. Deadlines from before then are not counted as missed, and every card gets a new card's grace first."
-                            : values.reportingEnabled
-                              ? "On: the board reminds, chases, escalates and sends the digest at the times below."
-                              : "Off: the board sends nothing on a schedule."}
-                        </span>
-                      </span>
-                    </label>
-                    <Setting
-                      label={<Label htmlFor="reporting-timezone">Timezone</Label>}
-                      hint="Every time here is on this clock. Needed before reporting can be switched on."
-                    >
-                      <Input
-                        id="reporting-timezone"
-                        list="reporting-timezones"
-                        className="w-56"
-                        value={values.timezone}
-                        onChange={(e) => set("timezone", e.target.value)}
-                        placeholder="America/Phoenix"
-                        autoComplete="off"
-                      />
-                      <datalist id="reporting-timezones">
-                        {zones.map((zone) => (
-                          <option key={zone} value={zone} />
-                        ))}
-                      </datalist>
-                    </Setting>
-                    <Setting
-                      label={<Label htmlFor="reporting-workday-start">Working hours</Label>}
-                      hint="Reminders and digests go out only on weekdays between these."
-                    >
-                      {time("workdayStart", null, "reporting-workday-start")}
-                      <span className="text-xs text-muted-foreground">to</span>
-                      {time("workdayEnd", "Working hours end", "reporting-workday-end")}
-                    </Setting>
-                    {slot(
+            <form onSubmit={save} className="space-y-6">
+              <label className="flex items-start gap-2.5 rounded-lg bg-fill p-3">
+                <Checkbox
+                  checked={values.reportingEnabled}
+                  onCheckedChange={(checked) => set("reportingEnabled", checked === true)}
+                  className="mt-0.5"
+                />
+                <span className="space-y-0.5">
+                  <span className="block text-sm font-medium">Send reminders and digests</span>
+                  <span className="block text-xs text-muted-foreground">
+                    {turningOn
+                      ? "The clock starts when you save. Deadlines from before then are not counted as missed, and every card gets a new card's grace first."
+                      : values.reportingEnabled
+                        ? "On: the board reminds, chases, escalates and sends the digest at the times below."
+                        : "Off: the board sends nothing on a schedule. Everything below can be set up and previewed first."}
+                  </span>
+                </span>
+              </label>
+
+              <div>
+                <SectionLabel as="h3">Deadline and hours</SectionLabel>
+                <div className="grid gap-x-10 xl:grid-cols-2">
+                  <Setting
+                    label={<Label id="reporting-updateDueDow">Update due</Label>}
+                    hint="The weekly deadline for every live project."
+                  >
+                    {dayAndTime(
+                      "reporting-updateDueDow",
                       "Update due",
-                      "The weekly deadline for every live project.",
                       "updateDueDow",
                       "updateDueTime"
                     )}
-                    {slot(
-                      "Remind the lead",
-                      "Leads with a late card are reminded then.",
-                      "leadReminderDow",
-                      "leadReminderTime"
-                    )}
-                    {slot(
-                      "Send the chase list",
-                      "What is still missing, and cards with no lead.",
-                      "chaseDow",
-                      "chaseTime"
-                    )}
-                    {slot(
-                      "Send the weekly digest",
-                      "The week's updates, slips and blocked cards.",
-                      "digestDow",
-                      "digestTime"
-                    )}
-                    {count(
-                      "reporting-grace",
-                      "Grace for a new card",
-                      "days",
-                      "A new card's first deadline is at least this far off.",
-                      "newCardGraceDays",
-                      0,
-                      GRACE_DAYS_MAX
-                    )}
-                    {count(
-                      "reporting-escalate",
-                      "Escalate after",
-                      "missed weeks in a row",
-                      "One missed week is chased. This many in a row is escalated.",
-                      "missedWeeksToEscalate",
-                      1,
-                      ESCALATE_WEEKS_MAX
-                    )}
-                  </div>
-                </div>
-
-                <div className="space-y-3">
-                  <SectionLabel as="h3">Who is told</SectionLabel>
-                  {people.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">Nobody can see the board yet.</p>
-                  ) : (
-                    <Table>
-                      <TableHeader>
-                        <TableRow>
-                          <TableHead>Person</TableHead>
-                          {LISTS.map((list) => (
-                            <TableHead
-                              key={list.key}
-                              className="w-22 py-2 text-center leading-tight whitespace-normal"
-                            >
-                              {list.label}
-                            </TableHead>
-                          ))}
-                        </TableRow>
-                      </TableHeader>
-                      <TableBody>
-                        {people.map((person) => {
-                          const name = person.fullName ?? "Unnamed";
-                          return (
-                            <TableRow key={person.id}>
-                              <TableCell className="font-medium whitespace-normal">
-                                {name}
-                              </TableCell>
-                              {LISTS.map((list) => (
-                                <TableCell key={list.key} className="text-center">
-                                  <Checkbox
-                                    aria-label={`${name}: ${list.label}`}
-                                    className="mx-auto"
-                                    checked={values[list.key].includes(person.id)}
-                                    onCheckedChange={(checked) =>
-                                      toggle(list.key, person.id, checked === true)
-                                    }
-                                  />
-                                </TableCell>
-                              ))}
-                            </TableRow>
-                          );
-                        })}
-                      </TableBody>
-                    </Table>
-                  )}
-                  <dl className="grid gap-x-6 gap-y-2 text-xs sm:grid-cols-2">
-                    {LISTS.map((list) => (
-                      <div key={list.key}>
-                        <dt className="font-medium">{list.label}</dt>
-                        <dd className="text-muted-foreground">{list.hint}</dd>
-                      </div>
-                    ))}
-                  </dl>
-                  <p className="text-xs text-muted-foreground">
-                    Only people who can see the project board are listed.
-                  </p>
+                  </Setting>
+                  <Setting
+                    label={<Label htmlFor="reporting-grace">Grace for a new card</Label>}
+                    hint="A new card's first deadline is at least this far off."
+                  >
+                    <Input
+                      id="reporting-grace"
+                      type="number"
+                      className="w-20"
+                      min={0}
+                      max={GRACE_DAYS_MAX}
+                      value={values.newCardGraceDays}
+                      onChange={(e) => set("newCardGraceDays", Number(e.target.value))}
+                      required
+                    />
+                    <span className="text-xs text-muted-foreground">days</span>
+                  </Setting>
+                  <Setting
+                    label={<Label htmlFor="reporting-timezone">Timezone</Label>}
+                    hint={
+                      needsTimezone
+                        ? "Choose a timezone before switching reporting on."
+                        : "Every time here is on this clock. Needed before reporting can be switched on."
+                    }
+                    invalid={needsTimezone}
+                  >
+                    <Input
+                      id="reporting-timezone"
+                      list="reporting-timezones"
+                      className="w-56"
+                      value={values.timezone}
+                      onChange={(e) => set("timezone", e.target.value)}
+                      placeholder="Choose a timezone"
+                      autoComplete="off"
+                      aria-invalid={needsTimezone || undefined}
+                    />
+                    <datalist id="reporting-timezones">
+                      {zones.map((zone) => (
+                        <option key={zone} value={zone} />
+                      ))}
+                    </datalist>
+                  </Setting>
+                  <Setting
+                    label={<Label htmlFor="reporting-workday-start">Working hours</Label>}
+                    hint="Scheduled messages go out only on weekdays between these."
+                  >
+                    {time("workdayStart", null, "reporting-workday-start")}
+                    <span className="text-xs text-muted-foreground">to</span>
+                    {time("workdayEnd", "Working hours end", "reporting-workday-end")}
+                  </Setting>
                 </div>
               </div>
 
-              <div className="flex items-center gap-3">
-                <Button type="submit" disabled={saving}>
+              <div>
+                <SectionLabel as="h3">What the board sends</SectionLabel>
+                <div
+                  aria-hidden
+                  className={`${MESSAGE_GRID} hidden pt-3 text-xs text-muted-foreground xl:grid`}
+                >
+                  <span>Message</span>
+                  <span className={WHEN_CELL}>When</span>
+                  <span className={TO_CELL}>Sent to</span>
+                </div>
+                <Message
+                  id="reporting-leadReminderDow"
+                  title="Reminder to the lead"
+                  about="Each lead with a late card is told which of their cards need an update."
+                  when={dayAndTime(
+                    "reporting-leadReminderDow",
+                    "Reminder to the lead",
+                    "leadReminderDow",
+                    "leadReminderTime"
+                  )}
+                >
+                  <p className="text-sm text-muted-foreground">
+                    <span className="text-xs xl:hidden">Sent to </span>
+                    The lead of each late card
+                  </p>
+                </Message>
+                <Message
+                  id="reporting-chaseDow"
+                  title="Chase list"
+                  about="The cards still missing their update, and any card with no lead."
+                  when={dayAndTime("reporting-chaseDow", "Chase list", "chaseDow", "chaseTime")}
+                >
+                  {recipients("Chase list", "chaseUserIds")}
+                </Message>
+                <Message
+                  id="reporting-escalation"
+                  title="Escalation"
+                  about="A card that keeps missing its update. One missed week is only chased."
+                  when={
+                    <>
+                      <span className="text-xs text-muted-foreground">After</span>
+                      <Input
+                        type="number"
+                        className="w-20"
+                        aria-label="Escalate after"
+                        aria-describedby="reporting-escalation-unit"
+                        min={1}
+                        max={ESCALATE_WEEKS_MAX}
+                        value={values.missedWeeksToEscalate}
+                        onChange={(e) => set("missedWeeksToEscalate", Number(e.target.value))}
+                        required
+                      />
+                      <span
+                        id="reporting-escalation-unit"
+                        className="text-xs text-muted-foreground"
+                      >
+                        missed weeks in a row
+                      </span>
+                    </>
+                  }
+                >
+                  {recipients("Escalation", "escalateUserIds")}
+                </Message>
+                <Message
+                  id="reporting-digestDow"
+                  title="Weekly digest"
+                  about="The week's updates, slipped dates and blocked cards."
+                  when={dayAndTime(
+                    "reporting-digestDow",
+                    "Weekly digest",
+                    "digestDow",
+                    "digestTime"
+                  )}
+                >
+                  {recipients("Weekly digest", "digestUserIds")}
+                </Message>
+                <Message
+                  id="reporting-alerts"
+                  title="Same-day alerts"
+                  about="A target date slips, or a card is blocked."
+                  when={
+                    <p className="text-sm text-muted-foreground">
+                      As it happens, even while reporting is off
+                    </p>
+                  }
+                >
+                  {recipients("Same-day alerts", "alertUserIds")}
+                </Message>
+                <p className="pt-1 text-xs text-muted-foreground">
+                  {people.length === 0
+                    ? "Nobody can see the project board yet, so there is nobody to add."
+                    : "Only people who can see the project board can be added."}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                <Button type="submit" disabled={saving || !unsaved}>
                   {saving ? "Saving…" : turningOn ? "Save and switch on" : "Save"}
                 </Button>
-                <p className="text-xs text-muted-foreground">Nothing changes until you save.</p>
+                <p className="text-xs text-muted-foreground">
+                  {unsaved ? "Unsaved changes. Nothing changes until you save." : "All saved."}
+                </p>
               </div>
             </form>
           </CardContent>
         </Card>
       </section>
-      <ReportingPreview saved={saved} />
+      <ReportingPreview saved={saved} unsaved={unsaved} />
     </>
   );
 }

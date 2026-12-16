@@ -406,25 +406,35 @@ describe("a colour of the workspace's own", () => {
 describe("weekly reporting", () => {
   const section = () =>
     screen.getByRole("heading", { name: "Weekly reporting" }).closest("section")!;
+  const button = (name: string) => within(section()).getByRole("button", { name });
+  /** The people one message goes to. */
+  const sentTo = (list: string) =>
+    within(section()).getByRole("group", { name: `${list}: sent to` });
+  /** Tick or untick one person in a message's "Add" menu, then close it. */
+  const pick = async (user: ReturnType<typeof userEvent.setup>, list: string, person: string) => {
+    await user.click(button(`Add people to ${list}`));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: person }));
+    await user.keyboard("{Escape}");
+  };
 
   it("is off until someone switches it on, and says when the clock will start", async () => {
     const user = userEvent.setup();
     show();
 
     expect(within(section()).getByText("Off")).toBeInTheDocument();
-    expect(within(section()).getByRole("button", { name: "Save" })).toBeInTheDocument();
+    // Nothing has changed yet, so there is nothing to save.
+    expect(button("Save")).toBeDisabled();
 
     await user.click(
       within(section()).getByRole("checkbox", { name: /Send reminders and digests/ })
     );
 
     expect(within(section()).getByText(/The clock starts when you save/)).toBeInTheDocument();
-    expect(
-      within(section()).getByRole("button", { name: "Save and switch on" })
-    ).toBeInTheDocument();
+    expect(button("Save and switch on")).toBeEnabled();
+    expect(within(section()).getByText(/Unsaved changes/)).toBeInTheDocument();
   });
 
-  it("saves the whole form, with the people ticked on each list", async () => {
+  it("saves the whole form, with the people chosen for each message", async () => {
     const user = userEvent.setup();
     const on = {
       ...reporting,
@@ -438,8 +448,8 @@ describe("weekly reporting", () => {
     await user.click(
       within(section()).getByRole("checkbox", { name: /Send reminders and digests/ })
     );
-    await user.click(within(section()).getByRole("checkbox", { name: "Raul Gomez: Chase list" }));
-    await user.click(within(section()).getByRole("button", { name: "Save and switch on" }));
+    await pick(user, "Chase list", "Raul Gomez");
+    await user.click(button("Save and switch on"));
 
     await waitFor(() => expect(toastCalls.success).toHaveBeenCalledWith("Reporting is on"));
     const values: Partial<ReportingFormState> = { ...reporting };
@@ -452,6 +462,7 @@ describe("weekly reporting", () => {
       },
     ]);
     expect(within(section()).getByText(/^On\s+since/)).toBeInTheDocument();
+    expect(button("Save")).toBeDisabled();
   });
 
   it("stays off and gives the server's reason when switching on is refused", async () => {
@@ -462,7 +473,9 @@ describe("weekly reporting", () => {
     await user.click(
       within(section()).getByRole("checkbox", { name: /Send reminders and digests/ })
     );
-    await user.click(within(section()).getByRole("button", { name: "Save and switch on" }));
+    // Said beside the field before the server has to.
+    expect(within(section()).getByLabelText("Timezone")).toBeInvalid();
+    await user.click(button("Save and switch on"));
 
     await waitFor(() =>
       expect(toastCalls.error).toHaveBeenCalledWith(
@@ -478,50 +491,62 @@ describe("weekly reporting", () => {
     for (const label of [
       "Timezone",
       "Working hours",
-      "Update due",
-      "Remind the lead",
-      "Send the chase list",
-      "Send the weekly digest",
       "Working hours end",
+      "Update due",
+      "Update due: time",
       "Grace for a new card",
+      "Reminder to the lead",
+      "Reminder to the lead: time",
+      "Chase list",
+      "Chase list: time",
       "Escalate after",
+      "Weekly digest",
+      "Weekly digest: time",
     ]) {
       expect(within(section()).getByLabelText(label)).toBeInTheDocument();
     }
-    // One box per person per list, each saying whose it is and which list.
-    for (const list of ["Chase list", "Escalation", "Same-day alerts", "Weekly digest"]) {
-      expect(within(section()).getByRole("columnheader", { name: list })).toBeInTheDocument();
-      for (const person of people) {
-        expect(
-          within(section()).getByRole("checkbox", { name: `${person.fullName}: ${list}` })
-        ).toBeInTheDocument();
-      }
+    // Each message that goes to chosen people says who, and can be given more.
+    for (const list of ["Chase list", "Escalation", "Weekly digest", "Same-day alerts"]) {
+      expect(within(sentTo(list)).getByText("Nobody yet")).toBeInTheDocument();
+      expect(button(`Add people to ${list}`)).toBeInTheDocument();
     }
   });
 
-  it("shows who is on each list without scrolling for them", () => {
+  it("shows who gets each message without opening anything", () => {
     show({ escalateUserIds: ["u-owner"], digestUserIds: ["u-owner", "u-raul"] });
 
-    const box = (name: string) => within(section()).getByRole("checkbox", { name });
-    expect(box("Mo Salah: Escalation")).toBeChecked();
-    expect(box("Mo Salah: Weekly digest")).toBeChecked();
-    expect(box("Raul Gomez: Weekly digest")).toBeChecked();
-    expect(box("Raul Gomez: Escalation")).not.toBeChecked();
-    expect(box("Mo Salah: Chase list")).not.toBeChecked();
+    const names = (list: string) =>
+      within(sentTo(list))
+        .queryAllByRole("button", { name: /^Remove / })
+        .map((chip) => chip.textContent);
+    expect(names("Escalation")).toEqual(["Mo Salah"]);
+    expect(names("Weekly digest")).toEqual(["Raul Gomez", "Mo Salah"]);
+    expect(names("Chase list")).toEqual([]);
   });
 
-  it("takes a person off a list as well as putting one on", async () => {
+  it("takes a person off a message as well as putting one on", async () => {
     const user = userEvent.setup();
     fetchJson.mockResolvedValue({ ...reporting, digestUserIds: ["u-raul"] });
     show({ digestUserIds: ["u-owner"] });
 
-    await user.click(within(section()).getByRole("checkbox", { name: "Mo Salah: Weekly digest" }));
-    await user.click(
-      within(section()).getByRole("checkbox", { name: "Raul Gomez: Weekly digest" })
-    );
-    await user.click(within(section()).getByRole("button", { name: "Save" }));
+    await user.click(button("Remove Mo Salah from Weekly digest"));
+    await pick(user, "Weekly digest", "Raul Gomez");
+    await user.click(button("Save"));
 
     await waitFor(() => expect(sent()).toHaveLength(1));
     expect((sent()[0].body as ReportingFormState).digestUserIds).toEqual(["u-raul"]);
+  });
+
+  it("shows someone who can no longer see the board, so they can be taken off", async () => {
+    const user = userEvent.setup();
+    fetchJson.mockResolvedValue({ ...reporting });
+    // The server refuses to save a list with them on it.
+    show({ chaseUserIds: ["u-left"] });
+
+    await user.click(button("Remove someone who can no longer see the board from Chase list"));
+    await user.click(button("Save"));
+
+    await waitFor(() => expect(sent()).toHaveLength(1));
+    expect((sent()[0].body as ReportingFormState).chaseUserIds).toEqual([]);
   });
 });

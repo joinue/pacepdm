@@ -8,8 +8,16 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SectionLabel } from "@/components/ui/section-label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { useHasMounted } from "@/hooks/use-has-mounted";
 import { fetchJson, errorMessage } from "@/lib/api-client";
-import { WEEKDAYS, type ReportingFormState } from "@/lib/projects";
+import type { ReportingFormState } from "@/lib/projects";
 import type { TenantRun } from "@/lib/project-notices";
 
 const KIND_LABEL: Record<string, string> = {
@@ -17,6 +25,17 @@ const KIND_LABEL: Record<string, string> = {
   CHASE: "Chase list",
   ESCALATION: "Escalation",
   DIGEST: "Weekly digest",
+};
+
+/** The moments that can be asked about: now, each scheduled one, or any other. */
+type Moment = "now" | "reminder" | "chase" | "digest" | "other";
+
+const MOMENT_LABEL: Record<Moment, string> = {
+  now: "Right now",
+  reminder: "When leads are reminded",
+  chase: "When the chase list goes out",
+  digest: "When the weekly digest goes out",
+  other: "Another day and time…",
 };
 
 /** The next date, from today on, that falls on `dow` (0 = Sunday), as YYYY-MM-DD. */
@@ -27,37 +46,81 @@ export function nextDateOn(dow: number, today: Date): string {
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** "Mon, Dec 21, 9:00 AM" for a day and a time on the workspace's clock, as the reader writes dates. */
+function momentText(date: string, time: string): string {
+  const [year, month, day] = date.split("-").map(Number);
+  const [hour, minute] = time.split(":").map(Number);
+  return new Date(year, month - 1, day, hour, minute).toLocaleString(undefined, {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+}
+
 /**
  * "What would go out?" — a dry run of the reminder job for this workspace,
  * before anyone is emailed.
  *
  * It runs against the saved settings (the form above says nothing changes
- * until you save, and that holds here too), and it works with reporting off:
- * the run is shown as if reporting were switched on at that moment. That is
- * the point of it. Pick one of the scheduled moments, or any day and time on
- * the workspace's clock, and read who would get what. Nothing is sent and
- * nothing is marked as sent.
+ * until you save, and that holds here too; with changes waiting it says so),
+ * and it works with reporting off: the run is shown as if reporting were
+ * switched on at that moment. That is the point of it.
+ *
+ * One question, "what would be sent, and when?", answered by one list and
+ * one button. The moments used to be a row of buttons named after the
+ * messages ("Remind the lead"), which read as buttons that send them.
  */
-export function ReportingPreview({ saved }: { saved: ReportingFormState }) {
+export function ReportingPreview({
+  saved,
+  unsaved = false,
+}: {
+  saved: ReportingFormState;
+  /** The form above holds changes that are not saved, so not previewed. */
+  unsaved?: boolean;
+}) {
+  const [moment, setMoment] = useState<Moment>("reminder");
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ asked: string; run: TenantRun } | null>(null);
+  // "Today" is the browser's, so the dates are worked out after mount.
+  const mounted = useHasMounted();
 
-  const presets = [
-    { label: "Remind the lead", dow: saved.leadReminderDow, time: saved.leadReminderTime },
-    { label: "Chase list", dow: saved.chaseDow, time: saved.chaseTime },
-    { label: "Weekly digest", dow: saved.digestDow, time: saved.digestTime },
-  ];
+  const scheduled: Partial<Record<Moment, { dow: number; time: string }>> = {
+    reminder: { dow: saved.leadReminderDow, time: saved.leadReminderTime },
+    chase: { dow: saved.chaseDow, time: saved.chaseTime },
+    digest: { dow: saved.digestDow, time: saved.digestTime },
+  };
 
-  async function preview(at: { date: string; time: string } | null, asked: string) {
+  /** The day and time a choice stands for. Null for now, or for one not filled in yet. */
+  const at = (choice: Moment): { date: string; time: string } | null => {
+    const slot = scheduled[choice];
+    if (slot) return { date: nextDateOn(slot.dow, new Date()), time: slot.time };
+    return choice === "other" && date && time ? { date, time } : null;
+  };
+
+  const optionText = (choice: Moment) => {
+    const when = mounted && scheduled[choice] ? at(choice) : null;
+    return when
+      ? `${MOMENT_LABEL[choice]} · ${momentText(when.date, when.time)}`
+      : MOMENT_LABEL[choice];
+  };
+
+  const ready = moment !== "other" || Boolean(date && time);
+
+  async function preview(event: React.FormEvent) {
+    event.preventDefault();
+    if (!ready) return;
+    const when = at(moment);
     setLoading(true);
     setError(null);
     try {
-      const query = at ? `?${new URLSearchParams(at).toString()}` : "";
+      const query = when ? `?${new URLSearchParams(when).toString()}` : "";
       const run = await fetchJson<TenantRun>(`/api/project-settings/preview${query}`);
-      setResult({ asked, run });
+      setResult({ asked: when ? momentText(when.date, when.time) : "Right now", run });
     } catch (err) {
       setResult(null);
       setError(errorMessage(err));
@@ -73,89 +136,72 @@ export function ReportingPreview({ saved }: { saved: ReportingFormState }) {
     <section className="space-y-3">
       <SectionLabel>Preview</SectionLabel>
       <p className="text-sm text-muted-foreground">
-        See what the board would send at a given moment, and to whom, without sending anything.
-        Works with reporting off, so the lists can be checked before switching it on. Uses the saved
-        settings{saved.timezone ? `, on ${saved.timezone} time` : ""}.
+        A dry run: see who would get what, without sending anything. It works while reporting is
+        off, so the people can be checked before switching it on.
       </p>
 
       <Card>
         <CardContent className="space-y-4">
-          <div className="flex flex-wrap items-end gap-2">
-            {presets.map((preset) => {
-              const day = nextDateOn(preset.dow, new Date());
-              const asked = `${WEEKDAYS[preset.dow]} ${day} at ${preset.time}`;
-              return (
-                <Button
-                  key={preset.label}
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={loading}
-                  onClick={() => void preview({ date: day, time: preset.time }, asked)}
-                  title={asked}
-                >
-                  {preset.label}
-                </Button>
-              );
-            })}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={loading}
-              onClick={() => void preview(null, "right now")}
-            >
-              Right now
-            </Button>
-          </div>
-
-          <form
-            className="flex flex-wrap items-end gap-2"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (date && time) void preview({ date, time }, `${date} at ${time}`);
-            }}
-          >
-            <div className="space-y-1.5">
-              <Label htmlFor="preview-date">Another day</Label>
-              <Input
-                id="preview-date"
-                type="date"
-                className="w-44"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-              />
+          <form className="flex flex-wrap items-end gap-x-3 gap-y-2" onSubmit={preview}>
+            <div className="flex max-w-full flex-col gap-1.5">
+              <Label id="preview-moment">Show what would be sent</Label>
+              <Select value={moment} onValueChange={(next) => next && setMoment(next as Moment)}>
+                <SelectTrigger className="max-w-full" aria-labelledby="preview-moment">
+                  <SelectValue>{(value) => optionText(value as Moment)}</SelectValue>
+                </SelectTrigger>
+                <SelectContent alignItemWithTrigger={false} align="start">
+                  {(Object.keys(MOMENT_LABEL) as Moment[]).map((choice) => (
+                    <SelectItem key={choice} value={choice}>
+                      {optionText(choice)}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="preview-time">At</Label>
-              <Input
-                id="preview-time"
-                type="time"
-                className="w-36"
-                value={time}
-                onChange={(e) => setTime(e.target.value)}
-              />
-            </div>
-            <Button type="submit" size="sm" disabled={loading || !date || !time}>
+            {moment === "other" && (
+              <>
+                <Input
+                  type="date"
+                  className="w-44"
+                  aria-label="Day"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                />
+                <Input
+                  type="time"
+                  className="w-36"
+                  aria-label="Time"
+                  value={time}
+                  onChange={(e) => setTime(e.target.value)}
+                />
+              </>
+            )}
+            <Button type="submit" variant="outline" disabled={loading || !ready}>
               {loading ? "Checking…" : "Preview"}
             </Button>
           </form>
+          <p className="text-xs text-muted-foreground">
+            {unsaved
+              ? "The changes above are not saved yet, so they are not in the preview. "
+              : "Uses the saved settings. "}
+            {saved.timezone ? `Times are on ${saved.timezone} time.` : ""}
+          </p>
 
           {error && <p className="text-sm text-destructive">{error}</p>}
 
           {result && run && (
             <div className="space-y-3">
-              <p className="text-sm font-medium">At {result.asked}:</p>
+              <p className="text-sm font-medium">{result.asked}</p>
               {run.note && <p className="text-xs text-muted-foreground">{run.note}</p>}
               {!run.insideWorkHours ? (
                 <EmptyState
                   title="Outside working hours"
-                  description="Nothing scheduled goes out then. Try one of the scheduled moments above."
+                  description="Nothing scheduled goes out then. Try one of the scheduled moments."
                 />
               ) : wouldSend.length === 0 ? (
                 <EmptyState
                   title="Nothing would be sent"
-                  description="Every live card is up to date for that moment, or no list has anyone on it."
+                  description="Every live card is up to date for that moment, or nobody has been chosen to get the message."
                 />
               ) : (
                 <ul className="space-y-2">

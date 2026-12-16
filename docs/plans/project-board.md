@@ -528,9 +528,12 @@ of them, not the lists.
   compact reorderable list (rename, colour, exit criteria, archive: one line
   a row unless it has exit criteria, which wrap and are never cut short), and
   below them the reporting settings form: the
-  switch, timezone, working hours, the four weekly slots, grace, the
-  escalation threshold, and who is told: one table, a row per person and a
-  column per list, so nobody on a list is out of sight.
+  switch; the deadline, grace, timezone and working hours; then one row per
+  message the board sends (what it is, when it goes, who gets it). Everyone
+  chosen for a message is shown by name, so nobody on a list is out of sight,
+  and someone who has since lost the board is still shown so they can be
+  taken off (the server refuses the save while they are on a list). The
+  preview under it is one list of moments and one button.
 - **Toolbar** (`DataToolbar`, after launch): search, "My projects", stage,
   health, built / sourced, "show archived".
 - **Profile page** (after launch): "Pause my board reminders until [date],
