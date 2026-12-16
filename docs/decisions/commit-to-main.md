@@ -32,6 +32,10 @@ gets to `main` safely.
    `npm run check`, tests included, even for a commit that is only SQL or docs:
    some tests read migration files and plans. A green gate in the shared folder
    does not prove `HEAD` is green, because others' uncommitted edits are in it.
+   Run it once, just before pushing; while working, run only the test files you
+   touched. `npm run check` and `npm test` hold a machine-wide lock
+   (`scripts/gate-lock.mjs`), so a second run waits for the first instead of
+   running beside it and slowing every session down.
 4. **Fetch right before pushing.** If `origin/main` moved, rebase and re-run
    the gate. Migration numbers and plan metric blocks collide most often:
    check `git ls-tree origin/main supabase/migrations/` before committing a
@@ -41,6 +45,12 @@ gets to `main` safely.
 6. **Push in the same turn you commit.** An unpushed commit in the shared
    folder can vanish when another session resets it. A few minutes after
    pushing, confirm with `git merge-base --is-ancestor <sha> origin/main`.
+
+## Installing packages
+
+Run `npm install` or `npm ci` in the shared folder only when no other install
+is running there. Three at once on 2026-12-16 left it missing packages and
+broke the dev server.
 
 ## Removing a scratch worktree
 
