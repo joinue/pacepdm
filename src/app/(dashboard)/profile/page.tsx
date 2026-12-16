@@ -22,6 +22,7 @@ import {
   type EmailPrefs,
 } from "@/lib/notification-types";
 import { AvatarCard } from "./components/avatar-card";
+import { ReminderPauseCard } from "./components/reminder-pause-card";
 
 // One checkbox per notification type, in the order the shared list gives
 // them, with the label and hint the type declares for itself. This page
@@ -159,6 +160,8 @@ export default function ProfilePage() {
           )}
         </CardContent>
       </Card>
+
+      <ReminderPauseCard />
 
       <Card>
         <CardHeader>

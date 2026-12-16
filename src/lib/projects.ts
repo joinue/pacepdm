@@ -222,6 +222,13 @@ export const WEEKDAYS = [
 /** The most days a new card can be given before its first deadline counts. */
 export const GRACE_DAYS_MAX = 14;
 
+/**
+ * How far ahead a person may pause their own lead reminders (section 5.5 of
+ * the project board plan). Someone away for longer should hand their cards
+ * to a new lead.
+ */
+export const REMINDER_PAUSE_DAYS_MAX = 60;
+
 /** The most missed deadlines in a row a workspace can wait for before escalating. */
 export const ESCALATE_WEEKS_MAX = 8;
 

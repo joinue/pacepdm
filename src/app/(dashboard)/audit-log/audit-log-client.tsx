@@ -108,6 +108,8 @@ const actionLabels: Record<string, string> = {
   "project.members": "Project Contributors",
   "project.update": "Project Weekly Update",
   "project.update_edit": "Project Weekly Update Edit",
+  "project.reminders_pause": "Project Reminders Paused",
+  "project.reminders_resume": "Project Reminders Resumed",
   "projectline.add": "Product Line Added",
   "projectline.edit": "Product Line Edit",
   "projectline.archive": "Product Line Archived",

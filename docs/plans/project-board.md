@@ -760,11 +760,13 @@ doesn't know about leave or travel, and no admin manages it for them.
   permanent opt-out of every board email, and their missed weeks still count.
   Say so next to the checkbox.
 
-**What is built.** The reminder job already honours the pause: it reads
-`remindersPausedUntil` and `remindersCoverId` and follows every rule above.
-What is not built is the way to set them, the profile form and
-`/api/profile/reminders`. **Until that ships**, a lead who will be away hands
-their cards to a cover by making the cover the lead.
+**What is built.** All of it but the card's mark. The reminder job honours
+`remindersPausedUntil` and `remindersCoverId` and follows every rule above,
+and since 16 Dec each person sets them on their profile page ("Project Board
+Reminders", shown to anyone with `project.view`) through
+`/api/profile/reminders`, which enforces the date window on the workspace's
+clock, the cover rule and the audit row. **Not built:** the card itself does
+not yet show that its lead's reminders are paused; the chase digest does.
 
 ### 5.6 Dry run, and switching reporting on
 
@@ -918,7 +920,8 @@ Each ships when ready. None of them blocks the reporting rule.
 - [x] "Correct this update" on your own update, before its deadline: a
       "Correct" button on the update in the drawer, offered where the card's
       GET marks it `correctable` (the PATCH route's own rule) (2026-12-15)
-- [ ] Reminder pause on the profile page (5.5)
+- [x] Reminder pause on the profile page (5.5), with `/api/profile/reminders`
+      (2026-12-16). The card's "reminders paused" mark is still to do
 - [ ] Attachments
 - [ ] Toolbar filters
 
@@ -952,7 +955,8 @@ Each ships when ready. None of them blocks the reporting rule.
 - Reporting switched on from the settings page, which stamps
   `reportingSince`.
 - The how-to session happens before Wed 6 Jan.
-- Anas's cards have Raul as lead for January, unless the pause has shipped.
+- Anas pauses their own reminders on their profile page and names Raul as cover
+  (the pause shipped 16 Dec), rather than Raul being made the lead.
 - **Li has no account** (1.10).
 
 ### Phase 2

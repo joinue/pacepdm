@@ -441,8 +441,14 @@ export async function overdueProjectIds(
  * page. Naming someone on a card emails them about it, so the routes refuse
  * anyone not on this list rather than send a person the name of a project
  * they are not allowed to open.
+ *
+ * Pass another permission to ask a narrower question: a reminder cover must
+ * hold `project.edit`, because they keep the cards current.
  */
-export async function eligiblePeople(db: ScopedDb): Promise<Person[]> {
+export async function eligiblePeople(
+  db: ScopedDb,
+  permission: string = PERMISSIONS.PROJECT_VIEW
+): Promise<Person[]> {
   const [users, roles] = await Promise.all([
     db.from("tenant_users").select("id, fullName, roleId").eq("isActive", true),
     db.from("roles").select("id, permissions"),
@@ -453,7 +459,7 @@ export async function eligiblePeople(db: ScopedDb): Promise<Person[]> {
   const canSee = new Set<string>();
   for (const role of (roles.data ?? []) as Array<{ id: string; permissions: unknown }>) {
     const held = Array.isArray(role.permissions) ? (role.permissions as string[]) : [];
-    if (hasPermission(held, PERMISSIONS.PROJECT_VIEW)) canSee.add(role.id);
+    if (hasPermission(held, permission)) canSee.add(role.id);
   }
 
   return ((users.data ?? []) as Array<{ id: string; fullName: string | null; roleId: string }>)
