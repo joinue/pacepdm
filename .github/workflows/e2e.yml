@@ -25,11 +25,21 @@ name: E2E
 #
 # This repository is public, so the job uploads no screenshots or traces. The
 # log is the record.
+#
+# `ubuntu-latest` moves to a new Ubuntu release every two years, and a
+# Playwright older than that release cannot install a browser on it: 1.59 failed
+# at "Install the browser" the day this first ran, on Ubuntu 26.04. If that step
+# fails after such a move, upgrade @playwright/test.
 
 on:
   schedule:
     - cron: "23 8 * * *"
   workflow_dispatch:
+  # A change to this file runs it, so a change to how the suite runs is tested
+  # by the push that makes it.
+  push:
+    branches: [main]
+    paths: [.github/workflows/e2e.yml]
 
 concurrency:
   group: e2e
@@ -84,9 +94,17 @@ jobs:
         if: steps.configured.outputs.ready == 'true'
         run: npm ci
 
+      # Reading a job's log needs a GitHub login, and a failed install leaves
+      # nothing else behind. Repeat its last lines as an annotation on the run.
       - name: Install the browser
         if: steps.configured.outputs.ready == 'true'
-        run: npx playwright install --with-deps chromium
+        run: |
+          if ! npx playwright install --with-deps chromium > install.log 2>&1; then
+            cat install.log
+            echo "::error title=Browser install failed::$(tail -n 8 install.log | tr '\r\n' '  ')"
+            exit 1
+          fi
+          tail -n 4 install.log
 
       - name: Run the journeys
         if: steps.configured.outputs.ready == 'true'
