@@ -4,6 +4,7 @@ import { logAudit } from "@/lib/audit";
 import { z, nonEmptyString, formatZodError } from "@/lib/validation";
 import { SECTION_SETTING_KEYS } from "@/lib/workspace-sections";
 import { LEAD_TIME_OPTIONS_KEY } from "@/lib/lead-times";
+import { MAX_UPLOAD_SIZE_MB_CEILING, parseExtensions } from "@/lib/upload-limits";
 
 /**
  * Settings another page owns and writes through its own route. This page does
@@ -13,9 +14,13 @@ import { LEAD_TIME_OPTIONS_KEY } from "@/lib/lead-times";
 const KEPT_KEYS = [LEAD_TIME_OPTIONS_KEY] as const;
 
 const SETTINGS_KEYS = [
+  // Checked before every upload and new version (lib/upload-limits.ts).
+  // Either may be absent: no limit beyond the platform's 5 GB, every type.
+  // "requireCheckoutComment" and "autoReleasePrefix" were here, shown and
+  // saved, and nothing read them: check-out takes no comment and releases are
+  // not numbered. Both are gone rather than left to mislead.
   "maxUploadSizeMb",
   "allowedExtensions",
-  "requireCheckoutComment",
   // The two the email sender reads (src/lib/email/send.ts). `emailReplyTo`
   // was read there but never allow-listed here, and a save replaces the
   // whole settings object — so a value set any other way was wiped on the
@@ -23,7 +28,6 @@ const SETTINGS_KEYS = [
   // shown, saved, and read by nothing; every email goes out immediately.
   "emailNotifications",
   "emailReplyTo",
-  "autoReleasePrefix",
   "partNumberMode",
   "partNumberPrefix",
   "partNumberPadding",
@@ -57,6 +61,21 @@ const EmailSettingsSchema = z.object({
   emailReplyTo: z.string().trim().email().or(z.literal("")).optional(),
 });
 
+// An empty size box is "no limit", stored as nothing rather than 0.
+const UploadSettingsSchema = z.object({
+  maxUploadSizeMb: z
+    .number()
+    .int("Maximum upload size must be a whole number of MB")
+    .min(1, "Maximum upload size must be at least 1 MB")
+    .max(
+      MAX_UPLOAD_SIZE_MB_CEILING,
+      `Maximum upload size can be at most ${MAX_UPLOAD_SIZE_MB_CEILING} MB`
+    )
+    .nullable()
+    .optional(),
+  allowedExtensions: z.string().max(1000).optional(),
+});
+
 export const GET = withTenant({}, async ({ db }) => {
   // `tenants` is scoped by its own primary key, so this reads the caller's
   // tenant and no other.
@@ -82,6 +101,16 @@ export const PUT = withTenant(
       const email = EmailSettingsSchema.safeParse(sanitized);
       if (!email.success) {
         throw badRequest("Check the email settings", formatZodError(email.error));
+      }
+      const upload = UploadSettingsSchema.safeParse(sanitized);
+      if (!upload.success) {
+        throw badRequest("Check the file settings", formatZodError(upload.error));
+      }
+      if (upload.data.maxUploadSizeMb == null) delete sanitized.maxUploadSizeMb;
+      if (upload.data.allowedExtensions !== undefined) {
+        const list = parseExtensions(upload.data.allowedExtensions);
+        if (list.length > 0) sanitized.allowedExtensions = list.join(", ");
+        else delete sanitized.allowedExtensions;
       }
       // An empty reply-to is "none"; keep the row clean rather than storing "".
       if (email.data.emailReplyTo === "") delete sanitized.emailReplyTo;

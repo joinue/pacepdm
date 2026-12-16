@@ -89,7 +89,11 @@ export function storageUploadError(status: number, responseText: string, file: F
   }
   if (status === 413 || /maximum allowed size|too large/i.test(message)) {
     return new ApiError(
-      `"${file.name}" (${formatBytes(file.size)}) is larger than the workspace's storage upload limit. An admin can raise it in the Supabase Storage settings.`,
+      // Storage's own cap is PACE's to raise, not the workspace's: the
+      // message used to send admins to "the Supabase Storage settings", a
+      // page only PACE can open. A workspace's own limit is refused earlier,
+      // by name, before any bytes move (lib/upload-limits.ts).
+      `"${file.name}" (${formatBytes(file.size)}) is larger than PACE can store right now, so nothing was uploaded. Write to us from the help center and we will raise the limit.`,
       413
     );
   }

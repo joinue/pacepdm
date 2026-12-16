@@ -24,6 +24,11 @@ export function HelpArticleLink({
   return (
     <Link
       href={`/help/${article}${section ? `#${section}` : ""}`}
+      // In the app a click opens the help panel, so the page is never
+      // navigated to. A prefetch went to app.pacepdm.com/help/..., was
+      // redirected to pacepdm.com, and the browser blocked the cross-site
+      // redirect: a console error on every screen with a help link.
+      prefetch={false}
       className={cn("font-medium text-primary hover:underline", className)}
     >
       {children}

@@ -74,6 +74,32 @@ describe("PUT /api/settings", () => {
   });
 });
 
+describe("upload limits", () => {
+  it("stores a size and a cleaned-up list of extensions", async () => {
+    const res = await put({ maxUploadSizeMb: 250, allowedExtensions: "STEP, .pdf;  .step" });
+    expect(res.status).toBe(200);
+    expect(saved()).toMatchObject({ maxUploadSizeMb: 250, allowedExtensions: ".step, .pdf" });
+  });
+
+  it("stores nothing for an empty size box or an empty list", async () => {
+    await put({ maxUploadSizeMb: null, allowedExtensions: " " });
+    expect(saved()).not.toHaveProperty("maxUploadSizeMb");
+    expect(saved()).not.toHaveProperty("allowedExtensions");
+  });
+
+  it("refuses a size of zero, a fraction, or one past the platform's 5 GB", async () => {
+    for (const bad of [0, 1.5, 5121, "100"]) {
+      const res = await put({ maxUploadSizeMb: bad });
+      expect(res.status, String(bad)).toBe(400);
+    }
+  });
+
+  it("drops the two settings nothing read", async () => {
+    await put({ requireCheckoutComment: true, autoReleasePrefix: "REL-" });
+    expect(saved()).toEqual({});
+  });
+});
+
 describe("settings another page owns", () => {
   it("keeps the workspace's lead-time options across a save from this page", async () => {
     state.fake.tables.tenants[0].settings = {

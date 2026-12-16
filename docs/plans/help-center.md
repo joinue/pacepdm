@@ -138,16 +138,27 @@ Found while writing, fixed 16 Dec: the shortcuts list now names Ctrl+Enter
 in search, and an ECO with an open approval request no longer offers status
 buttons the server refuses.
 
-Found while writing the remaining topics, **not yet acted on** (product
-issues, not help issues):
+Found while writing the remaining topics. **Fixed 16 Dec:**
 
-- Four Admin Settings are saved and read by nothing: "Maximum Upload Size
-  (MB)", "Allowed File Extensions", "Require checkout comment" and "Release
-  Number Prefix". An admin changes them and nothing happens. The articles
-  leave them out.
-- The storage-limit upload error tells people an admin can raise the limit
-  "in the Supabase Storage settings". That is our infrastructure, not a
-  customer's setting.
+- Four Admin Settings were saved and read by nothing. "Maximum Upload Size
+  (MB)" and "Allowed File Extensions" are now enforced before every upload
+  and new version (`src/lib/upload-limits.ts`, checked in the two upload
+  grants); blank means no limit, and the size box no longer defaults to a
+  100 MB cap nobody chose. "Require checkout comment" (check-out takes no
+  comment) and "Release Number Prefix" (releases are not numbered) are gone.
+  No live workspace had stored any of the four.
+- The storage-limit upload error sent admins to "the Supabase Storage
+  settings". It now says PACE cannot store the file and to write to us.
+- The SSO page now shows the Entity ID and ACS URL an identity provider
+  needs (`src/lib/saml-service-provider.ts`). **SAML 2.0 is switched off on
+  the Supabase project** (its metadata endpoint answers
+  `saml_provider_disabled`), so SSO cannot work in production until the
+  owner turns it on in Supabase: Authentication, Providers, SAML 2.0.
+- Help links no longer prefetch: on `app.` the prefetch was redirected to the
+  apex and the browser logged a CORS error on every screen with one.
+
+**Not yet acted on:**
+
 - Some UI strings use em dashes, so the articles describe rather than quote
   them: "Checked — clear the flag" (lead times), "Step 1 — Verify DNS" and
   "Verified — awaiting IdP metadata" (SSO), "PRELIMINARY — NOT FOR

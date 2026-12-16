@@ -89,6 +89,22 @@ beforeEach(() => {
 });
 
 describe("preparing an upload", () => {
+  it("refuses a type or a size the workspace does not accept, before any bytes move", async () => {
+    state.fake.tables.tenants = [
+      { id: TENANT, settings: { maxUploadSizeMb: 100, allowedExtensions: ".step, .pdf" } },
+    ];
+    const wrongType = await prepareUpload("bracket.SLDPRT", 1024);
+    expect(wrongType.res.status).toBe(400);
+    expect(wrongType.body.error).toMatch(/accepts only \.step, \.pdf files/);
+
+    const tooBig = await prepareUpload("bracket.step", 150 * 1024 * 1024);
+    expect(tooBig.res.status).toBe(400);
+    expect(tooBig.body.error).toMatch(/larger than 100 MB/);
+
+    const fine = await prepareUpload("bracket.step", 50 * 1024 * 1024);
+    expect(fine.res.status).toBe(200);
+  });
+
   it("returns a storage URL and a grant, and never puts the name in the storage key", async () => {
     const { res, body } = await prepareUpload("Ø10 bracket [A].SLDPRT");
 

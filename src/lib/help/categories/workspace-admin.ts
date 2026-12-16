@@ -247,6 +247,7 @@ export const workspaceAdmin: HelpCategory = {
             'Choose the "Default role for new users", then click "Add domain".',
             'The domain\'s card shows a TXT record with a "Host" and a "Value". Add it at your DNS provider.',
             'Once the record has spread, usually a few minutes, click "Verify DNS".',
+            'In your identity provider, create a SAML app and give it the "Entity ID" and "ACS URL" shown in Step 2 on the domain\'s card, each with a copy button. Some providers call them the Audience URI and the Reply URL.',
             'Export the SAML metadata from your identity provider. Paste its address into "Metadata URL", or paste the XML itself into "Metadata XML".',
             'Click "Activate SSO". The domain shows "Active".',
           ],
@@ -357,6 +358,11 @@ export const workspaceAdmin: HelpCategory = {
         {
           type: "p",
           text: '"Company Name" is the name shown across the app. Use "Upload logo" for a PNG, JPEG, WebP or GIF of up to 10 MB, shown beside the name for everyone. "Workspace ID" is fixed when the workspace is created.',
+        },
+        { type: "h2", text: "File uploads" },
+        {
+          type: "p",
+          text: 'Under "File Management", "Maximum Upload Size (MB)" is the largest file anyone can upload or check in, and "Allowed File Extensions" is a comma-separated list of the only types accepted, such as ".step, .pdf, .dwg". Both are checked before any bytes are sent, for new files and new versions alike, and the refusal names the limit. Leave either blank for no limit: every type, up to PACE\'s own 5 GB.',
         },
         { type: "h2", text: "Revisions" },
         {

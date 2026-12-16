@@ -29,18 +29,18 @@ import {
 import { useRouter } from "next/navigation";
 import { SECTION_IDS, WORKSPACE_SECTIONS, enabledSections } from "@/lib/workspace-sections";
 import { toast } from "sonner";
+import { MAX_UPLOAD_SIZE_MB_CEILING } from "@/lib/upload-limits";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { WorkspaceLogoField } from "./workspace-logo-field";
 
 export interface TenantSettings {
-  maxUploadSizeMb: number;
+  /** MB; null is no limit beyond the platform's 5 GB. */
+  maxUploadSizeMb: number | null;
   allowedExtensions: string;
-  requireCheckoutComment: boolean;
   emailNotifications: boolean;
   /** Where a reply to a notification email lands. Empty means no Reply-To. */
   emailReplyTo: string;
-  autoReleasePrefix: string;
   partNumberMode: "AUTO" | "MANUAL";
   partNumberPrefix: string;
   partNumberPadding: number;
@@ -55,12 +55,12 @@ export interface TenantSettings {
 }
 
 const DEFAULT_SETTINGS: TenantSettings = {
-  maxUploadSizeMb: 100,
+  // No limit until an admin sets one. This was 100, so any save stored a
+  // 100 MB cap nobody chose.
+  maxUploadSizeMb: null,
   allowedExtensions: "",
-  requireCheckoutComment: false,
   emailNotifications: true,
   emailReplyTo: "",
-  autoReleasePrefix: "REL-",
   partNumberMode: "AUTO",
   partNumberPrefix: "PRT-",
   partNumberPadding: 5,
@@ -165,12 +165,17 @@ export function SettingsClient({
                 id="maxUpload"
                 type="number"
                 min={1}
-                max={2048}
-                value={settings.maxUploadSizeMb}
-                onChange={(e) => updateSetting("maxUploadSizeMb", parseInt(e.target.value) || 100)}
+                max={MAX_UPLOAD_SIZE_MB_CEILING}
+                placeholder="No limit"
+                value={settings.maxUploadSizeMb ?? ""}
+                onChange={(e) => {
+                  const mb = parseInt(e.target.value, 10);
+                  updateSetting("maxUploadSizeMb", Number.isFinite(mb) && mb > 0 ? mb : null);
+                }}
               />
               <p className="text-xs text-muted-foreground">
-                Individual file size limit. Max 2048 MB.
+                The largest file anyone can upload or check in. Leave blank for no limit beyond
+                PACE&apos;s own 5 GB.
               </p>
             </div>
             <Separator />
@@ -183,23 +188,10 @@ export function SettingsClient({
                 placeholder=".step, .stp, .iges, .pdf, .dwg, .dxf"
               />
               <p className="text-xs text-muted-foreground">
-                Comma-separated list. Leave blank to allow all file types.
+                Comma-separated list. Uploads and new versions of any other type are refused. Leave
+                blank to allow every type.
               </p>
             </div>
-            <Separator />
-            <label className="flex items-start gap-3 cursor-pointer">
-              <Checkbox
-                checked={settings.requireCheckoutComment}
-                onCheckedChange={(v) => updateSetting("requireCheckoutComment", !!v)}
-                className="mt-0.5"
-              />
-              <div>
-                <p className="text-sm font-medium">Require checkout comment</p>
-                <p className="text-xs text-muted-foreground">
-                  Users must provide a reason when checking out a file
-                </p>
-              </div>
-            </label>
           </CardContent>
         </Card>
 
@@ -221,19 +213,6 @@ export function SettingsClient({
               Revisions continue in the scheme they start in: A, B, C; 1, 2, 3; or R1, R2. To use
               numbers, give a file or part its starting revision when you create it.
             </p>
-            <Separator />
-            <div className="space-y-2">
-              <Label htmlFor="releasePrefix">Release Number Prefix</Label>
-              <Input
-                id="releasePrefix"
-                value={settings.autoReleasePrefix}
-                onChange={(e) => updateSetting("autoReleasePrefix", e.target.value)}
-                placeholder="REL-"
-              />
-              <p className="text-xs text-muted-foreground">
-                Prepended to auto-generated release numbers (e.g., REL-001)
-              </p>
-            </div>
           </CardContent>
         </Card>
 

@@ -4,6 +4,7 @@ import { loadFile } from "@/lib/folder-access-guards";
 import type { TenantUser } from "@/lib/api-route";
 import type { ScopedDb } from "@/lib/tenant-db";
 import { revisionForNewVersion } from "@/lib/file-revision";
+import { uploadLimitProblem } from "@/lib/upload-limits";
 import { z } from "@/lib/validation";
 import {
   MAX_UPLOAD_BYTES,
@@ -12,6 +13,7 @@ import {
   createUploadTarget,
   discardUploadedObject,
   fileNameProblem,
+  loadUploadLimits,
   scheduleThumbnail,
   vaultObjectKey,
   type UploadGrant,
@@ -45,6 +47,8 @@ export async function prepareVersionUpload({
 }): Promise<UploadTarget> {
   const nameProblem = fileNameProblem(body.fileName);
   if (nameProblem) throw badRequest(nameProblem);
+  const limitProblem = uploadLimitProblem(await loadUploadLimits(db), body);
+  if (limitProblem) throw badRequest(limitProblem);
 
   const file = await loadFile(db, tenantUser, fileId, "edit");
   await assertCanAddVersion(file, { id: tenantUser.id, permissions }, purpose);

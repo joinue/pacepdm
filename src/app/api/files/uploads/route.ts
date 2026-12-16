@@ -2,11 +2,13 @@ import { randomUUID } from "node:crypto";
 import { withTenant, badRequest, conflict, forbidden, notFound } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { canEditFolder, canViewFolder, getFolderAccessScope } from "@/lib/folder-access";
+import { uploadLimitProblem } from "@/lib/upload-limits";
 import { z, nonEmptyString } from "@/lib/validation";
 import {
   MAX_UPLOAD_BYTES,
   createUploadTarget,
   fileNameProblem,
+  loadUploadLimits,
   vaultObjectKey,
 } from "@/lib/vault-uploads";
 
@@ -30,6 +32,8 @@ export const POST = withTenant(
   async ({ db, tenantUser, body }) => {
     const nameProblem = fileNameProblem(body.fileName);
     if (nameProblem) throw badRequest(nameProblem);
+    const limitProblem = uploadLimitProblem(await loadUploadLimits(db), body);
+    if (limitProblem) throw badRequest(limitProblem);
 
     const { data: folder } = await db
       .from("folders")

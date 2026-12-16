@@ -99,7 +99,9 @@ export const troubleshooting: HelpCategory = {
           type: "list",
           items: [
             "A file can be up to 5 GB.",
-            '"... is larger than the workspace\'s storage upload limit": the storage behind your workspace has a lower limit than 5 GB. Ask an admin to raise it, or upload a smaller file.',
+            '"... is larger than N MB, the largest file this workspace accepts": your workspace sets its own limit. Upload a smaller file, or ask an admin to raise "Maximum Upload Size (MB)". See [Workspace settings](/help/workspace-admin/workspace-settings#file-uploads).',
+            '"This workspace accepts only ... files": your workspace allows only the types it lists. Upload one of those, or ask an admin to change "Allowed File Extensions".',
+            '"... is larger than PACE can store right now": nothing was uploaded. Write to us from the [help center](/help) and we will raise the limit.',
             '"The upload was interrupted. Check your connection and try again.": the connection dropped. Upload it again.',
             '"This upload expired. Upload the file again." and "The file has not finished uploading. Upload it again.": start the upload again from the dialog.',
           ],

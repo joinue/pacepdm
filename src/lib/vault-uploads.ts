@@ -41,6 +41,8 @@ import { runAfterResponse } from "@/lib/notifications";
 import { fileChangeRefusal } from "@/lib/eco-content-lock";
 import { extractThumbnail } from "@/lib/thumbnail";
 import { thumbnailSourceFor } from "@/lib/file-preview";
+import { uploadLimitsFrom, type UploadLimits } from "@/lib/upload-limits";
+import type { ScopedDb } from "@/lib/tenant-db";
 
 export const VAULT_BUCKET = "vault";
 
@@ -417,4 +419,14 @@ export async function generateFileThumbnail(db: SupabaseClient, job: ThumbnailJo
     console.warn(`[thumbnail] extraction failed for ${job.fileId}:`, err);
     await stamp();
   }
+}
+
+/**
+ * The caller's workspace upload limits (lib/upload-limits.ts). `tenants` is
+ * scoped by its own key, so this reads the caller's.
+ */
+export async function loadUploadLimits(db: ScopedDb): Promise<UploadLimits> {
+  const { data, error } = await db.from("tenants").select("settings").maybeSingle();
+  if (error) throw new Error(`Could not read the workspace's upload limits: ${error.message}`);
+  return uploadLimitsFrom((data?.settings as Record<string, unknown> | null) ?? null);
 }

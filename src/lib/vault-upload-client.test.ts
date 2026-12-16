@@ -25,7 +25,7 @@ describe("storageUploadError", () => {
       }),
       file
     );
-    expect(err.message).toMatch(/larger than the workspace's storage upload limit/);
+    expect(err.message).toMatch(/larger than PACE can store right now, so nothing was uploaded/);
     expect(err.message).toContain("Housing.SLDASM");
   });
 

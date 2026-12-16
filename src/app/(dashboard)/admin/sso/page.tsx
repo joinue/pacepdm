@@ -29,6 +29,8 @@ import {
 import { toast } from "sonner";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { useFetch } from "@/hooks/use-fetch";
+import { publicEnv } from "@/lib/env";
+import { samlServiceProvider } from "@/lib/saml-service-provider";
 
 interface Role {
   id: string;
@@ -281,6 +283,8 @@ function DomainCard({ domain, onChange }: { domain: SsoDomain; onChange: () => v
     }
   }
 
+  const serviceProvider = samlServiceProvider(publicEnv.supabaseUrl);
+
   function copy(text: string, label: string) {
     void navigator.clipboard.writeText(text).then(
       () => toast.success(`${label} copied`),
@@ -380,9 +384,49 @@ function DomainCard({ domain, onChange }: { domain: SsoDomain; onChange: () => v
             <div>
               <p className="text-sm font-medium mb-2">Step 2 — Add IdP metadata</p>
               <p className="text-xs text-muted-foreground mb-3">
-                Export the SAML metadata from your identity provider (Okta, Azure AD, JumpCloud,
-                etc.). Provide either a public URL Supabase can fetch, or paste the XML directly.
+                First, create a SAML app in your identity provider (Okta, Azure AD, JumpCloud, etc.)
+                and give it these two values. Then export its SAML metadata and provide either a
+                public URL we can fetch, or paste the XML directly.
               </p>
+              {/* Without these an admin could not set up the app on their
+                  provider's side: the page asked for the provider's metadata
+                  and never said what PACE's own side is. */}
+              <div className="mb-3 rounded-lg bg-fill p-3 space-y-2 text-xs font-mono">
+                {[
+                  { label: "Entity ID", hint: "Audience URI", value: serviceProvider.entityId },
+                  { label: "ACS URL", hint: "Reply URL", value: serviceProvider.acsUrl },
+                ].map((row) => (
+                  <div key={row.label} className="flex items-center gap-2">
+                    <span
+                      className="text-muted-foreground shrink-0"
+                      title={`Also called ${row.hint}`}
+                    >
+                      {row.label}:
+                    </span>
+                    <span className="truncate">{row.value}</span>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      className="ml-auto"
+                      aria-label={`Copy ${row.label}`}
+                      onClick={() => copy(row.value, row.label)}
+                    >
+                      <Copy className="w-3 h-3" />
+                    </Button>
+                  </div>
+                ))}
+                <p className="font-sans text-muted-foreground">
+                  Some providers call these the Audience URI and the Reply or Single sign-on URL. A
+                  provider that imports a file can use{" "}
+                  <a
+                    href={serviceProvider.metadataDownloadUrl}
+                    className="text-primary underline-offset-2 hover:underline"
+                  >
+                    this metadata
+                  </a>
+                  .
+                </p>
+              </div>
               {domain.existingUserCount > 0 && (
                 <div className="mb-3 rounded-lg bg-warning/10 p-3 text-xs text-warning flex gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
