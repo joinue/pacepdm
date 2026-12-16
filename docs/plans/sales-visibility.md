@@ -10,6 +10,11 @@ change-log-routes: 7-->
 > These numbers are verified by `npm run lint:plans`, which recomputes them
 > from the codebase and fails the build if this plan has drifted.
 
+**Naming, 2026-12-16:** people see the change log as **Updates**. It sits with
+Lead Times in the sidebar's top group, beside Dashboard and Projects. There is
+no "Sales" heading any more, because both pages are for everyone. The route,
+tables, permission and code still say `change-log` / `changelog`.
+
 Two requests from sales, a week apart, with the same shape underneath: a fact
 engineering knows, that sales needs, and no way to get it without asking
 someone.

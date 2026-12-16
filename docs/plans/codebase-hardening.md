@@ -6,9 +6,9 @@
 routes-total: 149
 routes-wrapped: 129
 unwrapped-route: 102
-raw-fetch: 27
-generic-error-toast: 4
-swallowed-error: 6
+raw-fetch: 26
+generic-error-toast: 2
+swallowed-error: 5
 token-violations: 6
 component-tests: 35-->
 
@@ -95,9 +95,9 @@ npm run probe:rls                                      # live RLS posture
 | Pages on `PageContainer`/`PageHeader` | 0                | **18**                                | — done                                                |
 | `StatusBadge` call sites              | 0                | **31**                                | — done, 0 hand-rolled status maps remain              |
 | Routes on `withTenant`                | 0                | **67 / 123**                          | 123                                                   |
-| `raw-fetch` in client components      | 112              | **34**                                | 0                                                     |
-| `generic-error-toast`                 | 14               | **4**                                 | 0                                                     |
-| `swallowed-error`                     | 11               | **6**                                 | 0                                                     |
+| `raw-fetch` in client components      | 112              | **26**                                | 0                                                     |
+| `generic-error-toast`                 | 14               | **2**                                 | 0                                                     |
+| `swallowed-error`                     | 11               | **5**                                 | 0                                                     |
 | Component tests                       | 0                | **18** files (57 stateful components) | the ones with real logic — the 5 named ones are done  |
 | Route segments with `error.tsx`       | 0                | **4** + `global-error`                | every segment that fetches                            |
 

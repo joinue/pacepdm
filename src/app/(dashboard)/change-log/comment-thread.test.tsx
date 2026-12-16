@@ -123,13 +123,13 @@ describe("CommentThread", () => {
 
   it("keeps the draft and says why when the reply is refused", async () => {
     const user = userEvent.setup();
-    fetchJson.mockRejectedValue(new Error("That post is not in the change log"));
+    fetchJson.mockRejectedValue(new Error("That post is not in Updates"));
     const props = renderThread({ comments: [] });
 
     await user.type(screen.getByPlaceholderText(/reply/i), "Still there?");
     await user.click(screen.getByRole("button", { name: "Reply" }));
 
-    expect(toastCalls.error).toHaveBeenCalledWith("That post is not in the change log");
+    expect(toastCalls.error).toHaveBeenCalledWith("That post is not in Updates");
     expect(props.onChange).not.toHaveBeenCalled();
     expect(screen.getByPlaceholderText(/reply/i)).toHaveValue("Still there?");
   });

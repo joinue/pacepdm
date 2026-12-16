@@ -1,6 +1,9 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import { useFetch } from "@/hooks/use-fetch";
+import { errorMessage } from "@/lib/api-client";
+import { Skeleton } from "@/components/ui/skeleton";
 import { adminItems, navGroups, visibleAdminItems } from "@/components/layout/nav-items";
 import { useTenantUser } from "@/components/providers/tenant-provider";
 import { useNotifications } from "@/components/providers/notification-provider";
@@ -139,28 +142,19 @@ export function Header({
     return null;
   }, [pathname]);
 
-  const [dynamicLabel, setDynamicLabel] = useState<string | null>(null);
-  useEffect(() => {
-    if (!dynamicSegment) {
-      queueMicrotask(() => setDynamicLabel(null));
-      return;
-    }
-    let cancelled = false;
-    queueMicrotask(() => setDynamicLabel(null));
-    fetch(dynamicSegment.endpoint)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((data) => {
-        if (cancelled || !data) return;
-        const name = data.name || data.title || data.ecoNumber || null;
-        if (name) setDynamicLabel(name);
-      })
-      .catch(() => {
-        /* leave the uuid as-is on failure */
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [dynamicSegment]);
+  // If the lookup fails the crumb keeps the id: the page itself reports the
+  // error, so the trail does not toast a second time. The id check drops a
+  // name still held from the previous record while the next one loads.
+  const { data: dynamicRecord } = useFetch<{
+    id?: string;
+    name?: string;
+    title?: string;
+    ecoNumber?: string;
+  }>(dynamicSegment?.endpoint ?? null);
+  const dynamicLabel =
+    dynamicRecord && dynamicRecord.id === dynamicSegment?.id
+      ? dynamicRecord.name || dynamicRecord.title || dynamicRecord.ecoNumber || null
+      : null;
 
   const crumbs = segments.map((seg, i) => {
     const isLast = i === segments.length - 1;
@@ -195,8 +189,8 @@ export function Header({
     try {
       await markAllRead();
       toast.success("All notifications marked as read");
-    } catch {
-      toast.error("Failed to mark notifications as read");
+    } catch (err) {
+      toast.error(errorMessage(err));
     }
   }
 
@@ -218,13 +212,13 @@ export function Header({
     try {
       const { error } = await supabase.auth.signOut();
       if (error) {
-        toast.error("Failed to sign out: " + error.message);
+        toast.error(errorMessage(error));
         return;
       }
       router.refresh();
       router.push("/login");
-    } catch {
-      toast.error("Failed to sign out");
+    } catch (err) {
+      toast.error(errorMessage(err));
     }
   }
 
@@ -351,8 +345,18 @@ export function Header({
             {/* Notification list */}
             <ScrollArea className="max-h-100 overflow-auto">
               {loadingNotifs && notifications.length === 0 ? (
-                <div className="flex items-center justify-center py-8 text-xs text-muted-foreground">
-                  Loading...
+                <div className="flex flex-col" aria-busy="true" aria-label="Loading notifications">
+                  {[0, 1, 2].map((i) => (
+                    <div key={i} className="flex items-start gap-2.5 px-2.5 py-2.5">
+                      <span className="block w-2 h-2 mt-1.5 shrink-0" />
+                      <Skeleton className="w-6 h-6 mt-0.5 shrink-0 rounded-full" />
+                      <div className="flex-1 space-y-1.5">
+                        <Skeleton className="h-3.5 w-2/3" />
+                        <Skeleton className="h-3 w-full" />
+                        <Skeleton className="h-2.5 w-12" />
+                      </div>
+                    </div>
+                  ))}
                 </div>
               ) : notifications.length === 0 ? (
                 <div className="flex items-center justify-center py-8 text-xs text-muted-foreground">
@@ -467,7 +471,7 @@ export function Header({
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleSignOut}>
               <LogOut className="w-4 h-4 mr-2" />
-              Sign Out
+              Sign out
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

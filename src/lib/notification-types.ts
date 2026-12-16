@@ -58,7 +58,7 @@ export const NOTIFICATION_TYPE_INFO: Record<NotificationType, NotificationTypeIn
     tone: "success",
   },
   changelog: {
-    label: "Change log",
+    label: "Updates",
     hint: "Engineering posts a change the team should know about",
     emailDefault: true,
     tone: "info",

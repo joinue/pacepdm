@@ -105,7 +105,7 @@ const entityTypeLabels: Record<string, string> = {
   workflow_assignment: "Workflow Assign",
   lifecycle: "Lifecycle",
   equipment_lead_time: "Lead Time",
-  change_log_post: "Change Log",
+  change_log_post: "Update",
   project: "Project",
   product_line: "Product Line",
   project_stage: "Project Stage",

@@ -7,8 +7,7 @@ paged-read-files: 52
 raw-500-passthrough: 0
 gate-tests: 1
 agents-md-bytes: 17213
-baselined-swallowed-error: 6
--->
+baselined-swallowed-error: 5-->
 
 Joinue (`~/Documents/projects/joinue-2.0`) runs on the same stack (Next 16,
 Supabase, hand-applied migrations) and has about 2,200 commits of rules behind
@@ -46,7 +45,7 @@ needs a paste.
 
 **Pick up next, in this order.**
 
-1. **Item 8, finish it.** Fix the 6 baselined `swallowed-error` entries, then
+1. **Item 8, finish it.** Fix the 5 baselined `swallowed-error` entries, then
    add `swallowed-error` and the `unchecked-*` rules to `CORRECTNESS_RULES`
    in `scripts/lint-conventions.mjs`. Small and mechanical.
 2. **Item 3, the rest of the gates.** Split each rule's matcher out of
@@ -216,7 +215,7 @@ Verify both ways, as a real session.
 The conventions baseline freezes older code so a rule can be adopted without
 fixing everything at once. That is right for scope rules (`unwrapped-route`,
 `raw-console`, `raw-fetch`). It is wrong for a correctness rule, which flags
-a bug wherever it sits. 6 `swallowed-error` violations are frozen today.
+a bug wherever it sits. 5 `swallowed-error` violations are frozen today (the header's breadcrumb lookup was fixed 2026-12-16).
 
 **Steps.** Fix the 6. Then mark rules in `lint-conventions.mjs` as `scope` or
 `correctness`, and have the baseline refuse entries for a correctness rule.

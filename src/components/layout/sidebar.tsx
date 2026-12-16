@@ -8,7 +8,8 @@ import { useNotifications } from "@/components/providers/notification-provider";
 import { hasPermission } from "@/lib/permissions";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Logo } from "./logo";
-import { navGroups, type BadgeKind } from "./nav-items";
+import { Shield } from "lucide-react";
+import { navGroups, visibleAdminItems, type BadgeKind, type NavItem } from "./nav-items";
 
 function isItemActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
@@ -48,6 +49,65 @@ export function Sidebar({
       ),
     }))
     .filter((g) => g.items.length > 0);
+
+  // Offered on the same rule the /admin fence admits by, so the link never
+  // leads to a refusal. Also in the avatar menu, where people look for it.
+  const adminItem: NavItem | null =
+    visibleAdminItems(user.permissions).length > 0
+      ? { name: "Admin", href: "/admin", icon: Shield }
+      : null;
+
+  function renderItem(item: NavItem) {
+    const active = isItemActive(pathname, item.href);
+    const badgeCount = badgeCountFor(item.badge);
+    const showBadge = !!item.badge && badgeCount > 0;
+    const badgeLabel = item.badge ? badgeLabelFor(item.badge, badgeCount) : "";
+
+    const link = (
+      <Link
+        href={item.href}
+        onClick={onNavigate}
+        aria-current={active ? "page" : undefined}
+        aria-label={collapsed ? item.name : undefined}
+        className={cn(
+          "relative flex items-center rounded-md text-sm transition-[background-color,color,scale] duration-160 ease-out active:scale-98",
+          collapsed ? "h-9 w-9 justify-center" : "gap-2.5 px-2.5 py-1.5",
+          active
+            ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground shadow-xs dark:shadow-none"
+            : "text-foreground/75 hover:bg-foreground/5 hover:text-foreground dark:hover:bg-foreground/6"
+        )}
+      >
+        <item.icon className="w-3.75 h-3.75 shrink-0" aria-hidden="true" />
+        {!collapsed && <span className="truncate">{item.name}</span>}
+        {showBadge && !collapsed && (
+          <span
+            aria-label={badgeLabel}
+            className="ml-auto bg-primary text-primary-foreground text-4xs font-bold rounded-full min-w-4.5 h-4.5 flex items-center justify-center px-1"
+          >
+            {badgeCount > 9 ? "9+" : badgeCount}
+          </span>
+        )}
+        {showBadge && collapsed && (
+          <span
+            aria-label={badgeLabel}
+            className="absolute top-1 right-1 w-2 h-2 rounded-full bg-primary ring-2 ring-frame"
+          />
+        )}
+      </Link>
+    );
+
+    return collapsed ? (
+      <Tooltip key={item.href}>
+        <TooltipTrigger render={link} />
+        <TooltipContent side="right" sideOffset={8}>
+          {item.name}
+          {showBadge ? ` (${badgeCount})` : ""}
+        </TooltipContent>
+      </Tooltip>
+    ) : (
+      <div key={item.href}>{link}</div>
+    );
+  }
 
   return (
     <TooltipProvider delay={300}>
@@ -101,66 +161,14 @@ export function Sidebar({
                     {group.label}
                   </p>
                 )}
-                {group.items.map((item) => {
-                  const active = isItemActive(pathname, item.href);
-                  const badgeCount = badgeCountFor(item.badge);
-                  const showBadge = !!item.badge && badgeCount > 0;
-                  const badgeLabel = item.badge ? badgeLabelFor(item.badge, badgeCount) : "";
-
-                  const link = (
-                    <Link
-                      href={item.href}
-                      onClick={onNavigate}
-                      aria-current={active ? "page" : undefined}
-                      aria-label={collapsed ? item.name : undefined}
-                      className={cn(
-                        "relative flex items-center rounded-md text-sm transition-[background-color,color,scale] duration-160 ease-out active:scale-98",
-                        collapsed ? "h-9 w-9 justify-center" : "gap-2.5 px-2.5 py-1.5",
-                        active
-                          ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground shadow-xs dark:shadow-none"
-                          : "text-foreground/75 hover:bg-foreground/5 hover:text-foreground dark:hover:bg-foreground/6"
-                      )}
-                    >
-                      <item.icon className="w-3.75 h-3.75 shrink-0" aria-hidden="true" />
-                      {!collapsed && <span className="truncate">{item.name}</span>}
-                      {showBadge && !collapsed && (
-                        <span
-                          aria-label={badgeLabel}
-                          className="ml-auto bg-primary text-primary-foreground text-4xs font-bold rounded-full min-w-4.5 h-4.5 flex items-center justify-center px-1"
-                        >
-                          {badgeCount > 9 ? "9+" : badgeCount}
-                        </span>
-                      )}
-                      {showBadge && collapsed && (
-                        <span
-                          aria-label={badgeLabel}
-                          className="absolute top-1 right-1 w-2 h-2 rounded-full bg-primary ring-2 ring-frame"
-                        />
-                      )}
-                    </Link>
-                  );
-
-                  return collapsed ? (
-                    <Tooltip key={item.href}>
-                      <TooltipTrigger render={link} />
-                      <TooltipContent side="right" sideOffset={8}>
-                        {item.name}
-                        {showBadge ? ` (${badgeCount})` : ""}
-                      </TooltipContent>
-                    </Tooltip>
-                  ) : (
-                    <div key={item.href}>{link}</div>
-                  );
-                })}
+                {group.items.map(renderItem)}
               </div>
             );
           })}
         </nav>
 
-        {!collapsed && (
-          <div className="px-5 py-3">
-            <p className="text-3xs text-muted-foreground/40 tracking-wide">v0.1.0</p>
-          </div>
+        {adminItem && (
+          <div className={cn("py-3", collapsed ? "px-1.5" : "px-3")}>{renderItem(adminItem)}</div>
         )}
       </div>
     </TooltipProvider>

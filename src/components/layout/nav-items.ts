@@ -4,6 +4,7 @@
  * from "Admin" in the avatar menu, which opens the hub.
  */
 import { PERMISSIONS, hasPermission } from "@/lib/permissions";
+import type { NotificationCategory } from "@/lib/notification-types";
 import {
   Vault,
   FileText,
@@ -30,7 +31,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
-export type BadgeKind = "approvals" | "vault" | "boms" | "ecos";
+/** "approvals" is a task count; every other kind is unread notifications in that section. */
+export type BadgeKind = "approvals" | NotificationCategory;
 
 export type NavItem = {
   name: string;
@@ -74,6 +76,10 @@ export const navGroups: NavGroup[] = [
         icon: SquareKanban,
         permission: PERMISSIONS.PROJECT_VIEW,
       },
+      // Read by everyone, kept current by engineering: where things stand,
+      // beside the board, rather than filed under the team that asked for it.
+      { name: "Updates", href: "/change-log", icon: Megaphone, badge: "changeLog" },
+      { name: "Lead Times", href: "/lead-times", icon: Clock, badge: "leadTimes" },
     ],
   },
   {
@@ -85,13 +91,6 @@ export const navGroups: NavGroup[] = [
       { name: "Parts", href: "/parts", icon: Cpu },
       { name: "Vendors", href: "/vendors", icon: Building2 },
       { name: "BOMs", href: "/boms", icon: Package, badge: "boms" },
-    ],
-  },
-  {
-    label: "Sales",
-    items: [
-      { name: "Change Log", href: "/change-log", icon: Megaphone },
-      { name: "Lead Times", href: "/lead-times", icon: Clock },
     ],
   },
   {

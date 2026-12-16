@@ -46,7 +46,7 @@ const SUBJECT_PREFIX: Record<EmailType, string> = {
   system: "Notice",
   mention: "You were mentioned",
   leadtime: "Lead time update",
-  changelog: "Change log",
+  changelog: "Update posted",
   project: "Project board",
 };
 
@@ -58,7 +58,7 @@ const CTA_LABEL: Record<EmailType, string> = {
   system: "Open",
   mention: "Open the comment",
   leadtime: "Open lead times",
-  changelog: "Open the change log",
+  changelog: "Open Updates",
   project: "Open the project",
 };
 

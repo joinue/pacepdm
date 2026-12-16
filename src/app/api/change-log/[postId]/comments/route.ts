@@ -36,7 +36,7 @@ export const POST = withTenant(
       .eq("id", params.postId)
       .is("deletedAt", null)
       .maybeSingle();
-    if (!post) throw notFound("That post is not in the change log");
+    if (!post) throw notFound("That post is not in Updates");
 
     const text = body.body.trim();
 

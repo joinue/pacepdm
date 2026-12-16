@@ -230,9 +230,9 @@ export const PERMISSION_INFO: Record<string, { label: string; description: strin
       "Add the note beside a lead time — a backorder, a special build — without setting the lead time itself.",
   },
   [PERMISSIONS.CHANGELOG_POST]: {
-    label: "Post to the change log",
+    label: "Post updates",
     description:
-      "Tell the workspace what changed, with a file attached if there is one. Everyone can read the change log and mark a post as read.",
+      "Tell the workspace what changed, with a file attached if there is one. Everyone can read Updates and mark a post as read.",
   },
   [PERMISSIONS.PROJECT_VIEW]: {
     label: "See the project board",

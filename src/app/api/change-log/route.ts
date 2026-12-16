@@ -160,7 +160,7 @@ export const POST = withTenant(
         tenantId: tenantUser.tenantId,
         userIds: people.map((person) => person.id),
         title: `${categoryLabel(category)}: ${firstLine.slice(0, 80)}`,
-        message: `${tenantUser.fullName ?? "Someone"} posted to the change log.`,
+        message: `${tenantUser.fullName ?? "Someone"} posted an update.`,
         type: "changelog",
         link: "/change-log",
         refId: post.id,

@@ -282,15 +282,12 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
     [fetchCounts, fetchNotifications]
   );
 
+  // Throws on failure, so the caller can say so instead of claiming success.
   const markAllRead = useCallback(async () => {
-    try {
-      await fetchJson("/api/notifications", { method: "PUT", body: { markAllRead: true } });
-      setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
-      setUnreadCount(0);
-      setCounts(emptyCounts);
-    } catch (err) {
-      console.error("[notifications] mark all read failed", errorMessage(err));
-    }
+    await fetchJson("/api/notifications", { method: "PUT", body: { markAllRead: true } });
+    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    setUnreadCount(0);
+    setCounts(emptyCounts);
   }, []);
 
   return (

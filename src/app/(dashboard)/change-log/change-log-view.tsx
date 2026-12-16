@@ -251,7 +251,7 @@ export function ChangeLogView() {
   return (
     <PageContainer>
       <PageHeader
-        title="Change Log"
+        title="Updates"
         description="What changed, who needs to know, and who has seen it."
       />
 

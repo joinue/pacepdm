@@ -33,7 +33,7 @@ export const POST = withTenant(
       .eq("id", params.postId)
       .is("deletedAt", null)
       .maybeSingle();
-    if (!post) throw notFound("That post is not in the change log");
+    if (!post) throw notFound("That post is not in Updates");
     if (post.authorId !== tenantUser.id) {
       throw forbidden("Only the person who wrote a post can attach a file to it.");
     }

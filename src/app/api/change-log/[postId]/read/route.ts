@@ -21,7 +21,7 @@ export const POST = withTenant({ params: ParamsSchema }, async ({ db, tenantUser
     .eq("id", params.postId)
     .is("deletedAt", null)
     .maybeSingle();
-  if (!post) throw notFound("That post is not in the change log");
+  if (!post) throw notFound("That post is not in Updates");
 
   // lint-conventions-allow: child-table-direct-query — keyed by the post just
   // read through the scoped client and by the caller's own id.

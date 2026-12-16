@@ -101,11 +101,6 @@
   "src/components/layout/app-shell.tsx": {
     "swallowed-error": 1
   },
-  "src/components/layout/header.tsx": {
-    "generic-error-toast": 2,
-    "raw-fetch": 1,
-    "swallowed-error": 1
-  },
   "src/components/share/share-dialog.tsx": {
     "generic-error-toast": 1
   },
