@@ -208,8 +208,11 @@ const METRICS = {
     const dir = join(ROOT, "src/lib/gates");
     return existsSync(dir) ? countFiles(dir, (p) => /\.test\.tsx?$/.test(p)) : 0;
   },
-  /** AGENTS.md size in bytes. Once a budget gate exists it only goes down. */
-  "agents-md-bytes": () => statSync(join(ROOT, "AGENTS.md")).size,
+  /** AGENTS.md size in bytes, as committed (LF). Counted from the text rather
+   *  than the file's size, because a Windows checkout with autocrlf adds a
+   *  byte per line. Once a budget gate exists it only goes down. */
+  "agents-md-bytes": () =>
+    Buffer.byteLength(readFileSync(join(ROOT, "AGENTS.md"), "utf8").replace(/\r\n/g, "\n"), "utf8"),
   /** Correctness violations frozen in the conventions baseline. Goes to 0: a
    *  correctness rule does not inherit a scope decision. */
   "baselined-swallowed-error": () => {
