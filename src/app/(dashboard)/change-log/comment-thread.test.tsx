@@ -54,6 +54,21 @@ function renderThread(overrides: Partial<Parameters<typeof CommentThread>[0]> = 
   return props;
 }
 
+/** The same, for a test that draws the thread a second time. */
+function renderThreadWith(overrides: Partial<Parameters<typeof CommentThread>[0]> = {}) {
+  const props = {
+    postId: POST_ID,
+    comments: [fromSam, fromAlice],
+    currentUserId: "user-2",
+    currentUserName: "Sam",
+    isAdmin: false,
+    onChange: vi.fn(),
+    onLocalWrite: vi.fn(),
+    ...overrides,
+  };
+  return { ...render(<CommentThread {...props} />), props };
+}
+
 const replyBy = (name: string) => screen.getByText(name).closest("li")!;
 
 beforeEach(() => {
@@ -62,13 +77,64 @@ beforeEach(() => {
 });
 
 describe("CommentThread", () => {
-  it("shows the replies with their count, and marks an edited one", () => {
+  it("shows the replies, and marks an edited one", () => {
     renderThread();
 
-    expect(screen.getByText("2 replies")).toBeInTheDocument();
     expect(screen.getByText("Does this affect Acme's order?")).toBeInTheDocument();
-    expect(within(replyBy("Alice")).getByText("edited")).toBeInTheDocument();
-    expect(within(replyBy("Sam")).queryByText("edited")).not.toBeInTheDocument();
+    expect(within(replyBy("Alice")).getByText(/edited/)).toBeInTheDocument();
+    expect(within(replyBy("Sam")).queryByText(/edited/)).not.toBeInTheDocument();
+  });
+
+  /**
+   * A busy post must not push the rest of the feed off the screen: the newest
+   * replies show, and the older part of the conversation is one click away.
+   */
+  it("shows the latest replies of a long thread and the earlier ones on request", async () => {
+    const user = userEvent.setup();
+    const thread = [1, 2, 3, 4, 5].map((n) => ({
+      ...fromSam,
+      id: `c-${n}`,
+      body: `Reply number ${n}`,
+    }));
+    renderThread({ comments: thread });
+
+    expect(screen.queryByText("Reply number 1")).not.toBeInTheDocument();
+    expect(screen.queryByText("Reply number 3")).not.toBeInTheDocument();
+    expect(screen.getByText("Reply number 4")).toBeInTheDocument();
+    expect(screen.getByText("Reply number 5")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Show 3 earlier replies" }));
+    expect(screen.getByText("Reply number 1")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Show only the latest replies" }));
+    expect(screen.queryByText("Reply number 1")).not.toBeInTheDocument();
+  });
+
+  it("does not hide a single reply behind a button that would take as much room", () => {
+    const thread = [1, 2, 3].map((n) => ({ ...fromSam, id: `c-${n}`, body: `Reply number ${n}` }));
+    renderThread({ comments: thread });
+
+    expect(screen.getByText("Reply number 1")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /earlier/ })).not.toBeInTheDocument();
+  });
+
+  it("opens the whole thread for the post a notification linked to", () => {
+    const thread = [1, 2, 3, 4, 5].map((n) => ({
+      ...fromSam,
+      id: `c-${n}`,
+      body: `Reply number ${n}`,
+    }));
+    renderThread({ comments: thread, defaultExpanded: true });
+
+    expect(screen.getByText("Reply number 1")).toBeInTheDocument();
+  });
+
+  it("draws nothing under a post with no replies until Reply is pressed", () => {
+    const { rerender, props } = renderThreadWith({ comments: [] });
+    expect(screen.queryByPlaceholderText(/reply/i)).not.toBeInTheDocument();
+
+    rerender(<CommentThread {...props} replyOpen />);
+    expect(screen.getByPlaceholderText(/reply/i)).toBeInTheDocument();
   });
 
   it("offers edit and withdraw only on the reader's own reply", () => {
@@ -107,8 +173,8 @@ describe("CommentThread", () => {
     fetchJson.mockResolvedValue(saved);
     const props = renderThread();
 
-    // The button appears once there is something to send.
-    expect(screen.queryByRole("button", { name: "Reply" })).not.toBeInTheDocument();
+    // The button is there from the start, and waits for something to send.
+    expect(screen.getByRole("button", { name: "Reply" })).toBeDisabled();
     await user.type(screen.getByPlaceholderText(/reply/i), "Thanks — I'll tell them.");
     await user.click(screen.getByRole("button", { name: "Reply" }));
 
@@ -124,7 +190,7 @@ describe("CommentThread", () => {
   it("keeps the draft and says why when the reply is refused", async () => {
     const user = userEvent.setup();
     fetchJson.mockRejectedValue(new Error("That post is not in Updates"));
-    const props = renderThread({ comments: [] });
+    const props = renderThread({ comments: [], replyOpen: true });
 
     await user.type(screen.getByPlaceholderText(/reply/i), "Still there?");
     await user.click(screen.getByRole("button", { name: "Reply" }));

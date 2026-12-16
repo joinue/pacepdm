@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Archive, Pencil, RotateCcw } from "lucide-react";
+import Link from "next/link";
+import { Archive, Megaphone, Pencil, RotateCcw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { SectionLabel } from "@/components/ui/section-label";
@@ -32,6 +33,7 @@ import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet
 import { ToneBadge } from "@/components/projects/tone-badge";
 import { useFetch } from "@/hooks/use-fetch";
 import { fetchJson, errorMessage } from "@/lib/api-client";
+import { updatesAboutProjectHref } from "@/lib/change-log";
 import { healthLabel } from "@/lib/projects";
 import {
   dateMoved,
@@ -195,6 +197,19 @@ export function ProjectDrawer({
     }
   }
 
+  // What the rest of the company has been told about this project: the
+  // Updates feed, narrowed to the posts that name it. For anyone who can open
+  // the card, archived or not.
+  const updatesLink = (
+    <Link
+      href={updatesAboutProjectHref(project.id)}
+      className={buttonVariants({ variant: "ghost", size: "sm" })}
+    >
+      <Megaphone />
+      Updates
+    </Link>
+  );
+
   const fact = (label: string, value: React.ReactNode) => (
     <div className="space-y-0.5">
       <dt className="text-xs text-muted-foreground">{label}</dt>
@@ -262,16 +277,19 @@ export function ProjectDrawer({
               <Archive />
               Archive
             </Button>
+            {updatesLink}
           </div>
         )}
         {canEdit && archived && (
-          <div className="pt-2">
+          <div className="flex flex-wrap items-center gap-2 pt-2">
             <Button size="sm" variant="outline" onClick={restore}>
               <RotateCcw />
               Restore to the board
             </Button>
+            {updatesLink}
           </div>
         )}
+        {!canEdit && <div className="pt-2">{updatesLink}</div>}
       </SheetHeader>
 
       <div className="flex-1 space-y-6 overflow-y-auto px-4 pb-6">

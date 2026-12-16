@@ -15,8 +15,8 @@ import { PERMISSIONS } from "@/lib/permissions";
  * for everyone made the page jump by its height for every poster, the moment
  * the view replaced the route skeleton.
  *
- * Mirrors the composer: the text area at its minimum height, then the row of
- * category select, Attach and Post.
+ * Mirrors the composer: the writer's face, the text box at its minimum
+ * height, then the row of kind, attach and Post.
  */
 export function ComposerSkeleton() {
   const { can } = usePermissions();
@@ -24,12 +24,13 @@ export function ComposerSkeleton() {
 
   return (
     <Card>
-      <CardContent>
-        <div className="space-y-3">
+      <CardContent className="flex gap-3">
+        <Skeleton className="hidden size-8 shrink-0 rounded-full sm:block" />
+        <div className="min-w-0 flex-1 space-y-3">
           <Skeleton className="h-16 w-full rounded-control" />
           <div className="flex items-center gap-2">
-            <Skeleton className="h-8 w-48 rounded-control" />
-            <Skeleton className="h-8 w-24 rounded-control" />
+            <Skeleton className="h-7 w-28 rounded-control" />
+            <Skeleton className="size-7 rounded-full" />
             <div className="flex-1" />
             <Skeleton className="h-8 w-16 rounded-control" />
           </div>

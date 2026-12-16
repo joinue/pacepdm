@@ -1,6 +1,9 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
+import { Popover as PopoverPrimitive } from "@base-ui/react/popover";
+import { Textarea } from "@/components/ui/textarea";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { cn } from "@/lib/utils";
 
 interface MentionUser {
@@ -27,7 +30,6 @@ function MentionInput({
   id,
 }: MentionInputProps) {
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const dropdownRef = useRef<HTMLDivElement>(null);
   const [users, setUsers] = useState<MentionUser[]>([]);
   const [showDropdown, setShowDropdown] = useState(false);
   const [selectedIndex, setSelectedIndex] = useState(0);
@@ -136,27 +138,33 @@ function MentionInput({
       selectUser(users[selectedIndex]);
     } else if (e.key === "Escape") {
       e.preventDefault();
-      cancelPendingSearch();
-      setShowDropdown(false);
-      setMentionStart(null);
+      dismiss();
     }
   }
 
-  // Close dropdown on outside click
+  /** Shut the picker and forget the mention it was for. */
+  const dismiss = useCallback(() => {
+    cancelPendingSearch();
+    setShowDropdown(false);
+    setMentionStart(null);
+  }, [cancelPendingSearch]);
+
+  // Escape closes the list and nothing else. Heard at the window on the way
+  // down, because the field is often inside a dialog, which would otherwise
+  // take the same key as "close me". The dialog's own "close without saving?"
+  // check (`useConfirmDiscard`) runs before this and stands aside for a field
+  // that says its list is open, which is what `aria-expanded` below is for.
   useEffect(() => {
-    function handleClickOutside(e: MouseEvent) {
-      if (
-        dropdownRef.current &&
-        !dropdownRef.current.contains(e.target as Node) &&
-        textareaRef.current &&
-        !textareaRef.current.contains(e.target as Node)
-      ) {
-        setShowDropdown(false);
-      }
-    }
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+    if (!showDropdown) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      e.preventDefault();
+      dismiss();
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [showDropdown, dismiss]);
 
   // Cleanup debounce on unmount
   useEffect(() => {
@@ -166,8 +174,8 @@ function MentionInput({
   }, []);
 
   return (
-    <div className="relative">
-      <textarea
+    <>
+      <Textarea
         ref={textareaRef}
         id={id}
         value={value}
@@ -175,46 +183,87 @@ function MentionInput({
         onKeyDown={handleKeyDown}
         placeholder={placeholder}
         rows={rows}
-        className={cn(
-          "flex field-sizing-content min-h-16 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 md:text-sm dark:bg-input/30",
-          className
-        )}
+        className={className}
+        aria-haspopup="listbox"
+        aria-expanded={showDropdown && users.length > 0}
       />
+      {/* The list floats over the page, anchored to the field. It used to be
+          an absolutely placed box inside the field's own wrapper: a card or a
+          dialog that clips its contents cut it off, and arrowing down the
+          list scrolled that container to follow it, which moved the card.
+          Mounted only while open, so closing it is immediate. */}
       {showDropdown && users.length > 0 && (
-        <div
-          ref={dropdownRef}
-          className="absolute left-0 right-0 z-50 mt-1 max-h-48 overflow-y-auto rounded-lg border bg-popover shadow-md"
+        <PopoverPrimitive.Root
+          open
+          modal={false}
+          onOpenChange={(open, details) => {
+            if (open) return;
+            // A press in the field is the person placing the caret, not
+            // leaving: the list stays, as it does while they type.
+            const target = details.event.target;
+            if (
+              details.reason === "outside-press" &&
+              target instanceof Node &&
+              textareaRef.current?.contains(target)
+            ) {
+              return;
+            }
+            dismiss();
+          }}
         >
-          {users.map((user, index) => (
-            <button
-              key={user.id}
-              type="button"
-              className={cn(
-                "flex w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors",
-                index === selectedIndex ? "bg-accent text-accent-foreground" : "hover:bg-accent/50"
-              )}
-              onMouseDown={(e) => {
-                e.preventDefault(); // prevent textarea blur
-                selectUser(user);
-              }}
-              onMouseEnter={() => setSelectedIndex(index)}
+          <PopoverPrimitive.Portal>
+            <PopoverPrimitive.Positioner
+              anchor={textareaRef}
+              side="bottom"
+              align="start"
+              sideOffset={4}
+              className="isolate z-50"
             >
-              <div className="flex h-6 w-6 items-center justify-center rounded-full bg-foreground/10 text-xs font-medium">
-                {user.fullName
-                  .split(" ")
-                  .map((n) => n[0])
-                  .join("")
-                  .slice(0, 2)}
-              </div>
-              <div className="min-w-0 flex-1">
-                <p className="truncate font-medium">{user.fullName}</p>
-                <p className="truncate text-xs text-muted-foreground">{user.email}</p>
-              </div>
-            </button>
-          ))}
-        </div>
+              <PopoverPrimitive.Popup
+                data-slot="mention-list"
+                // Focus stays in the field: the person is still typing.
+                initialFocus={false}
+                finalFocus={false}
+                className="max-h-56 w-72 max-w-(--available-width) origin-(--transform-origin) overflow-y-auto rounded-menu bg-popover/95 p-1.5 text-popover-foreground shadow-pop outline-hidden backdrop-blur-xl backdrop-saturate-150"
+              >
+                {users.map((user, index) => (
+                  <button
+                    key={user.id}
+                    type="button"
+                    className={cn(
+                      "flex w-full cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors pointer-coarse:min-h-10",
+                      index === selectedIndex
+                        ? "bg-accent text-accent-foreground"
+                        : "hover:bg-accent/50"
+                    )}
+                    onMouseDown={(e) => {
+                      e.preventDefault(); // prevent textarea blur
+                      selectUser(user);
+                    }}
+                    onMouseEnter={() => setSelectedIndex(index)}
+                  >
+                    <UserAvatar userId={user.id} name={user.fullName} size="sm" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-medium">{user.fullName}</span>
+                      <span
+                        className={cn(
+                          "block truncate text-xs",
+                          index === selectedIndex
+                            ? "text-accent-foreground/80"
+                            : "text-muted-foreground"
+                        )}
+                      >
+                        {user.email}
+                      </span>
+                    </span>
+                  </button>
+                ))}
+              </PopoverPrimitive.Popup>
+            </PopoverPrimitive.Positioner>
+          </PopoverPrimitive.Portal>
+        </PopoverPrimitive.Root>
       )}
-    </div>
+    </>
   );
 }
 

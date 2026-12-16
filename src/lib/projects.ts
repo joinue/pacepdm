@@ -157,6 +157,19 @@ export const DEFAULT_PROJECT_STAGES: ReadonlyArray<{
 export const PROJECT_NAME_MAX = 120;
 
 /**
+ * Where a project's card opens: the board, with its drawer open. What a
+ * notification about a card links to, and what a link from anywhere else in
+ * the app (an update that names the project) follows.
+ */
+export const projectHref = (projectId: string) => `/projects?project=${projectId}`;
+
+/**
+ * The live projects by name: what anything outside the board fetches to let a
+ * person pick one. Needs `project.view`, as the board does.
+ */
+export const PROJECT_OPTIONS_URL = "/api/projects/options";
+
+/**
  * The one line a target-date change must carry. A line, not a paragraph: it
  * is read on the card and in the weekly digest.
  */

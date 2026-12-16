@@ -1,7 +1,8 @@
 import { withTenant, badRequest, forbidden, notFound } from "@/lib/api-route";
 import { PERMISSIONS, hasPermission } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
-import { POST_MAX_LENGTH, postLines } from "@/lib/change-log";
+import { POST_COLUMNS, POST_MAX_LENGTH, postLines } from "@/lib/change-log";
+import { linkableProject } from "@/lib/project-store";
 import { z, nonEmptyString, uuid } from "@/lib/validation";
 
 /**
@@ -12,20 +13,27 @@ import { z, nonEmptyString, uuid } from "@/lib/validation";
  * stay, the feed stops showing it. Only the author edits their own words;
  * an admin can withdraw anyone's, which is the usual "someone posted customer
  * pricing" case.
+ *
+ * Which project a post is about is the author's to set, change or remove as
+ * well. That is filing, not wording: it does not mark the post as edited.
  */
 
 const ParamsSchema = z.object({ postId: uuid });
 const EditSchema = z.object({
-  body: nonEmptyString.max(POST_MAX_LENGTH, `Keep it under ${POST_MAX_LENGTH} characters`),
+  body: nonEmptyString
+    .max(POST_MAX_LENGTH, `Keep it under ${POST_MAX_LENGTH} characters`)
+    .optional(),
+  /** A project's id to name it, null to name none. Left out: unchanged. */
+  projectId: uuid.nullable().optional(),
 });
-
-const POST_COLUMNS =
-  "id, body, category, createdAt, editedAt, partId, fileId, ecoId, releaseId, authorId, " +
-  "author:tenant_users!change_log_posts_authorId_fkey(fullName)";
 
 export const PATCH = withTenant(
   { permission: PERMISSIONS.CHANGELOG_POST, body: EditSchema, params: ParamsSchema },
-  async ({ db, tenantUser, params, body }) => {
+  async ({ db, tenantUser, permissions, params, body }) => {
+    if (body.body === undefined && body.projectId === undefined) {
+      throw badRequest("Nothing to change.");
+    }
+
     const { data: post } = await db
       .from("change_log_posts")
       .select("id, authorId")
@@ -36,11 +44,21 @@ export const PATCH = withTenant(
     if (post.authorId !== tenantUser.id) {
       throw forbidden("Only the person who wrote a post can edit it.");
     }
-    if (postLines(body.body).length === 0) throw badRequest("Say what changed.");
+    if (body.body !== undefined && postLines(body.body).length === 0) {
+      throw badRequest("Say what changed.");
+    }
+    const project = body.projectId
+      ? await linkableProject(db, tenantUser, permissions, body.projectId)
+      : null;
 
     const { data: updated, error } = await db
       .from("change_log_posts")
-      .update({ body: body.body.trim(), editedAt: new Date().toISOString() })
+      .update({
+        ...(body.body !== undefined
+          ? { body: body.body.trim(), editedAt: new Date().toISOString() }
+          : {}),
+        ...(body.projectId !== undefined ? { projectId: project?.id ?? null } : {}),
+      })
       .eq("id", post.id)
       .select(POST_COLUMNS)
       .single();
@@ -52,10 +70,18 @@ export const PATCH = withTenant(
       action: "changelog.edit",
       entityType: "change_log_post",
       entityId: post.id,
-      details: {},
+      details: {
+        ...(body.body !== undefined ? { words: true } : {}),
+        ...(body.projectId !== undefined ? { projectId: project?.id ?? null } : {}),
+      },
     });
 
-    return updated;
+    // The project comes back only when this request set it; what the post
+    // named before is not read here.
+    return {
+      ...updated,
+      ...(body.projectId !== undefined ? { projectId: project?.id ?? null, project } : {}),
+    };
   }
 );
 

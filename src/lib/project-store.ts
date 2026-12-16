@@ -19,7 +19,7 @@
 //      skip all three.
 
 import { v4 as newId } from "uuid";
-import { badRequest, conflict, notFound, type TenantUser } from "@/lib/api-route";
+import { badRequest, conflict, forbidden, notFound, type TenantUser } from "@/lib/api-route";
 import type { ScopedDb } from "@/lib/tenant-db";
 import { PERMISSIONS, hasPermission } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
@@ -33,6 +33,7 @@ import {
   PROJECT_TONES,
   customColourOf,
   isProjectTone,
+  projectHref,
   type ProjectChangeKind,
   type ProjectHealth,
   type ReportingFormState,
@@ -96,7 +97,7 @@ export interface Person {
 }
 
 /** Where a notification about a card points: the board, with its drawer open. */
-export const projectLink = (projectId: string) => `/projects?project=${projectId}`;
+export const projectLink = projectHref;
 
 const nameOf = (actor: TenantUser) => actor.fullName ?? "Someone";
 
@@ -136,6 +137,53 @@ export async function listProjects(
       .order("createdAt")
       .range(from, to);
   });
+}
+
+/** A project as something outside the board names it: a picker, or a link on an update. */
+export interface ProjectRef {
+  id: string;
+  name: string;
+  archivedAt: string | null;
+}
+
+/**
+ * The projects these ids name, for a record outside the board that points at
+ * one. Archived ones too: an update about a project still says which, after
+ * the card has left the board.
+ *
+ * The caller has already established that `viewer` holds `project.view`. A
+ * project's name is only ever sent to someone who can open it.
+ */
+export async function projectRefs(
+  db: ScopedDb,
+  viewer: TenantUser,
+  ids: readonly (string | null | undefined)[]
+): Promise<Map<string, ProjectRef>> {
+  const wanted = [...new Set(ids.filter((id): id is string => !!id))];
+  if (wanted.length === 0) return new Map();
+  const rows = await selectAllIn<ProjectRef>(wanted, (chunk, from, to) =>
+    db.from("projects").select("id, name, archivedAt").in("id", chunk).order("id").range(from, to)
+  );
+  return new Map(rows.map((row) => [row.id, row]));
+}
+
+/**
+ * The project a record outside the board is about to point at, or the reason
+ * it may not: 403 for someone who cannot see the board, 400 for a project
+ * that is not in this workspace.
+ */
+export async function linkableProject(
+  db: ScopedDb,
+  viewer: TenantUser,
+  permissions: readonly string[],
+  projectId: string
+): Promise<ProjectRef> {
+  if (!hasPermission([...permissions], PERMISSIONS.PROJECT_VIEW)) {
+    throw forbidden("Linking to a project needs access to the project board.");
+  }
+  const project = (await projectRefs(db, viewer, [projectId])).get(projectId);
+  if (!project) throw badRequest("That project does not exist.", { field: "projectId" });
+  return project;
 }
 
 /** Contributors per project. The lead is not among them; it is `projects.leadId`. */

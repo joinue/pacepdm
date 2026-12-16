@@ -10,7 +10,7 @@ what is left, and the reporting rule is due to start **Mon 4 Jan 2027**
 (fallback in section 6).
 
 <!-- plan-metrics
-project-routes: 7-->
+project-routes: 8-->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them
 > from the codebase and fails the build if this plan has drifted.
@@ -461,6 +461,7 @@ and call `logAudit` on every mutation.
 | `/api/projects/[projectId]/updates`               | GET, POST (three fields, plus health and target date through their functions)                                                                                                         | `project.view` / `project.edit`      |
 | `/api/projects/[projectId]/updates/[updateId]`    | PATCH (author only, until that update's deadline passes)                                                                                                                              | `project.edit`                       |
 | `/api/projects/people`                            | GET active users who hold `project.view` (id, name), caller included                                                                                                                  | `project.view`                       |
+| `/api/projects/options`                           | GET the live projects as id and name, for a picker outside the board. **Built 16 Dec** for Updates (below)                                                                            | `project.view`                       |
 | `/api/product-lines`, `/api/product-lines/[id]`   | GET / POST, PATCH, DELETE (archive, 409 if in use)                                                                                                                                    | `project.view` / `project.configure` |
 | `/api/project-stages`, `/api/project-stages/[id]` | same                                                                                                                                                                                  | same                                 |
 | `/api/project-types`, `/api/project-types/[id]`   | same; DELETE archives the type's stages with it, 409 while a live project is in one, or for the last type                                                                             | same                                 |
@@ -476,6 +477,15 @@ and call `logAudit` on every mutation.
 | `/api/profile/reminders`                         | GET, PUT `{ pausedUntil, coverId }`, own row only (5.5)                      | session                         |
 | `/api/projects/[projectId]/attachments`          | POST (max 5 per request; the change log's `ATTACHMENT_TYPES` and size limit) | `project.edit`                  |
 | `/api/projects/attachments/[attachmentId]`       | GET (signed URL), DELETE (soft: sets `deletedAt`; the blob stays)            | `project.view` / `project.edit` |
+
+**An update can name a project, since 16 Dec** (migration 078,
+`change_log_posts.projectId`; the detail is in
+[`sales-visibility.md`](sales-visibility.md), section 2). The card's drawer
+links to the Updates feed narrowed to the posts that name it. The board's
+boundary holds there too: a project's name goes only to a reader who holds
+`project.view`, through `projectRefs` and `linkableProject` in
+`lib/project-store.ts`, which is where "only the cards I am on" will have to be
+applied as well when outside people are let onto the board (1.10).
 
 **Why a people route of its own.** The existing `/api/users/search` leaves
 out the caller and caps its results, so a picker built on it can't make you

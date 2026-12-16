@@ -4,34 +4,31 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { Button } from "@/components/ui/button";
-import { FormattedDate } from "@/components/ui/formatted-date";
 import { MentionInput } from "@/components/ui/mention-input";
 import { Textarea } from "@/components/ui/textarea";
-import { Loader2, MessageSquare, Pencil, Trash2 } from "lucide-react";
+import { Loader2, Pencil, Trash2 } from "lucide-react";
 import { fetchJson, errorMessage } from "@/lib/api-client";
-import { COMMENT_MAX_LENGTH } from "@/lib/change-log";
-import { personName, type Person } from "./people";
+import { COMMENT_MAX_LENGTH, THREAD_PREVIEW } from "@/lib/change-log";
+import { personName } from "./people";
+import { ClampedText, PostTime } from "./post-parts";
+import type { Comment } from "./types";
+
+export type { Comment } from "./types";
 
 /**
  * The thread under a post: where "does this affect the order in flight?" is
  * asked and answered next to the change, instead of in a reply to the
  * notification email that only one inbox ever sees.
  *
- * Always open, never collapsed: a thread behind a click is one nobody reads,
- * and the point of keeping the answer here is that the next person with the
- * question finds it. The reply box is one line until there is something in
- * it, so a feed of twenty posts is not a feed of twenty text areas.
+ * The newest replies are always showing: a thread behind a click is one
+ * nobody reads, and the point of keeping the answer here is that the next
+ * person with the question finds it. What is tucked away is the older part of
+ * a long conversation and the end of a long reply, each one click from being
+ * read, so one busy post does not push the rest of the feed off the screen.
+ *
+ * The reply box appears once the thread has a reply in it, or when the post's
+ * Reply button asks for it. A feed of twenty posts is not twenty text boxes.
  */
-
-export interface Comment {
-  id: string;
-  postId: string;
-  body: string;
-  createdAt: string;
-  editedAt: string | null;
-  authorId: string | null;
-  author: Person;
-}
 
 interface CommentThreadProps {
   postId: string;
@@ -40,6 +37,12 @@ interface CommentThreadProps {
   currentUserName: string;
   /** Admins can withdraw anyone's reply, as they can anyone's post. */
   isAdmin: boolean;
+  /** The post's Reply button was pressed: show the reply box on an empty thread. */
+  replyOpen?: boolean;
+  /** Show the whole thread from the start: the post a notification linked to. */
+  defaultExpanded?: boolean;
+  /** For the times on replies. Read once by the feed, so they agree. */
+  now?: Date;
   /** The thread as it now reads. The caller patches the post it belongs to. */
   onChange: (comments: Comment[]) => void;
   /** Tell the realtime echo guard that the next change on the table is ours. */
@@ -52,6 +55,9 @@ export function CommentThread({
   currentUserId,
   currentUserName,
   isAdmin,
+  replyOpen = false,
+  defaultExpanded = false,
+  now = new Date(),
   onChange,
   onLocalWrite,
 }: CommentThreadProps) {
@@ -59,11 +65,18 @@ export function CommentThread({
   const [sending, setSending] = useState(false);
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [expanded, setExpanded] = useState(defaultExpanded);
 
   const tooLong = draft.length > COMMENT_MAX_LENGTH;
 
-  async function reply(e: React.FormEvent) {
-    e.preventDefault();
+  // One more than the preview is shown whole: a button saying "1 earlier
+  // reply" takes the room the reply would have.
+  const collapsible = comments.length > THREAD_PREVIEW + 1;
+  const hidden = collapsible && !expanded ? comments.length - THREAD_PREVIEW : 0;
+  const shown = hidden > 0 ? comments.slice(-THREAD_PREVIEW) : comments;
+
+  async function reply(e?: React.FormEvent) {
+    e?.preventDefault();
     const text = draft.trim();
     if (!text || sending || tooLong) return;
     setSending(true);
@@ -118,23 +131,32 @@ export function CommentThread({
     }
   }
 
+  const showReplyBox = comments.length > 0 || replyOpen;
+  if (!showReplyBox) return null;
+
   return (
-    <div className="space-y-3 pt-1">
-      {comments.length > 0 && (
-        <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-          <MessageSquare className="w-3.5 h-3.5" aria-hidden />
-          {comments.length} {comments.length === 1 ? "reply" : "replies"}
-        </p>
+    <div className="space-y-3 rounded-control bg-fill/60 p-3">
+      {collapsible && (
+        <button
+          type="button"
+          onClick={() => setExpanded((was) => !was)}
+          aria-expanded={expanded}
+          className="cursor-pointer text-xs font-medium text-primary hover:underline"
+        >
+          {expanded
+            ? "Show only the latest replies"
+            : `Show ${hidden} earlier ${hidden === 1 ? "reply" : "replies"}`}
+        </button>
       )}
 
-      {comments.length > 0 && (
+      {shown.length > 0 && (
         <ul className="space-y-3">
-          {comments.map((comment) => {
+          {shown.map((comment) => {
             const name = personName(comment.author) ?? "Someone";
             const own = comment.authorId === currentUserId;
             const isEditing = editing?.id === comment.id;
             return (
-              <li key={comment.id} className="flex gap-2.5">
+              <li key={comment.id} className="group/reply flex gap-2.5">
                 <UserAvatar
                   userId={comment.authorId}
                   name={name}
@@ -142,38 +164,37 @@ export function CommentThread({
                   className="mt-0.5"
                   fallbackClassName="text-2xs"
                 />
-                <div className="min-w-0 flex-1 space-y-1">
-                  <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
-                    <span className="font-medium text-foreground">{name}</span>
-                    <span className="text-muted-foreground">
-                      <FormattedDate date={comment.createdAt} variant="datetime" />
-                    </span>
+                <div className="min-w-0 flex-1 space-y-0.5">
+                  <div className="flex min-h-6 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+                    <span className="text-sm font-semibold tracking-tight">{name}</span>
+                    <PostTime iso={comment.createdAt} now={now} dated />
                     {comment.editedAt && (
-                      <span className="text-2xs text-muted-foreground italic">edited</span>
+                      <span className="text-xs text-muted-foreground">· edited</span>
                     )}
                     {(own || isAdmin) && !isEditing && (
-                      <span className="ml-auto flex items-center gap-0.5">
+                      // Always there for touch and the keyboard; on a pointer
+                      // they wait for the row, so a thread is not a column of
+                      // pencils and bins.
+                      <span className="ml-auto flex items-center gap-0.5 transition-opacity group-focus-within/reply:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover/reply:opacity-100">
                         {own && (
                           <Button
                             variant="ghost"
-                            size="sm"
-                            className="h-6 w-6 p-0"
+                            size="icon-xs"
                             aria-label="Edit this reply"
                             disabled={busyId === comment.id}
                             onClick={() => setEditing({ id: comment.id, body: comment.body })}
                           >
-                            <Pencil className="w-3.5 h-3.5" />
+                            <Pencil />
                           </Button>
                         )}
                         <Button
                           variant="ghost"
-                          size="sm"
-                          className="h-6 w-6 p-0 text-destructive hover:text-destructive/80"
+                          size="icon-xs"
                           aria-label="Withdraw this reply"
                           disabled={busyId === comment.id}
                           onClick={() => void withdraw(comment)}
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 />
                         </Button>
                       </span>
                     )}
@@ -200,7 +221,7 @@ export function CommentThread({
                       </div>
                     </div>
                   ) : (
-                    <p className="text-sm whitespace-pre-wrap">{comment.body}</p>
+                    <ClampedText text={comment.body} lines={4} />
                   )}
                 </div>
               </li>
@@ -209,39 +230,52 @@ export function CommentThread({
         </ul>
       )}
 
-      <form onSubmit={reply} className="flex items-start gap-2.5">
-        <UserAvatar
-          userId={currentUserId}
-          name={currentUserName}
-          size="sm"
-          className="mt-0.5"
-          fallbackClassName="text-2xs"
-        />
-        <div className="min-w-0 flex-1 space-y-2">
-          <MentionInput
-            id={`reply-${postId}`}
-            value={draft}
-            onChange={setDraft}
-            rows={1}
-            placeholder="Reply — use @ to bring someone in"
-            className="min-h-9 py-1.5 text-sm"
+      <form
+        onSubmit={reply}
+        // Ctrl or ⌘ with Enter sends, from anywhere in the box. Plain Enter
+        // stays a new line, and picks a name while the @ list is open.
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void reply(e);
+        }}
+        className="space-y-1.5"
+      >
+        {/* The box and its button share a line, and the button is there from
+            the start: one that appeared with the first letter typed made the
+            card jump under the person typing. */}
+        <div className="flex items-start gap-2">
+          <UserAvatar
+            userId={currentUserId}
+            name={currentUserName}
+            size="sm"
+            className="mt-1.5 hidden sm:flex"
+            fallbackClassName="text-2xs"
           />
-          {draft.trim() && (
-            <div className="flex flex-wrap items-center gap-2">
-              <Button type="submit" size="sm" disabled={sending || tooLong}>
-                {sending ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : null}
-                Reply
-              </Button>
-              <span
-                className={tooLong ? "text-2xs text-destructive" : "text-2xs text-muted-foreground"}
-              >
-                {tooLong
-                  ? `${draft.length - COMMENT_MAX_LENGTH} characters over the limit`
-                  : "The author and everyone in this thread are told"}
-              </span>
-            </div>
-          )}
+          <div className="min-w-0 flex-1">
+            <MentionInput
+              id={`reply-${postId}`}
+              value={draft}
+              onChange={setDraft}
+              rows={1}
+              placeholder="Reply or @mention"
+              className="max-h-48 min-h-9 resize-none"
+            />
+          </div>
+          <Button
+            type="submit"
+            variant="secondary"
+            className="h-9"
+            title="The author and everyone in this thread are told"
+            disabled={!draft.trim() || sending || tooLong}
+          >
+            {sending ? <Loader2 className="animate-spin" /> : null}
+            Reply
+          </Button>
         </div>
+        {tooLong && (
+          <p className="text-xs text-destructive sm:pl-8">
+            {draft.length - COMMENT_MAX_LENGTH} characters over the limit
+          </p>
+        )}
       </form>
     </div>
   );

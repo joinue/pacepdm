@@ -74,6 +74,12 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}) {
   };
   /** Rows per response, like PostgREST's max-rows. */
   let maxRows = 1000;
+  /**
+   * Columns a table does not have, for a migration that has not been pasted
+   * yet. Naming one in a select or a filter is refused as Postgres refuses it
+   * (42703); writing to one as PostgREST does (PGRST204).
+   */
+  const missingColumns: Record<string, string[]> = {};
 
   function violatesUnique(table: string, candidate: Row): boolean {
     const rows = tables[table] ?? [];
@@ -99,6 +105,9 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}) {
     let countOnly = false;
     /** `select(cols, { count: "exact" })`: the rows, and how many matched in all. */
     let withCount = false;
+    /** The columns a select names and the ones it filters on, to refuse a missing one. */
+    let selected = "";
+    const filtered: string[] = [];
 
     const exec = async (): Promise<{ data: unknown; error: DbError | null; count?: number }> => {
       if (op === "insert" || op === "update" || op === "upsert") {
@@ -109,6 +118,26 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}) {
         }
       }
       const rows = (tables[table] ??= []);
+
+      for (const column of missingColumns[table] ?? []) {
+        const written = [values ?? []].flat().some((row) => column in row);
+        if (written && op !== "select" && op !== "delete") {
+          return {
+            data: null,
+            error: {
+              code: "PGRST204",
+              message: `Could not find the '${column}' column of '${table}' in the schema cache`,
+            },
+          };
+        }
+        const named = selected.split(",").some((part) => part.trim() === column);
+        if (named || filtered.includes(column)) {
+          return {
+            data: null,
+            error: { code: "42703", message: `column ${table}.${column} does not exist` },
+          };
+        }
+      }
 
       if (op === "insert") {
         const pending = failNext.insert[table];
@@ -184,7 +213,8 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}) {
     };
 
     const query = {
-      select(_columns?: string, options?: { count?: string; head?: boolean }) {
+      select(columns?: string, options?: { count?: string; head?: boolean }) {
+        selected = columns ?? "";
         if (op !== "select") returning = true;
         else if (options?.count && options.head) countOnly = true;
         else if (options?.count) withCount = true;
@@ -212,6 +242,7 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}) {
         return query;
       },
       eq(column: string, value: unknown) {
+        filtered.push(column);
         filters.push((r) => r[column] === value);
         return query;
       },
@@ -403,6 +434,7 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}) {
     removedKeys,
     failNext,
     beforeNext,
+    missingColumns,
     setMaxRows(n: number) {
       maxRows = n;
     },

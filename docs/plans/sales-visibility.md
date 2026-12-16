@@ -1,7 +1,8 @@
 # Sales visibility — what engineering changed, and what we can promise
 
-**Started:** 2026-09-22 · **Last updated:** 2026-09-22 · **Status:** lead times and the
-change log built; releases still come only from an implemented ECO
+**Started:** 2026-09-22 · **Last updated:** 2026-12-16 · **Status:** lead times and the
+change log built; an update can name a project once migration 078 is pasted;
+releases still come only from an implemented ECO
 
 <!-- plan-metrics
 lead-time-routes: 3
@@ -176,14 +177,70 @@ Migration 060. A feed engineers post to, that sales reads.
   @mention is told as a mention on top (`comment_mentions`, entity type
   `change_log_comment`). Edited replies are marked and withdrawals are soft,
   as for the post; the author edits, the author or an admin withdraws. The
-  thread is always open under the post — a thread behind a click is one
+  newest replies always show under the post — a thread behind a click is one
   nobody reads — and the feed subscribes to the table too. A reply's
-  notification links to `/change-log?post=<id>`, which the feed scrolls to.
+  notification links to `/change-log?post=<id>`, which the feed scrolls to,
+  with that post's whole thread open.
+
+**The feed as a feed, and the project a post is about — 2026-12-16.** The
+owner's description: "a twitter feed for the engineers to the rest of the
+company", and he asked that a post could be linked to a project.
+
+- **One column at reading width**, centred. A post is the author's face, name
+  and "25m", the kind of change as a dot and a word, the project if it names
+  one, the words, the files, then one row: Reply, who has read it (faces and a
+  count, everyone by name behind it), and Mark as read. Edit, withdraw and
+  "Copy link" are behind a menu, and withdrawing asks in a dialog.
+- **A conversation does not stretch the card** (the owner's request). The
+  latest `THREAD_PREVIEW` (2) replies show and the earlier ones are behind
+  "Show N earlier replies"; a long reply or a long post shows its first lines
+  and "Show more". The reply box is drawn only once a thread has a reply or
+  Reply is pressed, and its button sits beside it from the start. Nothing
+  appears as someone types: a button that arrived with the first letter made
+  the card jump.
+- **The @ list floats over the page.** `MentionInput` drew it as an absolute
+  box inside its own wrapper, so the card clipped it and arrowing through it
+  scrolled the card. It is a popover anchored to the field now, in the
+  check-in and approval dialogs as well. There, Escape with the list open
+  used to raise the dialog's "Close without saving?" instead of closing the
+  list; the field now says its list is open (`aria-expanded`), which
+  `useConfirmDiscard` already stands aside for.
+- **Six kinds as tabs from a tablet up, a menu on a phone**, where they do not
+  fit on a line. An Unread toggle beside them.
+- **`change_log_posts.projectId`** (migration 078), optional, set from the
+  composer and changed or removed by the author from Edit. Changing it does
+  not mark the post edited: that is filing, not wording.
+- **The board's boundary holds.** Posts stay open to everyone. A project's
+  name is sent only to a reader who holds `project.view`, the list a picker is
+  filled from (`/api/projects/options`) needs the same, and the notification
+  about a post never names the project, because it goes to everyone. In a
+  workspace where everyone sees the board, everyone sees the project.
+- **Pressing the project on a post narrows the feed to it**
+  (`/change-log?project=<id>`, filtered on the server so it is not just the
+  newest fifty), with a link on to the card. The card's drawer links back the
+  same way. A post written while the feed is narrowed starts out about that
+  project.
+- **Until 078 is pasted the feed works as it did and offers no project.** The
+  feed's read names `projectId`, is refused for it, and is made again without
+  (`newestPosts` in `api/change-log/route.ts`, which logs a warning each
+  time). The response's `projectLinks` flag is what hides the picker. **Once
+  078 is confirmed live, delete that second read and the flag.**
 
 **Not built, and deliberate:** no digest (every post notifies immediately, as
 lead-time changes do), and no read receipts on replies — the post's receipt
 says the change was seen; a reply is a conversation, and "who has read my
 reply" is the chat this is not.
+
+**Not built, and worth doing:**
+
+- **Older posts cannot be reached.** The feed reads the newest fifty and has
+  no "show older". At a handful of posts a week that is months, so it has not
+  bitten yet; narrowing to a project is the only way further back today.
+- **The composer cannot name a part, file, ECO or release**, though the API
+  accepts all four. The project picker is the pattern to follow.
+- **Pictures are listed, not shown.** An attached image is a named chip like
+  any other file. Showing it in the post needs a way to serve it that is not a
+  fresh signed link per view.
 
 **Later, when ECOs are routine:** "post to the change log" becomes a checkbox
 when a release is created, pre-filled from the ECO — the post's `releaseId`

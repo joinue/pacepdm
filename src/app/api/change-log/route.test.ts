@@ -31,6 +31,8 @@ import { notify } from "@/lib/notifications";
 
 const TENANT = "tenant-1";
 const POST_ID = "11111111-1111-4111-8111-111111111111";
+const PROJECT_ID = "22222222-2222-4222-8222-222222222222";
+const OTHER_PROJECT_ID = "33333333-3333-4333-8333-333333333333";
 const postParams = { params: Promise.resolve({ postId: POST_ID }) };
 const noParams = { params: Promise.resolve({}) };
 
@@ -50,9 +52,11 @@ const salesperson = {
   role: { permissions: ["file.view"] },
 };
 const admin = { ...engineer, id: "user-5", fullName: "Ada", role: { permissions: ["*"] } };
+/** An engineer in a workspace that lets them see the project board. */
+const boardEngineer = { ...engineer, role: { permissions: ["changelog.post", "project.view"] } };
 
-function req(method: string, body?: unknown) {
-  return new NextRequest("http://localhost/api/change-log", {
+function req(method: string, body?: unknown, search = "") {
+  return new NextRequest(`http://localhost/api/change-log${search}`, {
     method,
     headers: { "content-type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -67,6 +71,11 @@ function seed(extra: Record<string, Record<string, unknown>[]> = {}) {
     change_log_posts: [],
     change_log_reads: [],
     change_log_files: [],
+    change_log_comments: [],
+    projects: [
+      { id: PROJECT_ID, tenantId: TENANT, name: "TR-40 bracket redesign", archivedAt: null },
+      { id: OTHER_PROJECT_ID, tenantId: "tenant-OTHER", name: "Theirs", archivedAt: null },
+    ],
     tenant_users: [
       { id: "user-1", tenantId: TENANT, fullName: "Alice", isActive: true },
       { id: "user-2", tenantId: TENANT, fullName: "Sam", isActive: true },
@@ -235,5 +244,151 @@ describe("editing and withdrawing", () => {
   it("lets an admin withdraw someone else's post", async () => {
     state.user = admin;
     expect((await DELETE(req("DELETE"), postParams)).status).toBe(200);
+  });
+});
+
+/**
+ * A post can say which project it is about. The post itself is for everyone;
+ * the project's name is for people who can see the board, which is the same
+ * line the board draws. And until migration 078 is pasted the column is not
+ * there, and the feed has to carry on as it did.
+ */
+describe("naming a project", () => {
+  beforeEach(() => {
+    state.user = boardEngineer;
+    seed({ change_log_posts: [existingPost({ projectId: PROJECT_ID })] });
+  });
+
+  it("posts about a project the author can see", async () => {
+    const res = await POST(
+      req("POST", { body: "Hinge pin moved 4 mm outboard", projectId: PROJECT_ID }),
+      noParams
+    );
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      projectId: PROJECT_ID,
+      project: { id: PROJECT_ID, name: "TR-40 bracket redesign" },
+    });
+    expect(posts().at(-1)).toMatchObject({ projectId: PROJECT_ID });
+  });
+
+  it("keeps the project out of the notification, which goes to people who cannot see the board", async () => {
+    await POST(req("POST", { body: "Hinge pin moved", projectId: PROJECT_ID }), noParams);
+    const sent = vi.mocked(notify).mock.calls[0][0];
+    expect(`${sent.title} ${sent.message}`).not.toMatch(/TR-40/);
+  });
+
+  it("refuses to name a project for someone who cannot see the board", async () => {
+    state.user = engineer;
+    const res = await POST(req("POST", { body: "x", projectId: PROJECT_ID }), noParams);
+    expect(res.status).toBe(403);
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("refuses another workspace's project", async () => {
+    const res = await POST(req("POST", { body: "x", projectId: OTHER_PROJECT_ID }), noParams);
+    expect(res.status).toBe(400);
+    expect(posts()).toHaveLength(1);
+  });
+
+  it("shows the project on the post to someone who can see the board", async () => {
+    const body = await (await GET(req("GET"), noParams)).json();
+    expect(body.projectLinks).toBe(true);
+    expect(body.posts[0]).toMatchObject({
+      projectId: PROJECT_ID,
+      project: { name: "TR-40 bracket redesign" },
+    });
+  });
+
+  it("shows the post, but not its project, to someone who cannot", async () => {
+    state.user = salesperson;
+    const body = await (await GET(req("GET"), noParams)).json();
+    expect(body.posts).toHaveLength(1);
+    expect(body.posts[0].projectId).toBeNull();
+    expect(body.posts[0].project).toBeNull();
+    expect(JSON.stringify(body)).not.toMatch(/TR-40|22222222/);
+  });
+
+  it("narrows the feed to one project's posts, and says which project", async () => {
+    state.fake.tables.change_log_posts.push(
+      existingPost({ id: "44444444-4444-4444-8444-444444444444", projectId: null })
+    );
+    const body = await (
+      await GET(req("GET", undefined, `?project=${PROJECT_ID}`), noParams)
+    ).json();
+
+    expect(body.posts.map((p: { id: string }) => p.id)).toEqual([POST_ID]);
+    expect(body.project).toMatchObject({ id: PROJECT_ID, name: "TR-40 bracket redesign" });
+  });
+
+  it("names the project even when nothing has been posted about it", async () => {
+    state.fake.tables.change_log_posts[0].projectId = null;
+    const body = await (
+      await GET(req("GET", undefined, `?project=${PROJECT_ID}`), noParams)
+    ).json();
+    expect(body.posts).toEqual([]);
+    expect(body.project).toMatchObject({ name: "TR-40 bracket redesign" });
+  });
+
+  it("will not narrow to a project for someone who cannot see the board", async () => {
+    state.user = salesperson;
+    const res = await GET(req("GET", undefined, `?project=${PROJECT_ID}`), noParams);
+    expect(res.status).toBe(403);
+  });
+
+  it("says so when the project is not in this workspace", async () => {
+    const res = await GET(req("GET", undefined, `?project=${OTHER_PROJECT_ID}`), noParams);
+    expect(res.status).toBe(404);
+  });
+
+  it("lets the author change or remove the project without marking the post edited", async () => {
+    state.fake.tables.change_log_posts[0].projectId = null;
+
+    const named = await PATCH(req("PATCH", { projectId: PROJECT_ID }), postParams);
+    expect(named.status).toBe(200);
+    expect(await named.json()).toMatchObject({ project: { name: "TR-40 bracket redesign" } });
+    expect(posts()[0]).toMatchObject({ projectId: PROJECT_ID, editedAt: null });
+
+    const cleared = await PATCH(req("PATCH", { projectId: null }), postParams);
+    expect(await cleared.json()).toMatchObject({ projectId: null, project: null });
+    expect(posts()[0].projectId).toBeNull();
+    expect(posts()[0].body).toBe("Bracket now needs the longer screw");
+  });
+
+  it("refuses an edit that changes nothing", async () => {
+    expect((await PATCH(req("PATCH", {}), postParams)).status).toBe(400);
+  });
+
+  describe("before migration 078 is pasted", () => {
+    beforeEach(() => {
+      seed({ change_log_posts: [existingPost()] });
+      state.fake.missingColumns.change_log_posts = ["projectId"];
+    });
+
+    it("still shows the feed, and says posts cannot name a project yet", async () => {
+      const body = await (await GET(req("GET"), noParams)).json();
+      expect(body.posts).toHaveLength(1);
+      expect(body.projectLinks).toBe(false);
+    });
+
+    it("still posts", async () => {
+      const res = await POST(req("POST", { body: "Paint booth moved" }), noParams);
+      expect(res.status).toBe(200);
+      expect(posts()).toHaveLength(2);
+    });
+
+    it("still edits", async () => {
+      const res = await PATCH(req("PATCH", { body: "Paint booth moved again" }), postParams);
+      expect(res.status).toBe(200);
+      expect(posts()[0].body).toBe("Paint booth moved again");
+    });
+
+    it("has nothing to show for a project, instead of failing", async () => {
+      const body = await (
+        await GET(req("GET", undefined, `?project=${PROJECT_ID}`), noParams)
+      ).json();
+      expect(body).toMatchObject({ posts: [], projectLinks: false });
+    });
   });
 });
