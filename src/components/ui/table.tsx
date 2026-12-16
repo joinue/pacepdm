@@ -11,6 +11,7 @@ import type { SortDir, SortState } from "@/hooks/use-table-sort";
  * content: a sheet, a BOM's items). `flat`: the table is the page, so it
  * sits straight on the panel with no box. Its first and last columns'
  * text lines up with the page title, and the row hover runs a little past
+ * it. Its header row sticks to the top of the page as the rows scroll under
  * it. See docs/decisions/ios-design.md.
  */
 type TableVariant = "card" | "flat";
@@ -27,7 +28,15 @@ function Table({
       <div
         data-slot="table-container"
         data-variant={variant}
-        className={cn("relative overflow-x-auto", variant === "flat" ? "-mx-2" : "w-full")}
+        // A flat table clips sideways instead of scrolling: a box that scrolls
+        // either way is a scroll container for both, and a sticky header
+        // would stick to it (which never scrolls up and down) rather than to
+        // the page. Flat tables are fixed-width and drop columns on a phone,
+        // so nothing needs a sideways scroll.
+        className={cn(
+          "relative",
+          variant === "flat" ? "-mx-2 overflow-x-clip" : "w-full overflow-x-auto"
+        )}
       >
         <table
           data-slot="table"
@@ -87,7 +96,9 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
       data-slot="table-head"
       className={cn(
         "px-2 text-left align-middle font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0",
-        flat ? "h-9 text-xs text-muted-foreground" : "h-10 text-foreground",
+        flat
+          ? "sticky top-0 z-10 h-9 bg-panel text-xs text-muted-foreground shadow-rule"
+          : "h-10 text-foreground",
         className
       )}
       {...props}
