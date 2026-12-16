@@ -13,7 +13,7 @@ export const metadata = helpMetadata({
   path: "/help",
   title: "Help center | PACE PDM",
   description:
-    "How to use PACE PDM: the vault, check-out and revisions, ECOs and approvals, and setting up a workspace.",
+    "How to use PACE PDM: the vault and check-out, parts and BOMs, ECOs and approvals, releases, projects, and running a workspace.",
 });
 
 export default function HelpHubPage() {

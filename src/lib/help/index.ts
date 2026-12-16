@@ -1,7 +1,14 @@
 import { articleSections } from "./blocks";
 import { changesAndApprovals } from "./categories/changes-and-approvals";
 import { gettingStarted } from "./categories/getting-started";
+import { partsAndBoms } from "./categories/parts-and-boms";
+import { projects } from "./categories/projects";
+import { releases } from "./categories/releases";
+import { troubleshooting } from "./categories/troubleshooting";
 import { vault } from "./categories/vault";
+import { vendors } from "./categories/vendors";
+import { workspaceAdmin } from "./categories/workspace-admin";
+import { yourAccount } from "./categories/your-account";
 import type { HelpArticle, HelpArticlePayload, HelpCategory, HelpSearchDoc } from "./types";
 
 export type {
@@ -14,7 +21,18 @@ export type {
 } from "./types";
 
 /** Canonical order. The hub, the sitemap and search all follow it. It follows the sidebar. */
-export const HELP_CATEGORIES: HelpCategory[] = [gettingStarted, vault, changesAndApprovals];
+export const HELP_CATEGORIES: HelpCategory[] = [
+  gettingStarted,
+  vault,
+  partsAndBoms,
+  changesAndApprovals,
+  releases,
+  projects,
+  vendors,
+  workspaceAdmin,
+  yourAccount,
+  troubleshooting,
+];
 
 export function getHelpCategory(slug: string): HelpCategory | undefined {
   return HELP_CATEGORIES.find((c) => c.slug === slug);

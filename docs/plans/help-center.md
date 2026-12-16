@@ -3,11 +3,11 @@
 **Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Approved by
 the owner on 16 Dec, with the address `pacepdm.com/help`. **Stages 1 and 2 built**
 (16 Dec): public pages, search and link checks, then help inside the app
-(the panel, the avatar menu, Ctrl-K, links on the screens). Three topics
-written. Next: the remaining topics, then Stage 3.
+(the panel, the avatar menu, Ctrl-K, links on the screens). All ten topics
+written, 43 articles. Next: Stage 3.
 
 <!-- plan-metrics
-help-category-files: 3-->
+help-category-files: 10-->
 
 > These numbers are verified by `npm run lint:plans`. `help-category-files`
 > counts the article files under `src/lib/help/categories/`, so the first
@@ -61,6 +61,14 @@ articles are written new.
 ---
 
 ## 2. The articles
+
+**All written, 16 Dec** (43 articles in ten topics; the list below was the
+proposal, and `src/lib/help/categories/` is the truth). Changes from the
+proposal: no effectivity article (nothing visible reads it), a separate
+"The Updates feed" article (the Updates page is the change log, not the card
+updates), and "What each permission allows" split out of custom roles.
+Claims resting on migrations that could not be confirmed live (081: a part's
+first release keeps its revision) were left out.
 
 Written from the code, never from memory. Quote each label the way the app
 spells it, and leave out anything the source does not show. Voice follows
@@ -126,12 +134,32 @@ What is there, for the next person:
 - **Topics written:** Getting started, Vault, Changes and approvals. No
   effectivity article: the fields are stored and nothing visible reads them.
 
-Found while writing, not yet acted on:
+Found while writing, fixed 16 Dec: the shortcuts list now names Ctrl+Enter
+in search, and an ECO with an open approval request no longer offers status
+buttons the server refuses.
 
-- The shortcuts list (`shortcuts-dialog.tsx`) leaves out Ctrl+Enter in the
-  search palette (opens a result in a new tab).
-- While a workflow approval is open, an ECO still shows "Begin Review" and
-  "Reject", and the server refuses both with a 409.
+Found while writing the remaining topics, **not yet acted on** (product
+issues, not help issues):
+
+- Four Admin Settings are saved and read by nothing: "Maximum Upload Size
+  (MB)", "Allowed File Extensions", "Require checkout comment" and "Release
+  Number Prefix". An admin changes them and nothing happens. The articles
+  leave them out.
+- The storage-limit upload error tells people an admin can raise the limit
+  "in the Supabase Storage settings". That is our infrastructure, not a
+  customer's setting.
+- Some UI strings use em dashes, so the articles describe rather than quote
+  them: "Checked — clear the flag" (lead times), "Step 1 — Verify DNS" and
+  "Verified — awaiting IdP metadata" (SSO), "PRELIMINARY — NOT FOR
+  PRODUCTION", "Image too large — 10 MB max", and a check-in refusal.
+- The SSO page shows no ACS URL or entity ID, so an admin cannot tell their
+  identity provider what to enter.
+- Metadata fields show a "Required" column that the create dialog cannot
+  set.
+- A permission refusal shows its raw code ("Forbidden: requires
+  file.upload"); `troubleshooting/permission-refused` maps the codes to
+  labels until the message says the label itself.
+- An upload over 5 GB is refused with "Validation failed", not the size.
 
 ### Stage 2: built into the app (built 16 Dec)
 
