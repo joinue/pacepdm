@@ -4,8 +4,8 @@
 
 <!-- plan-metrics
 routes-total: 149
-routes-wrapped: 102
-unwrapped-route: 219
+routes-wrapped: 104
+unwrapped-route: 209
 raw-fetch: 29
 generic-error-toast: 4
 swallowed-error: 6
@@ -173,7 +173,7 @@ Makes tenant isolation correct by construction rather than by review. Note the r
 node scripts/lint-conventions.mjs --list unwrapped-route
 ```
 
-Remaining by domain: `files` 16, `parts` 7, `boms` 2, `lifecycle` 5, `workflows` 4, `admin` 4, `public` 3, `approval-groups` 3, `ecos` 2, then singles. Run the `--list` command above rather than trusting this line; it drifts.
+Remaining by domain: `files` 16, `parts` 7, `lifecycle` 5, `workflows` 4, `admin` 4, `public` 3, `approval-groups` 3, `ecos` 2, then singles. Run the `--list` command above rather than trusting this line; it drifts.
 
 **`folders` is done (2026-12-15)** — all five files, converted while fixing the
 listing's contents counts (a folder organised into subfolders read "0 files").
@@ -185,9 +185,9 @@ database without it. One thing learned on the way: the tree helpers had to walk 
 for every descendant of a renamed folder — see
 [Product gaps](#product-gaps-found-along-the-way).
 
-**`boms` is nearly done (2026-12-16)**: the items, rollup, export and
-compare routes were converted while rebuilding how BOM lines are made. Only
-the two `baselines` routes are left. The rebuild moved every line-cost
+**`boms` is done (2026-12-16)**: the items, rollup, export and compare
+routes were converted while rebuilding how BOM lines are made, and the two
+`baselines` routes after it, with route tests they never had. The rebuild moved every line-cost
 reader onto one resolver (`src/lib/bom-line-cost.ts`) and the revision and
 assembly links into `src/lib/bom-revision-links.ts`; migration 071 added the
 items route's idempotency key and cleared the cost copies. One thing learned:
