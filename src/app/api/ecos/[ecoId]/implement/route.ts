@@ -8,6 +8,9 @@ import { logAudit } from "@/lib/audit";
 import { describeLine, unreleasedBomLines } from "@/lib/bom-release-check";
 import type { EcoReleasePlan } from "@/lib/eco-release-check";
 import type { ScopedDb } from "@/lib/tenant-db";
+import { selectAllIn } from "@/lib/paged-query";
+import { getFolderAccessScope, isRestrictedFolder } from "@/lib/folder-access";
+import { bomCreatorsToTell, bomNoticeMessage, describeReleased } from "@/lib/eco-release-notices";
 
 /**
  * BOMs this ECO will release that have lines not released, with those lines.
@@ -168,30 +171,71 @@ export const POST = withTenant(
       console.error(`[ecos/${ecoId}] release capture failed:`, err);
     }
 
-    // One notification per person for the whole implementation. A file
-    // reaching Released is broadcast to the workspace, and this used to go
-    // through that path once per file — an ECO releasing twenty files put
-    // twenty rows and twenty emails in front of everyone, plus one more for
-    // the author. The count says what moved without naming files, so nothing
-    // leaks from a folder the reader cannot open. notify() drops the actor.
+    // One notification per person for the whole release, and it names what
+    // was released: "3 files released" could not be acted on without opening
+    // the ECO. Parts and BOMs are the whole workspace's to see. A file is
+    // named only when its folder has no access rules of its own; the rest are
+    // counted, so nothing leaks from a folder a reader cannot open. notify()
+    // drops the actor.
+    const releasedFolders = await selectAllIn<{ id: string; folderId: string }>(
+      plan.filesToRelease.map((f) => f.id),
+      (chunk, from, to) =>
+        db.from("files").select("id, folderId").in("id", chunk).order("id").range(from, to)
+    );
+    const scope = releasedFolders.length > 0 ? await getFolderAccessScope(tenantUser) : null;
+    const hiddenFileIds = new Set(
+      releasedFolders
+        .filter((f) => !scope || isRestrictedFolder(scope, f.folderId))
+        .map((f) => f.id)
+    );
+    const whatWasReleased = describeReleased({
+      parts: plan.partsToRelease,
+      boms: plan.bomsToRelease.map((b) => b.name),
+      files: plan.filesToRelease.filter((f) => !hiddenFileIds.has(f.id)).map((f) => f.name),
+      hiddenFiles: plan.filesToRelease.filter((f) => hiddenFileIds.has(f.id)).length,
+    });
+
     const { data: members } = await db.from("tenant_users").select("id").eq("isActive", true);
     const memberIds = (members ?? []).map((m: { id: string }) => m.id);
-    const releasedNote =
-      plan.filesToRelease.length > 0
-        ? ` — ${plan.filesToRelease.length} file${plan.filesToRelease.length === 1 ? "" : "s"} released`
-        : "";
+    const actor = tenantUser.fullName ?? "Someone";
     await sideEffect(
       notify({
         tenantId: tenantUser.tenantId,
         userIds: memberIds,
         title: `ECO ${eco.ecoNumber} implemented`,
-        message: `${tenantUser.fullName} implemented ${eco.ecoNumber}: ${eco.title}${releasedNote}`,
+        message:
+          `${actor} implemented ${eco.ecoNumber}: ${eco.title}.` +
+          (whatWasReleased ? ` Released ${whatWasReleased}.` : ""),
         type: "eco",
         link: `/ecos/${ecoId}`,
         refId: ecoId,
         actorId: tenantUser.id,
       }),
       `notify ECO ${eco.ecoNumber} implementation`
+    );
+
+    // Whoever built a BOM that carries one of these parts: their BOM now
+    // names a part at a revision it was not built with. One notice each,
+    // naming the BOM, in addition to the workspace-wide one above.
+    await sideEffect(
+      (async () => {
+        for (const notice of await bomCreatorsToTell(db, plan.partsToRelease)) {
+          await notify({
+            tenantId: tenantUser.tenantId,
+            userIds: [notice.creatorId],
+            title:
+              notice.boms.length === 1
+                ? `A part on ${notice.boms[0].name} has a new revision`
+                : "Parts on your BOMs have a new revision",
+            message: bomNoticeMessage(notice, eco.ecoNumber as string),
+            type: "eco",
+            link: `/boms/${notice.boms[0].id}`,
+            refId: ecoId,
+            actorId: tenantUser.id,
+          });
+        }
+      })(),
+      `notify BOM creators about ECO ${eco.ecoNumber}`
     );
 
     return { ...(result as object), releaseId };

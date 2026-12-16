@@ -1,6 +1,6 @@
 # Product review — what a first-time team hits, and what to fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H and C done. V1 is written and waiting for the owner's answer (V2 is blocked on it); V3 to V6 and F1 done; F2 is next
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H and C done. V1 is written and waiting for the owner's answer (V2 is blocked on it); V3 to V6, F1 and F2 done; F3 is next
 
 <!-- plan-metrics
 released-version-readers: 13
@@ -869,20 +869,29 @@ workspace changes until an admin touches a switch.
 - As asked, the change-log composer's missing part / file / ECO / release
   picker was added to `sales-visibility.md`, not built here.
 
-### F2. The right people hear about a revision — read in code
+### ~~F2. The right people hear about a revision — read in code~~ Done 2026-12-16
 
-The review workspace had one user and the person acting is never notified, so
-none of this was observed. Test it with a second user in the test workspace.
+When an ECO releases a part at a new revision, whoever created a current BOM
+that carries the part gets one notification naming their BOM: "RVW-1001 at Rev
+C was released by ECO-0011. It is on your BOM RVW-2000 bracket assembly Rev
+A." Someone with several such BOMs gets one notice listing them. The
+workspace-wide "ECO implemented" notice now names what was released, not only
+how many: "… Released RVW-1001 at Rev C and RVW-1001-bracket-drawing.pdf."
+(`src/lib/eco-release-notices.ts`, called from the implement route.)
 
-- Reopen and obsolete are covered by C3.
-- When a part is released at a new revision or made obsolete, notify the
-  creators of the current BOMs that contain it, naming the BOM. A BOM has no
-  owner field, only who created it; use that and do not add an owner concept
-  here.
-- The "ECO implemented" notification names the files and parts, not only how
-  many.
-- **Done when:** the creator of a BOM gets one notification naming their BOM
-  when a part on it is released at a new revision.
+- **A file in a folder with its own access rules is counted, not named**, in
+  the workspace-wide notice ("and 1 file in a restricted folder"). Everyone
+  reads that notice, and the earlier code counted for exactly this reason.
+  Parts and BOMs have no folder rules and are always named.
+- **"Current BOM" leaves out** a BOM that is obsolete, superseded by a later
+  revision or deleted. The creator is the only owner a BOM has; no owner
+  field was added.
+- **"Or made obsolete" has nothing to hook to:** no route or function makes
+  a part obsolete today. A part's state moves only when an ECO releases it.
+  When obsoleting a part exists, call `bomCreatorsToTell` from it.
+- **Not observed with a second person.** The test workspace has one user and
+  the person acting is never notified; adding a user there was out of bounds.
+  The route tests cover the recipient, the single notice and the wording.
 
 ### F3. The first run points at the core job — read in code
 

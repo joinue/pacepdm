@@ -54,6 +54,9 @@ function file(id: string, extra: Record<string, unknown> = {}) {
   };
 }
 
+/** Calls to the function that does the releasing, leaving out lookups made around it. */
+const releaseCalls = () => state.fake.rpcCalls.filter((call) => call.fn === "implement_eco");
+
 const implement = () =>
   POST(
     new NextRequest(`http://localhost/api/ecos/${ECO_ID}/implement`, { method: "POST" }),
@@ -199,19 +202,80 @@ describe("an ECO releasing a BOM with lines that are not released", () => {
   });
 });
 
+/**
+ * The person who built a BOM heard nothing when a part on it was released at a
+ * new revision, which is what makes their BOM out of date.
+ */
+describe("an ECO releasing a part that is on someone's BOM", () => {
+  beforeEach(() => {
+    state.fake.tables.eco_items.push({
+      id: "i-part",
+      ecoId: ECO_ID,
+      fileId: null,
+      partId: "part-1",
+      bomId: null,
+      toRevision: "Z",
+    });
+    state.fake.tables.parts = [
+      { id: "part-1", tenantId: TENANT, partNumber: "PN-1042", revision: "R2", deletedAt: null },
+    ];
+    state.fake.tables.boms = [
+      {
+        id: "bom-9",
+        tenantId: TENANT,
+        name: "Frame assembly",
+        revision: "R2",
+        status: "RELEASED",
+        createdById: "user-9",
+        supersededById: null,
+        deletedAt: null,
+      },
+    ];
+    state.fake.tables.bom_items = [{ id: "bi-9", bomId: "bom-9", partId: "part-1" }];
+  });
+
+  it("tells the BOM's creator once, naming the BOM and the part's new revision", async () => {
+    expect((await implement()).status).toBe(200);
+
+    const toCreator = vi
+      .mocked(notify)
+      .mock.calls.map(([n]) => n)
+      .filter((n) => n.link === "/boms/bom-9");
+    expect(toCreator).toHaveLength(1);
+    expect(toCreator[0]).toMatchObject({
+      userIds: ["user-9"],
+      title: "A part on Frame assembly has a new revision",
+      message:
+        "PN-1042 at Rev Z was released by ECO-0042. It is on your BOM Frame assembly Rev R2.",
+      actorId: "user-1",
+    });
+  });
+
+  it("names the part and its revision in the workspace's notice too", async () => {
+    await implement();
+    const general = vi
+      .mocked(notify)
+      .mock.calls.map(([n]) => n)
+      .find((n) => n.link === `/ecos/${ECO_ID}`)!;
+    expect(general.message).toBe(
+      "Alice implemented ECO-0042: Bracket change. Released PN-1042 at Rev Z and bracket.SLDDRW."
+    );
+  });
+});
+
 describe("POST /api/ecos/[ecoId]/implement", () => {
   it("implements, and tells the workspace once, counting only the files that moved", async () => {
     const res = await implement();
 
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ filesTransitioned: 1, releaseId: "rel-1" });
-    expect(state.fake.rpcCalls).toEqual([
+    expect(releaseCalls()).toEqual([
       { fn: "implement_eco", args: { p_eco_id: ECO_ID, p_user_id: "user-1" } },
     ]);
     // One notification for the whole implementation, not one per released
     // file through the Released broadcast. Active members of this tenant
     // only; notify() drops the actor itself.
-    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledTimes(1); // nobody's BOM carries a part this ECO released
     expect(notify).toHaveBeenCalledWith(
       expect.objectContaining({
         type: "eco",
@@ -219,7 +283,8 @@ describe("POST /api/ecos/[ecoId]/implement", () => {
         actorId: "user-1",
         refId: ECO_ID,
         link: `/ecos/${ECO_ID}`,
-        message: "Alice implemented ECO-0042: Bracket change — 1 file released",
+        // It names what was released: a count could not be acted on.
+        message: "Alice implemented ECO-0042: Bracket change. Released bracket.SLDDRW.",
       })
     );
   });
@@ -276,7 +341,7 @@ describe("POST /api/ecos/[ecoId]/implement", () => {
     expect(res.status).toBe(200);
     // R3 made the old bump raise, leaving the ECO stuck (AUD-003 CHG-3).
     expect(state.fake.tables.eco_items.find((i) => i.id === "i-3")?.toRevision).toBe("R4");
-    expect(state.fake.rpcCalls).toHaveLength(1);
+    expect(releaseCalls()).toHaveLength(1);
   });
 
   it("refuses a part whose revision cannot be followed on from, pointing at the way back", async () => {
