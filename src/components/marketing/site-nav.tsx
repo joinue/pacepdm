@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Brand } from "./brand";
 import { LOGIN_URL, REGISTER_URL } from "./links";
 
@@ -16,13 +17,13 @@ export function SiteNav() {
         <Brand />
         <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
           {LINKS.map((l) => (
-            <a
+            <Link
               key={l.href}
               href={l.href}
               className="rounded-full px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:bg-foreground/5 hover:text-foreground"
             >
               {l.label}
-            </a>
+            </Link>
           ))}
         </nav>
         <div className="flex items-center gap-2">

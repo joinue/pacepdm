@@ -239,4 +239,6 @@ the current view.
 fix for dynamic-route prefetching: one reusable App Shell per route instead of
 all-or-nothing. It is a meaningful migration — every uncached read needs a
 `Suspense` boundary and a caching directive — and it was deferred rather than
-rushed alongside the items above. It is the next thing to do here.
+rushed alongside the items above. It is the next thing to do here. Set both
+flags explicitly: since Next 16.5, `cacheComponents` without a
+`partialPrefetching` value logs a warning.

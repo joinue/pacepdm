@@ -420,6 +420,19 @@ itself, or Enter on a tab also opens the selected result.
 
 `file-detail-panel.tsx` (~1050 lines) and `search/page.tsx` (~960). Both are doing several jobs. The `src/features/` move they were going to ride along with is cancelled (item 3). [`production-readiness.md`](production-readiness.md) item 8 split the search page on 2026-12-14 and tracks the detail panel.
 
+### 6. Lift the `eslint-plugin-react-hooks` pin
+
+`package.json` overrides the plugin to 7.0.1. `eslint-config-next` 16.5 brings
+7.1.1, which reports 20 errors 7.0.1 did not: 17 places that call `setState`
+synchronously in an effect (mostly resetting state when a query changes, or
+copying fetched settings into form state), a ref read during render in
+`use-fetch.ts`, and in `boms-view.tsx` a variable used before its declaration
+and a memo the compiler could not preserve. The
+pin landed with the Next 16.5 upgrade on 2026-12-16 so that bump did not rewrite
+effects in files other sessions were editing. To finish: delete the override,
+`npm install`, run `npx eslint`, and fix each site by deriving the value during
+render or resetting with a `key`, not by silencing the rule.
+
 ---
 
 ## Product gaps found along the way

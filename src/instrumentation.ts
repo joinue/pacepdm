@@ -13,7 +13,7 @@
  *
  * Both paths end in src/lib/log.ts, which is where an error tracker plugs in.
  *
- * See node_modules/next/dist/docs/01-app/03-api-reference/03-file-conventions/instrumentation.md
+ * See node_modules/next/dist/docs/app/api-reference/file-conventions/instrumentation.md
  */
 
 import type { Instrumentation } from "next";
