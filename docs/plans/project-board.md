@@ -897,7 +897,11 @@ route; until then, do not sign off a layout from tests alone.
 - [x] The settings page uses the full width, cuts nothing short and shows
       everyone on every reporting list at once (2026-12-15)
 - [x] Migration 068, project types: written and run four times on a local
-      PostgreSQL 15 (2026-12-15). **Not yet pasted into the live database.**
+      PostgreSQL 15, then pasted by the owner and read back from the live
+      database (2026-12-15): each of the three workspaces has one type,
+      "Product development", holding its five stages; no stage is without a
+      type; `npm run probe:rls` denies `project_types` to an anonymous
+      caller.
 - [x] Project types in the app (1.11): `/api/project-types` and
       `/api/project-types/[id]`, a stage added to a type, the approver asked
       for only where the type wants one, the settings page's "Project types"
