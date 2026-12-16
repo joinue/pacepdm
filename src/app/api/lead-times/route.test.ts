@@ -171,7 +171,7 @@ describe("PUT /api/lead-times/[leadTimeId]", () => {
     const body = await res.json();
 
     expect(res.status).toBe(400);
-    expect(body.error).toMatch(/not one of the lead times sales quotes/);
+    expect(body.error).toMatch(/not one of the lead-time options/);
     expect(body.details.options).toContain("In Stock");
     expect(rows()[0].currentLeadTime).toBeNull();
   });
@@ -351,7 +351,7 @@ describe("a sales manager's note", () => {
     state.user = salesManager;
     const res = await PUT(req("PUT", { currentLeadTime: "In Stock" }), params);
     expect(res.status).toBe(403);
-    expect((await res.json()).error).toMatch(/flag the machine instead/);
+    expect((await res.json()).error).toMatch(/flag it instead/);
     expect(rows()[0].currentLeadTime).toBeNull();
   });
 

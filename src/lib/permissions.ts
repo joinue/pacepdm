@@ -215,9 +215,9 @@ export const PERMISSION_INFO: Record<string, { label: string; description: strin
     description: "Mint public, external-facing URLs for files and BOMs.",
   },
   [PERMISSIONS.LEAD_TIME_EDIT]: {
-    label: "Update equipment lead times",
+    label: "Update lead times",
     description:
-      "Set the lead time sales quotes for a machine, and add models to the list. Everyone can read the lead-time page.",
+      "Set the current and typical lead time for an item, and add items to the list. Everyone can read the lead-time page.",
   },
   [PERMISSIONS.LEAD_TIME_FLAG]: {
     label: "Flag a lead time for review",

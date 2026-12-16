@@ -40,7 +40,7 @@ const EDITOR_FIELDS = ["currentLeadTime", "typicalLeadTime", "description"] as c
 function checkOption(value: string | null | undefined, field: string) {
   if (value === null || value === undefined) return;
   if (!isLeadTime(value)) {
-    throw badRequest(`"${value}" is not one of the lead times sales quotes.`, {
+    throw badRequest(`"${value}" is not one of the lead-time options.`, {
       field,
       options: LEAD_TIME_OPTIONS,
     });
@@ -61,8 +61,8 @@ export const PUT = withTenant(
 
     if (setsLeadTime && !canEdit) {
       throw forbidden(
-        `Setting a lead time needs the "Update equipment lead times" permission. ` +
-          `You can flag the machine instead, which asks whoever can.`
+        `Setting a lead time needs the "Update lead times" permission. ` +
+          `You can flag it instead, which asks whoever can.`
       );
     }
     if (!setsLeadTime && !canEdit && !canNote) {
@@ -79,7 +79,7 @@ export const PUT = withTenant(
       .is("deletedAt", null)
       .maybeSingle();
     if (readError) throw new Error(`Could not load the lead time: ${readError.message}`);
-    if (!row) throw notFound("That equipment is not on the lead-time list");
+    if (!row) throw notFound("That item is not on the lead-time list");
 
     const now = new Date().toISOString();
     const updates: Record<string, unknown> = { updatedAt: now, updatedById: tenantUser.id };
@@ -183,7 +183,7 @@ export const GET = withTenant({ params: ParamsSchema }, async ({ db, params }) =
     .eq("id", params.leadTimeId)
     .is("deletedAt", null)
     .maybeSingle();
-  if (!row) throw notFound("That equipment is not on the lead-time list");
+  if (!row) throw notFound("That item is not on the lead-time list");
 
   // lint-conventions-allow: child-table-direct-query — keyed by a row loaded
   // through the scoped client just above.

@@ -65,7 +65,7 @@ export const POST = withTenant(
       .eq("id", params.leadTimeId)
       .is("deletedAt", null)
       .maybeSingle();
-    if (!row) throw notFound("That equipment is not on the lead-time list");
+    if (!row) throw notFound("That item is not on the lead-time list");
     if (row.flaggedAt) {
       throw conflict(`${row.model} is already flagged — whoever can answer has been told.`);
     }
@@ -127,7 +127,7 @@ export const DELETE = withTenant(
       .eq("id", params.leadTimeId)
       .is("deletedAt", null)
       .maybeSingle();
-    if (!row) throw notFound("That equipment is not on the lead-time list");
+    if (!row) throw notFound("That item is not on the lead-time list");
 
     const { data: updated, error } = await db
       .from("equipment_lead_times")

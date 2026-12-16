@@ -126,7 +126,7 @@ function personName(who: Person | undefined): string | null {
 function exportCsv(rows: LeadTimeRow[]) {
   const cell = (value: string | null) => `"${(value ?? "").replace(/"/g, '""')}"`;
   const header = [
-    "Model",
+    "Item",
     "Description",
     "Typical Lead Time",
     "Current Lead Time",
@@ -302,6 +302,7 @@ export function LeadTimesView() {
   const [showAdd, setShowAdd] = useState(false);
   const [historyFor, setHistoryFor] = useState<LeadTimeRow | null>(null);
   const [notesFor, setNotesFor] = useState<LeadTimeRow | null>(null);
+  const [flagFor, setFlagFor] = useState<LeadTimeRow | null>(null);
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -363,15 +364,12 @@ export function LeadTimesView() {
     }
   }
 
-  /** Ask for a lead time to be confirmed, or drop the ask once it is. */
-  async function toggleFlag(row: LeadTimeRow) {
+  /**
+   * Ask for a lead time to be confirmed (with an optional reason, from the
+   * flag dialog), or drop the ask once it is.
+   */
+  async function setFlag(row: LeadTimeRow, reason?: string) {
     const flagged = !!row.flaggedAt;
-    const reason = flagged
-      ? null
-      : (window.prompt(`Why does ${row.model} need checking? (optional)`) ?? "");
-    // A cancelled prompt on an unflagged row means "never mind".
-    if (!flagged && reason === null) return;
-
     markLocalWrite();
     setSavingId(row.id);
     try {
@@ -393,13 +391,13 @@ export function LeadTimesView() {
   return (
     <PageContainer>
       <PageHeader
-        title="Equipment Lead Times"
-        description="What sales quotes today, and who last said so."
+        title="Lead Times"
+        description="Current lead times, who set them, and when."
         actions={
           canEdit ? (
             <Button size="sm" onClick={() => setShowAdd(true)}>
               <Plus className="w-4 h-4 mr-2" />
-              Add equipment
+              Add item
             </Button>
           ) : null
         }
@@ -415,7 +413,7 @@ export function LeadTimesView() {
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by model, description or note..."
+              placeholder="Search items, descriptions or notes…"
               className="pl-8"
             />
           </div>
@@ -431,7 +429,12 @@ export function LeadTimesView() {
                 {`${attentionCount} need${attentionCount === 1 ? "s" : ""} attention`}
               </Button>
             )}
-            <Button variant="outline" size="sm" onClick={() => exportCsv(shown)}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={shown.length === 0}
+              onClick={() => exportCsv(shown)}
+            >
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
@@ -470,15 +473,15 @@ export function LeadTimesView() {
               needsAttention
                 ? "Every lead time is current"
                 : query
-                  ? "No equipment matches that"
-                  : "No equipment yet"
+                  ? "No items match that"
+                  : "No items yet"
             }
             description={
               needsAttention
-                ? `Nothing is unset or older than ${LEAD_TIME_STALE_DAYS} days.`
+                ? `Nothing is flagged, unset or older than ${LEAD_TIME_STALE_DAYS} days.`
                 : query
-                  ? "Try a different model or description."
-                  : "Add the machines sales quotes, and their lead times."
+                  ? "Try a different name or description."
+                  : "Add the items you quote or order, with their typical lead time."
             }
           />
         </Card>
@@ -487,10 +490,10 @@ export function LeadTimesView() {
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Model</TableHead>
+                <TableHead>Item</TableHead>
                 <TableHead>Description</TableHead>
                 <TableHead>Typical</TableHead>
-                <TableHead>Current (quoted)</TableHead>
+                <TableHead>Current</TableHead>
                 <TableHead>Notes</TableHead>
                 <TableHead>Last updated</TableHead>
                 <TableHead className="w-10" />
@@ -578,7 +581,7 @@ export function LeadTimesView() {
                                   ? "Checked — clear the flag"
                                   : "Ask for this lead time to be confirmed"
                               }
-                              onClick={() => void toggleFlag(row)}
+                              onClick={() => (row.flaggedAt ? void setFlag(row) : setFlagFor(row))}
                             >
                               {row.flaggedAt ? (
                                 <Check className="w-4 h-4" />
@@ -607,7 +610,7 @@ export function LeadTimesView() {
         </div>
       )}
 
-      <AddEquipmentDialog
+      <AddItemDialog
         open={showAdd}
         onOpenChange={setShowAdd}
         onAdded={() => {
@@ -626,11 +629,78 @@ export function LeadTimesView() {
         onClose={() => setNotesFor(null)}
       />
       <HistorySheet row={historyFor} onClose={() => setHistoryFor(null)} />
+      <FlagDialog
+        row={flagFor}
+        onClose={() => setFlagFor(null)}
+        onFlag={(row, reason) => {
+          setFlagFor(null);
+          void setFlag(row, reason);
+        }}
+      />
     </PageContainer>
   );
 }
 
-function AddEquipmentDialog({
+/** Asking for a check, with room to say why — the browser's prompt box had none. */
+function FlagDialog({
+  row,
+  onClose,
+  onFlag,
+}: {
+  row: LeadTimeRow | null;
+  onClose: () => void;
+  onFlag: (row: LeadTimeRow, reason: string) => void;
+}) {
+  const [reason, setReason] = useState("");
+
+  function close() {
+    setReason("");
+    onClose();
+  }
+
+  return (
+    <Dialog open={!!row} onOpenChange={(open) => !open && close()}>
+      <DialogContent>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!row) return;
+            onFlag(row, reason.trim());
+            setReason("");
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Ask for {row?.model} to be confirmed</DialogTitle>
+            <DialogDescription>
+              Whoever sets lead times is notified. The flag stays on the row until they clear it.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-4">
+            <Label htmlFor="lead-time-flag-reason">Why (optional)</Label>
+            <Input
+              id="lead-time-flag-reason"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              placeholder="Quoting a customer this week"
+              autoFocus
+            />
+          </div>
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={close}>
+              Cancel
+            </Button>
+            <Button type="submit">
+              <Flag className="w-4 h-4 mr-2" />
+              Flag for a check
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AddItemDialog({
   open,
   onOpenChange,
   onAdded,
@@ -679,19 +749,19 @@ function AddEquipmentDialog({
       <DialogContent>
         <form onSubmit={submit}>
           <DialogHeader>
-            <DialogTitle>Add equipment</DialogTitle>
+            <DialogTitle>Add item</DialogTitle>
             <DialogDescription>
-              A machine sales quotes. Its current lead time is set on the list.
+              Anything you quote or order. Set its current lead time on the list.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
-              <Label htmlFor="lead-time-model">Model</Label>
+              <Label htmlFor="lead-time-model">Item</Label>
               <Input
                 id="lead-time-model"
                 value={model}
                 onChange={(e) => setModel(e.target.value)}
-                placeholder="MEGA-T300A"
+                placeholder="Part number, SKU or model"
                 autoFocus
               />
             </div>
@@ -701,7 +771,7 @@ function AddEquipmentDialog({
                 id="lead-time-description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder='Automated Abrasive Cutter - 12"'
+                placeholder="What it is"
               />
             </div>
             <div className="space-y-2">
@@ -831,7 +901,9 @@ function HistorySheet({ row, onClose }: { row: LeadTimeRow | null; onClose: () =
       <SheetContent>
         <SheetHeader>
           <SheetTitle>{row?.model}</SheetTitle>
-          <SheetDescription>What we have told sales, and when.</SheetDescription>
+          <SheetDescription>
+            Every change to the current lead time, and who made it.
+          </SheetDescription>
         </SheetHeader>
         <div className="px-4 pb-4 space-y-3">
           {loading ? (

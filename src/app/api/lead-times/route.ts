@@ -45,7 +45,7 @@ export const POST = withTenant(
   async ({ db, tenantUser, body }) => {
     const model = body.model.trim();
     if (body.typicalLeadTime && !isLeadTime(body.typicalLeadTime)) {
-      throw badRequest(`"${body.typicalLeadTime}" is not one of the lead times sales quotes.`, {
+      throw badRequest(`"${body.typicalLeadTime}" is not one of the lead-time options.`, {
         options: LEAD_TIME_OPTIONS,
       });
     }
