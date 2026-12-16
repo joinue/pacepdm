@@ -222,20 +222,18 @@ appear on a frozen row.
 `isReopenTransition`. Use it for every new reader of the state named
 "Released" (see "Already tracked elsewhere").
 
-### Q7. The upload dialog asks for a part number twice — observed
+### ~~Q7. The upload dialog asks for a part number twice — observed~~ Done 2026-12-16
 
-"Part Number (optional)" is free text stored on the file. "Link this file to a
-part" → "New Part" then asks for a second, required Part Number, even in a
-workspace with automatic numbering (`src/components/vault/upload-file-dialog.tsx`,
-near 442–448 and 602–609).
+With "Link this file to a part" ticked the free-text field is gone and the
+file takes the linked part's number. A new part's number is optional with the
+placeholder "Auto-generated" unless the workspace numbers by hand (the dialog
+reads `partNumberMode` from `/api/settings` once "New Part" is on screen). When
+the number is generated, the file is recorded before the part exists, so the
+dialog writes the number to the file afterwards through
+`PUT /api/files/{id}/metadata`.
 
-- **Build:** when the link box is ticked, hide the free-text field and store the
-  linked part's number on the file. Make the new part's number optional with
-  the placeholder "Auto-generated", as the New Part dialog already does.
-- **Also:** "Initial State" lets an admin upload a file as Released with no
-  approval. Keep it: it is how existing released drawings are loaded. Change
-  the help text to say exactly that, and make sure the audit row records it.
-- **Done when:** uploading with a new linked part takes one part number or none.
+"Initial State" stays, with help text that says what it is for, and the
+`file.upload` audit row now carries `initialState` whenever it is not WIP.
 
 ### Q8. Raw status values in messages — observed
 

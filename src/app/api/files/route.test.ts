@@ -42,6 +42,7 @@ vi.mock("@/lib/folder-access", async () => {
 import { GET, POST as commit } from "./route";
 import { POST as prepare } from "./uploads/route";
 import { getFolderAccessScope, closedScope } from "@/lib/folder-access";
+import { logAudit } from "@/lib/audit";
 
 const TENANT = "tenant-a";
 const FOLDER = "5d0f7b1e-0000-4000-8000-000000000001";
@@ -284,6 +285,33 @@ describe("committing an upload", () => {
       await commit(post("/api/files", { uploadToken: token, lifecycleState: "Released" }))
     ).json();
     expect(body).toMatchObject({ lifecycleState: "WIP", isFrozen: false });
+  });
+
+  /**
+   * How drawings already released elsewhere are loaded. It skips approval, so
+   * the audit row is the only record that it was done on purpose.
+   */
+  it("lets an admin load a file as Released, and says so in the audit row", async () => {
+    state.user = { ...engineer, role: { permissions: ["*"] } };
+    const { token } = await uploaded("legacy-drawing.pdf", 100);
+    const body = await (
+      await commit(post("/api/files", { uploadToken: token, lifecycleState: "Released" }))
+    ).json();
+
+    expect(body).toMatchObject({ lifecycleState: "Released", isFrozen: true });
+    expect(vi.mocked(logAudit)).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        action: "file.upload",
+        details: expect.objectContaining({ initialState: "Released" }),
+      })
+    );
+  });
+
+  it("does not mark an ordinary upload with an initial state", async () => {
+    const { token } = await uploaded("bracket.pdf", 100);
+    await commit(post("/api/files", { uploadToken: token }));
+    const details = vi.mocked(logAudit).mock.lastCall![0].details as Record<string, unknown>;
+    expect(details).not.toHaveProperty("initialState");
   });
 });
 

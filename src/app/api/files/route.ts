@@ -429,7 +429,15 @@ export const POST = withTenant(
       action: "file.upload",
       entityType: "file",
       entityId: grant.fileId,
-      details: { name: grant.name, version: 1, size: grant.size },
+      details: {
+        name: grant.name,
+        version: 1,
+        size: grant.size,
+        // An admin can load a file straight into a later state, which is how
+        // drawings already released elsewhere come in. It skips approval, so
+        // the record says it happened.
+        ...(state !== "WIP" ? { initialState: state } : {}),
+      },
     });
 
     scheduleThumbnail({

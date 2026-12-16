@@ -31,6 +31,7 @@ import { Upload, Search, AlertTriangle, Box } from "lucide-react";
 import { toast } from "sonner";
 import { useTenantUser } from "@/components/providers/tenant-provider";
 import { errorMessage, fetchJson, isAbortError } from "@/lib/api-client";
+import { useFetch } from "@/hooks/use-fetch";
 import { readDroppedFiles, type DroppedFile } from "@/lib/dropped-files";
 import {
   duplicateOf,
@@ -98,6 +99,25 @@ export function UploadFileDialog({
   const categoryConflictsWithExtension =
     !!file && !!category && !isCategoryPlausible(file.name, category);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  // Whether a new part needs its number typed. Read only once "New Part" is
+  // on screen; a failure leaves the field optional and the parts route, which
+  // is what enforces the rule, answers with its own message.
+  const { data: settingsData } = useFetch<{ settings?: { partNumberMode?: string } }>(
+    open && linkToPart && linkMode === "new" ? "/api/settings" : null
+  );
+  const newPartNumberRequired = settingsData?.settings?.partNumberMode === "MANUAL";
+
+  /**
+   * The part number stored on the file. With "Link this file to a part"
+   * ticked it is the linked part's: the dialog used to ask for a free-text
+   * number here and then a second, required one for the new part.
+   */
+  function filePartNumber(): string | undefined {
+    if (!linkToPart) return partNumber || undefined;
+    if (linkMode === "existing") return selectedPart?.partNumber;
+    return newPartNumber.trim() || undefined;
+  }
 
   useEffect(() => {
     if (open && initialItems?.length) {
@@ -173,7 +193,7 @@ export function UploadFileDialog({
         folderId,
         file,
         {
-          partNumber: partNumber || undefined,
+          partNumber: filePartNumber(),
           description: description || undefined,
           category: category || undefined,
           lifecycleState: lifecycleState || undefined,
@@ -214,10 +234,21 @@ export function UploadFileDialog({
     try {
       let part = selectedPart;
       if (linkMode === "new") {
+        const typed = newPartNumber.trim();
         part = await fetchJson<{ id: string; partNumber: string; name: string }>("/api/parts", {
           method: "POST",
-          body: { partNumber: newPartNumber, name: newPartName },
+          // No number means "number it for me" under automatic numbering; an
+          // empty string would be stored as the number.
+          body: { ...(typed ? { partNumber: typed } : {}), name: newPartName },
         });
+        // The number did not exist when the file was recorded, so the file
+        // gets it now.
+        if (!typed) {
+          await fetchJson(`/api/files/${fileId}/metadata`, {
+            method: "PUT",
+            body: { partNumber: part.partNumber },
+          });
+        }
       }
       if (!part) return;
       await fetchJson(`/api/parts/${part.id}/files`, {
@@ -438,15 +469,19 @@ export function UploadFileDialog({
                 </div>
               )}
 
-              <div className="space-y-2">
-                <Label htmlFor="partNumber">Part Number (optional)</Label>
-                <Input
-                  id="partNumber"
-                  value={partNumber}
-                  onChange={(e) => setPartNumber(e.target.value)}
-                  placeholder="e.g., PACE-1001"
-                />
-              </div>
+              {/* Asked only when the file is not being linked to a part.
+                  Linked, the part's number is the file's. */}
+              {!linkToPart && (
+                <div className="space-y-2">
+                  <Label htmlFor="partNumber">Part Number (optional)</Label>
+                  <Input
+                    id="partNumber"
+                    value={partNumber}
+                    onChange={(e) => setPartNumber(e.target.value)}
+                    placeholder="e.g., 1001-A"
+                  />
+                </div>
+              )}
 
               <div className="space-y-2">
                 <Label>Category</Label>
@@ -506,7 +541,9 @@ export function UploadFileDialog({
                     </SelectContent>
                   </Select>
                   <p className="text-2xs text-muted-foreground">
-                    Override the initial lifecycle state for this file.
+                    For loading a drawing that is already released elsewhere: choosing Released
+                    stores this file as released, with no approval. Leave it on the default for new
+                    work. The choice is recorded in the audit log.
                   </p>
                 </div>
               )}
@@ -599,13 +636,20 @@ export function UploadFileDialog({
                     ) : (
                       <div className="space-y-2">
                         <div className="space-y-1">
-                          <Label htmlFor="newPartNumber">Part Number</Label>
+                          <Label htmlFor="newPartNumber">
+                            Part Number
+                            {!newPartNumberRequired && (
+                              <span className="ml-1 font-normal text-muted-foreground">
+                                (optional)
+                              </span>
+                            )}
+                          </Label>
                           <Input
                             id="newPartNumber"
                             value={newPartNumber}
                             onChange={(e) => setNewPartNumber(e.target.value)}
-                            placeholder="e.g., PACE-2001"
-                            required={linkToPart && linkMode === "new"}
+                            placeholder={newPartNumberRequired ? "e.g., 2001-A" : "Auto-generated"}
+                            required={newPartNumberRequired}
                           />
                         </div>
                         <div className="space-y-1">
