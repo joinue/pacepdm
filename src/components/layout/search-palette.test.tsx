@@ -153,4 +153,25 @@ describe("SearchPalette", () => {
     await act(async () => {});
     expect(fetchJson).not.toHaveBeenCalled();
   });
+
+  it("highlights every typed word, in the name and in the second line", async () => {
+    fetchJson.mockResolvedValue({
+      parts: [
+        {
+          id: "p1",
+          name: "Mounting bracket, steel, 3mm",
+          partNumber: "BRK-100",
+          category: "Mechanical",
+          lifecycleState: "Released",
+          searchScore: 55,
+        },
+      ],
+    });
+    const u = userEvent.setup();
+    renderPalette();
+    await u.type(field(), "brk-100 3mm");
+    const row = await screen.findByRole("option", { name: /Mounting bracket/ });
+    const marks = [...row.querySelectorAll("mark")].map((m) => m.textContent);
+    expect(marks).toEqual(["3mm", "BRK-100"]);
+  });
 });

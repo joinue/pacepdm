@@ -2,7 +2,9 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import {
   MAX_RECENTS,
   TermCache,
+  browserScore,
   buildRows,
+  excerpt,
   fullSearchHref,
   scopeForSection,
   groupRows,
@@ -243,5 +245,104 @@ describe("scopes", () => {
   it("hands the scope on to the full search page", () => {
     expect(fullSearchHref("brk 100", "all")).toBe("/search?q=brk+100");
     expect(fullSearchHref("brk", "parts")).toBe("/search?q=brk&type=parts");
+  });
+});
+
+describe("scores on the database's scale", () => {
+  it("orders rows and groups by the database's score when it sends one", () => {
+    const rows = buildRows(
+      {
+        files: [
+          {
+            id: "f1",
+            name: "plate.step",
+            partNumber: null,
+            category: "CAD",
+            lifecycleState: "WIP",
+            folderId: "d",
+            searchScore: 40,
+          },
+        ],
+        parts: [
+          {
+            id: "p1",
+            name: "Cover",
+            partNumber: "PLT-1",
+            category: "Mech",
+            lifecycleState: "WIP",
+            searchScore: 30,
+          },
+          // Matched apart ("bracket 3mm"): the browser cannot see that, the database can.
+          {
+            id: "p2",
+            name: "Mounting bracket, steel, 3mm",
+            partNumber: "BRK-100",
+            category: "Mech",
+            lifecycleState: "WIP",
+            searchScore: 55,
+          },
+        ],
+      },
+      "bracket 3mm"
+    );
+    expect(rows.map((r) => r.key)).toEqual(["part:p2", "part:p1", "file:f1"]);
+  });
+
+  it("maps its own score onto the same scale when the database sent none", () => {
+    expect(browserScore("brk-100", "BRK-100", "Bracket")).toBe(100);
+    expect(browserScore("bracket", "BRK-100", "Bracket")).toBe(95);
+    expect(browserScore("brk", "BRK-100", "x")).toBe(80);
+    expect(browserScore("brac", null, "Bracket, L")).toBe(75);
+    expect(browserScore("plate", null, "Base plate")).toBe(60);
+    expect(browserScore("ase", null, "Base plate")).toBe(40);
+    // Matched on text the palette does not see, such as a description.
+    expect(browserScore("fatigue", "BRK-100", "Bracket")).toBe(15);
+  });
+
+  it("scores pages on that scale: exact, prefix, word start, synonym", () => {
+    const pages = [
+      { name: "Parts", href: "/parts" },
+      { name: "Approval Groups", href: "/admin/approval-groups" },
+      { name: "Vendors", href: "/vendors" },
+    ];
+    expect(matchPages("parts", pages)[0].score).toBe(95);
+    expect(matchPages("par", pages)[0].score).toBe(75);
+    expect(matchPages("groups", pages)[0].score).toBe(60);
+    expect(matchPages("suppliers", pages)[0].score).toBe(30);
+  });
+});
+
+describe("description excerpts", () => {
+  const part = (description: string) => ({
+    id: "p1",
+    name: "Mounting bracket",
+    partNumber: "BRK-100",
+    category: "Mechanical",
+    lifecycleState: "WIP",
+    description,
+  });
+
+  it("shows the part of the description that matched, in place of the category", () => {
+    const [row] = buildRows(
+      { parts: [part("Replaced after fatigue failures in test")] },
+      "fatigue"
+    );
+    expect(row.subtitle).toBe("BRK-100 · Replaced after fatigue failures in test");
+  });
+
+  it("keeps the usual line when the name or code already shows the match", () => {
+    const [row] = buildRows({ parts: [part("Bracket for the fatigue rig")] }, "bracket");
+    expect(row.subtitle).toBe("BRK-100 · Mechanical");
+  });
+
+  it("cuts a long description around the match, on a word", () => {
+    const text =
+      "This bracket holds the stepper motor to the chassis and was redesigned after the fatigue test showed cracks near the bend";
+    const cut = excerpt(text, "fatigue", 40)!;
+    expect(cut.startsWith("…")).toBe(true);
+    expect(cut.endsWith("…")).toBe(true);
+    expect(cut).toContain("fatigue");
+    expect(cut.length).toBeLessThanOrEqual(42);
+    expect(excerpt(text, "absent")).toBeNull();
   });
 });

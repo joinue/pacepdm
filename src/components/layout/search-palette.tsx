@@ -49,6 +49,7 @@ import {
   mergeRecent,
   readRecents,
   writeRecents,
+  termWords,
   type PaletteRow,
   type RecentRow,
   type RowKind,
@@ -371,7 +372,7 @@ export function SearchPalette({
                           </span>
                           {row.subtitle ? (
                             <span className="truncate text-2xs text-muted-foreground">
-                              {row.subtitle}
+                              <Highlight text={row.subtitle} term={trimmed} />
                             </span>
                           ) : null}
                         </div>
@@ -449,19 +450,40 @@ function Kbd({ children }: { children: React.ReactNode }) {
   );
 }
 
-/** The first place `term` occurs in `text`, drawn in the foreground ink. */
-function Highlight({ text, term }: { text: string; term: string }) {
-  const at = term ? text.toLowerCase().indexOf(term.toLowerCase()) : -1;
-  if (at === -1) return <>{text}</>;
-  return (
-    <>
-      {text.slice(0, at)}
-      <mark className="bg-transparent font-semibold text-foreground">
-        {text.slice(at, at + term.length)}
+/**
+ * Every place a typed word occurs in `text`, drawn in the foreground ink, so
+ * a row says why it matched: a part number in the second line, or two words
+ * found apart in a name.
+ */
+export function Highlight({ text, term }: { text: string; term: string }) {
+  const lower = text.toLowerCase();
+  const ranges: [number, number][] = [];
+  for (const word of termWords(term)) {
+    for (let at = lower.indexOf(word); at !== -1; at = lower.indexOf(word, at + word.length)) {
+      ranges.push([at, at + word.length]);
+    }
+  }
+  if (ranges.length === 0) return <>{text}</>;
+  ranges.sort((x, y) => x[0] - y[0]);
+  const merged: [number, number][] = [];
+  for (const [start, end] of ranges) {
+    const last = merged[merged.length - 1];
+    if (last && start <= last[1]) last[1] = Math.max(last[1], end);
+    else merged.push([start, end]);
+  }
+  const parts: React.ReactNode[] = [];
+  let from = 0;
+  merged.forEach(([start, end], i) => {
+    if (start > from) parts.push(text.slice(from, start));
+    parts.push(
+      <mark key={i} className="bg-transparent font-semibold text-foreground">
+        {text.slice(start, end)}
       </mark>
-      {text.slice(at + term.length)}
-    </>
-  );
+    );
+    from = end;
+  });
+  if (from < text.length) parts.push(text.slice(from));
+  return <>{parts}</>;
 }
 
 function ResultsSkeleton() {

@@ -22,3 +22,4 @@ One file per decision that constrains future work. Each explains the context, th
 | [`retention-and-formats.md`](retention-and-formats.md)     | Nothing in the trash is destroyed on a timer, neutral-format exports are prompted not required, and production is the dev database.    |
 | [`user-avatars.md`](user-avatars.md)                       | A profile picture is a private object served at a stable address; one list says who has one, and `UserAvatar` draws a person.          |
 | [`postgrest-row-cap.md`](postgrest-row-cap.md)             | A read has a bound, is a count, or pages: PostgREST stops at 1,000 rows silently. Linted, never baselined.                             |
+| [`search.md`](search.md)                                   | The database ranks search once, on one 0–100 scale; words match apart, codes match stripped; the palette shows why a row matched.      |

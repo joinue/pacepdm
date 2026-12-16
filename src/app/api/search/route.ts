@@ -15,10 +15,11 @@ import { log } from "@/lib/log";
  * since it shows five a group), and the pickers in the BOM, ECO and part
  * dialogs (`type=files`).
  *
- * With a term, the database ranks: `search_ranked` (migration 072) scores
- * every match (exact code, then exact name, prefix, word start, substring,
- * description, plus trigram similarity for typos) and returns the best N per
- * kind in one round trip. Ordering by recency and cutting at N, as the
+ * With a term, the database ranks: `search_ranked` (migrations 072 and 075)
+ * scores every match (exact code, then exact name, prefix, word start,
+ * substring, words found apart, description, plus trigram similarity for
+ * typos) and returns the best N per kind in one round trip, each row with
+ * its `searchScore`. Ordering by recency and cutting at N, as the
  * per-table queries below do, dropped the best match whenever five newer rows
  * also contained the term.
  *
@@ -135,7 +136,12 @@ async function rankedSearch(
     .map((row, i) => ({ row, i }))
     .sort((a, b) => b.row.score - a.row.score || a.i - b.i)
     .map(({ row }) => row);
-  for (const row of rows) results[row.kind]?.push(row.data);
+  // Each row carries its score (0–100, see migration 075) as `searchScore`,
+  // so the palette orders and groups by the database's judgement instead of
+  // guessing again from the text it can see.
+  for (const row of rows) {
+    results[row.kind]?.push({ ...(row.data as Record<string, unknown>), searchScore: row.score });
+  }
 
   // The function filtered on `visible` already. Filtered again here so a
   // mistake in either place cannot leak a hidden file by name.

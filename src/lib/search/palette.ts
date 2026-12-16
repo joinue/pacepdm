@@ -72,31 +72,46 @@ export interface PaletteRow {
   subtitle?: string;
   status?: string;
   statusKind?: "lifecycle" | "eco" | "bom";
-  /** How well `title`/`subtitle` match the term (see `matchScore`). */
+  /** How well the row matches, 0–100: the database's `searchScore` when it
+   * sent one (migration 075's tiers), else `browserScore` on the same scale. */
   score: number;
 }
 
 /** What GET /api/search returns, as far as the palette reads it. */
 export interface PaletteResults {
-  files?: {
+  files?: (Scored & {
     id: string;
     name: string;
     partNumber: string | null;
+    description?: string | null;
     category: string;
     lifecycleState: string;
     folderId: string;
     folder?: { path: string } | null;
-  }[];
-  ecos?: { id: string; ecoNumber: string; title: string; status: string }[];
-  parts?: {
+  })[];
+  ecos?: (Scored & {
+    id: string;
+    ecoNumber: string;
+    title: string;
+    description?: string | null;
+    status: string;
+  })[];
+  parts?: (Scored & {
     id: string;
     name: string;
     partNumber: string;
+    description?: string | null;
     category: string;
     lifecycleState: string;
-  }[];
-  boms?: { id: string; name: string; status: string }[];
-  folders?: { id: string; name: string; path: string }[];
+  })[];
+  boms?: (Scored & { id: string; name: string; status: string })[];
+  folders?: (Scored & { id: string; name: string; path: string })[];
+}
+
+/** The database's score for a row, 0–100. Absent on the fallback path (the
+ * per-table search the route uses while the ranked function is missing). */
+interface Scored {
+  searchScore?: number;
 }
 
 /**
@@ -117,6 +132,75 @@ export function matchScore(term: string, ...fields: (string | null | undefined)[
     else if (f.includes(q)) best = Math.max(best, 1);
   }
   return best;
+}
+
+/** `matchScore`'s levels (none, anywhere, word start, prefix, exact) on the
+ * database's 0–100 scale, for a code and for a name. "None" is 15: the
+ * server matched the row on text the palette does not see (a description). */
+const CODE_TIERS = [15, 40, 60, 80, 100];
+const NAME_TIERS = [15, 40, 60, 75, 95];
+
+/** A row's score when the server sent none, on the server's scale. */
+export function browserScore(
+  term: string,
+  code: string | null | undefined,
+  name: string | null | undefined
+): number {
+  return Math.max(CODE_TIERS[matchScore(term, code)], NAME_TIERS[matchScore(term, name)]);
+}
+
+/** The typed words, lowercased, longest first (so a highlight prefers the
+ * longer of two overlapping words). */
+export function termWords(term: string): string[] {
+  const words = term.toLowerCase().split(/\s+/).filter(Boolean);
+  return [...new Set(words)].sort((a, b) => b.length - a.length);
+}
+
+/** Whether any typed word appears in any of `fields`. */
+export function showsAWord(term: string, ...fields: (string | null | undefined)[]): boolean {
+  const words = termWords(term);
+  return fields.some((f) => {
+    const v = f?.toLowerCase();
+    return !!v && words.some((w) => v.includes(w));
+  });
+}
+
+/**
+ * A short piece of `text` around the first typed word in it, with ellipses
+ * where it was cut, or null when no word is in it. Shown on a row matched
+ * only by its description, so the reader sees why it is there.
+ */
+export function excerpt(text: string | null | undefined, term: string, width = 60): string | null {
+  if (!text) return null;
+  const flat = text.replace(/\s+/g, " ").trim();
+  const lower = flat.toLowerCase();
+  const hits = termWords(term)
+    .map((w) => lower.indexOf(w))
+    .filter((i) => i >= 0);
+  if (hits.length === 0) return null;
+  const at = Math.min(...hits);
+  if (flat.length <= width) return flat;
+  let start = Math.max(0, at - Math.floor(width / 3));
+  // Start on a word.
+  if (start > 0) {
+    const space = flat.indexOf(" ", start);
+    if (space !== -1 && space < at) start = space + 1;
+  }
+  const end = Math.min(flat.length, start + width);
+  return `${start > 0 ? "…" : ""}${flat.slice(start, end).trim()}${end < flat.length ? "…" : ""}`;
+}
+
+/** The second line for a code-bearing row: its code, then either its usual
+ * context or, when only the description matched, the part of it that did. */
+function contextLine(
+  term: string,
+  code: string | null | undefined,
+  name: string,
+  usual: string | null | undefined,
+  description: string | null | undefined
+): string {
+  const fromDescription = showsAWord(term, code, name, usual) ? null : excerpt(description, term);
+  return [code, fromDescription ?? usual].filter(Boolean).join(" · ");
 }
 
 /** The groups' order when their best matches tie: what people search for most. */
@@ -141,10 +225,16 @@ export function buildRows(
       kind: "file",
       href: `/vault?folderId=${f.folderId}&fileId=${f.id}`,
       title: f.name,
-      subtitle: [f.partNumber, f.folder?.path || f.category].filter(Boolean).join(" · "),
+      subtitle: contextLine(
+        term,
+        f.partNumber,
+        f.name,
+        f.folder?.path || f.category,
+        f.description
+      ),
       status: f.lifecycleState,
       statusKind: "lifecycle",
-      score: matchScore(term, f.name, f.partNumber),
+      score: f.searchScore ?? browserScore(term, f.partNumber, f.name),
     });
   }
   for (const p of data?.parts ?? []) {
@@ -154,10 +244,10 @@ export function buildRows(
       kind: "part",
       href: `/parts?partId=${p.id}`,
       title: p.name,
-      subtitle: [p.partNumber, p.category].filter(Boolean).join(" · "),
+      subtitle: contextLine(term, p.partNumber, p.name, p.category, p.description),
       status: p.lifecycleState,
       statusKind: "lifecycle",
-      score: matchScore(term, p.partNumber, p.name),
+      score: p.searchScore ?? browserScore(term, p.partNumber, p.name),
     });
   }
   for (const e of data?.ecos ?? []) {
@@ -167,10 +257,10 @@ export function buildRows(
       kind: "eco",
       href: `/ecos/${e.id}`,
       title: e.title,
-      subtitle: e.ecoNumber,
+      subtitle: contextLine(term, e.ecoNumber, e.title, null, e.description),
       status: e.status,
       statusKind: "eco",
-      score: matchScore(term, e.ecoNumber, e.title),
+      score: e.searchScore ?? browserScore(term, e.ecoNumber, e.title),
     });
   }
   for (const b of data?.boms ?? []) {
@@ -182,7 +272,7 @@ export function buildRows(
       title: b.name,
       status: b.status || undefined,
       statusKind: "bom",
-      score: matchScore(term, b.name),
+      score: b.searchScore ?? browserScore(term, null, b.name),
     });
   }
   for (const f of data?.folders ?? []) {
@@ -193,7 +283,7 @@ export function buildRows(
       href: `/vault?folderId=${f.id}`,
       title: f.name,
       subtitle: f.path,
-      score: matchScore(term, f.name, f.path),
+      score: f.searchScore ?? browserScore(term, null, f.name),
     });
   }
   return rankSections(rows);
@@ -264,9 +354,16 @@ export const PAGE_KEYWORDS: Record<string, string[]> = {
   "/audit-log": ["history", "activity", "compliance", "trail"],
 };
 
-/** A page found only through `PAGE_KEYWORDS`: under every word-start hit on
- * its own name, over a page that merely contains the letters. */
-const SYNONYM_SCORE = 1.5;
+/** Page scores on the database's 0–100 scale, so a page and a record that
+ * match equally well rank equally: the name itself, its start, a word of it,
+ * or only a synonym (`PAGE_KEYWORDS`). A synonym sits under every real text
+ * match on a record's name. */
+const PAGE_SCORE = { exact: 95, prefix: 75, wordStart: 60, synonym: 30 } as const;
+const PAGE_LEVEL: Record<number, number> = {
+  4: PAGE_SCORE.exact,
+  3: PAGE_SCORE.prefix,
+  2: PAGE_SCORE.wordStart,
+};
 
 const words = (text: string) =>
   text
@@ -299,16 +396,12 @@ export function matchPages(
   if (!term.trim()) return [];
   return pages
     .map((p, i) => {
-      const own = matchScore(term, p.name);
+      const own = PAGE_LEVEL[matchScore(term, p.name)];
       const score =
-        own >= 2
-          ? own
-          : synonymMatch(term, p.name, PAGE_KEYWORDS[p.href] ?? [])
-            ? SYNONYM_SCORE
-            : 0;
+        own ?? (synonymMatch(term, p.name, PAGE_KEYWORDS[p.href] ?? []) ? PAGE_SCORE.synonym : 0);
       return { p, i, score };
     })
-    .filter((m) => m.score >= SYNONYM_SCORE)
+    .filter((m) => m.score > 0)
     .sort((a, b) => b.score - a.score || a.i - b.i)
     .slice(0, max)
     .map(({ p, score }) => ({

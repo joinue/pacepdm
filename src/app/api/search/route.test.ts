@@ -259,7 +259,8 @@ describe("GET /api/search — ranked (072 applied)", () => {
     ]);
     const body = await (await call("q=P-100")).json();
     expect(body.parts.map((p: { id: string }) => p.id)).toEqual(["p-exact", "p-contains"]);
-    expect(body.files).toEqual([{ id: "f1", folderId: "fo1" }]);
+    expect(body.files).toEqual([{ id: "f1", folderId: "fo1", searchScore: 75 }]);
+    expect(body.parts.map((p: { searchScore: number }) => p.searchScore)).toEqual([100, 40]);
     expect(body.ecos).toEqual([]);
     expect(body.boms).toEqual([]);
     expect(body.folders).toEqual([]);
@@ -285,7 +286,7 @@ describe("GET /api/search — ranked (072 applied)", () => {
     ]);
     const body = await (await call("q=x")).json();
     expect(harness.rpc.calls[0].args.p_visible_folder_ids).toEqual(["open"]);
-    expect(body.files).toEqual([{ id: "b", folderId: "open" }]);
+    expect(body.files).toEqual([{ id: "b", folderId: "open", searchScore: 80 }]);
     expect(body.folders).toEqual([]);
   });
 
