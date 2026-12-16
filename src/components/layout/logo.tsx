@@ -5,7 +5,7 @@
  *   - `mark` (default) is drawn in the current text colour, so one logo
  *     serves light and dark with no theme lookup and no blank box while the
  *     page hydrates.
- *   - `tile` is the app icon: the P in white on a Pace purple rounded square,
+ *   - `tile` is the app icon: the dark P on a white rounded square,
  *     the same artwork as the favicon and home-screen icons
  *     (public/images/pdm-icon.svg, which is the master for those files).
  */
