@@ -33,6 +33,7 @@ export interface TenantSettings {
   partNumberPrefix: string;
   partNumberPadding: number;
   blockSelfApproval: boolean;
+  reopenRequiresEco: boolean;
   costSource: "OPEN" | "LOCKED";
 }
 
@@ -50,6 +51,9 @@ const DEFAULT_SETTINGS: TenantSettings = {
   // Off by default. A hard block deadlocks a small team — see
   // docs/decisions/self-approval.md.
   blockSelfApproval: false,
+  // Off by default: a team that has not adopted ECOs still has to be able to
+  // revise a drawing. A workspace turns it on when change orders are the rule.
+  reopenRequiresEco: false,
   // Open unless the tenant has a source of cost truth to defer to.
   costSource: "OPEN",
 };
@@ -219,7 +223,9 @@ export function SettingsClient({
               <ShieldCheck className="w-4 h-4 text-primary" />
               Change Control
             </CardTitle>
-            <CardDescription>Who may decide a change order</CardDescription>
+            <CardDescription>
+              Who may decide a change order, and how a released file is reopened
+            </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <label className="flex items-start gap-3 cursor-pointer">
@@ -235,6 +241,25 @@ export function SettingsClient({
                   Off by default, because a small team can deadlock on it — with one approver at
                   their desk, the change waits. Turn it on once there are reliably two people who
                   can decide.
+                </p>
+              </div>
+            </label>
+            <Separator />
+            <label className="flex items-start gap-3 cursor-pointer">
+              <Checkbox
+                checked={settings.reopenRequiresEco}
+                onCheckedChange={(v) => updateSetting("reopenRequiresEco", !!v)}
+                className="mt-0.5"
+              />
+              <div>
+                <p className="text-sm font-medium">
+                  Released files can only be reopened from an ECO
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  With this on, the vault will not start a new revision of a released file. The
+                  revision is started from the draft ECO that changes it (Start revision on the
+                  ECO), so every reopened drawing has a change order behind it. Off by default:
+                  either way a reopen asks for a reason and tells everyone who can see the file.
                 </p>
               </div>
             </label>

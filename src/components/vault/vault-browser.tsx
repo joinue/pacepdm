@@ -172,6 +172,11 @@ export function VaultBrowser({
                 );
             }
           : undefined,
+        // Needs only the file's id and name, which the panel has, so it works
+        // for a file opened by a link from outside the folder on screen.
+        onStartRevision: can(PERMISSIONS.FILE_TRANSITION)
+          ? (file: { id: string; name: string }) => vault.startRevision(file.id, file.name)
+          : undefined,
         onRename: can(PERMISSIONS.FILE_EDIT)
           ? () => {
               if (selectedFileData) {

@@ -30,6 +30,7 @@ import {
 } from "@/components/ui/select";
 import { ArrowRightLeft } from "lucide-react";
 import type { VaultBrowserState } from "@/hooks/use-vault-browser";
+import { TransitionReasonDialog } from "./transition-reason-dialog";
 
 interface VaultDialogsProps {
   vault: VaultBrowserState;
@@ -173,6 +174,18 @@ export function VaultDialogs({ vault }: VaultDialogsProps) {
           </div>
         </DialogContent>
       </Dialog>
+
+      {/* Reopening a released file, or making one obsolete: what it will do,
+          and why. Keyed by the target so a reason never carries over. */}
+      {vault.reasonTarget && (
+        <TransitionReasonDialog
+          key={`${vault.reasonTarget.fileId}:${vault.reasonTarget.toState}`}
+          target={vault.reasonTarget}
+          submitting={vault.submittingReason}
+          onCancel={() => vault.setReasonTarget(null)}
+          onConfirm={(reason) => void vault.confirmTransitionWithReason(reason)}
+        />
+      )}
 
       {/* Move Dialog */}
       <Dialog open={!!vault.moveTarget} onOpenChange={(open) => !open && vault.setMoveTarget(null)}>

@@ -5,6 +5,9 @@ import { toast } from "sonner";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { downloadVaultFile } from "@/lib/file-download";
 import type { FileItem, FolderItem, TransitionOption } from "@/components/vault/vault-types";
+import type { ReasonTarget } from "@/components/vault/transition-reason-dialog";
+import { transitionNeedsReason } from "@/lib/file-reopen";
+import { WORK_IN_PROGRESS_STATE } from "@/lib/lifecycle-states";
 
 interface DialogTarget {
   id: string;
@@ -64,8 +67,18 @@ export function useFileActions({
   const [transitionTarget, setTransitionTarget] = useState<{
     fileId: string;
     fileName: string;
+    /** The state the file is in, so a transition out of Released is recognised. */
+    fromState: string;
   } | null>(null);
   const [transitions, setTransitions] = useState<TransitionOption[]>([]);
+
+  // Reopening a released file, or making one obsolete, asks why first
+  // (lib/file-reopen.ts). `transitionId` is absent for "Start a revision",
+  // which lets the server find the reopen transition itself.
+  const [reasonTarget, setReasonTarget] = useState<
+    (ReasonTarget & { transitionId?: string }) | null
+  >(null);
+  const [submittingReason, setSubmittingReason] = useState(false);
 
   // Move
   const [moveTarget, setMoveTarget] = useState<{ id: string; name: string } | null>(null);
@@ -142,21 +155,22 @@ export function useFileActions({
     }
   }, [deleteTarget, selectedFile, onSelectedFileDeleted, refresh, removeFile, removeFolder]);
 
-  const handleTransition = useCallback(
-    async (transitionId: string) => {
-      if (!transitionTarget) return;
-      const { fileId } = transitionTarget;
-
-      // The chosen transition already tells us the destination state, so the
-      // row can show it immediately. If the server comes back with
-      // `pendingApproval` the state did *not* change, and we swap the
-      // optimistic state for a PENDING badge instead.
-      const target = transitions.find((t) => t.id === transitionId);
-      const rollback = target
-        ? patchFile(fileId, { lifecycleState: target.toState.name })
-        : () => {};
-      setTransitionTarget(null);
-
+  /**
+   * Ask the server to move the file, showing the expected state at once.
+   *
+   * `toStateName` is where the file is headed, so the row can show it before
+   * the answer. If the server comes back with `pendingApproval` the state did
+   * *not* change, and the optimistic state is swapped for a PENDING badge.
+   * Resolves false when the server refused (the message has been shown).
+   */
+  const runTransition = useCallback(
+    async (
+      fileId: string,
+      toStateName: string | null,
+      url: string,
+      body: Record<string, unknown>
+    ): Promise<boolean> => {
+      const rollback = toStateName ? patchFile(fileId, { lifecycleState: toStateName }) : () => {};
       try {
         // Two possible response shapes: an immediate state change
         // ({ newState }) or a gated approval request ({ pendingApproval }).
@@ -165,10 +179,7 @@ export function useFileActions({
           newState?: string;
           pendingApproval?: boolean;
           message?: string;
-        }>(`/api/files/${fileId}/transition`, {
-          method: "POST",
-          body: { transitionId },
-        });
+        }>(url, { method: "POST", body });
         if (d.pendingApproval) {
           rollback();
           patchFile(fileId, { approvalStatus: "PENDING" });
@@ -179,12 +190,56 @@ export function useFileActions({
           toast.success("Transition submitted");
         }
         refresh();
+        return true;
       } catch (err) {
         rollback();
         toast.error(errorMessage(err));
+        return false;
       }
     },
-    [transitionTarget, transitions, refresh, patchFile]
+    [refresh, patchFile]
+  );
+
+  const handleTransition = useCallback(
+    async (transitionId: string) => {
+      if (!transitionTarget) return;
+      const { fileId, fileName, fromState } = transitionTarget;
+      const target = transitions.find((t) => t.id === transitionId);
+      setTransitionTarget(null);
+
+      // Out of the released state, or into Obsolete: the reason dialog first.
+      if (target && transitionNeedsReason(fromState, target.toState.name)) {
+        setReasonTarget({ fileId, fileName, toState: target.toState.name, transitionId });
+        return;
+      }
+      await runTransition(fileId, target?.toState.name ?? null, `/api/files/${fileId}/transition`, {
+        transitionId,
+      });
+    },
+    [transitionTarget, transitions, runTransition]
+  );
+
+  /** "Start a revision" on a released file: straight to the reason. */
+  const startRevision = useCallback((fileId: string, fileName: string) => {
+    setReasonTarget({ fileId, fileName, toState: WORK_IN_PROGRESS_STATE });
+  }, []);
+
+  const confirmTransitionWithReason = useCallback(
+    async (reason: string) => {
+      if (!reasonTarget) return;
+      const { fileId, toState, transitionId } = reasonTarget;
+      setSubmittingReason(true);
+      const ok = transitionId
+        ? await runTransition(fileId, toState, `/api/files/${fileId}/transition`, {
+            transitionId,
+            reason,
+          })
+        : await runTransition(fileId, toState, `/api/files/${fileId}/start-revision`, { reason });
+      setSubmittingReason(false);
+      // A refusal keeps the dialog, with what was typed, so it can be fixed.
+      if (ok) setReasonTarget(null);
+    },
+    [reasonTarget, runTransition]
   );
 
   const openTransitionDialog = useCallback(
@@ -199,7 +254,7 @@ export function useFileActions({
           `/api/lifecycle/${lifecycleId}/transitions?fromState=${file.lifecycleState}`
         );
         setTransitions(Array.isArray(data) ? data : []);
-        setTransitionTarget({ fileId, fileName });
+        setTransitionTarget({ fileId, fileName, fromState: file.lifecycleState });
       } catch (err) {
         toast.error(errorMessage(err) || "Failed to load transitions");
       }
@@ -262,6 +317,11 @@ export function useFileActions({
     transitions,
     handleTransition,
     openTransitionDialog,
+    reasonTarget,
+    setReasonTarget,
+    submittingReason,
+    confirmTransitionWithReason,
+    startRevision,
 
     // Move
     moveTarget,

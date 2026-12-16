@@ -124,6 +124,7 @@ import { POST } from "./route";
 
 const FILE_ID = "11111111-1111-4111-8111-111111111111";
 import { logAudit } from "@/lib/audit";
+import { notifyFileTransition } from "@/lib/notifications";
 
 // ── Helpers ─────────────────────────────────────────────────────────────
 
@@ -133,11 +134,11 @@ function resetMockState() {
   for (const key of Object.keys(tableResults)) delete tableResults[key];
 }
 
-function makeRequest(transitionId = "trans-1"): NextRequest {
+function makeRequest(transitionId = "trans-1", extra: Record<string, unknown> = {}): NextRequest {
   return new NextRequest(`http://localhost/api/files/${FILE_ID}/transition`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ transitionId }),
+    body: JSON.stringify({ transitionId, ...extra }),
   });
 }
 
@@ -280,7 +281,7 @@ describe("POST /api/files/[fileId]/transition", () => {
     };
     mockFindWorkflow.mockResolvedValue(null);
 
-    const res = await POST(makeRequest("trans-2"), { params });
+    const res = await POST(makeRequest("trans-2", { reason: "Hole pattern changed" }), { params });
     expect(res.status).toBe(200);
 
     expect(updateCalls[0].data).toMatchObject({
@@ -349,5 +350,204 @@ describe("POST /api/files/[fileId]/transition", () => {
 
     // Should NOT directly update the file (approval engine handles that)
     expect(updateCalls.length).toBe(0);
+  });
+});
+
+/**
+ * Reopening a released file, or making one obsolete, ran the moment the menu
+ * item was clicked: no reason, and one person told. Both now say why, and the
+ * reason is on the audit row and in the notification to everyone who can see
+ * the file. A workspace can also require that a reopen comes from an ECO.
+ *
+ * The file is at R2 (and Z where the next revision cannot be worked out):
+ * the letters arithmetic gets wrong.
+ */
+describe("POST /api/files/[fileId]/transition — leaving the released state", () => {
+  const ECO_ID = "22222222-2222-4222-8222-222222222222";
+  const released = { ...wipFile, lifecycleState: "Released", isFrozen: true, revision: "R2" };
+  const obsoleteTransition = {
+    ...reviseTransition,
+    id: "trans-3",
+    name: "Mark Obsolete",
+    toState: { name: "Obsolete" },
+  };
+
+  beforeEach(() => {
+    resetMockState();
+    mockTenantUser.current = engineer;
+    tableResults["files"] = { data: released, error: null };
+    tableResults["lifecycle_transitions"] = { data: reviseTransition, error: null };
+    mockFindWorkflow.mockResolvedValue(null);
+  });
+
+  const audit = () => vi.mocked(logAudit).mock.calls[0][0];
+
+  it("refuses a reopen with no reason, and moves nothing", async () => {
+    const res = await POST(makeRequest("trans-2", { reason: "   " }), { params });
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/why this released file is being reopened/);
+    expect(updateCalls).toHaveLength(0);
+    expect(logAudit).not.toHaveBeenCalled();
+  });
+
+  it("records why, and which revision it left and which it started", async () => {
+    const res = await POST(
+      makeRequest("trans-2", { reason: "Customer changed the hole pattern" }),
+      {
+        params,
+      }
+    );
+
+    expect(res.status).toBe(200);
+    expect(updateCalls[0].data).toMatchObject({ lifecycleState: "WIP", revision: "R3" });
+    expect(audit()).toMatchObject({
+      action: "file.transition",
+      details: {
+        from: "Released",
+        to: "WIP",
+        reason: "Customer changed the hole pattern",
+        fromRevision: "R2",
+        toRevision: "R3",
+      },
+    });
+  });
+
+  it("tells everyone who can see the file, with the revisions and the reason", async () => {
+    await POST(makeRequest("trans-2", { reason: "Customer changed the hole pattern" }), { params });
+
+    expect(notifyFileTransition).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fileId: FILE_ID,
+        folderId: "folder-1",
+        reason: "Customer changed the hole pattern",
+        reopened: { releasedRevision: "R2", nextRevision: "R3" },
+      })
+    );
+  });
+
+  it("still refuses to guess the revision after one it cannot follow", async () => {
+    tableResults["files"] = { data: { ...released, revision: "Z" }, error: null };
+    const res = await POST(makeRequest("trans-2", { reason: "Rework" }), { params });
+    expect(res.status).toBe(409);
+    expect(updateCalls).toHaveLength(0);
+  });
+
+  it("asks why before making a file obsolete, from any state", async () => {
+    tableResults["lifecycle_transitions"] = { data: obsoleteTransition, error: null };
+
+    const refused = await POST(makeRequest("trans-3"), { params });
+    expect(refused.status).toBe(400);
+    expect((await refused.json()).error).toMatch(/why this file is being made obsolete/);
+
+    const res = await POST(makeRequest("trans-3", { reason: "Superseded by 1002" }), { params });
+    expect(res.status).toBe(200);
+    expect(audit().details).toMatchObject({ to: "Obsolete", reason: "Superseded by 1002" });
+    expect(audit().details).not.toHaveProperty("toRevision");
+    expect(notifyFileTransition).toHaveBeenCalledWith(
+      expect.objectContaining({ toStateName: "Obsolete", reason: "Superseded by 1002" })
+    );
+  });
+
+  it("asks for no reason on the way to release, and records none", async () => {
+    tableResults["files"] = { data: { ...wipFile }, error: null };
+    tableResults["lifecycle_transitions"] = { data: releaseTransition, error: null };
+
+    const res = await POST(makeRequest("trans-1", { reason: "ignored" }), { params });
+
+    expect(res.status).toBe(200);
+    expect(audit().details).not.toHaveProperty("reason");
+  });
+
+  it("carries the reason to the approvers when the reopen needs approval", async () => {
+    mockFindWorkflow.mockResolvedValue({ id: "wf-1" });
+    mockStartWorkflow.mockResolvedValue({ success: true, requestId: "req-1" });
+
+    await POST(makeRequest("trans-2", { reason: "Hole pattern changed" }), { params });
+
+    expect(mockStartWorkflow).toHaveBeenCalledWith(
+      expect.objectContaining({
+        description:
+          'Transition "bracket.sldprt" from Released to WIP\nReason: Hole pattern changed',
+      })
+    );
+    expect(updateCalls).toHaveLength(0);
+  });
+
+  describe("in a workspace that reopens released files only from an ECO", () => {
+    beforeEach(() => {
+      tableResults["tenants"] = { data: { settings: { reopenRequiresEco: true } }, error: null };
+    });
+
+    it("refuses a reopen from the vault, naming the way that works", async () => {
+      const res = await POST(makeRequest("trans-2", { reason: "Hole pattern changed" }), {
+        params,
+      });
+
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toMatch(/only from an ECO.*Start revision/);
+      expect(updateCalls).toHaveLength(0);
+    });
+
+    it("reopens for a draft ECO, which also stands in for the reason", async () => {
+      tableResults["ecos"] = {
+        data: {
+          id: ECO_ID,
+          tenantId: "tenant-1",
+          ecoNumber: "ECO-0011",
+          title: "Hole 6.5 -> 7.0",
+          status: "DRAFT",
+        },
+        error: null,
+      };
+
+      const res = await POST(makeRequest("trans-2", { ecoId: ECO_ID }), { params });
+
+      expect(res.status).toBe(200);
+      expect(audit().details).toMatchObject({
+        reason: "ECO-0011: Hole 6.5 -> 7.0",
+        ecoId: ECO_ID,
+        ecoNumber: "ECO-0011",
+        toRevision: "R3",
+      });
+    });
+
+    it("does not stop a file being made obsolete", async () => {
+      tableResults["lifecycle_transitions"] = { data: obsoleteTransition, error: null };
+      const res = await POST(makeRequest("trans-3", { reason: "Superseded" }), { params });
+      expect(res.status).toBe(200);
+    });
+  });
+
+  it("will not start a revision for an ECO that is no longer a draft", async () => {
+    tableResults["ecos"] = {
+      data: {
+        id: ECO_ID,
+        tenantId: "tenant-1",
+        ecoNumber: "ECO-0011",
+        title: "x",
+        status: "SUBMITTED",
+      },
+      error: null,
+    };
+    const res = await POST(makeRequest("trans-2", { ecoId: ECO_ID }), { params });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/no longer a draft/);
+    expect(updateCalls).toHaveLength(0);
+  });
+
+  it("404s an ECO from another tenant", async () => {
+    tableResults["ecos"] = {
+      data: {
+        id: ECO_ID,
+        tenantId: "tenant-OTHER",
+        ecoNumber: "ECO-9",
+        title: "x",
+        status: "DRAFT",
+      },
+      error: null,
+    };
+    const res = await POST(makeRequest("trans-2", { ecoId: ECO_ID }), { params });
+    expect(res.status).toBe(404);
   });
 });

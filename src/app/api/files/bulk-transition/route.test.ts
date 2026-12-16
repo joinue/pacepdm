@@ -20,6 +20,10 @@ const state: {
 vi.mock("@/lib/db", () => ({ getServiceClient: () => state.fake.client }));
 vi.mock("@/lib/auth", () => ({ getApiTenantUser: () => Promise.resolve(state.user) }));
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("@/lib/notifications", () => ({
+  notifyFileTransition: vi.fn().mockResolvedValue(undefined),
+  sideEffect: vi.fn((promise: Promise<unknown>) => promise),
+}));
 vi.mock("@/lib/approval-engine", () => ({
   findWorkflowForTrigger: vi.fn(async () => state.workflow),
 }));
@@ -36,6 +40,8 @@ vi.mock("@/lib/folder-access", async () => {
 });
 
 import { POST } from "./route";
+import { logAudit } from "@/lib/audit";
+import { notifyFileTransition } from "@/lib/notifications";
 
 const T = "tenant-1";
 const TXN = "txn-release";
@@ -53,18 +59,24 @@ const file = (id: string, over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-const post = (fileIds: string[], transitionId = TXN) =>
+const post = (fileIds: string[], transitionId = TXN, extra: Record<string, unknown> = {}) =>
   POST(
     new NextRequest("http://localhost/api/files/bulk-transition", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ fileIds, transitionId }),
+      body: JSON.stringify({ fileIds, transitionId, ...extra }),
     }),
     { params: Promise.resolve({}) }
   );
 
 beforeEach(() => {
-  state.user = { id: "u1", tenantId: T, role: { permissions: ["file.transition"] } };
+  vi.clearAllMocks();
+  state.user = {
+    id: "u1",
+    tenantId: T,
+    fullName: "Ana Ruiz",
+    role: { permissions: ["file.transition"] },
+  };
   state.workflow = null;
   state.lockedFiles = new Set();
   state.fake = createFakeSupabase({
@@ -135,5 +147,112 @@ describe("POST /api/files/bulk-transition", () => {
   it("refuses a caller without file.transition", async () => {
     state.user = { id: "u2", tenantId: T, role: { permissions: ["file.edit"] } };
     expect((await post(["a"])).status).toBe(403);
+  });
+});
+
+/**
+ * The third place a released file is reopened (after the single-file route
+ * and the approval engine), and the one most easily left behind. It asks for
+ * the same reason, tells the same people, and obeys the same setting.
+ */
+describe("POST /api/files/bulk-transition — leaving the released state", () => {
+  const REVISE = "txn-revise";
+  const OBSOLETE = "txn-obsolete";
+
+  beforeEach(() => {
+    state.fake.tables["lifecycle_transitions"].push(
+      {
+        id: REVISE,
+        lifecycleId: "lc-1",
+        fromState: { name: "Released" },
+        toState: { name: "WIP" },
+        lifecycle: { tenantId: T },
+      },
+      {
+        id: OBSOLETE,
+        lifecycleId: "lc-1",
+        fromState: { name: "Released" },
+        toState: { name: "Obsolete" },
+        lifecycle: { tenantId: T },
+      }
+    );
+    state.fake.tables["files"] = [
+      file("r2", { lifecycleState: "Released", isFrozen: true, revision: "R2", createdById: "u9" }),
+      file("z", { lifecycleState: "Released", isFrozen: true, revision: "Z" }),
+    ];
+    state.fake.tables["tenants"] = [{ id: T, settings: {} }];
+  });
+
+  const row = (id: string) => state.fake.tables["files"].find((f) => f.id === id)!;
+
+  it("refuses the whole batch when no reason is given, and moves nothing", async () => {
+    const res = await post(["r2"], REVISE);
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/why this released file is being reopened/);
+    expect(row("r2").lifecycleState).toBe("Released");
+  });
+
+  it("reopens with the reason on each audit row, and the revisions", async () => {
+    const res = await post(["r2", "z"], REVISE, { reason: "Customer changed the hole pattern" });
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.transitioned).toBe(1);
+    expect(row("r2")).toMatchObject({ lifecycleState: "WIP", revision: "R3", isFrozen: false });
+    // Z has no revision after it: skipped with its reason, never guessed.
+    expect(row("z")).toMatchObject({ lifecycleState: "Released", revision: "Z" });
+    expect(body.errors).toEqual([expect.stringMatching(/z\.sldprt: cannot work out the revision/)]);
+    expect(logAudit).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(logAudit).mock.calls[0][0]).toMatchObject({
+      action: "file.bulk_transition",
+      entityId: "r2",
+      details: {
+        from: "Released",
+        to: "WIP",
+        reason: "Customer changed the hole pattern",
+        fromRevision: "R2",
+        toRevision: "R3",
+      },
+    });
+  });
+
+  it("tells everyone who can see each reopened file", async () => {
+    await post(["r2"], REVISE, { reason: "Customer changed the hole pattern" });
+    expect(notifyFileTransition).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fileId: "r2",
+        folderId: "folder-1",
+        actorFullName: "Ana Ruiz",
+        reason: "Customer changed the hole pattern",
+        reopened: { releasedRevision: "R2", nextRevision: "R3" },
+      })
+    );
+  });
+
+  it("asks why before making files obsolete, and tells people with the reason", async () => {
+    expect((await post(["r2"], OBSOLETE)).status).toBe(400);
+
+    const res = await post(["r2"], OBSOLETE, { reason: "Superseded by 1002" });
+    expect(res.status).toBe(200);
+    expect(row("r2").lifecycleState).toBe("Obsolete");
+    expect(notifyFileTransition).toHaveBeenCalledWith(
+      expect.objectContaining({ toStateName: "Obsolete", reason: "Superseded by 1002" })
+    );
+  });
+
+  it("refuses a bulk reopen where the workspace reopens only from an ECO", async () => {
+    state.fake.tables["tenants"] = [{ id: T, settings: { reopenRequiresEco: true } }];
+
+    const res = await post(["r2"], REVISE, { reason: "Hole pattern changed" });
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/only from an ECO/);
+    expect(row("r2").lifecycleState).toBe("Released");
+  });
+
+  it("sends nothing for a transition that neither reopens nor obsoletes, as before", async () => {
+    state.fake.tables["files"] = [file("a")];
+    await post(["a"]);
+    expect(notifyFileTransition).not.toHaveBeenCalled();
   });
 });

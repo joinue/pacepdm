@@ -1,15 +1,24 @@
-import { withTenant, badRequest } from "@/lib/api-route";
+import { withTenant, badRequest, conflict } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { findWorkflowForTrigger } from "@/lib/approval-engine";
-import { z, nonEmptyString } from "@/lib/validation";
+import { z, nonEmptyString, optionalString } from "@/lib/validation";
 import { canEditFolder, canViewFolder, getFolderAccessScope } from "@/lib/folder-access";
 import { nextRevision } from "@/lib/revision";
 import { lockingEcoForFile } from "@/lib/eco-content-lock";
+import { notifyFileTransition, sideEffect } from "@/lib/notifications";
+import { isObsoleteState, isReopenTransition } from "@/lib/lifecycle-states";
+import { missingReasonMessage, reopenRequiresEco, transitionNeedsReason } from "@/lib/file-reopen";
 
 const BulkTransitionSchema = z.object({
   fileIds: z.array(nonEmptyString).min(1, "At least one fileId is required"),
   transitionId: nonEmptyString,
+  /**
+   * Why, for every file in the batch. Required when the transition takes
+   * files out of the released state or makes them Obsolete, exactly as on the
+   * single-file route (lib/file-reopen.ts).
+   */
+  reason: optionalString,
 });
 
 type TransitionRow = {
@@ -26,6 +35,7 @@ type FileRow = {
   lifecycleId: string | null;
   lifecycleState: string;
   isCheckedOut: boolean;
+  createdById: string | null;
 };
 
 /**
@@ -76,6 +86,32 @@ export const POST = withTenant(
     if (workflow) {
       throw badRequest("This transition requires approval. Transition files individually.");
     }
+
+    // The same two rules the single-file route applies, asked once for the
+    // batch: a reason for leaving the released state or becoming Obsolete, and
+    // the workspace's "reopen only from an ECO" setting. This is the third
+    // place a reopen runs; change-control.md records what a missed one cost.
+    const fromStateName = transition.fromState.name;
+    const toStateName = transition.toState.name;
+    const reopening = isReopenTransition(fromStateName, toStateName);
+    const needsReason = transitionNeedsReason(fromStateName, toStateName);
+    const reason = body.reason?.trim() || null;
+    if (needsReason && !reason) {
+      throw badRequest(missingReasonMessage(fromStateName, toStateName));
+    }
+    if (
+      reopening &&
+      (await reopenRequiresEco(
+        db.unscoped("tenant settings are read by tenant id, which is the caller's own"),
+        tenantUser.tenantId
+      ))
+    ) {
+      throw conflict(
+        "This workspace reopens released files only from an ECO, so they cannot be reopened in " +
+          "bulk. Open the ECO that changes each file and use Start revision there."
+      );
+    }
+    const actorName = tenantUser.fullName ?? tenantUser.email ?? "Unknown user";
 
     const now = new Date().toISOString();
     let transitioned = 0;
@@ -134,8 +170,9 @@ export const POST = withTenant(
         updatedAt: now,
       };
 
+      let nextRevisionLetter: string | null = null;
       if (transition.toState.name === "Released") updateData.isFrozen = true;
-      if (transition.fromState.name === "Released" && transition.toState.name === "WIP") {
+      if (reopening) {
         // The third path to reopening a released file, and the third copy of
         // the arithmetic `src/lib/revision.ts` replaced. `charCodeAt(0) + 1`
         // turns Z into "[" and R2 into "S" — a wrong value written into the
@@ -150,6 +187,7 @@ export const POST = withTenant(
         }
         updateData.revision = next.next;
         updateData.isFrozen = false;
+        nextRevisionLetter = next.next;
       }
       if (transition.toState.name === "Obsolete") updateData.isFrozen = true;
 
@@ -167,8 +205,36 @@ export const POST = withTenant(
         action: "file.bulk_transition",
         entityType: "file",
         entityId: fileId,
-        details: { name: file.name, from: transition.fromState.name, to: transition.toState.name },
+        details: {
+          name: file.name,
+          from: transition.fromState.name,
+          to: transition.toState.name,
+          ...(needsReason && reason ? { reason } : {}),
+          ...(reopening ? { fromRevision: file.revision, toRevision: nextRevisionLetter } : {}),
+        },
       });
+
+      // A reopen or an obsolete is news for everyone who can see the file,
+      // however it was done. (Other bulk transitions send nothing, as before.)
+      if (reopening || isObsoleteState(toStateName)) {
+        await sideEffect(
+          notifyFileTransition({
+            tenantId: tenantUser.tenantId,
+            fileId,
+            fileName: file.name,
+            folderId: file.folderId ?? null,
+            toStateName,
+            actorId: tenantUser.id,
+            actorFullName: actorName,
+            createdById: file.createdById ?? null,
+            reason,
+            ...(reopening
+              ? { reopened: { releasedRevision: file.revision, nextRevision: nextRevisionLetter } }
+              : {}),
+          }),
+          `notify about bulk transition of file ${fileId} to ${toStateName}`
+        );
+      }
 
       transitioned++;
     }

@@ -147,8 +147,8 @@ Each has a recommended default so work is not blocked.
 
 | #   | Question                                                                                     | Recommended                                                                                             | Item |
 | --- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ---- |
-| D1  | Give existing workspaces the new default ECO approval workflow, or only new ones?            | Only new ones. Existing workspaces get a prompt to set one up.                                          | C2   |
-| D2  | Should "released files can only be reopened from an ECO" be on by default?                   | Off everywhere. It is a setting a workspace turns on.                                                   | C3   |
+| D1  | Give existing workspaces the new default ECO approval workflow, or only new ones?            | Only new ones. Existing workspaces get a prompt to set one up. **Built as recommended (C2).**           | C2   |
+| D2  | Should "released files can only be reopened from an ECO" be on by default?                   | Off everywhere. It is a setting a workspace turns on. **Built as recommended (C3).**                    | C3   |
 | D3  | When a shared file is made Obsolete, should its supplier link stop serving it?               | Yes, with a notice telling the supplier to ask for the current document. **Built as recommended (R5).** | R5   |
 | D4  | The revision model: when a file's letter moves, and whether a part can be released at rev A. | See V1. **Needs an answer before V2 is built.**                                                         | V1   |
 | D5  | Should new workspaces start with Projects, Change Log and Lead Times switched off?           | Off for new workspaces, unchanged for existing ones.                                                    | F1   |
@@ -550,38 +550,44 @@ Tests cover the recording, the notification, the seed, the count and both
 pages. `e2e/eco-release.spec.ts` was not run (see C1).
 `../decisions/self-approval.md` has the durable part.
 
-### C3. Reopening or obsoleting a released file asks why and tells people — observed
+### ~~C3. Reopening or obsoleting a released file asks why and tells people — observed~~ Done 2026-12-16
 
-**Today.** ⋯ → Change State → "Revise → WIP" runs at once, with no
-confirmation and no reason. "Mark Obsolete" is the same, and the seeded
-lifecycle has no way back from Obsolete. Only the file's creator is notified
-(read in code: `src/lib/notifications.ts`, near 205–235). No setting can
-require an ECO.
+Checked on the review workspace without changing anything: "Start a
+revision…" on the released spacer drawing shows "Starts revision B. Rev A
+stays the released version, for suppliers too, until B is released." and a
+reopen sent with no reason is refused with the drawing left Released at Rev A.
 
-**Build.**
+1. A transition out of the released state, or into Obsolete, opens a
+   confirmation (`TransitionReasonDialog`) that states the consequence from
+   `GET /api/files/[fileId]/reopen-facts` (the next revision, the linked
+   parts, the live share links) and requires a reason. The server refuses
+   without one. The reason is on the audit row with `fromRevision` and
+   `toRevision`, and the file's History quotes it.
+2. A reopen is broadcast to everyone who can see the folder, as a release is:
+   "{name} reopened "{file}", released at Rev B, to start Rev C: {reason}".
+   Obsolete was already broadcast and now carries its reason.
+3. Admin → Settings → Change Control has "Released files can only be reopened
+   from an ECO" (`reopenRequiresEco`). **Owner decision D2, built as
+   recommended: off by default.** With it on the vault refuses and names the
+   way; making a file Obsolete is not covered by it.
+4. All three paths apply the same rules, each with tests: `transitionFile` in
+   `src/lib/file-transition.ts` (the single-file route's body, moved there),
+   `files/bulk-transition`, and `lib/approvals/completion.ts`. The approval
+   path cannot ask anyone, so the reason given at the request rides in the
+   request's description ("Reason: …").
+   [`../decisions/released-file-reopen.md`](../decisions/released-file-reopen.md)
+   is the durable write-up.
 
-1. Any transition out of the released state, and any into Obsolete, shows a
-   confirmation that states the consequence and requires a reason. Build the
-   consequence from facts: "Starts revision C. Rev B stays the released version
-   on RVW-1001 and for suppliers until C is released." List the linked parts
-   and how many share links are active. Store the reason on the audit row; H1
-   shows it.
-2. Notify the same people "File released" goes to: "{name} reopened {file},
-   released at Rev B, to start Rev C: {reason}".
-3. A workspace setting under Admin → Settings → Change control: "Released
-   files can only be reopened from an ECO". **Owner decision D2:** off by
-   default. When it is on, the vault refuses with a sentence that names the
-   way, and the ECO's "Start revision" (C1) is the way.
-4. The reopen runs in three places and all three must behave the same:
-   `src/app/api/files/[fileId]/transition/route.ts`,
-   `src/app/api/files/bulk-transition/route.ts` and
-   `src/lib/approvals/completion.ts`. [`change-control.md`](change-control.md)
-   records what happened the last time one of the three was missed.
+Also here, because it needed this item:
 
-**Done when.** Reopening from the vault asks for a reason, and the reason is on
-the audit row and in the file's History. Everyone who can see the folder is
-notified. With the setting on, the vault refuses and the ECO route works. Tests
-cover all three code paths.
+- `POST /api/files/[fileId]/start-revision` reopens a released file without
+  the caller knowing the transition's id. The vault's "Start a revision…"
+  uses it, and so does **the ECO's "Start revision"** (C1, step 2): on the
+  add-item dialog when a Released file is picked, and on a draft ECO's
+  Affected Items for a file that is Released. It passes the ECO, whose number
+  and title become the reason.
+- The bulk route has no screen. Its new rules are covered by route tests only.
+- Not done: a way back from Obsolete. The confirmation says there is none.
 
 ### C4. Approvers can open what they are approving — observed
 

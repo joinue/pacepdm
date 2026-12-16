@@ -1,7 +1,8 @@
 "use client";
 
 import { BOM_STATUS_LABELS } from "@/lib/status-flows";
-import { isReleasedState } from "@/lib/lifecycle-states";
+import { isReleasedState, WORK_IN_PROGRESS_STATE } from "@/lib/lifecycle-states";
+import { StartRevisionButton } from "./start-revision-button";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -446,10 +447,23 @@ export function AddEcoItemDialog({ open, onOpenChange, ecoId, onAdded }: AddEcoI
                           {selectedFile.lifecycleState}
                         </p>
                         {isReleasedState(selectedFile.lifecycleState) && (
-                          <p className="mt-1 text-xs text-warning">
-                            Released and unchanged, so this ECO will not change it. Start its next
-                            revision in the vault and check in the change first.
-                          </p>
+                          <div className="mt-1.5 space-y-1.5">
+                            <p className="text-xs text-warning">
+                              Released and unchanged, so this ECO will not change it. Start its next
+                              revision, check in the change, then submit.
+                            </p>
+                            <StartRevisionButton
+                              fileId={selectedFile.id}
+                              fileName={selectedFile.name}
+                              ecoId={ecoId}
+                              onStarted={() =>
+                                setSelectedFile({
+                                  ...selectedFile,
+                                  lifecycleState: WORK_IN_PROGRESS_STATE,
+                                })
+                              }
+                            />
+                          </div>
                         )}
                       </div>
                       <Button

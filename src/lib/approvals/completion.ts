@@ -6,6 +6,8 @@
  * the engine's public surface; this file is one of its internals.
  */
 
+import { reasonFrom, transitionNeedsReason } from "@/lib/file-reopen";
+import { isReopenTransition } from "@/lib/lifecycle-states";
 import { getServiceClient } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
 import { notifyFileTransition, notifyPermissionHolders } from "@/lib/notifications";
@@ -92,6 +94,8 @@ export async function handleRequestCompletion(
     entityId: string;
     transitionId: string | null;
     requestedById?: string | null;
+    /** Carries the reason given for a reopen or an obsolete (lib/file-reopen.ts). */
+    description?: string | null;
   },
   status: "APPROVED" | "REJECTED",
   tenantId: string,
@@ -163,8 +167,17 @@ export async function handleRequestCompletion(
       );
     }
 
+    // The reason was asked for when the approval was requested, and rode here
+    // in the request's description. This is one of three places a file leaves
+    // the released state, and all three record why and tell the same people.
+    const reopening = isReopenTransition(transition.fromState.name, transition.toState.name);
+    const reason = transitionNeedsReason(transition.fromState.name, transition.toState.name)
+      ? reasonFrom(request.description)
+      : null;
+    let nextRevisionLetter: string | null = null;
+
     if (transition.toState.name === "Released") updateData.isFrozen = true;
-    if (transition.fromState.name === "Released" && transition.toState.name === "WIP") {
+    if (reopening) {
       // This is the second path to reopening a released file, and it had
       // been left on the arithmetic `src/lib/revision.ts` exists to
       // replace: `charCodeAt(0) + 1` turns Z into "[" and R2 into "S",
@@ -180,6 +193,7 @@ export async function handleRequestCompletion(
         const next = nextRevision(file.revision);
         if (next) {
           updateData.revision = next.next;
+          nextRevisionLetter = next.next;
         } else {
           revisionNote =
             `The file was reopened but its revision was left at "${file.revision}" — ` +
@@ -236,6 +250,15 @@ export async function handleRequestCompletion(
         actorFullName: actor?.fullName || "A reviewer",
         createdById: file.createdById ?? null,
         excludeUserIds: request.requestedById ? [request.requestedById] : [],
+        reason,
+        ...(reopening
+          ? {
+              reopened: {
+                releasedRevision: file.revision ?? null,
+                nextRevision: nextRevisionLetter,
+              },
+            }
+          : {}),
       });
     }
 
@@ -252,6 +275,10 @@ export async function handleRequestCompletion(
         from: transition.fromState.name,
         newState: transition.toState.name,
         transition: transition.name,
+        ...(reason ? { reason } : {}),
+        ...(reopening
+          ? { fromRevision: file?.revision ?? null, toRevision: nextRevisionLetter }
+          : {}),
       },
     });
   }

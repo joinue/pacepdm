@@ -1460,8 +1460,14 @@ describe("processDecision — advancing to the next step", () => {
 describe("processDecision — file transition side effects", () => {
   beforeEach(resetMockState);
 
-  function givenTransition(from: string, to: string, file: Record<string, unknown> = {}) {
-    givenDecision({ request: { entityType: "file", transitionId: "trans-1" } });
+  function givenTransition(
+    from: string,
+    to: string,
+    file: Record<string, unknown> = {},
+    /** What the request carried besides its target: the reason, in its description. */
+    request: Record<string, unknown> = {}
+  ) {
+    givenDecision({ request: { entityType: "file", transitionId: "trans-1", ...request } });
     tableResults["lifecycle_transitions"] = {
       data: {
         id: "trans-1",
@@ -1555,6 +1561,102 @@ describe("processDecision — file transition side effects", () => {
     expect(result).toMatchObject({ success: true, requestStatus: "APPROVED" });
     expect(result.warning).toMatch(/"Z"/);
     expect(result.warning).toMatch(/by hand/);
+  });
+
+  /**
+   * A reopen or an obsolete says why (lib/file-reopen.ts). When the transition
+   * needs approval the reason was given days earlier, at the request, and
+   * rides in the request's description. This is the third place a released
+   * file is reopened; it records and announces the same things the direct
+   * route does.
+   */
+  it("puts the reason given at the request on the audit row, with the revisions", async () => {
+    givenTransition(
+      "Released",
+      "WIP",
+      { revision: "R2" },
+      {
+        description:
+          'Transition "bracket.sldprt" from Released to WIP\nReason: Customer changed the hole pattern',
+      }
+    );
+
+    await processDecision(approve);
+
+    expect(logAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "file.transition.approved",
+        details: expect.objectContaining({
+          newState: "WIP",
+          reason: "Customer changed the hole pattern",
+          fromRevision: "R2",
+          toRevision: "R3",
+        }),
+      })
+    );
+  });
+
+  it("tells everyone who can see the file that it was reopened, and why", async () => {
+    givenTransition(
+      "Released",
+      "WIP",
+      { revision: "R2", folderId: "folder-1" },
+      {
+        description:
+          'Transition "bracket.sldprt" from Released to WIP\nReason: Customer changed the hole pattern',
+      }
+    );
+
+    await processDecision(approve);
+
+    expect(notifyFileTransition).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fileName: "bracket.sldprt",
+        reason: "Customer changed the hole pattern",
+        reopened: { releasedRevision: "R2", nextRevision: "R3" },
+      })
+    );
+  });
+
+  it("carries the reason for an obsolete, and no revisions", async () => {
+    givenTransition(
+      "Released",
+      "Obsolete",
+      { revision: "R2" },
+      {
+        description:
+          'Transition "bracket.sldprt" from Released to Obsolete\nReason: Superseded by 1002',
+      }
+    );
+
+    await processDecision(approve);
+
+    const audit = vi
+      .mocked(logAudit)
+      .mock.calls.map(([row]) => row)
+      .find((row) => row.action === "file.transition.approved")!;
+    expect(audit.details).toMatchObject({ newState: "Obsolete", reason: "Superseded by 1002" });
+    expect(audit.details).not.toHaveProperty("toRevision");
+    expect(notifyFileTransition).toHaveBeenCalledWith(
+      expect.objectContaining({ toStateName: "Obsolete", reason: "Superseded by 1002" })
+    );
+  });
+
+  it("records no reason for a transition that does not need one", async () => {
+    givenTransition(
+      "In Review",
+      "Released",
+      {},
+      { description: "Transition x\nReason: not for this one" }
+    );
+
+    await processDecision(approve);
+
+    const audit = vi
+      .mocked(logAudit)
+      .mock.calls.map(([row]) => row)
+      .find((row) => row.action === "file.transition.approved")!;
+    expect(audit.details).not.toHaveProperty("reason");
   });
 
   it("thaws without a revision bump when the file has no revision recorded", async () => {

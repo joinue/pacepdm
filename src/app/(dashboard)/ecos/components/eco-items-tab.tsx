@@ -10,6 +10,7 @@ import { fetchJson, errorMessage } from "@/lib/api-client";
 import { changeTypeLabels } from "../constants";
 import type { ECOItem } from "../types";
 import { isReleasedState } from "@/lib/lifecycle-states";
+import { StartRevisionButton } from "./start-revision-button";
 
 /** A file or BOM on a not-yet-implemented ECO that is already released. */
 export const UNCHANGED_NOTE = "Released, unchanged — this ECO will not change it";
@@ -20,6 +21,7 @@ interface EcoItemsTabProps {
   items: ECOItem[];
   loading: boolean;
   onAddClick: () => void;
+  /** Reload the items: one was removed, or a file on one changed state. */
   onItemRemoved: () => void;
 }
 
@@ -185,6 +187,18 @@ export function EcoItemsTab({
                     </div>
                     {item.reason && (
                       <p className="text-xs text-muted-foreground mt-1.5 italic">{item.reason}</p>
+                    )}
+                    {/* The way out of "this ECO will not change it": reopen the
+                        file for this ECO, then check in the change. */}
+                    {isDraft && item.file && isReleasedState(item.file.lifecycleState) && (
+                      <div className="mt-2">
+                        <StartRevisionButton
+                          fileId={item.file.id}
+                          fileName={item.file.name}
+                          ecoId={ecoId}
+                          onStarted={onItemRemoved}
+                        />
+                      </div>
                     )}
                   </div>
                   {isDraft && (

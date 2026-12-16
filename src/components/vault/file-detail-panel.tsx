@@ -473,6 +473,7 @@ export function FileDetailPanel({
   refreshSignal,
   onCheckIn,
   onChangeState,
+  onStartRevision,
   onRename,
   onDelete,
   userId,
@@ -499,6 +500,11 @@ export function FileDetailPanel({
   onDirtyChange?: (dirty: boolean) => void;
   onCheckIn?: () => void;
   onChangeState?: () => void;
+  /**
+   * Reopen this released file for its next revision. The page shows what that
+   * will do and asks why (TransitionReasonDialog) before anything changes.
+   */
+  onStartRevision?: (file: { id: string; name: string }) => void;
   onRename?: () => void;
   onDelete?: () => void;
   userId?: string;
@@ -867,7 +873,7 @@ export function FileDetailPanel({
   // not offer them. A released file is offered the way to change it instead.
   const isReleased = isReleasedState(file.lifecycleState);
   const showCheckOut = !file.isCheckedOut && !file.isFrozen;
-  const showStartRevision = !file.isCheckedOut && isReleased && !!onChangeState;
+  const showStartRevision = !file.isCheckedOut && isReleased && !!onStartRevision;
   const showRename = !!onRename && !file.isFrozen;
   const showDelete = !!onDelete && !isReleased;
   const showCheckIn = file.isCheckedOut && file.checkedOutById === userId && !!onCheckIn;
@@ -908,7 +914,10 @@ export function FileDetailPanel({
           </DropdownMenuItem>
         )}
         {showStartRevision && (
-          <DropdownMenuItem onClick={onChangeState} disabled={lockedByOther}>
+          <DropdownMenuItem
+            onClick={() => onStartRevision?.({ id: fileId, name: file.name })}
+            disabled={lockedByOther}
+          >
             <GitBranch className="w-4 h-4 mr-2" />
             Start a revision…
           </DropdownMenuItem>
@@ -1055,7 +1064,8 @@ export function FileDetailPanel({
 
           {file.isFrozen && (
             <div className="bg-info/10 rounded-lg p-2 text-xs text-info">
-              This file is {file.lifecycleState}. Properties are locked. Use Change State to revise.
+              This file is {file.lifecycleState}. Properties are locked.
+              {isReleased ? " Start a revision to change it." : ""}
             </div>
           )}
 

@@ -1,3 +1,4 @@
+import { reopenNotice } from "@/lib/file-reopen";
 import { after } from "next/server";
 import { getServiceClient } from "@/lib/db";
 import { sendNotificationEmail } from "@/lib/email/send";
@@ -208,6 +209,8 @@ export async function notifyFileTransition({
   actorFullName,
   createdById,
   excludeUserIds = [],
+  reopened,
+  reason,
 }: {
   tenantId: string;
   fileId: string;
@@ -220,8 +223,38 @@ export async function notifyFileTransition({
   createdById: string | null;
   /** People already told by another notification about the same event. */
   excludeUserIds?: string[];
+  /**
+   * The file was released and has been reopened for its next revision. That
+   * is news for everyone who can see it, exactly as its release was: they may
+   * be building from the revision it just left. It used to reach one person.
+   */
+  reopened?: { releasedRevision: string | null; nextRevision: string | null };
+  /** Why, for a reopen or an obsolete (lib/file-reopen.ts). */
+  reason?: string | null;
 }) {
   const excluded = new Set(excludeUserIds);
+  if (reopened) {
+    const userIds = (await usersWhoCanSeeFolder(tenantId, folderId)).filter(
+      (id) => !excluded.has(id)
+    );
+    if (userIds.length === 0) return;
+    await notify({
+      tenantId,
+      userIds,
+      ...reopenNotice({
+        actor: actorFullName,
+        fileName,
+        releasedRevision: reopened.releasedRevision,
+        nextRevision: reopened.nextRevision,
+        reason: reason ?? null,
+      }),
+      type: "transition",
+      link: `/vault?fileId=${fileId}`,
+      refId: fileId,
+      actorId,
+    });
+    return;
+  }
   const broadcastStates = ["Released", "Obsolete"];
   if (broadcastStates.includes(toStateName)) {
     const userIds = (await usersWhoCanSeeFolder(tenantId, folderId)).filter(
@@ -232,7 +265,7 @@ export async function notifyFileTransition({
       tenantId,
       userIds,
       title: `File ${toStateName.toLowerCase()}`,
-      message: `${actorFullName} moved "${fileName}" to ${toStateName}`,
+      message: `${actorFullName} moved "${fileName}" to ${toStateName}${reason ? `: ${reason}` : ""}`,
       type: "transition",
       link: `/vault?fileId=${fileId}`,
       refId: fileId,

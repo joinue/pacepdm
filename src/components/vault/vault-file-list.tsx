@@ -382,7 +382,7 @@ function FileContextMenu({
           <DropdownMenuItem
             onClick={(e) => {
               e.stopPropagation();
-              vault.openTransitionDialog(file.id, file.name, file.lifecycleId ?? null);
+              vault.startRevision(file.id, file.name);
             }}
           >
             <GitBranch className="mr-2 size-4" />

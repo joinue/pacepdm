@@ -98,6 +98,7 @@ function makeVault(overrides: VaultOverrides = {}) {
     handleCheckout: vi.fn(),
     setCheckInFileId: vi.fn(),
     openTransitionDialog: vi.fn(),
+    startRevision: vi.fn(),
     setRenameTarget: vi.fn(),
     setNewName: vi.fn(),
     openMoveDialog: vi.fn(),
@@ -285,8 +286,10 @@ describe("VaultFileList — per-file actions", () => {
     expect(items).toContain("Start a revision…");
     expect(items).toContain("Change State");
 
+    // Straight to the confirmation that states the consequence and asks why.
     await user.click(screen.getByRole("menuitem", { name: /start a revision/i }));
-    expect(vault.openTransitionDialog).toHaveBeenCalledWith("f7", "bracket.sldprt", "lc-1");
+    expect(vault.startRevision).toHaveBeenCalledWith("f7", "bracket.sldprt");
+    expect(vault.openTransitionDialog).not.toHaveBeenCalled();
     expect(vault.handleCheckout).not.toHaveBeenCalled();
   });
 
