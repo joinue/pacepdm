@@ -215,7 +215,12 @@ export function VaultBrowser({
       <VaultToolbar vault={vault} />
 
       {/* Detail view — replaces file list on desktop, sheet on mobile.
-          Wrapped in ErrorBoundary so a panel render failure doesn't take down the vault. */}
+          Wrapped in ErrorBoundary so a panel render failure doesn't take down the vault.
+
+          Keyed by file id so switching files remounts the panel. Without the
+          key the panel kept the previous file's state — name, versions, and
+          the metadata form — on screen for the whole of the new fetch, and a
+          Save in that window wrote the old file's fields to the new file's id. */}
       {vault.selectedFile &&
         detailProps &&
         (isDesktop ? (
@@ -224,7 +229,7 @@ export function VaultBrowser({
             style={{ height: "calc(100vh - 12rem)" }}
           >
             <ErrorBoundary>
-              <FileDetailPanel {...detailProps} layout="full" />
+              <FileDetailPanel key={detailProps.fileId} {...detailProps} layout="full" />
             </ErrorBoundary>
           </div>
         ) : (
@@ -236,7 +241,7 @@ export function VaultBrowser({
           >
             <SheetContent side="right" className="max-w-none! p-0" showCloseButton={false}>
               <ErrorBoundary>
-                <FileDetailPanel {...detailProps} layout="compact" />
+                <FileDetailPanel key={detailProps.fileId} {...detailProps} layout="compact" />
               </ErrorBoundary>
             </SheetContent>
           </Sheet>

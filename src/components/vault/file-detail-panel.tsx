@@ -117,8 +117,9 @@ function FilePreview({
 
   // Note: setLoading(true) is omitted from the effect body because the lint
   // rule react-hooks/set-state-in-effect forbids synchronous setState in
-  // effects. We rely on the initial useState(true) and the per-fileId remount
-  // (the panel uses fileId as a key indirectly via prop change).
+  // effects. We rely on the initial useState(true) and on the caller keying
+  // the panel by fileId (see vault-browser.tsx), which remounts it — and this
+  // preview with it — whenever the selected file changes.
   useEffect(() => {
     const controller = new AbortController();
     let cancelled = false;
