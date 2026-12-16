@@ -3,18 +3,8 @@
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import {
-  ArrowRight,
-  RotateCw,
-  ClipboardList,
-  Cpu,
-  FileText,
-  FolderOpen,
-  Package,
-  Search,
-  X,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowRight, RotateCw, FileText, FolderOpen, Search, X } from "lucide-react";
+import { BomsIcon, EcosIcon, PartsIcon, type SectionIcon } from "@/components/icons/section-icons";
 import { cn } from "@/lib/utils";
 import {
   Command,
@@ -75,11 +65,11 @@ import {
  * Mounted once by `GlobalSearch` and kept mounted, so its close animates.
  */
 
-const KIND_ICON: Record<Exclude<RowKind, "page">, LucideIcon> = {
+const KIND_ICON: Record<Exclude<RowKind, "page">, SectionIcon> = {
   file: FileText,
-  part: Cpu,
-  eco: ClipboardList,
-  bom: Package,
+  part: PartsIcon,
+  eco: EcosIcon,
+  bom: BomsIcon,
   folder: FolderOpen,
 };
 

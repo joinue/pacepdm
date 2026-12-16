@@ -8,7 +8,7 @@ import { useNotifications } from "@/components/providers/notification-provider";
 import { hasPermission } from "@/lib/permissions";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Logo } from "./logo";
-import { Shield } from "lucide-react";
+import { AdminIcon } from "@/components/icons/section-icons";
 import { navGroups, visibleAdminItems, type BadgeKind, type NavItem } from "./nav-items";
 
 function isItemActive(pathname: string, href: string) {
@@ -54,7 +54,7 @@ export function Sidebar({
   // leads to a refusal. Also in the avatar menu, where people look for it.
   const adminItem: NavItem | null =
     visibleAdminItems(user.permissions).length > 0
-      ? { name: "Admin", href: "/admin", icon: Shield }
+      ? { name: "Admin", href: "/admin", icon: AdminIcon }
       : null;
 
   function renderItem(item: NavItem) {

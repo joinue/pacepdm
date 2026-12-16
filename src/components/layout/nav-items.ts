@@ -6,30 +6,30 @@
 import { PERMISSIONS, hasPermission } from "@/lib/permissions";
 import type { NotificationCategory } from "@/lib/notification-types";
 import {
-  Vault,
-  FileText,
-  ClipboardList,
-  Settings,
-  Users,
-  History,
-  House,
-  Tag,
-  CheckCircle,
-  ShieldCheck,
-  Package,
-  KeyRound,
-  Fingerprint,
-  Cpu,
-  Building2,
-  Workflow,
-  Palette,
-  Rocket,
-  Clock,
-  Megaphone,
-  Columns3,
-  SquareKanban,
-  type LucideIcon,
-} from "lucide-react";
+  ApprovalGroupsIcon,
+  ApprovalsIcon,
+  AuditLogIcon,
+  BoardSetupIcon,
+  BomsIcon,
+  EcosIcon,
+  HomeIcon,
+  KitchenSinkIcon,
+  LeadTimesIcon,
+  LifecycleIcon,
+  MetadataIcon,
+  PartsIcon,
+  ProjectsIcon,
+  ReleasesIcon,
+  RolesIcon,
+  SettingsIcon,
+  SsoIcon,
+  UpdatesIcon,
+  UsersIcon,
+  VaultIcon,
+  VendorsIcon,
+  WorkflowsIcon,
+  type SectionIcon,
+} from "@/components/icons/section-icons";
 
 /** "approvals" is a task count; every other kind is unread notifications in that section. */
 export type BadgeKind = "approvals" | NotificationCategory;
@@ -37,7 +37,7 @@ export type BadgeKind = "approvals" | NotificationCategory;
 export type NavItem = {
   name: string;
   href: string;
-  icon: LucideIcon;
+  icon: SectionIcon;
   badge?: BadgeKind;
   /** If set, item is only shown when user has this permission. */
   permission?: string;
@@ -67,19 +67,19 @@ export type NavGroup = {
 export const navGroups: NavGroup[] = [
   {
     items: [
-      { name: "Home", href: "/", icon: House },
+      { name: "Home", href: "/", icon: HomeIcon },
       // Engineering's project board. Sales and viewers do not hold the
       // permission, so they do not see the entry, the page or its routes.
       {
         name: "Projects",
         href: "/projects",
-        icon: SquareKanban,
+        icon: ProjectsIcon,
         permission: PERMISSIONS.PROJECT_VIEW,
       },
       // Read by everyone, kept current by engineering: where things stand,
       // beside the board, rather than filed under the team that asked for it.
-      { name: "Updates", href: "/change-log", icon: Megaphone, badge: "changeLog" },
-      { name: "Lead Times", href: "/lead-times", icon: Clock, badge: "leadTimes" },
+      { name: "Updates", href: "/change-log", icon: UpdatesIcon, badge: "changeLog" },
+      { name: "Lead Times", href: "/lead-times", icon: LeadTimesIcon, badge: "leadTimes" },
     ],
   },
   {
@@ -87,18 +87,18 @@ export const navGroups: NavGroup[] = [
     items: [
       // The vault's own mark, and the root crumb of the vault page. Folders
       // inside it use the folder icon; the vault as a whole is not one of them.
-      { name: "Vault", href: "/vault", icon: Vault, badge: "vault" },
-      { name: "Parts", href: "/parts", icon: Cpu },
-      { name: "Vendors", href: "/vendors", icon: Building2 },
-      { name: "BOMs", href: "/boms", icon: Package, badge: "boms" },
+      { name: "Vault", href: "/vault", icon: VaultIcon, badge: "vault" },
+      { name: "Parts", href: "/parts", icon: PartsIcon },
+      { name: "Vendors", href: "/vendors", icon: VendorsIcon },
+      { name: "BOMs", href: "/boms", icon: BomsIcon, badge: "boms" },
     ],
   },
   {
     label: "Change",
     items: [
-      { name: "ECOs", href: "/ecos", icon: ClipboardList, badge: "ecos" },
-      { name: "Approvals", href: "/approvals", icon: CheckCircle, badge: "approvals" },
-      { name: "Releases", href: "/releases", icon: Rocket },
+      { name: "ECOs", href: "/ecos", icon: EcosIcon, badge: "ecos" },
+      { name: "Approvals", href: "/approvals", icon: ApprovalsIcon, badge: "approvals" },
+      { name: "Releases", href: "/releases", icon: ReleasesIcon },
     ],
   },
 ];
@@ -116,7 +116,7 @@ export const adminItems: AdminNavItem[] = [
     name: "Users",
     href: "/admin/users",
     section: "People & access",
-    icon: Users,
+    icon: UsersIcon,
     permission: PERMISSIONS.ADMIN_USERS,
     description: "Invite people, assign roles, and deactivate accounts.",
   },
@@ -124,7 +124,7 @@ export const adminItems: AdminNavItem[] = [
     name: "Roles",
     href: "/admin/roles",
     section: "People & access",
-    icon: KeyRound,
+    icon: RolesIcon,
     permission: PERMISSIONS.ADMIN_ROLES,
     description: "Define what each role is allowed to do.",
   },
@@ -132,7 +132,7 @@ export const adminItems: AdminNavItem[] = [
     name: "SSO",
     href: "/admin/sso",
     section: "People & access",
-    icon: Fingerprint,
+    icon: SsoIcon,
     permission: PERMISSIONS.ADMIN_SETTINGS,
     description: "Configure single sign-on for your workspace.",
   },
@@ -140,7 +140,7 @@ export const adminItems: AdminNavItem[] = [
     name: "Workflows",
     href: "/admin/workflows",
     section: "Change control",
-    icon: Workflow,
+    icon: WorkflowsIcon,
     permission: PERMISSIONS.ADMIN_SETTINGS,
     description: "Define reusable approval sequences with ordered steps, modes, and deadlines.",
   },
@@ -148,7 +148,7 @@ export const adminItems: AdminNavItem[] = [
     name: "Approval Groups",
     href: "/admin/approval-groups",
     section: "Change control",
-    icon: ShieldCheck,
+    icon: ApprovalGroupsIcon,
     permission: PERMISSIONS.ADMIN_SETTINGS,
     description: "Groups of people who can be attached to an approval step.",
   },
@@ -156,7 +156,7 @@ export const adminItems: AdminNavItem[] = [
     name: "Lifecycle",
     href: "/admin/lifecycle",
     section: "Change control",
-    icon: Tag,
+    icon: LifecycleIcon,
     permission: PERMISSIONS.ADMIN_LIFECYCLE,
     description: "Set the lifecycle states files move through and their transitions.",
   },
@@ -164,7 +164,7 @@ export const adminItems: AdminNavItem[] = [
     name: "Settings",
     href: "/admin/settings",
     section: "Workspace",
-    icon: Settings,
+    icon: SettingsIcon,
     permission: PERMISSIONS.ADMIN_SETTINGS,
     description:
       "Workspace, file management, revisions, change control, part numbering, and notifications.",
@@ -173,7 +173,7 @@ export const adminItems: AdminNavItem[] = [
     name: "Metadata",
     href: "/admin/metadata",
     section: "Workspace",
-    icon: FileText,
+    icon: MetadataIcon,
     permission: PERMISSIONS.ADMIN_METADATA,
     description: "Define the custom properties files carry.",
   },
@@ -187,7 +187,7 @@ export const adminItems: AdminNavItem[] = [
     name: "Board Setup",
     href: "/admin/projects",
     section: "Workspace",
-    icon: Columns3,
+    icon: BoardSetupIcon,
     permission: PERMISSIONS.PROJECT_CONFIGURE,
     description: "What the project board is built from, and its weekly reporting.",
   },
@@ -195,7 +195,7 @@ export const adminItems: AdminNavItem[] = [
     name: "Audit Log",
     href: "/audit-log",
     section: "Workspace",
-    icon: History,
+    icon: AuditLogIcon,
     permission: PERMISSIONS.AUDIT_VIEW,
     description: "Every change to the workspace, who made it, and when.",
   },
@@ -207,7 +207,7 @@ export const adminItems: AdminNavItem[] = [
           name: "Kitchen sink",
           href: "/admin/kitchen-sink",
           section: "Development",
-          icon: Palette,
+          icon: KitchenSinkIcon,
           permission: PERMISSIONS.ADMIN_SETTINGS,
           description: "Every UI primitive, for development.",
         },

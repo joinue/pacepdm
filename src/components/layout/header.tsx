@@ -4,6 +4,7 @@ import { useState, useEffect, useMemo } from "react";
 import { useFetch } from "@/hooks/use-fetch";
 import { errorMessage } from "@/lib/api-client";
 import { Skeleton } from "@/components/ui/skeleton";
+import { AdminIcon } from "@/components/icons/section-icons";
 import { adminItems, navGroups, visibleAdminItems } from "@/components/layout/nav-items";
 import { useTenantUser } from "@/components/providers/tenant-provider";
 import { useNotifications } from "@/components/providers/notification-provider";
@@ -27,7 +28,6 @@ import { UserAvatar } from "@/components/ui/user-avatar";
 import {
   LogOut,
   Settings,
-  Shield,
   Menu,
   PanelLeft,
   Bell,
@@ -463,7 +463,7 @@ export function Header({
             </DropdownMenuItem>
             {canAdmin && (
               <DropdownMenuItem onClick={() => router.push("/admin")}>
-                <Shield className="w-4 h-4 mr-2" />
+                <AdminIcon className="w-4 h-4 mr-2" />
                 Admin
               </DropdownMenuItem>
             )}
