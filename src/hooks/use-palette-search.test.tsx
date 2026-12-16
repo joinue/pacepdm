@@ -37,6 +37,29 @@ async function settle(ms = DEBOUNCE_MS) {
 }
 
 describe("usePaletteSearch", () => {
+  it("asks for one kind, with room for more, when narrowed", async () => {
+    fetchJson.mockResolvedValue(answer("a"));
+    renderHook(() => usePaletteSearch("bracket", "tu-1", true, "parts"));
+    await settle();
+    const url = fetchJson.mock.calls[0][0] as string;
+    expect(url).toContain("type=parts");
+    expect(url).toContain("limit=25");
+  });
+
+  it("does not answer a narrowed scope from All's cache", async () => {
+    fetchJson.mockResolvedValue(answer("a"));
+    const { rerender } = renderHook(
+      ({ scope }) => usePaletteSearch("bracket", "tu-1", true, scope),
+      {
+        initialProps: { scope: "all" as "all" | "parts" },
+      }
+    );
+    await settle();
+    rerender({ scope: "parts" });
+    await settle();
+    expect(fetchJson).toHaveBeenCalledTimes(2);
+  });
+
   it("asks the server for the palette's page size only", async () => {
     fetchJson.mockResolvedValue(answer("x"));
     renderHook(() => usePaletteSearch("bracket", "tu-1", true));

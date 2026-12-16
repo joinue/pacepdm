@@ -8,10 +8,59 @@
 /** Fewest letters sent to the server. One letter matches nearly every row. */
 export const MIN_SEARCH = 2;
 
-/** Rows per group in the palette. The full search page shows the rest. */
+/** Rows per group on All. A full group offers "More …", which narrows to it. */
 export const PALETTE_LIMIT = 5;
 
+/** Rows when narrowed to one kind: it has the list to itself. */
+export const NARROWED_LIMIT = 25;
+
 export type RowKind = "file" | "part" | "eco" | "bom" | "folder" | "page";
+
+/**
+ * What the palette searches: everything, or one kind. An engineer usually
+ * knows they want a part or an ECO, and on All a busy term gives each kind
+ * only five rows. The values are the search route's `type`.
+ */
+export type PaletteScope = "all" | "files" | "parts" | "ecos" | "boms" | "folders";
+
+export const SCOPES: {
+  value: PaletteScope;
+  label: string;
+  /** The section its rows render under; null for All. */
+  section: string | null;
+  kind: Exclude<RowKind, "page"> | null;
+  /** Lowercase, for "More parts" and "No parts match". */
+  noun: string;
+}[] = [
+  { value: "all", label: "All", section: null, kind: null, noun: "results" },
+  { value: "files", label: "Files", section: "Files", kind: "file", noun: "files" },
+  { value: "parts", label: "Parts", section: "Parts", kind: "part", noun: "parts" },
+  { value: "ecos", label: "ECOs", section: "ECOs", kind: "eco", noun: "ECOs" },
+  { value: "boms", label: "BOMs", section: "BOMs", kind: "bom", noun: "BOMs" },
+  { value: "folders", label: "Folders", section: "Folders", kind: "folder", noun: "folders" },
+];
+
+export const scopeInfo = (scope: PaletteScope) => SCOPES.find((s) => s.value === scope)!;
+
+/** The scope whose rows render under `section`, for a group's "More …". */
+export const scopeForSection = (section: string) =>
+  SCOPES.find((s) => s.section === section) ?? null;
+
+export const PLACEHOLDER: Record<PaletteScope, string> = {
+  all: "Search files, parts, ECOs, BOMs, folders…",
+  files: "Search files by name or part number…",
+  parts: "Search parts by name or number…",
+  ecos: "Search ECOs by title or number…",
+  boms: "Search BOMs by name…",
+  folders: "Search folders by name or path…",
+};
+
+/** The full search page for the same term and scope. */
+export function fullSearchHref(term: string, scope: PaletteScope): string {
+  const params = new URLSearchParams({ q: term });
+  if (scope !== "all") params.set("type", scope);
+  return `/search?${params}`;
+}
 
 export interface PaletteRow {
   /** Unique across the palette; also cmdk's item value. */
@@ -187,6 +236,57 @@ export function groupRows(rows: PaletteRow[]): { section: string; rows: PaletteR
 }
 
 /**
+ * Words people reach for that a page's name does not contain, by href. Whole
+ * words, lowercase; a typed word matches one by its start. Without these,
+ * "drawings" or "suppliers" came back with nothing to go to.
+ */
+export const PAGE_KEYWORDS: Record<string, string[]> = {
+  "/": ["home", "overview", "start"],
+  "/projects": ["board", "kanban", "tasks"],
+  "/vault": ["files", "documents", "drawings", "cad", "models", "upload"],
+  "/parts": ["items", "components", "catalog", "numbers"],
+  "/vendors": ["suppliers", "manufacturers", "sources"],
+  "/boms": ["bill", "materials", "assemblies", "structure"],
+  "/change-log": ["announcements", "news"],
+  "/lead-times": ["delivery", "shipping", "turnaround"],
+  "/ecos": ["change", "orders", "ecn", "requests"],
+  "/approvals": ["review", "sign", "pending"],
+  "/releases": ["publish", "packages", "ship"],
+  "/admin/users": ["people", "team", "members", "invite"],
+  "/admin/roles": ["permissions", "access"],
+  "/admin/sso": ["login", "saml", "single"],
+  "/admin/workflows": ["process", "flows"],
+  "/admin/approval-groups": ["reviewers", "approvers"],
+  "/admin/lifecycle": ["states", "revisions"],
+  "/admin/settings": ["preferences", "organization", "workspace"],
+  "/admin/metadata": ["fields", "properties", "attributes", "custom"],
+  "/admin/projects": ["columns", "stages", "types"],
+  "/audit-log": ["history", "activity", "compliance", "trail"],
+};
+
+/** A page found only through `PAGE_KEYWORDS`: under every word-start hit on
+ * its own name, over a page that merely contains the letters. */
+const SYNONYM_SCORE = 1.5;
+
+const words = (text: string) =>
+  text
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+
+/** Every typed word starts a word of the name or one of its synonyms. A
+ * synonym needs two letters: one would pull in half the list. */
+function synonymMatch(term: string, name: string, keywords: string[]): boolean {
+  const tokens = words(term);
+  if (tokens.length === 0) return false;
+  const own = words(name);
+  return tokens.every(
+    (t) =>
+      own.some((w) => w.startsWith(t)) || (t.length >= 2 && keywords.some((k) => k.startsWith(t)))
+  );
+}
+
+/**
  * The app's pages that match `term`, answered on the device from the first
  * letter. Only a word-start or better counts: "o" is inside half the page
  * names, and a page the user did not mean is noise above their results.
@@ -198,8 +298,17 @@ export function matchPages(
 ): PaletteRow[] {
   if (!term.trim()) return [];
   return pages
-    .map((p, i) => ({ p, i, score: matchScore(term, p.name) }))
-    .filter((m) => m.score >= 2)
+    .map((p, i) => {
+      const own = matchScore(term, p.name);
+      const score =
+        own >= 2
+          ? own
+          : synonymMatch(term, p.name, PAGE_KEYWORDS[p.href] ?? [])
+            ? SYNONYM_SCORE
+            : 0;
+      return { p, i, score };
+    })
+    .filter((m) => m.score >= SYNONYM_SCORE)
     .sort((a, b) => b.score - a.score || a.i - b.i)
     .slice(0, max)
     .map(({ p, score }) => ({

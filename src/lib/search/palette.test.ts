@@ -3,6 +3,8 @@ import {
   MAX_RECENTS,
   TermCache,
   buildRows,
+  fullSearchHref,
+  scopeForSection,
   groupRows,
   matchPages,
   matchScore,
@@ -201,5 +203,45 @@ describe("TermCache", () => {
     cache.set("c", 3);
     expect(cache.get("a")).toBeUndefined();
     expect(cache.get("c")).toBe(3);
+  });
+});
+
+describe("matchPages synonyms", () => {
+  const pages = [
+    { name: "Vault", href: "/vault" },
+    { name: "Vendors", href: "/vendors" },
+    { name: "Audit Log", href: "/audit-log" },
+  ];
+
+  it("finds a page by a word people use for it", () => {
+    expect(matchPages("drawings", pages).map((r) => r.href)).toEqual(["/vault"]);
+    expect(matchPages("suppl", pages).map((r) => r.href)).toEqual(["/vendors"]);
+  });
+
+  it("ranks a synonym under a hit on the page's own name", () => {
+    const rows = matchPages("ve", [...pages, { name: "Vents", href: "/x" }]);
+    expect(rows[0].score).toBeGreaterThan(1.5);
+    expect(rows.every((r) => r.href !== "/vault")).toBe(true);
+  });
+
+  it("needs two letters before a synonym counts", () => {
+    expect(matchPages("d", pages)).toEqual([]);
+  });
+
+  it("matches every typed word, mixing name and synonyms", () => {
+    expect(matchPages("audit history", pages).map((r) => r.href)).toEqual(["/audit-log"]);
+    expect(matchPages("audit drawings", pages)).toEqual([]);
+  });
+});
+
+describe("scopes", () => {
+  it("maps a section to the scope that narrows to it", () => {
+    expect(scopeForSection("Parts")?.value).toBe("parts");
+    expect(scopeForSection("Go to")).toBeNull();
+  });
+
+  it("hands the scope on to the full search page", () => {
+    expect(fullSearchHref("brk 100", "all")).toBe("/search?q=brk+100");
+    expect(fullSearchHref("brk", "parts")).toBe("/search?q=brk&type=parts");
   });
 });

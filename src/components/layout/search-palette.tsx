@@ -11,6 +11,7 @@ import {
   FolderOpen,
   Package,
   Search,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -22,6 +23,7 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { DialogOverlay } from "@/components/ui/dialog";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { usePermissions } from "@/hooks/use-permissions";
@@ -32,7 +34,14 @@ import type { AnchoredBox } from "@/lib/search/anchored-box";
 import { FIELD_HEIGHT_PX, FIELD_INSET_PX } from "@/lib/search/anchored-box";
 import {
   MIN_SEARCH,
+  PALETTE_LIMIT,
+  PLACEHOLDER,
+  SCOPES,
   buildRows,
+  fullSearchHref,
+  scopeForSection,
+  scopeInfo,
+  type PaletteScope,
   groupRows,
   matchPages,
   mergeRecent,
@@ -54,6 +63,10 @@ import {
  *   place while the next one loads (`usePaletteSearch`), with a thin progress
  *   line only when a search runs long enough to notice.
  * - The group that matches best leads, so a part number puts Parts first.
+ * - A segmented control narrows to one kind, with room for more of it; a full
+ *   group on All ends in "More parts" (or files, ECOs…), which narrows to it.
+ * - Pages also answer to the words people use for them ("drawings" finds
+ *   Vault; `PAGE_KEYWORDS`).
  *
  * Mounted once by `GlobalSearch` and kept mounted, so its close animates.
  */
@@ -68,6 +81,8 @@ const KIND_ICON: Record<Exclude<RowKind, "page">, LucideIcon> = {
 
 const RECENT_SECTION = "Recent";
 const SEE_ALL = "__see-all__";
+const CLEAR_RECENTS = "__clear-recents__";
+const moreKey = (section: string) => `__more__${section.toLowerCase()}`;
 
 export function SearchPalette({
   open,
@@ -87,12 +102,14 @@ export function SearchPalette({
   const { permissions } = usePermissions();
   const [term, setTerm] = useState("");
   const [selected, setSelected] = useState("");
+  const [scope, setScope] = useState<PaletteScope>("all");
+  const info = scopeInfo(scope);
   // Read lazily: localStorage is not there during the server render, and the
   // palette only mounts on the client (`ssr: false`).
   const [recents, setRecents] = useState<RecentRow[]>(() => readRecents(identity));
 
   const trimmed = term.trim();
-  const search = usePaletteSearch(term, identity, open);
+  const search = usePaletteSearch(term, identity, open, scope);
 
   // Pages the caller may open, with their icons, in the sidebar's words: its
   // groups, then the admin pages it reaches through the admin hub.
@@ -116,16 +133,38 @@ export function SearchPalette({
 
   const rows = useMemo<PaletteRow[]>(() => {
     if (!trimmed) {
-      return recents.map((r) => ({ ...r, section: RECENT_SECTION, score: 0 }));
+      return recents
+        .filter((r) => !info.kind || r.kind === info.kind)
+        .map((r) => ({ ...r, section: RECENT_SECTION, score: 0 }));
     }
-    const pageRows = matchPages(trimmed, pages);
-    return trimmed.length >= MIN_SEARCH
-      ? buildRows(search.data, search.dataTerm || trimmed, pageRows)
-      : pageRows;
-  }, [trimmed, recents, pages, search.data, search.dataTerm]);
+    // Pages answer on All only: a narrowed scope says what kind of thing is wanted.
+    const pageRows = scope === "all" ? matchPages(trimmed, pages) : [];
+    if (trimmed.length < MIN_SEARCH) return pageRows;
+    const built = buildRows(search.data, search.dataTerm || trimmed, pageRows);
+    // While a new scope loads, the last answer stays up, so trim it to what
+    // this scope shows: its own kind, or on All five of each.
+    if (info.section) return built.filter((r) => r.section === info.section);
+    const seen = new Map<string, number>();
+    return built.filter((r) => {
+      const n = (seen.get(r.section) ?? 0) + 1;
+      seen.set(r.section, n);
+      return n <= PALETTE_LIMIT;
+    });
+  }, [trimmed, recents, pages, search.data, search.dataTerm, scope, info]);
 
   const sections = groupRows(rows);
-  const keys = rows.map((r) => r.key);
+  // A full group on All may hold more than it shows: offer its scope.
+  const offersMore = (section: string, count: number) =>
+    scope === "all" &&
+    trimmed.length >= MIN_SEARCH &&
+    count >= PALETTE_LIMIT &&
+    scopeForSection(section) !== null;
+  const keys: string[] = [];
+  for (const { section, rows: sectionRows } of sections) {
+    keys.push(...sectionRows.map((r) => r.key));
+    if (offersMore(section, sectionRows.length)) keys.push(moreKey(section));
+  }
+  if (!trimmed && rows.length > 0) keys.push(CLEAR_RECENTS);
   if (trimmed) keys.push(SEE_ALL);
   // The first row is active until the user moves, and again after each
   // keystroke; a selection whose row has refined away falls back to it.
@@ -138,6 +177,13 @@ export function SearchPalette({
   function reset() {
     setTerm("");
     setSelected("");
+    setScope("all");
+  }
+
+  function changeScope(next: PaletteScope) {
+    setScope(next);
+    setSelected("");
+    inputRef.current?.focus();
   }
 
   function go(row: Pick<PaletteRow, "key" | "kind" | "href" | "title" | "subtitle">) {
@@ -151,7 +197,7 @@ export function SearchPalette({
   }
 
   function seeAll() {
-    router.push(`/search?q=${encodeURIComponent(trimmed)}`);
+    router.push(fullSearchHref(trimmed, scope));
     close();
   }
 
@@ -211,13 +257,26 @@ export function SearchPalette({
           >
             <CommandInput
               ref={inputRef}
-              placeholder="Search files, parts, ECOs, BOMs, folders…"
+              placeholder={PLACEHOLDER[scope]}
               value={term}
               onValueChange={(v) => {
                 setTerm(v);
                 setSelected("");
               }}
             />
+            {/* A mouse click on a segment would take focus from the field,
+                and the typing after it would go nowhere. The click still lands. */}
+            <div className="px-1 pt-1.5" onMouseDown={(e) => e.preventDefault()}>
+              <Tabs value={scope} onValueChange={(v) => changeScope(v as PaletteScope)}>
+                <TabsList aria-label="What to search" className="w-full">
+                  {SCOPES.map((s) => (
+                    <TabsTrigger key={s.value} value={s.value}>
+                      {s.label}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+            </div>
             <div className="relative h-0.5 overflow-hidden" aria-hidden>
               {showProgress ? <div className="search-palette-progress" /> : null}
             </div>
@@ -233,7 +292,11 @@ export function SearchPalette({
 
               {noMatches ? (
                 <p className="px-3 py-6 text-center text-sm text-muted-foreground">
-                  Nothing matches &ldquo;{trimmed}&rdquo;.
+                  {scope === "all" ? "Nothing matches" : `No ${info.noun} match`} &ldquo;
+                  {trimmed}&rdquo;.
+                  <span className="mt-1 block text-xs">
+                    Search looks at names, numbers and descriptions.
+                  </span>
                 </p>
               ) : null}
 
@@ -245,30 +308,14 @@ export function SearchPalette({
 
               {!trimmed && rows.length === 0 ? (
                 <p className="px-3 py-8 text-center text-sm text-muted-foreground">
-                  Search files, parts, ECOs, BOMs and folders, or jump to any page.
+                  {scope === "all"
+                    ? "Search files, parts, ECOs, BOMs and folders, or jump to any page."
+                    : `Search ${info.noun} by name or number.`}
                 </p>
               ) : null}
 
               {sections.map(({ section, rows: sectionRows }) => (
-                <CommandGroup
-                  key={section}
-                  heading={
-                    section === RECENT_SECTION ? (
-                      <span className="flex items-center justify-between">
-                        {section}
-                        <button
-                          type="button"
-                          onClick={clearRecents}
-                          className="cursor-pointer text-muted-foreground transition-colors hover:text-foreground"
-                        >
-                          Clear
-                        </button>
-                      </span>
-                    ) : (
-                      section
-                    )
-                  }
-                >
+                <CommandGroup key={section} heading={section}>
                   {sectionRows.map((row) => {
                     const Icon =
                       row.kind === "page"
@@ -297,6 +344,21 @@ export function SearchPalette({
                       </CommandItem>
                     );
                   })}
+                  {offersMore(section, sectionRows.length) ? (
+                    <CommandItem
+                      value={moreKey(section)}
+                      onSelect={() => changeScope(scopeForSection(section)!.value)}
+                    >
+                      <ArrowRight className="text-muted-foreground" aria-hidden />
+                      <span className="text-primary">More {scopeForSection(section)!.noun}</span>
+                    </CommandItem>
+                  ) : null}
+                  {section === RECENT_SECTION ? (
+                    <CommandItem value={CLEAR_RECENTS} onSelect={clearRecents}>
+                      <X className="text-muted-foreground" aria-hidden />
+                      <span className="text-muted-foreground">Clear recent</span>
+                    </CommandItem>
+                  ) : null}
                 </CommandGroup>
               ))}
 
@@ -304,7 +366,9 @@ export function SearchPalette({
                 <CommandGroup>
                   <CommandItem value={SEE_ALL} onSelect={seeAll}>
                     <Search className="text-muted-foreground" aria-hidden />
-                    <span className="truncate">See all results for &ldquo;{trimmed}&rdquo;</span>
+                    <span className="truncate">
+                      See all {info.noun} for &ldquo;{trimmed}&rdquo;
+                    </span>
                   </CommandItem>
                 </CommandGroup>
               ) : null}
