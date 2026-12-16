@@ -20,3 +20,4 @@ One file per decision that constrains future work. Each explains the context, th
 | [`erp-ownership.md`](erp-ownership.md)                     | One owner per fact, chosen per tenant. Systems join on `externalId`, never on part number. PACE cost never flows outward.              |
 | [`self-approval.md`](self-approval.md)                     | An approver may approve their own request by default; a tenant admin can turn it off with one setting.                                 |
 | [`retention-and-formats.md`](retention-and-formats.md)     | Nothing in the trash is destroyed on a timer, neutral-format exports are prompted not required, and production is the dev database.    |
+| [`user-avatars.md`](user-avatars.md)                       | A profile picture is a private object served at a stable address; one list says who has one, and `UserAvatar` draws a person.          |

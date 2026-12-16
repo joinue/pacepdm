@@ -1,0 +1,43 @@
+-- PACE PDM Migration 069: a profile picture per person
+--
+-- Enables profile pictures. Everywhere a person appears (the header, a
+-- notification, a change-log post and its replies, a project card) the app
+-- drew a circle with their initials, because `tenant_users` held nothing
+-- else to draw.
+--
+-- `avatarKey` is the path of that person's picture inside the "vault"
+-- storage bucket, the bucket files and thumbnails already live in:
+--
+--   {tenantId}/avatars/{tenantUserId}-{timestamp}.webp
+--
+-- Null means no picture, which is every existing row, so there is nothing to
+-- backfill. The row never holds image bytes or a URL: POST
+-- /api/profile/avatar re-encodes the upload to a 256px WebP, stores it, and
+-- writes the key here; GET /api/avatars/[name] serves it to signed-in members
+-- of the same workspace. See docs/decisions/user-avatars.md.
+--
+-- No new table, so no RLS change: `tenant_users` is already deny-all to the
+-- anon and authenticated roles (migration 039) and a new column inherits
+-- that. No storage policy either: the bucket is private and only the service
+-- role reads or writes it.
+--
+-- The app turns the feature on by itself once this column exists: the
+-- dashboard layout reads `tenant_users` with `select *`, and offers the
+-- upload only when the row it gets back has the column.
+--
+-- Idempotent. Run twice on a local PostgreSQL 15 against a stub
+-- `tenant_users` (2026-12-15). Not verified against the live database.
+
+ALTER TABLE "tenant_users"
+  ADD COLUMN IF NOT EXISTS "avatarKey" text;
+
+-- ── Verification ────────────────────────────────────────────────────────
+--
+--   select column_name, data_type, is_nullable
+--     from information_schema.columns
+--    where table_name = 'tenant_users' and column_name = 'avatarKey';
+--   -- one row: avatarKey | text | YES
+--
+--   -- After someone uploads a picture, their row and nobody else's:
+--   select id, "fullName", "avatarKey" from tenant_users
+--    where "avatarKey" is not null;

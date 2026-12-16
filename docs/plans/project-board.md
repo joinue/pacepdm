@@ -504,8 +504,9 @@ of them, not the lists.
   new-project form and a card's "Move to…" menu, and a board with no
   projects at all says so and offers the first. Columns share the width
   there is (`min-w-64`, `max-w-md`) and scroll sideways only past that.
-- **Card**: per 1.2. Avatars use the `Avatar` primitive with initials
-  (`tenant_users` stores no image), max four then "+N". A **"Move to…"** menu
+- **Card**: per 1.2. Avatars use `UserAvatar`, which shows a person's profile
+  picture, or their initials when they have none
+  ([`user-avatars.md`](../decisions/user-avatars.md)), max four then "+N". A **"Move to…"** menu
   for product line and stage. Changing stage opens the "Approved by" prompt.
   Moves and quick edits are optimistic, with row-scoped rollback and
   `errorMessage(err)` on failure.

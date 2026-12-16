@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { Button } from "@/components/ui/button";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { MentionInput } from "@/components/ui/mention-input";
@@ -10,7 +10,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Loader2, MessageSquare, Pencil, Trash2 } from "lucide-react";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { COMMENT_MAX_LENGTH } from "@/lib/change-log";
-import { initials, personName, type Person } from "./people";
+import { personName, type Person } from "./people";
 
 /**
  * The thread under a post: where "does this affect the order in flight?" is
@@ -135,9 +135,13 @@ export function CommentThread({
             const isEditing = editing?.id === comment.id;
             return (
               <li key={comment.id} className="flex gap-2.5">
-                <Avatar size="sm" className="mt-0.5">
-                  <AvatarFallback className="text-2xs">{initials(name)}</AvatarFallback>
-                </Avatar>
+                <UserAvatar
+                  userId={comment.authorId}
+                  name={name}
+                  size="sm"
+                  className="mt-0.5"
+                  fallbackClassName="text-2xs"
+                />
                 <div className="min-w-0 flex-1 space-y-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
                     <span className="font-medium text-foreground">{name}</span>
@@ -206,9 +210,13 @@ export function CommentThread({
       )}
 
       <form onSubmit={reply} className="flex items-start gap-2.5">
-        <Avatar size="sm" className="mt-0.5">
-          <AvatarFallback className="text-2xs">{initials(currentUserName)}</AvatarFallback>
-        </Avatar>
+        <UserAvatar
+          userId={currentUserId}
+          name={currentUserName}
+          size="sm"
+          className="mt-0.5"
+          fallbackClassName="text-2xs"
+        />
         <div className="min-w-0 flex-1 space-y-2">
           <MentionInput
             id={`reply-${postId}`}

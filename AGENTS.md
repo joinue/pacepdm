@@ -107,6 +107,7 @@ Compose these instead of re-deriving page chrome (see them all at `/admin/kitche
 - `PageContainer` — the page's max width, padding, and vertical rhythm.
 - `PageHeader` — title, description, and action slot. Every dashboard page uses it; no page hand-rolls an `<h1 className="text-2xl font-semibold">`.
 - `SectionLabel`, `EmptyState`, `Skeleton`, `ErrorBoundary`, `StatusBadge`, `DataToolbar`.
+- `UserAvatar` — a person: their profile picture, or their initials. Pass the `tenant_users` id and the name; never compose `Avatar` and initials by hand for a person, and never add a picture column to a query. See [`docs/decisions/user-avatars.md`](docs/decisions/user-avatars.md).
 
 ## Route segments
 
