@@ -188,6 +188,24 @@ describe("ECO decision transitions require ECO_APPROVE", () => {
     expect(res.status).not.toBe(403);
   });
 
+  /**
+   * With no workflow, "Begin Review" decided nothing. An approver decides a
+   * submitted ECO where it stands; someone who cannot approve still cannot.
+   */
+  it("lets an approver approve a submitted ECO directly", async () => {
+    mockTenantUser.current = manager;
+    tableResults.ecos = { data: { ...inReviewEco, status: "SUBMITTED" }, error: null };
+    const res = await PUT(req({ status: "APPROVED" }), { params });
+    expect(res.status).toBe(200);
+  });
+
+  it("refuses that approval to someone without eco.approve", async () => {
+    mockTenantUser.current = engineer;
+    tableResults.ecos = { data: { ...inReviewEco, status: "SUBMITTED" }, error: null };
+    const res = await PUT(req({ status: "APPROVED" }), { params });
+    expect(res.status).toBe(403);
+  });
+
   it("links the creator's notification to the ECO, not the list", async () => {
     // Every ECO notification used to link to /ecos, so clicking one landed on
     // the whole list and left the reader to find which change it was about.

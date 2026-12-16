@@ -195,7 +195,7 @@ export const changesAndApprovals: HelpCategory = {
         { type: "h2", text: "Deciding on the ECO itself" },
         {
           type: "p",
-          text: 'If your workspace has no workflow assigned to ECOs, a submitted ECO appears in "Needs My Review" with "Open to decide", and you decide it on the ECO. "Begin Review" moves it to "In Review". "Approve" and "Reject" appear for anyone with the "Approve ECOs" permission. Approving asks for an optional comment and rejecting asks for a reason. The ECO\'s "Approval" tab then shows who decided it, when, and what they wrote.',
+          text: 'If your workspace has no workflow assigned to ECOs, a submitted ECO appears in "Needs My Review" with "Open to decide", and you decide it on the ECO. "Approve" and "Reject" appear there for anyone with the "Approve ECOs" permission, as soon as the ECO is submitted. Approving asks for an optional comment and rejecting asks for a reason. The ECO\'s "Approval" tab then shows who decided it, when, and what they wrote.',
         },
         { type: "h2", text: "Your own requests" },
         {

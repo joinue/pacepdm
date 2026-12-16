@@ -38,6 +38,7 @@ export const VALID_TRANSITIONS: Record<
   DRAFT: [{ status: "SUBMITTED", label: "Submit for Review", variant: "default" }],
   SUBMITTED: [
     { status: "IN_REVIEW", label: "Begin Review", variant: "default" },
+    { status: "APPROVED", label: "Approve", variant: "success" },
     { status: "REJECTED", label: "Reject", variant: "destructive" },
   ],
   IN_REVIEW: [
@@ -67,6 +68,9 @@ export const VALID_TRANSITIONS: Record<
  *   back to draft.
  * - While an approval request is open, every direct change is refused (409):
  *   the approvers decide on the Approvals page. So nothing is offered.
+ * - "Begin Review" is offered only where a workflow is assigned, which may
+ *   start on that step. Without one it decided nothing: a submitted ECO is
+ *   already waiting on its approvers, and they decide it from where it is.
  */
 export function availableTransitions(
   status: string,
@@ -84,7 +88,8 @@ export function availableTransitions(
   return (VALID_TRANSITIONS[status] || []).filter(
     (t) =>
       (canApprove || (t.status !== "APPROVED" && t.status !== "REJECTED")) &&
-      !(t.status === "APPROVED" && workflowGoverns)
+      !(t.status === "APPROVED" && workflowGoverns) &&
+      !(t.status === "IN_REVIEW" && !workflowGoverns)
   );
 }
 

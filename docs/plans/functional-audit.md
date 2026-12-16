@@ -6,7 +6,7 @@
 unchecked-delete: 0
 unchecked-insert: 0
 unchecked-update: 0
-released-version-readers: 13
+released-version-readers: 14
 part-package-released-version: 1
 history-routes: 5-->
 
@@ -1241,8 +1241,11 @@ before fixing.
   and Reject, which answer with an error.~~ **Fixed 2026-12-16.** The ECO page
   offers no direct transition while a request is pending, and says where the
   request is decided.
-- With no workflow, "Begin Review" is a second click by the same author that
-  decides nothing.
+- ~~With no workflow, "Begin Review" is a second click by the same author that
+  decides nothing.~~ **Fixed 2026-12-16.** Without a workflow a submitted ECO
+  is decided where it stands: an approver gets Approve and Reject on it, and
+  Begin Review is not offered (`SUBMITTED` may go straight to `APPROVED`). It
+  stays where a workflow is assigned, which may start on that step.
 - ~~"New Part" and "Import CSV" are shown to a Viewer, who gets a 403.~~
   **Fixed 2026-12-16.** Both, and the empty state's button, need Edit Files.
 - ~~The Parts and Search state filters hard-code WIP, In Review, Released and

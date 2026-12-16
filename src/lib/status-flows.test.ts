@@ -36,6 +36,8 @@ describe("ECO status flow", () => {
   it("only reaches IMPLEMENTED from APPROVED", () => {
     expect(ecoCanTransition("APPROVED", "IMPLEMENTED")).toBe(true);
     expect(ecoCanTransition("SUBMITTED", "IMPLEMENTED")).toBe(false);
+    // Decided where it stands: no "Begin Review" click in between.
+    expect(ecoCanTransition("SUBMITTED", "APPROVED")).toBe(true);
   });
 
   it("lets an approved ECO be rejected, which is its only way back to draft", () => {

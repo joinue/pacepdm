@@ -57,7 +57,12 @@ export function bomCanBeReleasedByEco(status: string): boolean {
 // ─── ECO ──────────────────────────────────────────────────────────────────
 export const ECO_STATUS_FLOW: Record<string, string[]> = {
   DRAFT: ["SUBMITTED"],
-  SUBMITTED: ["IN_REVIEW", "REJECTED"],
+  // A submitted ECO can be decided as it stands. Without a workflow, "Begin
+  // Review" was a second click by the author that decided nothing: the ECO
+  // was already waiting on its approvers, who were told when it was submitted.
+  // IN_REVIEW stays for a workflow that starts on that step, and for ECOs
+  // already in it.
+  SUBMITTED: ["IN_REVIEW", "APPROVED", "REJECTED"],
   IN_REVIEW: ["APPROVED", "REJECTED"],
   // Rejecting an approved ECO is its way back. Implementing was the only move,
   // items cannot change outside DRAFT and an approved ECO cannot be deleted, so

@@ -7,8 +7,19 @@ const labels = (status: string, opts: Parameters<typeof availableTransitions>[1]
 describe("availableTransitions", () => {
   const approver = { canApprove: true, workflowGoverns: false, requestPending: false };
 
-  it("offers an approver every move from Submitted", () => {
-    expect(labels("SUBMITTED", approver)).toEqual(["Begin Review", "Reject"]);
+  /**
+   * Without a workflow, "Begin Review" was a second click by the author that
+   * decided nothing. A submitted ECO is decided as it stands.
+   */
+  it("lets an approver decide a submitted ECO directly when no workflow governs", () => {
+    expect(labels("SUBMITTED", approver)).toEqual(["Approve", "Reject"]);
+  });
+
+  it("keeps Begin Review where a workflow is assigned, which may start on that step", () => {
+    expect(labels("SUBMITTED", { ...approver, workflowGoverns: true })).toEqual([
+      "Begin Review",
+      "Reject",
+    ]);
   });
 
   it("offers nothing while an approval request is open, since the route refuses every change", () => {
@@ -24,7 +35,10 @@ describe("availableTransitions", () => {
   });
 
   it("hides the decisions from someone who cannot approve", () => {
-    expect(labels("SUBMITTED", { ...approver, canApprove: false })).toEqual(["Begin Review"]);
+    expect(labels("SUBMITTED", { ...approver, canApprove: false })).toEqual([]);
+    expect(labels("SUBMITTED", { ...approver, canApprove: false, workflowGoverns: true })).toEqual([
+      "Begin Review",
+    ]);
     expect(labels("IN_REVIEW", { ...approver, canApprove: false })).toEqual([]);
   });
 });
