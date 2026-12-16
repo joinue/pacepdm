@@ -5,7 +5,7 @@ change log built; an update can name a project; releases still come only from
 an implemented ECO
 
 <!-- plan-metrics
-lead-time-routes: 3
+lead-time-routes: 4
 change-log-routes: 7-->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them
@@ -70,11 +70,17 @@ shared file stamped by the app instead.
   `LEAD_TIME_STALE_DAYS` (30) is badged "confirm" rather than quoted as
   current, and one never set reads "Not set yet". The sheet had a `Confirm`
   option in its dropdown, which is the same instinct done by hand.
-- **The buckets are the sheet's own dropdown**, unchanged, in
-  `src/lib/lead-times.ts` — free text in the database with the route
-  validating against the list, because a CHECK constraint would surface as a
-  500 with nothing useful in it, and the list is a sales convention that will
-  change.
+- **Each workspace sets its own buckets** (2026-12-16). The sheet's dropdown
+  is the default (`DEFAULT_LEAD_TIME_OPTIONS` in `src/lib/lead-times.ts`);
+  anyone with `leadtime.edit` replaces it from Options on the Lead Times page
+  (`PUT /api/lead-times/options`), stored as `tenants.settings.leadTimeOptions`.
+  No migration: the column is free text and the routes validate against the
+  workspace's list, because a CHECK constraint would surface as a 500 with
+  nothing useful in it. Taking an option off leaves rows holding it alone; the
+  dropdown still shows it for those rows. The admin settings save replaces the
+  whole settings object, so it carries `leadTimeOptions` forward (`KEPT_KEYS`
+  in `src/app/api/settings/route.ts`) — a new setting owned by another page
+  needs adding there too.
 - **Reading needs no permission beyond a session**; sales holds Viewer. Stating
   a lead time needs `leadtime.edit`, new in `PERMISSIONS`, given to Engineer
   and above, and backfilled in migration 057 onto every existing role that

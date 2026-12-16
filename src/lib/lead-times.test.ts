@@ -1,11 +1,13 @@
 import { describe, it, expect } from "vitest";
 import {
-  LEAD_TIME_OPTIONS,
+  DEFAULT_LEAD_TIME_OPTIONS,
   LEAD_TIME_STALE_DAYS,
   daysSinceUpdate,
   describeFreshness,
   isLeadTime,
   leadTimeFreshness,
+  leadTimeOptionsFrom,
+  normalizeLeadTimeOptions,
   noteLines,
   noteSummary,
 } from "./lead-times";
@@ -78,19 +80,46 @@ describe("daysSinceUpdate", () => {
 });
 
 describe("isLeadTime", () => {
-  it("accepts the buckets sales quotes in, and nothing else", () => {
-    expect(isLeadTime("In Stock")).toBe(true);
-    expect(isLeadTime("6-8 weeks")).toBe(true);
-    expect(isLeadTime("Confirm")).toBe(true);
-    expect(isLeadTime("about a month")).toBe(false);
-    expect(isLeadTime("")).toBe(false);
+  it("accepts what is on the list it is given, and nothing else", () => {
+    expect(isLeadTime("In Stock", DEFAULT_LEAD_TIME_OPTIONS)).toBe(true);
+    expect(isLeadTime("6-8 weeks", DEFAULT_LEAD_TIME_OPTIONS)).toBe(true);
+    expect(isLeadTime("about a month", DEFAULT_LEAD_TIME_OPTIONS)).toBe(false);
+    expect(isLeadTime("", DEFAULT_LEAD_TIME_OPTIONS)).toBe(false);
+    expect(isLeadTime("10 days", ["5 days", "10 days"])).toBe(true);
+    expect(isLeadTime("6-8 weeks", ["5 days", "10 days"])).toBe(false);
   });
 
-  it("keeps the options the spreadsheet's dropdown offered", () => {
-    // Sales quotes from these words; changing one is a decision, not a tidy-up.
-    expect(LEAD_TIME_OPTIONS[0]).toBe("In Stock");
-    expect(LEAD_TIME_OPTIONS).toContain("12+ weeks");
-    expect(LEAD_TIME_OPTIONS.at(-1)).toBe("Confirm");
+  it("defaults to the options the spreadsheet's dropdown offered", () => {
+    expect(DEFAULT_LEAD_TIME_OPTIONS[0]).toBe("In Stock");
+    expect(DEFAULT_LEAD_TIME_OPTIONS).toContain("12+ weeks");
+    expect(DEFAULT_LEAD_TIME_OPTIONS.at(-1)).toBe("Confirm");
+  });
+});
+
+describe("normalizeLeadTimeOptions", () => {
+  it("trims, drops blanks and keeps the first of a repeat, in the typed order", () => {
+    expect(
+      normalizeLeadTimeOptions([" 10 days ", "", "  ", "5 days", "10 DAYS", "1 month"])
+    ).toEqual(["10 days", "5 days", "1 month"]);
+  });
+});
+
+describe("leadTimeOptionsFrom", () => {
+  it("reads the workspace's own list", () => {
+    expect(leadTimeOptionsFrom({ leadTimeOptions: ["5 days", "10 days"] })).toEqual([
+      "5 days",
+      "10 days",
+    ]);
+  });
+
+  it("falls back to the default for no list, an empty one, or a malformed one", () => {
+    const defaults = [...DEFAULT_LEAD_TIME_OPTIONS];
+    expect(leadTimeOptionsFrom({})).toEqual(defaults);
+    expect(leadTimeOptionsFrom(null)).toEqual(defaults);
+    expect(leadTimeOptionsFrom({ leadTimeOptions: [] })).toEqual(defaults);
+    expect(leadTimeOptionsFrom({ leadTimeOptions: ["  "] })).toEqual(defaults);
+    expect(leadTimeOptionsFrom({ leadTimeOptions: "5 days" })).toEqual(defaults);
+    expect(leadTimeOptionsFrom({ leadTimeOptions: [5] })).toEqual(defaults);
   });
 });
 

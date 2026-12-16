@@ -73,3 +73,21 @@ describe("PUT /api/settings", () => {
     expect(saved()).toEqual({ emailNotifications: false });
   });
 });
+
+describe("settings another page owns", () => {
+  it("keeps the workspace's lead-time options across a save from this page", async () => {
+    state.fake.tables.tenants[0].settings = {
+      emailNotifications: true,
+      leadTimeOptions: ["5 days", "10 days"],
+    };
+    const res = await put({ emailNotifications: false });
+
+    expect(res.status).toBe(200);
+    expect(saved()).toEqual({ emailNotifications: false, leadTimeOptions: ["5 days", "10 days"] });
+  });
+
+  it("will not let this page write them", async () => {
+    await put({ leadTimeOptions: ["anything"] });
+    expect(saved()).not.toHaveProperty("leadTimeOptions");
+  });
+});

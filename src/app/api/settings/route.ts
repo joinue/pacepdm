@@ -3,6 +3,14 @@ import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { z, nonEmptyString, formatZodError } from "@/lib/validation";
 import { SECTION_SETTING_KEYS } from "@/lib/workspace-sections";
+import { LEAD_TIME_OPTIONS_KEY } from "@/lib/lead-times";
+
+/**
+ * Settings another page owns and writes through its own route. This page does
+ * not show them, so a save here carries the stored value forward rather than
+ * wiping it — the save replaces the whole settings object.
+ */
+const KEPT_KEYS = [LEAD_TIME_OPTIONS_KEY] as const;
 
 const SETTINGS_KEYS = [
   "maxUploadSizeMb",
@@ -79,6 +87,16 @@ export const PUT = withTenant(
       // An empty reply-to is "none"; keep the row clean rather than storing "".
       if (email.data.emailReplyTo === "") delete sanitized.emailReplyTo;
       else if (email.data.emailReplyTo) sanitized.emailReplyTo = email.data.emailReplyTo;
+    }
+
+    const { data: current, error: readError } = await db
+      .from("tenants")
+      .select("settings")
+      .maybeSingle();
+    if (readError) throw new Error(readError.message);
+    const stored = (current?.settings as Record<string, unknown> | null) ?? {};
+    for (const key of KEPT_KEYS) {
+      if (key in stored) sanitized[key] = stored[key];
     }
 
     // `blockSelfApproval` lives in here, so a discarded failure means an

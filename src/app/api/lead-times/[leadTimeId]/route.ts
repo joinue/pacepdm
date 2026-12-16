@@ -1,9 +1,9 @@
 import { v4 as newId } from "uuid";
-import { withTenant, badRequest, forbidden, notFound } from "@/lib/api-route";
+import { withTenant, forbidden, notFound } from "@/lib/api-route";
 import { PERMISSIONS, hasPermission } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { notify, sideEffect } from "@/lib/notifications";
-import { LEAD_TIME_OPTIONS, isLeadTime } from "@/lib/lead-times";
+import { checkLeadTimeOption, getLeadTimeOptions } from "@/lib/lead-times-server";
 import { z, optionalString, uuid } from "@/lib/validation";
 
 /**
@@ -18,7 +18,7 @@ import { z, optionalString, uuid } from "@/lib/validation";
 
 const UpdateSchema = z
   .object({
-    /** One of LEAD_TIME_OPTIONS, or null to say nobody knows yet. */
+    /** One of the workspace's lead-time options, or null to say nobody knows yet. */
     currentLeadTime: z.string().nullable().optional(),
     typicalLeadTime: z.string().nullable().optional(),
     description: optionalString,
@@ -36,16 +36,6 @@ const COLUMNS =
 
 /** Everything but the note. Writing one of these is stating a lead time. */
 const EDITOR_FIELDS = ["currentLeadTime", "typicalLeadTime", "description"] as const;
-
-function checkOption(value: string | null | undefined, field: string) {
-  if (value === null || value === undefined) return;
-  if (!isLeadTime(value)) {
-    throw badRequest(`"${value}" is not one of the lead-time options.`, {
-      field,
-      options: LEAD_TIME_OPTIONS,
-    });
-  }
-}
 
 export const PUT = withTenant(
   // No permission declared here: what this needs depends on which field is
@@ -69,8 +59,11 @@ export const PUT = withTenant(
       throw forbidden(`Writing a lead-time note needs the "Write lead-time notes" permission.`);
     }
 
-    checkOption(body.currentLeadTime, "currentLeadTime");
-    checkOption(body.typicalLeadTime, "typicalLeadTime");
+    if (body.currentLeadTime || body.typicalLeadTime) {
+      const options = await getLeadTimeOptions(db);
+      checkLeadTimeOption(body.currentLeadTime, options, "currentLeadTime");
+      checkLeadTimeOption(body.typicalLeadTime, options, "typicalLeadTime");
+    }
 
     const { data: row, error: readError } = await db
       .from("equipment_lead_times")

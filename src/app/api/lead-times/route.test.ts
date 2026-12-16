@@ -24,6 +24,7 @@ vi.mock("@/lib/notifications", () => ({
 import { GET, POST } from "./route";
 import { PUT, GET as HISTORY } from "./[leadTimeId]/route";
 import { POST as FLAG, DELETE as UNFLAG } from "./[leadTimeId]/flag/route";
+import { PUT as SET_OPTIONS } from "./options/route";
 import { logAudit } from "@/lib/audit";
 import { notify } from "@/lib/notifications";
 
@@ -85,6 +86,10 @@ beforeEach(() => {
       },
     ],
     equipment_lead_time_changes: [],
+    tenants: [
+      { id: TENANT, name: "Acme", settings: { emailNotifications: true } },
+      { id: "tenant-OTHER", name: "Other", settings: { leadTimeOptions: ["Their own"] } },
+    ],
     tenant_users: [
       { id: "user-1", tenantId: TENANT, fullName: "Alice", roleId: "role-eng", isActive: true },
       { id: "user-2", tenantId: TENANT, fullName: "Sam", roleId: "role-sales", isActive: true },
@@ -358,5 +363,70 @@ describe("a sales manager's note", () => {
   it("refuses a note from plain sales", async () => {
     state.user = salesperson;
     expect((await PUT(req("PUT", { notes: "nope" }), params)).status).toBe(403);
+  });
+});
+
+describe("a workspace's own lead-time options", () => {
+  const settings = () =>
+    state.fake.tables.tenants.find((t) => t.id === TENANT)!.settings as Record<string, unknown>;
+  const setOptions = (options: string[] | null) =>
+    SET_OPTIONS(req("PUT", { options }), { params: Promise.resolve({}) });
+
+  it("offers the default list until the workspace sets one, and never another workspace's", async () => {
+    const res = await GET(req("GET"), { params: Promise.resolve({}) });
+    const body = await res.json();
+    expect(body.options[0]).toBe("In Stock");
+    expect(body.options).not.toContain("Their own");
+  });
+
+  it("saves the list tidied, keeps the other settings, and offers it from then on", async () => {
+    const res = await setOptions([" 5 days", "10 days", "", "10 DAYS", "1 month"]);
+    expect(res.status).toBe(200);
+    expect((await res.json()).options).toEqual(["5 days", "10 days", "1 month"]);
+    expect(settings()).toMatchObject({
+      emailNotifications: true,
+      leadTimeOptions: ["5 days", "10 days", "1 month"],
+    });
+
+    const list = await (await GET(req("GET"), { params: Promise.resolve({}) })).json();
+    expect(list.options).toEqual(["5 days", "10 days", "1 month"]);
+    expect(logAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "leadtime.options.update" })
+    );
+  });
+
+  it("validates a lead time against the workspace's list, not the default", async () => {
+    await setOptions(["5 days", "10 days"]);
+    expect((await PUT(req("PUT", { currentLeadTime: "10 days" }), params)).status).toBe(200);
+
+    const res = await PUT(req("PUT", { currentLeadTime: "4 weeks" }), params);
+    expect(res.status).toBe(400);
+    expect((await res.json()).details.options).toEqual(["5 days", "10 days"]);
+  });
+
+  it("leaves a row holding a retired option alone, and still lets its note be written", async () => {
+    await setOptions(["5 days"]);
+    const res = await PUT(req("PUT", { notes: "castings late" }), params);
+    expect(res.status).toBe(200);
+    expect(rows()[0].typicalLeadTime).toBe("4 weeks");
+  });
+
+  it("puts the default list back on reset", async () => {
+    await setOptions(["5 days"]);
+    await setOptions(null);
+    expect(settings()).not.toHaveProperty("leadTimeOptions");
+    expect(settings()).toMatchObject({ emailNotifications: true });
+  });
+
+  it("refuses an empty list", async () => {
+    const res = await setOptions(["", "  "]);
+    expect(res.status).toBe(400);
+    expect(settings()).not.toHaveProperty("leadTimeOptions");
+  });
+
+  it("is for whoever can set lead times, not sales", async () => {
+    state.user = salesperson;
+    const res = await setOptions(["5 days"]);
+    expect(res.status).toBe(403);
   });
 });

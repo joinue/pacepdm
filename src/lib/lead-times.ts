@@ -8,15 +8,16 @@
 // month says so, instead of being quoted as if it were today's.
 
 /**
- * The lead times a value may take, in the order they are offered — the
- * dropdown from the sheet, unchanged, because it is how sales already quotes.
+ * The lead times offered until a workspace sets its own — the dropdown from
+ * the sheet this page replaced, in the order it offered them.
  *
- * Free text in the database rather than a CHECK constraint: this list is a
- * sales convention, it will change, and a refused write would reach the user
- * as a 500 with nothing useful in it. The route validates against this array,
- * so the refusal is a 400 that names the options.
+ * Free text in the database rather than a CHECK constraint: the list is a
+ * workspace's own convention and it changes (a team that thinks in days, a
+ * distributor that thinks in months), and a refused write would reach the user
+ * as a 500 with nothing useful in it. The routes validate against the
+ * workspace's list, so the refusal is a 400 that names the options.
  */
-export const LEAD_TIME_OPTIONS = [
+export const DEFAULT_LEAD_TIME_OPTIONS = [
   "In Stock",
   "1-2 weeks",
   "2-3 weeks",
@@ -30,17 +31,51 @@ export const LEAD_TIME_OPTIONS = [
   "Confirm",
 ] as const;
 
-export type LeadTime = (typeof LEAD_TIME_OPTIONS)[number];
+/** Where a workspace's own list lives in `tenants.settings`. */
+export const LEAD_TIME_OPTIONS_KEY = "leadTimeOptions";
 
-export function isLeadTime(value: string): value is LeadTime {
-  return (LEAD_TIME_OPTIONS as readonly string[]).includes(value);
+/** Enough for any sensible dropdown; a list longer than this is a mistake. */
+export const LEAD_TIME_OPTIONS_MAX = 40;
+export const LEAD_TIME_OPTION_MAX_LENGTH = 40;
+
+/**
+ * A list as someone typed it, made fit to offer: trimmed, blanks dropped, and a
+ * repeat (case aside) kept once, where it first appears. Order is theirs.
+ */
+export function normalizeLeadTimeOptions(input: readonly string[]): string[] {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of input) {
+    const option = raw.trim();
+    if (!option) continue;
+    const key = option.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(option);
+  }
+  return out;
 }
 
 /**
- * The value that means "ask before quoting". It is in the list because the
- * sheet had it: sometimes the honest answer is that nobody knows yet.
+ * The workspace's list from its settings, or the default when it has not set
+ * one. Anything malformed falls back to the default rather than leaving the
+ * page with an empty dropdown.
  */
-export const LEAD_TIME_CONFIRM = "Confirm";
+export function leadTimeOptionsFrom(settings: unknown): string[] {
+  const stored =
+    settings && typeof settings === "object"
+      ? (settings as Record<string, unknown>)[LEAD_TIME_OPTIONS_KEY]
+      : undefined;
+  if (Array.isArray(stored) && stored.every((o) => typeof o === "string")) {
+    const options = normalizeLeadTimeOptions(stored);
+    if (options.length > 0) return options;
+  }
+  return [...DEFAULT_LEAD_TIME_OPTIONS];
+}
+
+export function isLeadTime(value: string, options: readonly string[]): boolean {
+  return options.includes(value);
+}
 
 /**
  * How long a lead time stands before the page marks it stale.

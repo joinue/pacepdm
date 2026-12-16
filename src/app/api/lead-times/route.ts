@@ -1,9 +1,9 @@
 import { v4 as newId } from "uuid";
-import { withTenant, badRequest, conflict } from "@/lib/api-route";
+import { withTenant, conflict } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { selectAll } from "@/lib/paged-query";
-import { LEAD_TIME_OPTIONS, isLeadTime } from "@/lib/lead-times";
+import { checkLeadTimeOption, getLeadTimeOptions } from "@/lib/lead-times-server";
 import { z, nonEmptyString, optionalString } from "@/lib/validation";
 
 /**
@@ -37,17 +37,15 @@ export const GET = withTenant({}, async ({ db }) => {
       .range(from, to)
   );
 
-  return { leadTimes: rows, options: LEAD_TIME_OPTIONS };
+  return { leadTimes: rows, options: await getLeadTimeOptions(db) };
 });
 
 export const POST = withTenant(
   { permission: PERMISSIONS.LEAD_TIME_EDIT, body: AddModelSchema },
   async ({ db, tenantUser, body }) => {
     const model = body.model.trim();
-    if (body.typicalLeadTime && !isLeadTime(body.typicalLeadTime)) {
-      throw badRequest(`"${body.typicalLeadTime}" is not one of the lead-time options.`, {
-        options: LEAD_TIME_OPTIONS,
-      });
+    if (body.typicalLeadTime) {
+      checkLeadTimeOption(body.typicalLeadTime, await getLeadTimeOptions(db), "typicalLeadTime");
     }
 
     const { data: existing } = await db

@@ -56,6 +56,7 @@ import {
   Flag,
   Check,
   StickyNote,
+  SlidersHorizontal,
 } from "lucide-react";
 import { useFetch } from "@/hooks/use-fetch";
 import { usePermissions } from "@/hooks/use-permissions";
@@ -65,7 +66,7 @@ import { useTenantUser } from "@/components/providers/tenant-provider";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { PERMISSIONS } from "@/lib/permissions";
 import {
-  LEAD_TIME_OPTIONS,
+  DEFAULT_LEAD_TIME_OPTIONS,
   LEAD_TIME_STALE_DAYS,
   describeFreshness,
   leadTimeFreshness,
@@ -158,20 +159,24 @@ function exportCsv(rows: LeadTimeRow[]) {
 }
 
 /**
- * The lead-time dropdown, in the sheet's own words.
+ * The lead-time dropdown, offering the workspace's own options.
  *
- * Used for both columns. Typical is the baseline for a machine and changes
+ * A value that has since been taken off the list stays selectable as it is:
+ * the row still holds it, and a dropdown that showed "Not set" for it would
+ * misreport what was quoted. Used for both columns. Typical is the baseline for a machine and changes
  * rarely; current is what sales quotes today, and is the one that writes
  * history and tells the workspace — see the PUT route.
  */
 function LeadTimePicker({
   value,
+  options,
   disabled,
   subdued,
   label,
   onChange,
 }: {
   value: string | null;
+  options: readonly string[];
   disabled: boolean;
   subdued?: boolean;
   label: string;
@@ -187,7 +192,7 @@ function LeadTimePicker({
         <SelectValue placeholder="Not set">{(v) => (v ? String(v) : "Not set")}</SelectValue>
       </SelectTrigger>
       <SelectContent>
-        {LEAD_TIME_OPTIONS.map((option) => (
+        {(value && !options.includes(value) ? [...options, value] : options).map((option) => (
           <SelectItem key={option} value={option}>
             {option}
           </SelectItem>
@@ -291,10 +296,12 @@ export function LeadTimesView() {
   const canNote = canEdit || can(PERMISSIONS.LEAD_TIME_NOTE);
   const user = useTenantUser();
 
-  const { data, loading, error, setData, refetch } = useFetch<{ leadTimes: LeadTimeRow[] }>(
-    LEAD_TIMES_URL
-  );
+  const { data, loading, error, setData, refetch } = useFetch<{
+    leadTimes: LeadTimeRow[];
+    options?: string[];
+  }>(LEAD_TIMES_URL);
   const rows = useMemo(() => data?.leadTimes ?? [], [data]);
+  const options = data?.options ?? DEFAULT_LEAD_TIME_OPTIONS;
 
   const [query, setQuery] = useState("");
   const [needsAttention, setNeedsAttention] = useState(false);
@@ -303,6 +310,7 @@ export function LeadTimesView() {
   const [historyFor, setHistoryFor] = useState<LeadTimeRow | null>(null);
   const [notesFor, setNotesFor] = useState<LeadTimeRow | null>(null);
   const [flagFor, setFlagFor] = useState<LeadTimeRow | null>(null);
+  const [showOptions, setShowOptions] = useState(false);
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -438,6 +446,12 @@ export function LeadTimesView() {
               <Download className="w-4 h-4 mr-2" />
               Export
             </Button>
+            {canEdit && (
+              <Button variant="outline" size="sm" onClick={() => setShowOptions(true)}>
+                <SlidersHorizontal className="w-4 h-4 mr-2" />
+                Options
+              </Button>
+            )}
           </div>
         </div>
 
@@ -513,6 +527,7 @@ export function LeadTimesView() {
                         <LeadTimePicker
                           subdued
                           label={`Typical lead time for ${row.model}`}
+                          options={options}
                           value={row.typicalLeadTime}
                           disabled={savingId === row.id}
                           onChange={(v) => void save(row, { typicalLeadTime: v })}
@@ -527,6 +542,7 @@ export function LeadTimesView() {
                       {canEdit ? (
                         <LeadTimePicker
                           label={`Current lead time for ${row.model}`}
+                          options={options}
                           value={row.currentLeadTime}
                           disabled={savingId === row.id}
                           onChange={(v) => void save(row, { currentLeadTime: v })}
@@ -610,8 +626,15 @@ export function LeadTimesView() {
         </div>
       )}
 
+      <LeadTimeOptionsDialog
+        open={showOptions}
+        options={options}
+        onClose={() => setShowOptions(false)}
+        onSaved={(next) => setData((prev) => (prev ? { ...prev, options: next } : prev))}
+      />
       <AddItemDialog
         open={showAdd}
+        options={options}
         onOpenChange={setShowAdd}
         onAdded={() => {
           markLocalWrite();
@@ -702,22 +725,24 @@ function FlagDialog({
 
 function AddItemDialog({
   open,
+  options,
   onOpenChange,
   onAdded,
 }: {
   open: boolean;
+  options: readonly string[];
   onOpenChange: (open: boolean) => void;
   onAdded: () => void;
 }) {
   const [model, setModel] = useState("");
   const [description, setDescription] = useState("");
-  const [typical, setTypical] = useState<string>("4 weeks");
+  const [typical, setTypical] = useState("");
   const [saving, setSaving] = useState(false);
 
   function close() {
     setModel("");
     setDescription("");
-    setTypical("4 weeks");
+    setTypical("");
     onOpenChange(false);
   }
 
@@ -731,7 +756,7 @@ function AddItemDialog({
         body: {
           model: model.trim(),
           description: description.trim() || null,
-          typicalLeadTime: typical,
+          typicalLeadTime: typical || null,
         },
       });
       toast.success(`${model.trim()} added`);
@@ -778,10 +803,12 @@ function AddItemDialog({
               <Label htmlFor="lead-time-typical">Typical lead time</Label>
               <Select value={typical} onValueChange={(v) => setTypical(v ?? "")}>
                 <SelectTrigger id="lead-time-typical" className="w-full">
-                  <SelectValue />
+                  <SelectValue placeholder="Not set">
+                    {(v) => (v ? String(v) : "Not set")}
+                  </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  {LEAD_TIME_OPTIONS.map((option) => (
+                  {options.map((option) => (
                     <SelectItem key={option} value={option}>
                       {option}
                     </SelectItem>
@@ -936,5 +963,92 @@ function HistorySheet({ row, onClose }: { row: LeadTimeRow | null; onClose: () =
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+/**
+ * The workspace's lead-time options, one per line, in the order the dropdowns
+ * offer them. Taking one off leaves every row that holds it as it is.
+ */
+function LeadTimeOptionsDialog({
+  open,
+  options,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  options: readonly string[];
+  onClose: () => void;
+  onSaved: (options: string[]) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const text = draft ?? options.join("\n");
+
+  function close() {
+    setDraft(null);
+    onClose();
+  }
+
+  async function save(next: string[] | null) {
+    setSaving(true);
+    try {
+      const result = await fetchJson<{ options: string[] }>("/api/lead-times/options", {
+        method: "PUT",
+        body: { options: next },
+      });
+      onSaved(result.options);
+      toast.success(next ? "Lead-time options saved" : "Lead-time options reset to the defaults");
+      close();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !next && close()}>
+      <DialogContent>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save(text.split(/\r?\n/));
+          }}
+        >
+          <DialogHeader>
+            <DialogTitle>Lead-time options</DialogTitle>
+            <DialogDescription>
+              What the Typical and Current dropdowns offer, one per line, in order. Removing an
+              option leaves items that already use it unchanged.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-4">
+            <Label htmlFor="lead-time-options">Options</Label>
+            <Textarea
+              id="lead-time-options"
+              value={text}
+              rows={12}
+              autoFocus
+              onChange={(e) => setDraft(e.target.value)}
+            />
+          </div>
+          <DialogFooter className="sm:justify-between">
+            <Button type="button" variant="ghost" disabled={saving} onClick={() => void save(null)}>
+              Reset to defaults
+            </Button>
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" onClick={close} disabled={saving}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={saving || !text.trim()}>
+                {saving ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : null}
+                Save
+              </Button>
+            </div>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }
