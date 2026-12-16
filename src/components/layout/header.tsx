@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
+import { adminItems, visibleAdminItems } from "@/components/layout/nav-items";
 import { useTenantUser } from "@/components/providers/tenant-provider";
 import { useNotifications } from "@/components/providers/notification-provider";
 import { NOTIFICATION_TYPE_INFO, isNotificationType } from "@/lib/notification-types";
@@ -20,7 +21,16 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { UserAvatar } from "@/components/ui/user-avatar";
-import { LogOut, User, Menu, PanelLeft, Bell, ChevronRight, CheckCheck } from "lucide-react";
+import {
+  LogOut,
+  User,
+  Shield,
+  Menu,
+  PanelLeft,
+  Bell,
+  ChevronRight,
+  CheckCheck,
+} from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
 import { GlobalSearch } from "@/components/layout/global-search";
@@ -47,6 +57,8 @@ const breadcrumbLabels: Record<string, string> = {
   settings: "Settings",
   sso: "SSO",
 };
+
+const adminLabels = new Map(adminItems.map((item) => [item.href, item.name]));
 
 // Badge colour and label per type come from the shared list, so a type
 // added there shows up here without a second edit.
@@ -95,6 +107,12 @@ export function Header({
   } = useNotifications();
 
   const segments = pathname.split("/").filter(Boolean);
+  // Offered on the same rule the /admin fence admits by, so the entry never
+  // leads to a refusal.
+  const canAdmin = useMemo(
+    () => visibleAdminItems(user.permissions).length > 0,
+    [user.permissions]
+  );
 
   // Some routes embed an entity id as the last segment (e.g. /boms/<uuid>).
   // Resolve that id to a human-friendly name so the breadcrumb shows
@@ -137,13 +155,16 @@ export function Header({
 
   const crumbs = segments.map((seg, i) => {
     const isLast = i === segments.length - 1;
+    const href = "/" + segments.slice(0, i + 1).join("/");
+    // An admin page's crumb uses the hub's name for it, so /admin/projects
+    // reads "Board Setup", the card that led there, not "projects".
     const label =
       isLast && dynamicSegment?.id === seg && dynamicLabel
         ? dynamicLabel
-        : breadcrumbLabels[seg] || seg;
+        : (adminLabels.get(href) ?? breadcrumbLabels[seg] ?? seg);
     return {
       label,
-      href: "/" + segments.slice(0, i + 1).join("/"),
+      href,
     };
   });
 
@@ -404,6 +425,12 @@ export function Header({
               <User className="w-4 h-4 mr-2" />
               Profile
             </DropdownMenuItem>
+            {canAdmin && (
+              <DropdownMenuItem onClick={() => router.push("/admin")}>
+                <Shield className="w-4 h-4 mr-2" />
+                Admin
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleSignOut}>
               <LogOut className="w-4 h-4 mr-2" />

@@ -85,7 +85,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 }
 ```
 
-**A new admin page needs the same permission in three places**: the segment's `layout.tsx`, its route handlers, and its sidebar entry. They must agree — a page reachable but unusable is the bug this closes.
+**A new admin page needs the same permission in three places**: the segment's `layout.tsx`, its route handlers, and its entry in `adminItems` ([`nav-items.ts`](../../src/components/layout/nav-items.ts)), which the `/admin` hub lists. They must agree — a page reachable but unusable is the bug this closes.
 
 ## Reads are gated like writes, unless something else needs them
 
@@ -108,3 +108,5 @@ Nothing in the UI branches on a role's _name_, and nothing should — tenants ca
 The sidebar previously approximated this by showing the Admin group to anyone holding some `admin.*` permission. That broke in both directions once roles were more than Admin/Engineer/Viewer: a role with `audit.view` and no `admin.*` permission could not reach the audit log at all, because its only link lived inside a group they never saw; and a role with one `admin.*` permission saw links to all eight admin pages, seven of which 403 on save.
 
 Every nav item now declares the permission its own page and API require, and a group renders only if something in it survived. See [`sidebar.tsx`](../../src/components/layout/sidebar.tsx).
+
+Admin pages have since left the sidebar. "Admin" in the avatar menu opens the `/admin` hub, which lists only the admin pages the caller's permissions open. The menu entry, the hub, and the `admin/layout.tsx` fence all use `visibleAdminItems`, so the entry appears exactly when the hub has something in it.
