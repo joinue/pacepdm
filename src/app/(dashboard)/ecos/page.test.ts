@@ -39,7 +39,7 @@ describe("/ecos", () => {
   it("shows the list with no selection otherwise", async () => {
     const page = await render({});
     expect(redirect).not.toHaveBeenCalled();
-    expect(page.props).toEqual({ selectedEcoId: null });
+    expect(page).toBeNull();
   });
 
   it("ignores a repeated parameter", async () => {

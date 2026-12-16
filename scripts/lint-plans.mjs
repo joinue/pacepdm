@@ -155,13 +155,15 @@ const METRICS = {
     grepCountFiles(join(ROOT, "src/app/(dashboard)"), /^\s*["']use client["']/, (p) =>
       p.replace(/\\/g, "/").endsWith("/page.tsx")
     ),
-  /** Dashboard pages whose server component preloads what its client view
-   *  fetches on mount. Goes UP. Paired with `client-pages` because that one
-   *  alone falls when a client page is merely wrapped, with nothing preloaded.
-   *  Matches `preload(` (the vault) and `preloadFetches(` (src/lib). */
+  /** Dashboard pages and layouts whose server component preloads what its
+   *  client view fetches on mount. Goes UP. Paired with `client-pages` because
+   *  that one alone falls when a client page is merely wrapped, with nothing
+   *  preloaded. Layouts count because a master-detail view (BOMs, ECOs) lives
+   *  in its layout and preloads from there. Matches `preload(` (the vault) and
+   *  `preloadFetches(` (src/lib). */
   "preloading-pages": () =>
     grepCountFiles(join(ROOT, "src/app/(dashboard)"), /\bpreload(?:Fetches)?\(/, (p) =>
-      p.replace(/\\/g, "/").endsWith("/page.tsx")
+      /\/(page|layout)\.tsx$/.test(p.replace(/\\/g, "/"))
     ),
   /** Client files that still navigate to their own page via `router.replace`
    *  for query-string state. Goes DOWN to 0. Counts every `router.replace(`

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -39,7 +39,8 @@ import { EcoBomImpact } from "./components/eco-bom-impact";
 import { EcoBlockersPanel, blockersFromError } from "./components/eco-blockers-panel";
 import { PageHeader } from "@/components/ui/page-header";
 import { useRealtimeEchoGuard } from "@/hooks/use-realtime-echo-guard";
-import { ECOS_URL } from "./initial-requests";
+import { ECOS_URL, selectedEcoIdFrom } from "./initial-requests";
+import { EcoDetailSkeleton } from "./components/eco-skeletons";
 
 /**
  * ECOs view — list + optional detail. Selection lives in the URL path
@@ -54,8 +55,10 @@ import { ECOS_URL } from "./initial-requests";
  * createdBy — see `/api/ecos` GET), so mutations only need to refresh
  * the list and the detail panel updates automatically.
  */
-export function EcosView({ selectedEcoId }: { selectedEcoId: string | null }) {
-  const router = useRouter();
+export function EcosView() {
+  // The layout keeps this mounted across `/ecos` ↔ `/ecos/<id>`; the
+  // selection is whatever the address bar says.
+  const selectedEcoId = selectedEcoIdFrom(usePathname());
   const { can } = usePermissions();
   const canCreate = can(PERMISSIONS.ECO_CREATE);
   const user = useTenantUser();
@@ -72,9 +75,15 @@ export function EcosView({ selectedEcoId }: { selectedEcoId: string | null }) {
   // since they're large and only relevant when a detail is open.
   const [detailTab, setDetailTab] = useState("details");
   const [items, setItems] = useState<ECOItem[]>([]);
-  const [loadingItems, setLoadingItems] = useState(false);
+  // Whose items and approval are held. With the view kept mounted across
+  // selections, these say whether what is on screen belongs to the open ECO:
+  // the tabs show their placeholder only until it does, not on every refetch.
+  const [itemsOf, setItemsOf] = useState<string | null>(null);
   const [approval, setApproval] = useState<ApprovalData | null>(null);
-  const [loadingApproval, setLoadingApproval] = useState(false);
+  const [approvalOf, setApprovalOf] = useState<string | null>(null);
+  // The ECO the latest detail requests were for. A slower answer for an ECO
+  // the person has already left is dropped rather than shown against this one.
+  const wantedRef = useRef<string | null>(null);
   const [transitioning, setTransitioning] = useState(false);
   // Release id for the selected ECO if it has one. Populated whenever
   // the selected ECO is IMPLEMENTED (or just became IMPLEMENTED via
@@ -117,28 +126,29 @@ export function EcosView({ selectedEcoId }: { selectedEcoId: string | null }) {
   }, []);
 
   const loadItems = useCallback(async (ecoId: string) => {
-    setLoadingItems(true);
     try {
       const data = await fetchJson<ECOItem[]>(`/api/ecos/${ecoId}/items`);
+      if (wantedRef.current !== ecoId) return;
       setItems(Array.isArray(data) ? data : []);
+      setItemsOf(ecoId);
     } catch (err) {
+      if (wantedRef.current !== ecoId) return;
       toast.error(errorMessage(err) || "Failed to load items");
-    } finally {
-      setLoadingItems(false);
+      setItemsOf(ecoId);
     }
   }, []);
 
   const loadApproval = useCallback(async (ecoId: string) => {
-    setLoadingApproval(true);
+    let data: ApprovalData | null;
     try {
-      const data = await fetchJson<ApprovalData | null>(`/api/ecos/${ecoId}/approval`);
-      setApproval(data);
+      data = await fetchJson<ApprovalData | null>(`/api/ecos/${ecoId}/approval`);
     } catch {
       // Approval may legitimately not exist (404) — show the empty state
-      setApproval(null);
-    } finally {
-      setLoadingApproval(false);
+      data = null;
     }
+    if (wantedRef.current !== ecoId) return;
+    setApproval(data);
+    setApprovalOf(ecoId);
   }, []);
 
   // Load the release id for an ECO if one exists. 404 is the expected
@@ -147,9 +157,9 @@ export function EcosView({ selectedEcoId }: { selectedEcoId: string | null }) {
   const loadRelease = useCallback(async (ecoId: string) => {
     try {
       const data = await fetchJson<{ id: string }>(`/api/ecos/${ecoId}/release`);
-      setReleaseIdForSelected(data?.id ?? null);
+      if (wantedRef.current === ecoId) setReleaseIdForSelected(data?.id ?? null);
     } catch {
-      setReleaseIdForSelected(null);
+      if (wantedRef.current === ecoId) setReleaseIdForSelected(null);
     }
   }, []);
 
@@ -167,6 +177,7 @@ export function EcosView({ selectedEcoId }: { selectedEcoId: string | null }) {
   // auto-open the add-item dialog so there's a direct path from "create"
   // to "attach a part" without hunting for the right tab.
   useEffect(() => {
+    wantedRef.current = selectedEcoId;
     if (!selectedEcoId) {
       setItems([]);
       setApproval(null);
@@ -180,6 +191,10 @@ export function EcosView({ selectedEcoId }: { selectedEcoId: string | null }) {
     } else {
       setDetailTab("details");
     }
+    // The last ECO's items and approval are not this one's: clear them, or
+    // the item count, BOM impact and approval badge would show its numbers.
+    setItems([]);
+    setApproval(null);
     setReleaseIdForSelected(null);
     void loadItems(selectedEcoId);
     void loadApproval(selectedEcoId);
@@ -253,22 +268,27 @@ export function EcosView({ selectedEcoId }: { selectedEcoId: string | null }) {
   // ─── Navigation ──────────────────────────────────────────────────────
   // Accepts the whole ECO because that's what EcoList passes to onSelect;
   // we only need the id, but keeping the signature matches the component.
-  const selectEco = useCallback(
-    (eco: ECO) => {
-      router.push(`/ecos/${eco.id}`);
-    },
-    [router]
-  );
+  //
+  // `pushState`, not the router: the view is in the layout, so the selection
+  // only has to reach the address bar, and Next carries it into
+  // `usePathname`. A router navigation re-rendered the page on the server for
+  // nothing. Back and forward still step through selections.
+  const selectEco = useCallback((eco: ECO) => {
+    window.history.pushState(null, "", `/ecos/${encodeURIComponent(eco.id)}`);
+  }, []);
 
   const clearSelection = useCallback(() => {
-    // lint-conventions-allow: list-route-navigation — deselecting IS a
-    // return to the index; there is no record to link to.
-    router.push("/ecos");
-  }, [router]);
+    // Deselecting IS a return to the index; there is no record to link to.
+    window.history.pushState(null, "", "/ecos");
+  }, []);
 
   // ─── Derived state ───────────────────────────────────────────────────
   const selectedEco = ecos.find((e) => e.id === selectedEcoId) || null;
   const selectionMissing = !loading && selectedEcoId !== null && !selectedEco;
+  // Arriving at `/ecos/<id>`, the list is still loading: hold the selected
+  // layout (narrow list, detail placeholder) so it does not draw full width
+  // first and then snap narrow when the row turns up.
+  const detailPending = loading && selectedEcoId !== null;
   // Deciding an ECO needs ECO_APPROVE; editing one does not. Hiding the
   // button is a UX affordance only — the route enforces it — but without
   // this an Engineer sees "Approve", clicks it, and gets a 403 for a
@@ -289,7 +309,7 @@ export function EcosView({ selectedEcoId }: { selectedEcoId: string | null }) {
   async function handleEcoCreated(created: ECO) {
     justCreatedRef.current = created.id;
     await refreshEcos();
-    router.push(`/ecos/${created.id}`);
+    selectEco(created);
   }
 
   // Transitions that we warn about when the ECO has no affected items.
@@ -400,7 +420,7 @@ export function EcosView({ selectedEcoId }: { selectedEcoId: string | null }) {
     <div className="flex h-full gap-0">
       {/* Left: ECO List */}
       <div
-        className={`flex-1 min-w-0 space-y-4 ${selectedEco ? "hidden lg:block lg:max-w-md xl:max-w-lg" : ""}`}
+        className={`flex-1 min-w-0 space-y-4 ${selectedEco || detailPending ? "hidden lg:block lg:max-w-md xl:max-w-lg" : ""}`}
       >
         <PageHeader
           title="Engineering Change Orders"
@@ -419,6 +439,8 @@ export function EcosView({ selectedEcoId }: { selectedEcoId: string | null }) {
 
         <EcoList ecos={ecos} loading={loading} selectedEcoId={selectedEcoId} onSelect={selectEco} />
       </div>
+
+      {detailPending && <EcoDetailSkeleton />}
 
       {/* Right: Missing-selection empty state */}
       {selectionMissing && (
@@ -561,14 +583,14 @@ export function EcosView({ selectedEcoId }: { selectedEcoId: string | null }) {
                 ecoId={selectedEco.id}
                 ecoStatus={selectedEco.status}
                 items={items}
-                loading={loadingItems}
+                loading={itemsOf !== selectedEco.id}
                 onAddClick={() => setShowAddItem(true)}
                 onItemRemoved={() => refreshItems(selectedEco.id)}
               />
             </TabsContent>
 
             <TabsContent value="approval" className="mt-4">
-              <EcoApprovalTab approval={approval} loading={loadingApproval} />
+              <EcoApprovalTab approval={approval} loading={approvalOf !== selectedEco.id} />
             </TabsContent>
           </Tabs>
         </div>

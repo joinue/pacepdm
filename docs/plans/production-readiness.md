@@ -4,7 +4,7 @@
 
 <!-- plan-metrics
 client-pages: 5
-preloading-pages: 13
+preloading-pages: 14
 router-replace-files: 0
 not-found-wired: 1
 instrumentation: 1
@@ -574,8 +574,11 @@ While here, the parts page's CSV import moved from a raw `fetch` to
 
 **Done 2026-12-16: lead times, change log, releases and ECOs.** These were
 already server pages but preloaded nothing. Each now has an
-`initial-requests.ts` that the page and the view share; both ECO pages
-preload the list. Not converted: ECOs still load the list with a hand-rolled
+`initial-requests.ts` that the page and the view share. ECOs since moved to
+the BOM shape below: `EcosView` lives in `ecos/layout.tsx`, which preloads the
+list, and selecting an ECO writes the URL with `history.pushState`. Before,
+each click remounted the view and refetched the list behind the route
+skeleton. Not converted: ECOs still load the list with a hand-rolled
 `useState` + `fetchJson` rather than `useFetch`.
 
 **Done 2026-12-16: BOMs.** A different shape from the five above, because
