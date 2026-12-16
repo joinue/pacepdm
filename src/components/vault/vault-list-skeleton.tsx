@@ -30,12 +30,14 @@ function PhoneRows({ rows }: { rows: number }) {
 }
 
 function DesktopRows({ rows }: { rows: number }) {
-  const cell = "p-2 align-middle";
+  const cell = "h-12 px-2 align-middle";
   return (
-    <div className="hidden rounded-card bg-card shadow-soft md:block">
+    // Flat, like the table it stands in for: no card, and pulled out by the
+    // same 8px so the first column lines up with the page title.
+    <div className="-mx-2 hidden md:block">
       <table className="w-full table-fixed text-sm">
         <thead>
-          <tr className="h-10 border-b">
+          <tr className="h-9 border-b">
             <th className="w-10" />
             <th className="w-12" />
             <th className={cell}>

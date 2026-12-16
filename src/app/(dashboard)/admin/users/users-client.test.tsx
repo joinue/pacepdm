@@ -48,9 +48,9 @@ function rowFor(email: string) {
   return screen.getByText(email).closest("tr")!;
 }
 
-/** Name, Email, Role, Status, Joined, actions. */
+/** Name (with the email under it), Role, Status, Joined, actions. */
 function cellsOf(row: HTMLElement) {
-  const [, , role, status, joined] = within(row).getAllByRole("cell");
+  const [, role, status, joined] = within(row).getAllByRole("cell");
   return { role, status, joined };
 }
 

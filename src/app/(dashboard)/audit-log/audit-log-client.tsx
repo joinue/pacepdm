@@ -33,7 +33,6 @@ import {
   Download,
   History,
   Loader2,
-  Search,
   SettingsIcon,
   User,
   X,
@@ -41,6 +40,9 @@ import {
 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { FormattedDate } from "@/components/ui/formatted-date";
+import { DataToolbar } from "@/components/ui/data-toolbar";
+import { EmptyState } from "@/components/ui/empty-state";
+import { TableSkeleton } from "@/components/ui/page-skeleton";
 
 /** Someone in the workspace, for the "User" filter. */
 export interface AuditUser {
@@ -298,56 +300,51 @@ export function AuditLogClient({ users }: { users: AuditUser[] }) {
     <div className="space-y-4">
       {/* Search + filter bar */}
       <div className="flex flex-col gap-3">
-        <div className="flex gap-2">
-          {/* Search */}
-          <div className="relative flex-1">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
-            <Input
-              type="search"
-              placeholder="Search a part number, file, ECO, BOM, person or action"
-              aria-label="Search the audit log"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-8"
-            />
-          </div>
-
-          {/* Filter toggle */}
-          <Button
-            variant={showFilters || activeFilterCount > 0 ? "default" : "outline"}
-            size="sm"
-            className="h-8 gap-1.5 shrink-0"
-            onClick={() => setShowFilters(!showFilters)}
-          >
-            <SettingsIcon className="w-3.5 h-3.5" />
-            <span className="hidden sm:inline">Filters</span>
-            {activeFilterCount > 0 && (
-              <span className="ml-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-primary-foreground/20 text-3xs font-bold">
-                {activeFilterCount}
-              </span>
-            )}
-          </Button>
-
-          {/* Export */}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={exportCsv}
-            className="h-8 gap-1.5 shrink-0"
-            disabled={rows.length === 0 || exporting}
-          >
-            {exporting ? (
-              <Loader2 className="w-3.5 h-3.5 animate-spin" />
-            ) : (
-              <Download className="w-3.5 h-3.5" />
-            )}
-            <span className="hidden sm:inline">CSV</span>
-          </Button>
-        </div>
+        <DataToolbar
+          search={{
+            value: searchQuery,
+            onChange: setSearchQuery,
+            placeholder: "Search the log",
+            label: "Search the audit log",
+          }}
+          filters={
+            <Button
+              variant={showFilters || activeFilterCount > 0 ? "default" : "outline"}
+              size="sm"
+              className="gap-1.5"
+              aria-expanded={showFilters}
+              onClick={() => setShowFilters(!showFilters)}
+            >
+              <SettingsIcon className="w-3.5 h-3.5" />
+              Filters
+              {activeFilterCount > 0 && (
+                <span className="ml-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-primary-foreground/20 text-3xs font-bold">
+                  {activeFilterCount}
+                </span>
+              )}
+            </Button>
+          }
+          actions={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={exportCsv}
+              className="gap-1.5"
+              disabled={rows.length === 0 || exporting}
+            >
+              {exporting ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Download className="w-3.5 h-3.5" />
+              )}
+              Export
+            </Button>
+          }
+        />
 
         {/* Expandable filter panel */}
         {showFilters && (
-          <div className="flex flex-wrap items-end gap-3 p-3 rounded-xl bg-card shadow-soft animate-in fade-in-0 slide-in-from-top-1 duration-200">
+          <div className="flex flex-wrap items-end gap-3 p-3 rounded-lg bg-fill animate-in fade-in-0 slide-in-from-top-1 duration-200">
             <FilterSelect
               icon={<Zap className="w-3.5 h-3.5" />}
               label="Action"
@@ -471,92 +468,96 @@ export function AuditLogClient({ users }: { users: AuditUser[] }) {
         )}
       </div>
 
-      {/* Table */}
-      <div className="rounded-card bg-card shadow-soft overflow-hidden">
-        <Table>
+      {/* Flat on the page, fixed widths. The log is newest first and loads
+          older entries in pages, so it has no column sort. Below `md` the
+          action, person and time ride in the "What happened" cell; below
+          `lg` the person rides under the time. */}
+      {loading && !first ? (
+        <TableSkeleton rows={12} columns={5} flat />
+      ) : rows.length === 0 ? (
+        <EmptyState
+          icon={History}
+          title={hasFilters ? "No entries match your filters" : "No activity recorded yet"}
+          action={
+            hasFilters ? (
+              <Button variant="outline" size="sm" onClick={clearFilters}>
+                Clear all filters
+              </Button>
+            ) : undefined
+          }
+        />
+      ) : (
+        <Table variant="flat" className="table-fixed">
           <TableHeader>
             <TableRow>
-              <TableHead>When</TableHead>
-              <TableHead>Who</TableHead>
-              <TableHead>Action</TableHead>
-              <TableHead>Record</TableHead>
+              <TableHead className="hidden w-40 md:table-cell">When</TableHead>
+              <TableHead className="hidden w-36 lg:table-cell">Who</TableHead>
+              <TableHead className="hidden w-44 md:table-cell">Action</TableHead>
+              <TableHead className="w-32 sm:w-48">Record</TableHead>
               <TableHead>What happened</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {loading && !first ? (
-              <TableRow>
-                <TableCell colSpan={5} className="py-16 text-center text-sm text-muted-foreground">
-                  <Loader2 className="mx-auto mb-2 size-5 animate-spin" />
-                  Reading the log…
-                </TableCell>
-              </TableRow>
-            ) : rows.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={5} className="text-center py-16">
-                  <History className="w-10 h-10 mx-auto mb-3 text-muted-foreground/20" />
-                  <p className="text-sm font-medium text-muted-foreground">
-                    {hasFilters ? "No entries match your filters" : "No activity recorded yet"}
-                  </p>
-                  {hasFilters && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="mt-3 text-xs"
-                      onClick={clearFilters}
-                    >
-                      Clear all filters
-                    </Button>
-                  )}
-                </TableCell>
-              </TableRow>
-            ) : (
-              rows.map((log) => (
+            {rows.map((log) => {
+              const who = log.user?.fullName ?? (
+                <span className="text-muted-foreground italic">System</span>
+              );
+              return (
                 <TableRow key={log.id} className="group">
-                  <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
+                  <TableCell className="hidden text-xs text-muted-foreground md:table-cell">
                     <FormattedDate date={log.createdAt} />
+                    <span className="block truncate lg:hidden">{who}</span>
                   </TableCell>
-                  <TableCell>
-                    <span className="text-sm">
-                      {log.user?.fullName ?? (
-                        <span className="text-muted-foreground italic">System</span>
-                      )}
-                    </span>
+                  <TableCell className="hidden lg:table-cell">
+                    <span className="block truncate">{who}</span>
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="hidden md:table-cell">
                     <Badge
                       variant={getActionVariant(log.action)}
-                      className="text-3xs px-1.5 py-0 font-medium"
+                      className="max-w-full text-3xs px-1.5 py-0 font-medium"
                     >
-                      {auditActionLabel(log.action)}
+                      <span className="truncate">{auditActionLabel(log.action)}</span>
                     </Badge>
                   </TableCell>
-                  <TableCell className="max-w-56">
-                    <span className="block text-3xs text-muted-foreground">
+                  <TableCell>
+                    <span className="block truncate text-3xs text-muted-foreground">
                       {entityTypeLabels[log.entityType] || log.entityType}
                     </span>
                     {log.record ? (
                       log.record.href ? (
                         <Link
                           href={log.record.href}
-                          className="block truncate text-sm font-medium text-primary hover:underline"
+                          className="block truncate font-medium text-primary hover:underline"
+                          title={log.record.label}
                         >
                           {log.record.label}
                         </Link>
                       ) : (
-                        <span className="block truncate text-sm">{log.record.label}</span>
+                        <span className="block truncate" title={log.record.label}>
+                          {log.record.label}
+                        </span>
                       )
                     ) : null}
                   </TableCell>
-                  <TableCell className="text-sm text-muted-foreground max-w-md">
+                  <TableCell className="whitespace-normal py-2.5 text-muted-foreground">
+                    <div className="mb-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs md:hidden">
+                      <Badge
+                        variant={getActionVariant(log.action)}
+                        className="text-3xs px-1.5 py-0 font-medium"
+                      >
+                        {auditActionLabel(log.action)}
+                      </Badge>
+                      <span>{who}</span>
+                      <FormattedDate date={log.createdAt} />
+                    </div>
                     <AuditDetails summary={log.summary} detail={log.detail} details={log.details} />
                   </TableCell>
                 </TableRow>
-              ))
-            )}
+              );
+            })}
           </TableBody>
         </Table>
-      </div>
+      )}
 
       {nextBefore && (
         <div className="flex justify-center">

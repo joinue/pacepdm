@@ -1,6 +1,12 @@
-import { ListPageSkeleton } from "@/components/ui/page-skeleton";
+import { PageContainer } from "@/components/ui/page-container";
+import { PageHeaderSkeleton, TableSkeleton } from "@/components/ui/page-skeleton";
 
-/** No description, New Field, no toolbar; four columns plus the row-action column. */
+/** No description, Add Field, no toolbar; the flat table of fields. */
 export default function AdminMetadataLoading() {
-  return <ListPageSkeleton description={false} toolbar={false} rows={6} columns={5} />;
+  return (
+    <PageContainer>
+      <PageHeaderSkeleton description={false} actions />
+      <TableSkeleton rows={6} columns={4} flat />
+    </PageContainer>
+  );
 }

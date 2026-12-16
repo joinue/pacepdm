@@ -1,7 +1,7 @@
 "use client";
 
 import { useOpenOnQuery } from "@/hooks/use-open-on-query";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -13,6 +13,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
+  TableSortHead,
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -41,6 +42,11 @@ import { AlertTriangle, MailPlus, MoreHorizontal, UserMinus, UserPlus } from "@/
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
+import { DataToolbar, FilterSegments } from "@/components/ui/data-toolbar";
+import { EmptyState } from "@/components/ui/empty-state";
+import { UserAvatar } from "@/components/ui/user-avatar";
+import { sortRows, useTableSort } from "@/hooks/use-table-sort";
+import { SearchX } from "@/components/icons";
 
 interface User {
   id: string;
@@ -59,6 +65,11 @@ interface User {
 
 /** Still holding an invitation rather than an account they can sign in to. */
 export const isPending = (user: Pick<User, "acceptedAt">) => user.acceptedAt === null;
+
+/** Which status filter a member falls under. */
+function statusOf(u: User): "active" | "invited" | "inactive" {
+  return !u.isActive ? "inactive" : isPending(u) ? "invited" : "active";
+}
 
 interface Role {
   id: string;
@@ -234,6 +245,33 @@ export function UsersClient({
   // `/admin/users?invite=1`, from the getting-started checklist, opens Invite.
   useOpenOnQuery("invite", () => setShowInvite(true));
 
+  // The whole workspace is here (the page reads every member), so search,
+  // the status filter and the sort all run in the browser.
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState<"all" | "active" | "invited" | "inactive">("all");
+  const { sort, toggle: toggleSort } = useTableSort<"name" | "role" | "joined">({
+    key: "name",
+    dir: "asc",
+  });
+  const statusCounts = useMemo(() => {
+    const counts = { all: users.length, active: 0, invited: 0, inactive: 0 };
+    for (const u of users) counts[statusOf(u)] += 1;
+    return counts;
+  }, [users]);
+  const shown = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    const matching = users.filter(
+      (u) =>
+        (status === "all" || statusOf(u) === status) &&
+        (!q || u.fullName.toLowerCase().includes(q) || u.email.toLowerCase().includes(q))
+    );
+    return sortRows(matching, sort, {
+      name: (u) => u.fullName,
+      role: (u) => u.role?.name,
+      joined: (u) => Date.parse(u.createdAt),
+    });
+  }, [users, query, status, sort]);
+
   return (
     <PageContainer>
       <PageHeader
@@ -248,30 +286,85 @@ export function UsersClient({
         }
       />
 
-      <div className="rounded-card bg-card shadow-soft overflow-hidden">
-        <Table>
+      <DataToolbar
+        search={{
+          value: query,
+          onChange: setQuery,
+          placeholder: "Search people",
+          label: "Search by name or email",
+        }}
+        filters={
+          <FilterSegments
+            label="Status"
+            value={status}
+            onChange={setStatus}
+            options={[
+              { value: "all", label: "All", count: statusCounts.all },
+              { value: "active", label: "Active", count: statusCounts.active },
+              { value: "invited", label: "Invited", count: statusCounts.invited },
+              { value: "inactive", label: "Inactive", count: statusCounts.inactive },
+            ]}
+          />
+        }
+      />
+
+      {shown.length === 0 ? (
+        <EmptyState
+          icon={SearchX}
+          title="Nobody matches"
+          description="Try another name or email, or choose All."
+        />
+      ) : (
+        <Table variant="flat" className="table-fixed">
           <TableHeader>
             <TableRow>
-              <TableHead>Name</TableHead>
-              <TableHead>Email</TableHead>
-              <TableHead>Role</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Joined</TableHead>
-              <TableHead className="w-12 text-right">
+              <TableSortHead sortKey="name" sort={sort} onSort={toggleSort}>
+                Name
+              </TableSortHead>
+              <TableSortHead
+                sortKey="role"
+                sort={sort}
+                onSort={toggleSort}
+                className="w-36 sm:w-52"
+              >
+                Role
+              </TableSortHead>
+              <TableHead className="hidden w-28 sm:table-cell">Status</TableHead>
+              <TableSortHead
+                sortKey="joined"
+                sort={sort}
+                onSort={toggleSort}
+                firstDir="desc"
+                className="hidden w-40 lg:table-cell"
+              >
+                Joined
+              </TableSortHead>
+              <TableHead className="w-10 text-right">
                 <span className="sr-only">Actions</span>
               </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {users.map((user) => {
+            {shown.map((user) => {
               // Self-row uses a read-only badge — the API rejects
               // self-role-change anyway, no point showing an input that
               // would only ever 400.
               const isSelf = user.id === currentUserId;
               return (
                 <TableRow key={user.id}>
-                  <TableCell className="font-medium">{user.fullName}</TableCell>
-                  <TableCell>{user.email}</TableCell>
+                  <TableCell>
+                    <div className="flex min-w-0 items-center gap-3">
+                      <UserAvatar userId={user.id} name={user.fullName} />
+                      <div className="min-w-0">
+                        <p className="truncate font-medium" title={user.fullName}>
+                          {user.fullName}
+                        </p>
+                        <p className="truncate text-xs text-muted-foreground" title={user.email}>
+                          {user.email}
+                        </p>
+                      </div>
+                    </div>
+                  </TableCell>
                   <TableCell>
                     {isSelf ? (
                       <Badge variant="secondary">{user.role?.name}</Badge>
@@ -280,7 +373,7 @@ export function UsersClient({
                         value={user.role?.id ?? ""}
                         onValueChange={(v) => v && changeRole(user, v)}
                       >
-                        <SelectTrigger className="w-44">
+                        <SelectTrigger className="w-full" aria-label={`Role for ${user.fullName}`}>
                           <SelectValue placeholder="—">
                             {(value) => roles.find((r) => r.id === value)?.name ?? "—"}
                           </SelectValue>
@@ -295,7 +388,7 @@ export function UsersClient({
                       </Select>
                     )}
                   </TableCell>
-                  <TableCell>
+                  <TableCell className="hidden sm:table-cell">
                     {isPending(user) && user.isActive ? (
                       // Nothing to toggle yet: revoking a pending invitation
                       // is "Remove from workspace" in the row's menu.
@@ -306,7 +399,7 @@ export function UsersClient({
                       <Button
                         variant="ghost"
                         size="sm"
-                        className="h-auto px-2 py-0.5"
+                        className="-ml-2 h-auto px-2 py-0.5"
                         onClick={() => handleStatusClick(user)}
                       >
                         <Badge variant={user.isActive ? "default" : "destructive"}>
@@ -315,7 +408,7 @@ export function UsersClient({
                       </Button>
                     )}
                   </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
+                  <TableCell className="hidden text-muted-foreground lg:table-cell">
                     {isPending(user) ? (
                       <span>
                         Invited <FormattedDate date={user.createdAt} variant="date" />
@@ -329,7 +422,7 @@ export function UsersClient({
                       <DropdownMenu>
                         <DropdownMenuTrigger
                           render={
-                            <Button variant="ghost" size="sm" className="h-8 w-8 p-0">
+                            <Button variant="ghost" size="icon-xs">
                               <MoreHorizontal className="h-4 w-4" />
                               <span className="sr-only">Open actions</span>
                             </Button>
@@ -361,7 +454,7 @@ export function UsersClient({
             })}
           </TableBody>
         </Table>
-      </div>
+      )}
 
       <Dialog
         open={showInvite}

@@ -19,7 +19,6 @@ import {
   ArrowDown,
   ArrowRightLeft,
   ArrowUp,
-  ChevronsUpDown,
   Clock,
   Download,
   Eye,
@@ -513,7 +512,12 @@ function FolderContextMenu({
   );
 }
 
-/** A column header that sorts the list: ascending, descending, then back to the default. */
+/**
+ * A column header that sorts the list: ascending, descending, then back to
+ * the default. Drawn like `TableSortHead` (the arrow on the sorted column,
+ * faint under the pointer on the others); the vault keeps its own because of
+ * that third click.
+ */
 function SortHead({
   label,
   sortKey,
@@ -526,7 +530,7 @@ function SortHead({
   className?: string;
 }) {
   const active = vault.sort?.key === sortKey ? vault.sort.dir : null;
-  const Icon = active === "asc" ? ArrowUp : active === "desc" ? ArrowDown : ChevronsUpDown;
+  const Icon = active === "desc" ? ArrowDown : ArrowUp;
   return (
     <TableHead
       className={className}
@@ -536,12 +540,18 @@ function SortHead({
         type="button"
         onClick={() => vault.toggleSort?.(sortKey)}
         className={cn(
-          "-ml-1 inline-flex items-center gap-1 rounded-md px-1 py-0.5 transition-colors hover:bg-fill",
-          active ? "text-foreground" : "text-muted-foreground"
+          "group/sort inline-flex max-w-full items-center gap-1 rounded-sm outline-none hover:text-foreground focus-visible:ring-4 focus-visible:ring-focus-ring",
+          active && "text-foreground"
         )}
       >
         {label}
-        <Icon className={cn("size-3.5", !active && "opacity-50")} aria-hidden="true" />
+        <Icon
+          aria-hidden="true"
+          className={cn(
+            "size-3 shrink-0 transition-opacity duration-150 ease-ios",
+            active ? "opacity-100" : "opacity-0 group-hover/sort:opacity-60"
+          )}
+        />
       </button>
     </TableHead>
   );
@@ -743,8 +753,8 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
 
             {/* Desktop table. Fixed layout: Name takes the remaining width and
             wraps, so the table never scrolls sideways. */}
-            <div className="hidden rounded-card bg-card shadow-soft md:block">
-              <Table className="table-fixed">
+            <div className="hidden md:block">
+              <Table variant="flat" className="table-fixed">
                 <TableHeader>
                   <TableRow>
                     <TableHead className="w-10">

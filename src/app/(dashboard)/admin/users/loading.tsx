@@ -1,6 +1,17 @@
-import { ListPageSkeleton } from "@/components/ui/page-skeleton";
+import { PageContainer } from "@/components/ui/page-container";
+import {
+  DataToolbarSkeleton,
+  PageHeaderSkeleton,
+  TableSkeleton,
+} from "@/components/ui/page-skeleton";
 
-/** No description, Invite, no toolbar; five columns plus the row-action column. */
+/** No description, Invite; search and the status segments; the flat table. */
 export default function AdminUsersLoading() {
-  return <ListPageSkeleton description={false} toolbar={false} rows={8} columns={6} />;
+  return (
+    <PageContainer>
+      <PageHeaderSkeleton description={false} actions />
+      <DataToolbarSkeleton filters={["w-80"]} />
+      <TableSkeleton rows={8} columns={4} flat />
+    </PageContainer>
+  );
 }

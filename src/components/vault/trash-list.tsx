@@ -6,7 +6,6 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Loader2, ShieldAlert, Trash2, Undo2 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import {
@@ -127,22 +126,20 @@ export function TrashList({ onRestored }: { onRestored: () => void }) {
 
   // First load only. Restore, purge and paging all refetch, and each used to
   // collapse the table to a line of text; now the rows stay, dimmed.
-  if (loading && !data) return <TableSkeleton rows={6} columns={6} />;
+  if (loading && !data) return <TableSkeleton rows={6} columns={5} flat />;
 
   if (error) {
     return (
-      <Card>
-        <EmptyState
-          icon={Trash2}
-          title="Could not load deleted files"
-          description={errorMessage(error)}
-          action={
-            <Button variant="outline" size="sm" onClick={() => refetch()}>
-              Try again
-            </Button>
-          }
-        />
-      </Card>
+      <EmptyState
+        icon={Trash2}
+        title="Could not load deleted files"
+        description={errorMessage(error)}
+        action={
+          <Button variant="outline" size="sm" onClick={() => refetch()}>
+            Try again
+          </Button>
+        }
+      />
     );
   }
 
@@ -151,32 +148,30 @@ export function TrashList({ onRestored }: { onRestored: () => void }) {
 
   if (files.length === 0 && offset === 0) {
     return (
-      <Card>
-        <EmptyState
-          icon={Trash2}
-          title="Nothing deleted"
-          description="Deleted files appear here and can be restored to the folder they came from."
-        />
-      </Card>
+      <EmptyState
+        icon={Trash2}
+        title="Nothing deleted"
+        description="Deleted files appear here and can be restored to the folder they came from."
+      />
     );
   }
 
   return (
-    <div
-      className={cn(
-        "rounded-card bg-card shadow-soft overflow-x-auto transition-opacity duration-150",
-        loading && "opacity-60"
-      )}
-    >
-      <Table>
+    <div className={cn("transition-opacity duration-150", loading && "opacity-60")}>
+      {/* Flat, like the file list it stands in for. Part # and Deleted by
+          drop below `lg`, Folder below `md`, the date below `sm`; the name
+          cell then carries the folder and date on a second line. */}
+      <Table variant="flat" className="table-fixed">
         <TableHeader>
           <TableRow>
             <TableHead>Name</TableHead>
-            <TableHead>Part #</TableHead>
-            <TableHead>Folder</TableHead>
-            <TableHead>Deleted</TableHead>
-            <TableHead>Deleted by</TableHead>
-            <TableHead className="w-36"></TableHead>
+            <TableHead className="hidden w-32 lg:table-cell">Part #</TableHead>
+            <TableHead className="hidden w-48 md:table-cell">Folder</TableHead>
+            <TableHead className="hidden w-28 sm:table-cell">Deleted</TableHead>
+            <TableHead className="hidden w-36 lg:table-cell">Deleted by</TableHead>
+            <TableHead className={canPurge ? "w-36" : "w-28"}>
+              <span className="sr-only">Actions</span>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -186,18 +181,33 @@ export function TrashList({ onRestored }: { onRestored: () => void }) {
             const restoring = restoringId === file.id;
             return (
               <TableRow key={file.id}>
-                <TableCell className="font-medium">{file.name}</TableCell>
-                <TableCell className="text-sm">{file.partNumber || "—"}</TableCell>
-                <TableCell className="text-xs text-muted-foreground" title={folder?.path}>
-                  {folder?.path || folder?.name || "—"}
+                <TableCell>
+                  <p className="truncate font-medium" title={file.name}>
+                    {file.name}
+                  </p>
+                  <p className="truncate text-xs text-muted-foreground md:hidden">
+                    {folder?.path || folder?.name || "—"}
+                    <span className="sm:hidden">
+                      {" · "}
+                      <FormattedDate date={file.deletedAt} variant="date" />
+                    </span>
+                  </p>
                 </TableCell>
-                <TableCell className="text-xs text-muted-foreground">
+                <TableCell className="hidden font-mono text-xs lg:table-cell">
+                  <span className="block truncate">{file.partNumber || "—"}</span>
+                </TableCell>
+                <TableCell className="hidden text-muted-foreground md:table-cell">
+                  <span className="block truncate" title={folder?.path}>
+                    {folder?.path || folder?.name || "—"}
+                  </span>
+                </TableCell>
+                <TableCell className="hidden text-muted-foreground sm:table-cell">
                   <FormattedDate date={file.deletedAt} variant="date" />
                 </TableCell>
-                <TableCell className="text-xs text-muted-foreground">
-                  {deletedBy?.fullName || "—"}
+                <TableCell className="hidden text-muted-foreground lg:table-cell">
+                  <span className="block truncate">{deletedBy?.fullName || "—"}</span>
                 </TableCell>
-                <TableCell>
+                <TableCell className="text-right">
                   <Button
                     variant="outline"
                     size="sm"
@@ -235,7 +245,7 @@ export function TrashList({ onRestored }: { onRestored: () => void }) {
           un-deletable. Showing the total is the point as much as the buttons:
           it is how you know there is more. */}
       {(total > files.length || offset > 0) && (
-        <div className="flex items-center justify-between gap-3 px-3 py-2">
+        <div className="mt-3 flex items-center justify-between gap-3">
           <p className="text-xs text-muted-foreground">
             {offset + 1}–{offset + files.length} of {total} deleted file
             {total === 1 ? "" : "s"}

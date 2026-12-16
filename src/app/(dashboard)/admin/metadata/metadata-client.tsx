@@ -39,10 +39,22 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Plus, Trash2 } from "@/components/icons";
+import { Plus, Tag, Trash2 } from "@/components/icons";
+import { EmptyState } from "@/components/ui/empty-state";
+import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
+
+/** What the create dialog calls each type, so the table says the same. */
+const FIELD_TYPE_LABELS: Record<string, string> = {
+  TEXT: "Text",
+  NUMBER: "Number",
+  DATE: "Date",
+  BOOLEAN: "Yes/No",
+  SELECT: "Dropdown",
+  URL: "URL",
+};
 
 interface Field {
   id: string;
@@ -125,41 +137,61 @@ export function MetadataClient({ fields: initialFields }: { fields: Field[] }) {
         }
       />
 
-      <div className="rounded-card bg-card shadow-soft overflow-hidden">
-        <Table>
+      {fields.length === 0 ? (
+        <EmptyState
+          icon={Tag}
+          title="No fields yet"
+          description="Add a field to give every file a property of your own, like heat treatment or finish."
+        />
+      ) : (
+        <Table variant="flat" className="table-fixed">
           <TableHeader>
             <TableRow>
               <TableHead>Name</TableHead>
-              <TableHead>Type</TableHead>
-              <TableHead>Required</TableHead>
-              <TableHead>Options</TableHead>
-              <TableHead className="w-10"></TableHead>
+              <TableHead className="w-28 sm:w-36">Type</TableHead>
+              <TableHead className="hidden w-24 sm:table-cell">Required</TableHead>
+              <TableHead className="hidden md:table-cell">Options</TableHead>
+              <TableHead className="w-10">
+                <span className="sr-only">Actions</span>
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {fields.map((field) => (
               <TableRow key={field.id}>
-                <TableCell className="font-medium">
-                  {field.name}
-                  {field.isSystem && (
-                    <Badge variant="secondary" className="ml-2 text-xs">
-                      System
-                    </Badge>
+                <TableCell>
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="truncate font-medium" title={field.name}>
+                      {field.name}
+                    </span>
+                    {field.isSystem && <Badge variant="secondary">System</Badge>}
+                  </div>
+                </TableCell>
+                <TableCell>{FIELD_TYPE_LABELS[field.fieldType] ?? field.fieldType}</TableCell>
+                <TableCell
+                  className={cn(
+                    "hidden sm:table-cell",
+                    !field.isRequired && "text-muted-foreground"
                   )}
+                >
+                  {field.isRequired ? "Yes" : "No"}
                 </TableCell>
-                <TableCell>
-                  <Badge variant="outline">{field.fieldType}</Badge>
+                <TableCell className="hidden text-muted-foreground md:table-cell">
+                  <span
+                    className="block truncate"
+                    title={field.options ? (field.options as string[]).join(", ") : undefined}
+                  >
+                    {field.options ? (field.options as string[]).join(", ") : "—"}
+                  </span>
                 </TableCell>
-                <TableCell>{field.isRequired ? "Yes" : "No"}</TableCell>
-                <TableCell className="text-sm text-muted-foreground">
-                  {field.options ? (field.options as string[]).join(", ") : "—"}
-                </TableCell>
-                <TableCell>
+                <TableCell className="text-right">
                   {!field.isSystem && (
                     <Button
                       variant="ghost"
-                      size="sm"
-                      className="h-7 w-7 p-0 text-destructive"
+                      size="icon-xs"
+                      className="text-destructive"
+                      aria-label={`Delete ${field.name}`}
+                      title="Delete field"
                       onClick={() => setDeleteId(field.id)}
                     >
                       <Trash2 className="w-3.5 h-3.5" />
@@ -170,7 +202,7 @@ export function MetadataClient({ fields: initialFields }: { fields: Field[] }) {
             ))}
           </TableBody>
         </Table>
-      </div>
+      )}
 
       <Dialog open={showCreate} onOpenChange={setShowCreate}>
         <DialogContent>

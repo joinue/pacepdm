@@ -57,8 +57,15 @@ export function DataToolbar({
           />
         </div>
       )}
-      {filters && <div className="flex min-w-0 flex-wrap items-center gap-2">{filters}</div>}
-      {actions && <div className="flex items-center gap-2 sm:ml-auto">{actions}</div>}
+      {/* On a phone, filters and actions share the row under the search
+          rather than taking a line each; from `sm` the wrapper dissolves
+          (`contents`) and they sit in the search's row. */}
+      {(filters || actions) && (
+        <div className="flex flex-wrap items-center gap-2 sm:contents">
+          {filters && <div className="flex min-w-0 flex-wrap items-center gap-2">{filters}</div>}
+          {actions && <div className="ml-auto flex items-center gap-2">{actions}</div>}
+        </div>
+      )}
     </div>
   );
 }
