@@ -909,8 +909,9 @@ route; until then, do not sign off a layout from tests alone.
       menu and a type on the new-project form (2026-12-15). Went out only
       once 068 was live; `project_types` is in `scripts/rls-probe.mjs` and
       in `TENANT_SCOPED_TABLES`.
-- [ ] Everyone in the owner's workspace sees the board (section 8): the
-      owner's statement in the SQL editor.
+- [x] Everyone in the owner's workspace sees the board (section 8): the
+      owner ran the statement, and the roles read back as expected
+      (2026-12-15).
 
 ### Phase 1, part B: after launch, in this order
 
@@ -1066,9 +1067,11 @@ Sales, Sales Manager and the built-in Viewer cannot see it. Those four get
 `project.view` (see, not edit) from one statement the owner runs in the SQL
 editor, scoped to this workspace by its slug. It is a statement and not four
 ticks on the Roles page because the app refuses edits to a built-in role.
-**Not yet run** as of 15 Dec; check with the roles query in migration 066's
-verification block. Once it is, anyone here can be named as a lead, a
-contributor or an approver, and so can be emailed about a card.
+**Run by the owner on 15 Dec** and read back from the database the same day:
+every role in this workspace can see the board, those four see it without
+being able to edit it, and no other workspace's roles changed. So anyone
+here can now be named as a lead, a contributor or an approver, and can be
+emailed about a card.
 
 **People.** Accounts must exist before the how-to session.
 
