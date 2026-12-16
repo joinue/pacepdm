@@ -1,7 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser } from "@/lib/auth";
+import { withTenant, notFound } from "@/lib/api-route";
+import { z, uuid } from "@/lib/validation";
 import { selectAll, selectAllIn } from "@/lib/paged-query";
+import { loadPartCostFacts, resolveLineCost } from "@/lib/bom-line-cost";
 
 /**
  * GET /api/ecos/[ecoId]/bom-impact
@@ -14,7 +14,17 @@ import { selectAll, selectAllIn } from "@/lib/paged-query";
  * The query walks: eco_items (partId) → bom_items (partId) → boms,
  * then enriches each hit with the ECO item's fromRevision/toRevision so
  * the UI can show "PN-100: A → B" per line.
+ *
+ * Only BOMs in effect count. A superseded revision is retired: it stays as
+ * the record of what was built, but no change lands on it, and listing it
+ * beside its successor counted the same assembly twice.
+ *
+ * Every read is paged (src/lib/paged-query.ts): impact is reviewed before
+ * approval, and a list cut off at PostgREST's row cap would understate it
+ * with nothing to say so.
  */
+
+const ParamsSchema = z.object({ ecoId: uuid });
 
 interface AffectedBomItem {
   itemNumber: string;
@@ -23,6 +33,7 @@ interface AffectedBomItem {
   currentRevision: string;
   toRevision: string;
   quantity: number;
+  /** The line's resolved unit cost (lib/bom-line-cost.ts), as the BOM shows it. */
   unitCost: number | null;
 }
 
@@ -43,162 +54,136 @@ interface BomImpactResponse {
   };
 }
 
-export async function GET(
-  _request: NextRequest,
-  { params }: { params: Promise<{ ecoId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+export const GET = withTenant({ params: ParamsSchema }, async ({ db, tenantUser, params }) => {
+  const { ecoId } = params;
 
-    const { ecoId } = await params;
-    const db = getServiceClient();
+  const { data: eco } = await db
+    .from("ecos")
+    .select("id")
+    .eq("id", ecoId)
+    .is("deletedAt", null)
+    .maybeSingle();
+  if (!eco) throw notFound("ECO not found");
 
-    // Verify ECO exists and belongs to tenant.
-    const { data: eco } = await db
-      .from("ecos")
-      .select("id")
-      .eq("id", ecoId)
-      .eq("tenantId", tenantUser.tenantId)
-      .is("deletedAt", null)
-      .single();
-    if (!eco) {
-      return NextResponse.json({ error: "ECO not found" }, { status: 404 });
-    }
+  // Step 1: every part this ECO affects, with the planned revision change.
+  // lint-conventions-allow: child-table-direct-query — `eco_items` has no
+  // tenantId; read by the ECO id the scoped read above just resolved.
+  const ecoItems = (await selectAll((from, to) =>
+    db
+      .from("eco_items")
+      .select("id, partId, fromRevision, toRevision")
+      .eq("ecoId", ecoId)
+      .not("partId", "is", null)
+      .order("id")
+      .range(from, to)
+  )) as Array<{ partId: string; fromRevision: string | null; toRevision: string | null }>;
 
-    // Step 1: collect every part this ECO affects along with the
-    // planned revision transition.
-    //
-    // Every read here is paged (src/lib/paged-query.ts): impact is reviewed
-    // before approval, and a list cut off at PostgREST's row cap would
-    // understate it with nothing to say so.
-    const ecoItems = await selectAll((from, to) =>
-      db
-        .from("eco_items")
-        .select("id, partId, fromRevision, toRevision")
-        .eq("ecoId", ecoId)
-        .not("partId", "is", null)
-        .order("id")
-        .range(from, to)
-    );
+  const empty: BomImpactResponse = {
+    affectedBoms: [],
+    summary: { totalBoms: 0, totalItemsAffected: 0 },
+  };
+  if (ecoItems.length === 0) return empty;
 
-    if (ecoItems.length === 0) {
-      const empty: BomImpactResponse = {
-        affectedBoms: [],
-        summary: { totalBoms: 0, totalItemsAffected: 0 },
-      };
-      return NextResponse.json(empty);
-    }
-
-    const partRevMap = new Map<string, { from: string | null; to: string | null }>();
-    for (const item of ecoItems) {
-      partRevMap.set(item.partId as string, {
-        from: (item.fromRevision as string | null) ?? null,
-        to: (item.toRevision as string | null) ?? null,
-      });
-    }
-    const affectedPartIds = Array.from(partRevMap.keys());
-
-    // Step 2: find every BOM item that references one of these parts.
-    // Join through to the BOM header and the part row for display fields.
-    const bomItemRows = await selectAllIn(affectedPartIds, (chunk, from, to) =>
-      db
-        .from("bom_items")
-        .select(
-          `
-        id, itemNumber, quantity, unitCost,
-        part:parts!bom_items_partId_fkey(id, partNumber, name, revision, deletedAt),
-        bom:boms!bom_items_bomId_fkey(id, name, revision, status, tenantId, deletedAt)
-      `
-        )
-        .in("partId", chunk)
-        .order("id")
-        .range(from, to)
-    );
-
-    // Step 3: group by BOM, filtering to this tenant and enriching with
-    // the ECO's planned revision transition.
-    const bomMap = new Map<string, AffectedBom>();
-    const bomTotalItems = new Map<string, number>();
-
-    for (const row of bomItemRows) {
-      const bom = (Array.isArray(row.bom) ? row.bom[0] : row.bom) as {
-        id: string;
-        name: string;
-        revision: string | null;
-        status: string;
-        tenantId: string;
-        deletedAt: string | null;
-      } | null;
-      const part = (Array.isArray(row.part) ? row.part[0] : row.part) as {
-        id: string;
-        partNumber: string;
-        name: string;
-        revision: string;
-        deletedAt: string | null;
-      } | null;
-      if (!bom || !part || bom.tenantId !== tenantUser.tenantId || bom.deletedAt || part.deletedAt)
-        continue;
-
-      const revInfo = partRevMap.get(part.id);
-      if (!revInfo) continue;
-
-      let entry = bomMap.get(bom.id);
-      if (!entry) {
-        entry = {
-          bomId: bom.id,
-          bomName: bom.name,
-          bomRevision: bom.revision,
-          bomStatus: bom.status,
-          affectedItems: [],
-          totalItems: 0,
-        };
-        bomMap.set(bom.id, entry);
-      }
-
-      entry.affectedItems.push({
-        itemNumber: (row.itemNumber as string) ?? "",
-        partNumber: part.partNumber,
-        partName: part.name,
-        currentRevision: revInfo.from ?? part.revision,
-        toRevision: revInfo.to ?? part.revision,
-        quantity: (row.quantity as number) ?? 0,
-        unitCost: (row.unitCost as number | null) ?? null,
-      });
-    }
-
-    // Step 4: get total item counts per BOM so the UI can show
-    // "3 of 15 items affected." Done in one query for all affected BOMs.
-    if (bomMap.size > 0) {
-      const bomIds = Array.from(bomMap.keys());
-      const countRows = await selectAllIn(bomIds, (chunk, from, to) =>
-        db.from("bom_items").select("id, bomId").in("bomId", chunk).order("id").range(from, to)
-      );
-      for (const r of countRows) {
-        bomTotalItems.set(r.bomId as string, (bomTotalItems.get(r.bomId as string) ?? 0) + 1);
-      }
-      for (const [bomId, entry] of bomMap) {
-        entry.totalItems = bomTotalItems.get(bomId) ?? 0;
-      }
-    }
-
-    const affectedBoms = Array.from(bomMap.values());
-    let totalItemsAffected = 0;
-    for (const b of affectedBoms) totalItemsAffected += b.affectedItems.length;
-
-    const response: BomImpactResponse = {
-      affectedBoms,
-      summary: {
-        totalBoms: affectedBoms.length,
-        totalItemsAffected,
-      },
-    };
-    return NextResponse.json(response);
-  } catch (err) {
-    console.error("GET /api/ecos/[ecoId]/bom-impact failed:", err);
-    const message = err instanceof Error ? err.message : "Failed to compute BOM impact";
-    return NextResponse.json({ error: message }, { status: 500 });
+  const partRevMap = new Map<string, { from: string | null; to: string | null }>();
+  for (const item of ecoItems) {
+    partRevMap.set(item.partId, { from: item.fromRevision ?? null, to: item.toRevision ?? null });
   }
-}
+  const affectedPartIds = Array.from(partRevMap.keys());
+
+  // Step 2: every BOM line that references one of these parts, joined to its
+  // BOM and part. `bom_items` has no tenantId, so the BOM's tenant is checked
+  // on each row below; the part ids came from this tenant's ECO.
+  // lint-conventions-allow: child-table-direct-query — scoped per row by the
+  // joined BOM's tenantId, which is compared to the caller's below.
+  const bomItemRows = (await selectAllIn(affectedPartIds, (chunk, from, to) =>
+    db
+      .from("bom_items")
+      .select(
+        "id, itemNumber, quantity, unitCost, partId, " +
+          "part:parts!bom_items_partId_fkey(id, partNumber, name, revision, deletedAt), " +
+          "bom:boms!bom_items_bomId_fkey(id, name, revision, status, tenantId, deletedAt, supersededById)"
+      )
+      .in("partId", chunk)
+      .order("id")
+      .range(from, to)
+  )) as unknown as Array<Record<string, unknown>>;
+
+  type JoinedBom = {
+    id: string;
+    name: string;
+    revision: string | null;
+    status: string;
+    tenantId: string;
+    deletedAt: string | null;
+    supersededById: string | null;
+  };
+  type JoinedPart = {
+    id: string;
+    partNumber: string;
+    name: string;
+    revision: string;
+    deletedAt: string | null;
+  };
+  const one = <T>(v: unknown): T | null =>
+    (Array.isArray(v) ? (v[0] ?? null) : (v ?? null)) as T | null;
+
+  const costFacts = await loadPartCostFacts(db, tenantUser.tenantId, affectedPartIds);
+
+  // Step 3: group by BOM, keeping this tenant's BOMs in effect only.
+  const bomMap = new Map<string, AffectedBom>();
+  for (const row of bomItemRows) {
+    const bom = one<JoinedBom>(row.bom);
+    const part = one<JoinedPart>(row.part);
+    if (!bom || !part) continue;
+    if (bom.tenantId !== tenantUser.tenantId || bom.deletedAt || bom.supersededById) continue;
+    if (part.deletedAt) continue;
+
+    const revInfo = partRevMap.get(part.id);
+    if (!revInfo) continue;
+
+    let entry = bomMap.get(bom.id);
+    if (!entry) {
+      entry = {
+        bomId: bom.id,
+        bomName: bom.name,
+        bomRevision: bom.revision,
+        bomStatus: bom.status,
+        affectedItems: [],
+        totalItems: 0,
+      };
+      bomMap.set(bom.id, entry);
+    }
+
+    entry.affectedItems.push({
+      itemNumber: (row.itemNumber as string) ?? "",
+      partNumber: part.partNumber,
+      partName: part.name,
+      currentRevision: revInfo.from ?? part.revision,
+      toRevision: revInfo.to ?? part.revision,
+      quantity: (row.quantity as number) ?? 0,
+      unitCost: resolveLineCost(row.unitCost as number | null, costFacts.get(part.id)).unitCost,
+    });
+  }
+
+  // Step 4: total line counts per BOM, so the UI can say "3 of 15 items".
+  if (bomMap.size > 0) {
+    const countRows = (await selectAllIn(Array.from(bomMap.keys()), (chunk, from, to) =>
+      // lint-conventions-allow: child-table-direct-query — read by BOM ids
+      // that passed the tenant check above.
+      db.from("bom_items").select("id, bomId").in("bomId", chunk).order("id").range(from, to)
+    )) as Array<{ bomId: string }>;
+    const totals = new Map<string, number>();
+    for (const r of countRows) totals.set(r.bomId, (totals.get(r.bomId) ?? 0) + 1);
+    for (const [bomId, entry] of bomMap) entry.totalItems = totals.get(bomId) ?? 0;
+  }
+
+  const affectedBoms = Array.from(bomMap.values());
+  const response: BomImpactResponse = {
+    affectedBoms,
+    summary: {
+      totalBoms: affectedBoms.length,
+      totalItemsAffected: affectedBoms.reduce((n, b) => n + b.affectedItems.length, 0),
+    },
+  };
+  return response;
+});

@@ -1,10 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
+import { v4 as uuid } from "uuid";
+import { withTenant, conflict } from "@/lib/api-route";
+import { PERMISSIONS, hasPermission } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { notify, sideEffect } from "@/lib/notifications";
-import { v4 as uuid } from "uuid";
-import { z, parseBody, nonEmptyString, optionalString } from "@/lib/validation";
+import { selectAll } from "@/lib/paged-query";
+import { z, nonEmptyString, optionalString } from "@/lib/validation";
 
 const CreateEcoSchema = z.object({
   title: nonEmptyString,
@@ -16,8 +16,6 @@ const CreateEcoSchema = z.object({
 
 const ECO_NUMBER_PATTERN = /^ECO-(\d+)$/;
 const ECO_NUMBER_ATTEMPTS = 5;
-// PostgREST's default max-rows. A page shorter than this is the last one.
-const ECO_NUMBER_PAGE_SIZE = 1000;
 
 function formatEcoNumber(sequence: number): string {
   return `ECO-${String(sequence).padStart(4, "0")}`;
@@ -37,61 +35,56 @@ function isEcoNumberCollision(error: { code?: string; message?: string; details?
   return constraint.includes("ecoNumber") || columns.includes("ecoNumber");
 }
 
-export async function GET() {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const db = getServiceClient();
+/**
+ * GET /api/ecos: the tenant's ECOs, newest first.
+ *
+ * Includes the createdBy join so the list has the same shape as the
+ * single-ECO GET, which lets the client use one data source for both the
+ * sidebar list and the detail panel without a second fetch per row. Like
+ * that GET it needs a session and nothing more: there is no ECO-view
+ * permission, and every role can see the change orders in its tenant.
+ */
+export const GET = withTenant({}, async ({ db }) => {
+  const { data: ecos, error } = await db
+    .from("ecos")
+    .select("*, createdBy:tenant_users!ecos_createdById_fkey(fullName, email)")
+    .is("deletedAt", null)
+    .order("createdAt", { ascending: false })
+    .limit(500);
+  if (error) throw new Error(error.message);
+  return ecos ?? [];
+});
 
-    // Include the createdBy join so the list has the same shape as the
-    // single-ECO GET — lets the client use one data source for both the
-    // sidebar list and the detail panel, without a second fetch per row.
-    const { data: ecos } = await db
-      .from("ecos")
-      .select("*, createdBy:tenant_users!ecos_createdById_fkey(fullName, email)")
-      .eq("tenantId", tenantUser.tenantId)
-      .is("deletedAt", null)
-      .order("createdAt", { ascending: false })
-      .limit(500);
-
-    return NextResponse.json(ecos || []);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to fetch ECOs";
-    return NextResponse.json({ error: message }, { status: 500 });
-  }
-}
-
-export async function POST(request: NextRequest) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-
-    if (!hasPermission(permissions, PERMISSIONS.ECO_CREATE)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-
-    const parsed = await parseBody(request, CreateEcoSchema);
-    if (!parsed.ok) return parsed.response;
-    const { title, description, priority, reason, changeType } = parsed.data;
-
-    const db = getServiceClient();
+/**
+ * POST /api/ecos: open a new change order, numbered ECO-0001 upward per
+ * tenant, and tell everyone who can approve one.
+ *
+ * Accepts an `idempotency-key` header: a retried create returns the ECO the
+ * first attempt made.
+ */
+export const POST = withTenant(
+  { permission: PERMISSIONS.ECO_CREATE, body: CreateEcoSchema },
+  async ({ db, tenantUser, body, request }) => {
+    const { title, description, priority, reason, changeType } = body;
     const now = new Date().toISOString();
     const idempotencyKey = request.headers.get("idempotency-key") || null;
 
-    // Idempotency: return existing ECO if a matching key exists.
+    const existingForKey = async () => {
+      if (!idempotencyKey) return null;
+      const { data } = await db
+        .from("ecos")
+        .select("*")
+        .eq("clientRequestKey", idempotencyKey)
+        .maybeSingle();
+      return data;
+    };
+
+    // Idempotency: return the existing ECO if a matching key exists.
     // Not filtered by deletedAt on purpose — ecos_tenant_idempotency_key
     // is unique across deleted rows too, so skipping them here would make
     // a retry-after-delete fall through to an insert that can only 23505.
-    if (idempotencyKey) {
-      const { data: existing } = await db
-        .from("ecos")
-        .select("*")
-        .eq("tenantId", tenantUser.tenantId)
-        .eq("clientRequestKey", idempotencyKey)
-        .maybeSingle();
-      if (existing) return NextResponse.json(existing);
-    }
+    const replay = await existingForKey();
+    if (replay) return replay;
 
     // The next ECO number is one past the highest this tenant has ever
     // issued, soft-deleted rows included: ECO numbers appear on released
@@ -101,34 +94,28 @@ export async function POST(request: NextRequest) {
     // 1..count with no gaps. Any gap (a row hard-deleted before soft delete
     // existed, or a number skipped by a concurrent create) made count + 1 an
     // existing number, and every create after it failed on the unique index
-    // until someone intervened.
+    // until someone intervened. Paged, because a tenant past a thousand ECOs
+    // would otherwise reissue numbers it read past.
     const highestEcoSequence = async (): Promise<number> => {
+      const rows = await selectAll((from, to) =>
+        db.from("ecos").select("ecoNumber").order("id").range(from, to)
+      );
       let highest = 0;
-      for (let from = 0; ; from += ECO_NUMBER_PAGE_SIZE) {
-        const { data: rows, error: readError } = await db
-          .from("ecos")
-          .select("ecoNumber")
-          .eq("tenantId", tenantUser.tenantId)
-          .order("id")
-          .range(from, from + ECO_NUMBER_PAGE_SIZE - 1);
-        if (readError) throw readError;
-        for (const row of rows ?? []) {
-          const match = ECO_NUMBER_PATTERN.exec((row.ecoNumber as string | null) ?? "");
-          if (match) highest = Math.max(highest, Number(match[1]));
-        }
-        if (!rows || rows.length < ECO_NUMBER_PAGE_SIZE) return highest;
+      for (const row of rows as Array<{ ecoNumber: string | null }>) {
+        const match = ECO_NUMBER_PATTERN.exec(row.ecoNumber ?? "");
+        if (match) highest = Math.max(highest, Number(match[1]));
       }
+      return highest;
     };
 
     let sequence = (await highestEcoSequence()) + 1;
-    let eco = null;
+    let eco: Record<string, unknown> | null = null;
 
     for (let attempt = 1; ; attempt++) {
       const { data, error } = await db
         .from("ecos")
         .insert({
           id: uuid(),
-          tenantId: tenantUser.tenantId,
           ecoNumber: formatEcoNumber(sequence),
           title,
           description: description ?? null,
@@ -148,7 +135,7 @@ export async function POST(request: NextRequest) {
         .single();
 
       if (!error) {
-        eco = data;
+        eco = data as Record<string, unknown>;
         break;
       }
 
@@ -156,10 +143,7 @@ export async function POST(request: NextRequest) {
       // one. The loser moves past whatever is there now and tries again.
       if (isEcoNumberCollision(error)) {
         if (attempt >= ECO_NUMBER_ATTEMPTS) {
-          return NextResponse.json(
-            { error: "Could not allocate a unique ECO number. Please try again." },
-            { status: 409 }
-          );
+          throw conflict("Could not allocate a unique ECO number. Please try again.");
         }
         sequence = Math.max(sequence, await highestEcoSequence()) + 1;
         continue;
@@ -167,17 +151,13 @@ export async function POST(request: NextRequest) {
 
       // Race: another request with the same idempotency key landed first.
       if (error.code === "23505" && idempotencyKey) {
-        const { data: existing } = await db
-          .from("ecos")
-          .select("*")
-          .eq("tenantId", tenantUser.tenantId)
-          .eq("clientRequestKey", idempotencyKey)
-          .maybeSingle();
-        if (existing) return NextResponse.json(existing);
+        const raced = await existingForKey();
+        if (raced) return raced;
       }
-      throw error;
+      throw new Error(error.message);
     }
 
+    const ecoId = eco.id as string;
     const ecoNumber = eco.ecoNumber as string;
 
     await logAudit({
@@ -185,44 +165,41 @@ export async function POST(request: NextRequest) {
       userId: tenantUser.id,
       action: "eco.create",
       entityType: "eco",
-      entityId: eco.id,
+      entityId: ecoId,
       details: { ecoNumber, title },
     });
 
-    // Notify users with eco.approve permission about the new ECO
-    const { data: admins } = await db
+    // Tell everyone who can approve an ECO. Decided by the permission, never
+    // by a role's name: tenants make their own roles.
+    const { data: colleagues } = await db
       .from("tenant_users")
       .select("id, role:roles!inner(permissions)")
-      .eq("tenantId", tenantUser.tenantId)
       .neq("id", tenantUser.id);
 
-    const adminIds = (admins || [])
+    type Colleague = { id: string; role: { permissions?: unknown } | null };
+    const approverIds = ((colleagues ?? []) as unknown as Colleague[])
       .filter((u) => {
-        const role = u.role as unknown as { permissions: string[] };
-        const perms = role?.permissions || [];
-        return perms.includes("*") || perms.includes("eco.approve");
+        const perms = Array.isArray(u.role?.permissions) ? (u.role.permissions as string[]) : [];
+        return hasPermission(perms, PERMISSIONS.ECO_APPROVE);
       })
       .map((u) => u.id);
 
-    if (adminIds.length > 0) {
+    if (approverIds.length > 0) {
       await sideEffect(
         notify({
           tenantId: tenantUser.tenantId,
-          userIds: adminIds,
+          userIds: approverIds,
           title: "New ECO created",
           message: `${tenantUser.fullName} created ${ecoNumber}: ${title}`,
           type: "eco",
-          link: `/ecos/${eco.id}`,
-          refId: eco.id,
+          link: `/ecos/${ecoId}`,
+          refId: ecoId,
           actorId: tenantUser.id,
         }),
         `notify approvers about new ECO ${ecoNumber}`
       );
     }
 
-    return NextResponse.json(eco);
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to create ECO";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return eco;
   }
-}
+);

@@ -102,6 +102,7 @@ vi.mock("@/lib/db", () => {
         return chain;
       },
       order: () => chain,
+      limit: () => chain,
       range: (from: number, to: number) => {
         range = [from, to];
         return chain;
@@ -155,7 +156,7 @@ vi.mock("@/lib/notifications", () => ({
   sideEffect: vi.fn().mockResolvedValue(undefined),
 }));
 
-import { POST } from "./route";
+import { GET, POST } from "./route";
 
 function req(headers: Record<string, string> = {}): NextRequest {
   return new NextRequest("http://localhost/api/ecos", {
@@ -306,5 +307,21 @@ describe("POST /api/ecos — ECO numbering", () => {
 
     expect((await res.json()).id).toBe("winner");
     expect(state.insertAttempts).toBe(1);
+  });
+});
+
+describe("GET /api/ecos", () => {
+  it("lists the tenant's live ECOs, and no one else's", async () => {
+    state.ecos = [
+      row("ECO-0001"),
+      row("ECO-0002", { deletedAt: "2026-12-01T00:00:00Z" }),
+      row("ECO-0001", { tenantId: "tenant-OTHER" }),
+    ];
+    const res = await GET(new NextRequest("http://localhost/api/ecos"), {
+      params: Promise.resolve({}),
+    });
+    expect(res.status).toBe(200);
+    const rows = (await res.json()) as Row[];
+    expect(rows.map((r) => [r.tenantId, r.ecoNumber])).toEqual([["tenant-1", "ECO-0001"]]);
   });
 });

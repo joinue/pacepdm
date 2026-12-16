@@ -4,8 +4,8 @@
 
 <!-- plan-metrics
 routes-total: 149
-routes-wrapped: 104
-unwrapped-route: 209
+routes-wrapped: 106
+unwrapped-route: 199
 raw-fetch: 29
 generic-error-toast: 4
 swallowed-error: 6
@@ -173,7 +173,7 @@ Makes tenant isolation correct by construction rather than by review. Note the r
 node scripts/lint-conventions.mjs --list unwrapped-route
 ```
 
-Remaining by domain: `files` 16, `parts` 7, `lifecycle` 5, `workflows` 4, `admin` 4, `public` 3, `approval-groups` 3, `ecos` 2, then singles. Run the `--list` command above rather than trusting this line; it drifts.
+Remaining by domain: `files` 16, `parts` 7, `lifecycle` 5, `workflows` 4, `admin` 4, `public` 3, `approval-groups` 3, then singles. Run the `--list` command above rather than trusting this line; it drifts.
 
 **`folders` is done (2026-12-15)** — all five files, converted while fixing the
 listing's contents counts (a folder organised into subfolders read "0 files").
@@ -193,6 +193,15 @@ assembly links into `src/lib/bom-revision-links.ts`; migration 071 added the
 items route's idempotency key and cleared the cost copies. One thing learned:
 the converted routes validate `bomId` as a UUID, so a test fixture with an id
 like `"bom-1"` now gets a 400 before the route runs. Give fixtures real UUIDs.
+
+**`ecos` is done (2026-12-16)**: the list and create route and the BOM
+impact route were the last two. Behaviour kept: ECO numbering (one past the
+highest ever issued, soft-deleted included, retried on a collision) and the
+idempotency key. Two corrections on the way: BOM impact no longer counts a
+superseded BOM revision as affected (it listed an assembly twice, once per
+revision), and it reports each line's cost through `resolveLineCost`, the
+same figure the BOM shows. The approver notification now asks
+`hasPermission` rather than reading the permission list by hand.
 
 **`search` is done (2026-12-16)**, converted while rebuilding the ⌘K palette.
 With a term it ranks in the database: `search_ranked` (migration 072, with

@@ -59,15 +59,8 @@
   "src/app/api/boms/[bomId]/route.ts": {
     "raw-console": 3
   },
-  "src/app/api/ecos/[ecoId]/bom-impact/route.ts": {
-    "raw-console": 1,
-    "unwrapped-route": 4
-  },
   "src/app/api/ecos/[ecoId]/implement/route.ts": {
     "raw-console": 4
-  },
-  "src/app/api/ecos/route.ts": {
-    "unwrapped-route": 6
   },
   "src/app/api/files/[fileId]/download/route.ts": {
     "raw-console": 1,
