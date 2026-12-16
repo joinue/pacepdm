@@ -39,3 +39,4 @@ Available metrics live in `METRICS` at the top of [`../../scripts/lint-plans.mjs
 | [`production-readiness.md`](production-readiness.md) | In progress — most of it built; DB types wait on an access token       |
 | [`project-board.md`](project-board.md)               | Launch minimum built, with the reporting form; reporting off           |
 | [`joinue-safety-rules.md`](joinue-safety-rules.md)   | Paused — items 1 and 2 done; 3 and 8 started; see Where this stopped   |
+| [`product-review.md`](product-review.md)             | Not started — every fix from the 2026-12-16 product review, in stages  |
