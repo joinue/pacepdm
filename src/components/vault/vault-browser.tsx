@@ -1,5 +1,6 @@
 "use client";
 
+import { useOpenOnQuery } from "@/hooks/use-open-on-query";
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useTenantUser } from "@/components/providers/tenant-provider";
 import { useNotifications } from "@/components/providers/notification-provider";
@@ -134,6 +135,9 @@ export function VaultBrowser({
     },
     [vault]
   );
+
+  // `/vault?upload=1`, from the getting-started checklist, opens Upload.
+  useOpenOnQuery("upload", () => vault.setShowUpload(true));
 
   // Clear the external drop file when the upload dialog closes
   const handleUploadDialogChange = useCallback(

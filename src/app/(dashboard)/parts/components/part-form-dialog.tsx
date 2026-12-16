@@ -337,8 +337,8 @@ export function PartFormDialog({
               <div className="flex-1 min-w-0 space-y-1">
                 <Label className="text-xs">Thumbnail</Label>
                 <p className="text-2xs text-muted-foreground">
-                  Click the image to {previewSrc ? "replace" : "upload"}. Stored in Supabase Storage
-                  on save.
+                  Click the image to {previewSrc ? "replace" : "upload"}. It is kept when you save
+                  the part.
                 </p>
               </div>
             </div>

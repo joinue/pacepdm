@@ -15,6 +15,7 @@ import { z } from "@/lib/validation";
 // is checked against the same list of types the sender reads.
 const PatchSchema = z.object({
   mutedInApp: z.array(z.enum(NOTIFICATION_TYPES)).max(NOTIFICATION_TYPES.length).optional(),
+  gettingStartedDismissed: z.boolean().optional(),
 });
 
 export const GET = withTenant({}, async ({ db, tenantUser }) => {

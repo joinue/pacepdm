@@ -26,9 +26,17 @@ export interface UserPreferences {
    * depend on the row being there.
    */
   mutedInApp: NotificationType[];
+  /**
+   * The person closed the dashboard's getting-started card. Kept here, not in
+   * a cookie, so it stays closed on their other browser too.
+   */
+  gettingStartedDismissed: boolean;
 }
 
-export const DEFAULT_PREFERENCES: UserPreferences = { mutedInApp: [] };
+export const DEFAULT_PREFERENCES: UserPreferences = {
+  mutedInApp: [],
+  gettingStartedDismissed: false,
+};
 
 /** The stored object as it is, or empty when it is anything else. */
 export function storedPreferences(stored: unknown): Record<string, unknown> {
@@ -42,5 +50,8 @@ export function readPreferences(stored: unknown): UserPreferences {
   const raw = storedPreferences(stored);
   const muted = Array.isArray(raw.mutedInApp) ? raw.mutedInApp.filter(isNotificationType) : [];
   // In the shared list's order, each type once, whatever order they were saved in.
-  return { mutedInApp: NOTIFICATION_TYPES.filter((type) => muted.includes(type)) };
+  return {
+    mutedInApp: NOTIFICATION_TYPES.filter((type) => muted.includes(type)),
+    gettingStartedDismissed: raw.gettingStartedDismissed === true,
+  };
 }

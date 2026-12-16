@@ -1,5 +1,6 @@
 "use client";
 
+import { useOpenOnQuery } from "@/hooks/use-open-on-query";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useFetch } from "@/hooks/use-fetch";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -322,6 +323,9 @@ export function PartsView() {
     setShowCreate(true);
   }
 
+  // `/parts?new=1`, from the getting-started checklist, opens New Part.
+  useOpenOnQuery("new", openCreateDialog);
+
   function openEditDialog(part: Part) {
     setEditingPart(part);
     setShowCreate(true);
@@ -547,6 +551,12 @@ export function PartsView() {
                     icon={Package}
                     title="No parts yet"
                     description="Add a part to give it a number, a cost and a lifecycle state."
+                    action={
+                      <Button size="sm" onClick={openCreateDialog}>
+                        <Plus className="w-4 h-4 mr-2" />
+                        New Part
+                      </Button>
+                    }
                   />
                 )}
               </Card>

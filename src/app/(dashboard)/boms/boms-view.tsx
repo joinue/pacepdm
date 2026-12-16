@@ -1,5 +1,6 @@
 "use client";
 
+import { useOpenOnQuery } from "@/hooks/use-open-on-query";
 import { useState, useEffect, useCallback, useMemo } from "react";
 import { useFetch } from "@/hooks/use-fetch";
 import { usePathname } from "next/navigation";
@@ -145,6 +146,8 @@ export function BomsView() {
   // point of the tree is that you only open the branch you care about.
   const [expandedBoms, setExpandedBoms] = useState<Set<string>>(new Set());
   const [deleteTarget, setDeleteTarget] = useState<BOM | null>(null);
+  // `/boms?new=1`, from the getting-started checklist, opens New BOM.
+  useOpenOnQuery("new", () => setShowCreate(true));
   // A release or an obsolete, asked about before it is sent.
   const [statusConfirm, setStatusConfirm] = useState<{
     bomId: string;
@@ -631,6 +634,14 @@ export function BomsView() {
             icon={Package}
             title="No BOMs yet"
             description="A BOM is a list of parts and materials needed to build something."
+            action={
+              canEdit ? (
+                <Button size="sm" onClick={() => setShowCreate(true)}>
+                  <Plus className="w-4 h-4 mr-2" />
+                  New BOM
+                </Button>
+              ) : undefined
+            }
           />
         </Card>
       ) : (

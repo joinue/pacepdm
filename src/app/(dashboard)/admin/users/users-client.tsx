@@ -1,5 +1,6 @@
 "use client";
 
+import { useOpenOnQuery } from "@/hooks/use-open-on-query";
 import { useState } from "react";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
@@ -229,6 +230,9 @@ export function UsersClient({
       setUsers((prev) => prev.map((u) => (u.id === user.id ? { ...u, role: previousRole } : u)));
     }
   }
+
+  // `/admin/users?invite=1`, from the getting-started checklist, opens Invite.
+  useOpenOnQuery("invite", () => setShowInvite(true));
 
   return (
     <PageContainer>

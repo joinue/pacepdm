@@ -15,6 +15,8 @@ import {
 import Link from "next/link";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { auditActionLabel } from "@/lib/audit-labels";
+import { readPreferences } from "@/lib/user-preferences";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { recordsForActivity, type ActivityRecord } from "@/lib/audit-log";
 import { createScopedDb } from "@/lib/tenant-db";
 import { canViewFolder, getFolderAccessScope } from "@/lib/folder-access";
@@ -121,7 +123,6 @@ export default async function DashboardPage() {
     { count: totalFiles },
     { count: totalParts },
     { count: totalBoms },
-    { count: totalEcos },
   ] = await Promise.all([
     pendingDecisionsPromise,
     db
@@ -169,11 +170,6 @@ export default async function DashboardPage() {
       .select("*", { count: "exact", head: true })
       .eq("tenantId", tenantId)
       .is("deletedAt", null),
-    db
-      .from("ecos")
-      .select("*", { count: "exact", head: true })
-      .eq("tenantId", tenantId)
-      .is("deletedAt", null),
   ]);
 
   // Mirror the /api/approvals filter: only surface decisions whose parent
@@ -211,7 +207,36 @@ export default async function DashboardPage() {
     activity,
     (folderId) => !!folderScope && canViewFolder(folderScope, folderId)
   );
-  const gettingStartedDismissed = (await cookies()).get(GETTING_STARTED_COOKIE)?.value === "1";
+  // Closed on the person's account (their preferences), or in this browser
+  // from before that was stored (the cookie).
+  const gettingStartedDismissed =
+    readPreferences(tenantUser.preferences).gettingStartedDismissed ||
+    (await cookies()).get(GETTING_STARTED_COOKIE)?.value === "1";
+
+  // What the checklist's later steps ask. Counted only while the card is
+  // still showing, so a workspace past its first week does not pay for them.
+  const permissions = tenantUser.role.permissions as string[];
+  const firstRun = gettingStartedDismissed
+    ? null
+    : await Promise.all([
+        db
+          .from("ecos")
+          .select("*", { count: "exact", head: true })
+          .eq("tenantId", tenantId)
+          .is("deletedAt", null)
+          .neq("status", "DRAFT"),
+        db
+          .from("files")
+          .select("*", { count: "exact", head: true })
+          .eq("tenantId", tenantId)
+          .is("deletedAt", null)
+          .not("releasedVersion", "is", null),
+        db
+          .from("tenant_users")
+          .select("*", { count: "exact", head: true })
+          .eq("tenantId", tenantId)
+          .eq("isActive", true),
+      ]);
 
   return (
     <PageContainer>
@@ -223,7 +248,10 @@ export default async function DashboardPage() {
         hasFiles={(totalFiles ?? 0) > 0}
         hasParts={(totalParts ?? 0) > 0}
         hasBoms={(totalBoms ?? 0) > 0}
-        hasEcos={(totalEcos ?? 0) > 0}
+        hasSubmittedEco={(firstRun?.[0].count ?? 0) > 0}
+        hasReleasedFile={(firstRun?.[1].count ?? 0) > 0}
+        hasTeammate={(firstRun?.[2].count ?? 0) > 1}
+        canInvite={hasPermission(permissions, PERMISSIONS.ADMIN_USERS)}
         dismissed={gettingStartedDismissed}
       />
 

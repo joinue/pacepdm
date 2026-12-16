@@ -157,7 +157,7 @@ export function OnboardingClient(props: OnboardingClientProps) {
               </Label>
               <Input
                 id="companyName"
-                placeholder="PACE Technologies"
+                placeholder="Your company's name"
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
                 className="h-12 sm:h-9 text-base sm:text-sm rounded-lg"

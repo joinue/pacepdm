@@ -52,13 +52,17 @@ describe("GET /api/profile/preferences", () => {
     const res = await get();
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ preferences: { mutedInApp: ["system"] } });
+    expect(await res.json()).toEqual({
+      preferences: { mutedInApp: ["system"], gettingStartedDismissed: false },
+    });
   });
 
   it("returns the defaults for a row with nothing stored", async () => {
     state.user = { ...pat, id: "u-sam" };
 
-    expect(await (await get()).json()).toEqual({ preferences: { mutedInApp: [] } });
+    expect(await (await get()).json()).toEqual({
+      preferences: { mutedInApp: [], gettingStartedDismissed: false },
+    });
   });
 
   it("is refused without a session", async () => {
@@ -73,7 +77,9 @@ describe("PATCH /api/profile/preferences", () => {
     const res = await patch({ mutedInApp: ["changelog", "leadtime"] });
 
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ preferences: { mutedInApp: ["changelog", "leadtime"] } });
+    expect(await res.json()).toEqual({
+      preferences: { mutedInApp: ["changelog", "leadtime"], gettingStartedDismissed: false },
+    });
     expect(row(0).preferences).toEqual({
       mutedInApp: ["changelog", "leadtime"],
       density: "compact",
@@ -110,5 +116,17 @@ describe("PATCH /api/profile/preferences", () => {
     state.user = null;
 
     expect((await patch({ mutedInApp: [] })).status).toBe(401);
+  });
+});
+
+describe("PATCH /api/profile/preferences — the getting-started card", () => {
+  it("remembers that the card was closed, beside what was already stored", async () => {
+    const res = await patch({ gettingStartedDismissed: true });
+
+    expect((await res.json()).preferences.gettingStartedDismissed).toBe(true);
+    expect(row(0).preferences).toMatchObject({
+      gettingStartedDismissed: true,
+      mutedInApp: ["system"],
+    });
   });
 });

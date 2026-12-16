@@ -2,7 +2,8 @@
 
 import { StatusBadge } from "@/components/ui/status-badge";
 import { FormattedDate } from "@/components/ui/formatted-date";
-import { ClipboardList } from "lucide-react";
+import { ClipboardList, Plus } from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { EcoListSkeleton } from "./eco-skeletons";
 import type { ECO } from "../types";
 
@@ -11,6 +12,8 @@ interface EcoListProps {
   loading: boolean;
   selectedEcoId: string | null;
   onSelect: (eco: ECO) => void;
+  /** Present for someone who may raise an ECO: the empty list offers it. */
+  onCreate?: () => void;
 }
 
 /**
@@ -18,7 +21,7 @@ interface EcoListProps {
  * title, and a snippet of the description. Selected card gets a primary
  * border highlight.
  */
-export function EcoList({ ecos, loading, selectedEcoId, onSelect }: EcoListProps) {
+export function EcoList({ ecos, loading, selectedEcoId, onSelect, onCreate }: EcoListProps) {
   if (loading) return <EcoListSkeleton />;
 
   if (ecos.length === 0) {
@@ -26,7 +29,15 @@ export function EcoList({ ecos, loading, selectedEcoId, onSelect }: EcoListProps
       <div className="text-center py-16 text-muted-foreground">
         <ClipboardList className="w-10 h-10 mx-auto mb-3 opacity-30" />
         <p className="font-medium">No ECOs yet</p>
-        <p className="text-sm mt-1">Create one to start tracking engineering changes.</p>
+        <p className="text-sm mt-1">
+          An ECO carries a change to released parts, files or BOMs through approval.
+        </p>
+        {onCreate && (
+          <Button size="sm" className="mt-4" onClick={onCreate}>
+            <Plus className="w-4 h-4 mr-2" />
+            New ECO
+          </Button>
+        )}
       </div>
     );
   }

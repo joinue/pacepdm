@@ -1,6 +1,6 @@
 # Product review — what a first-time team hits, and what to fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H and C done. V1 is written and waiting for the owner's answer (V2 is blocked on it); V3 to V6, F1 and F2 done; F3 is next
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H and C done. V1 is written and waiting for the owner's answer (V2 is blocked on it); V3 to V6 and F1 to F3 done; V1 and V2 are next (the owner delegated the four decisions), then F4
 
 <!-- plan-metrics
 released-version-readers: 13
@@ -893,22 +893,31 @@ how many: "… Released RVW-1001 at Rev C and RVW-1001-bracket-drawing.pdf."
   the person acting is never notified; adding a user there was out of bounds.
   The route tests cover the recipient, the single notice and the wording.
 
-### F3. The first run points at the core job — read in code
+### ~~F3. The first run points at the core job — read in code~~ Done 2026-12-16
 
-- The getting-started checklist
-  (`src/app/(dashboard)/components/getting-started.tsx`, near 30–33) has four
-  items: upload, part, BOM, ECO. Add "Release your first file" and "Invite a
-  teammate". Each item opens the action, not the list page. The ECO item ticks
-  when an ECO is submitted. Dismissing it is remembered per user on the server.
-- Inviting someone takes avatar → Admin → Users → Invite User. Give admins an
-  "Invite teammate" entry where they will see it.
-- Empty states on Parts, BOMs, ECOs and Vendors get their action button. The
-  Approvals empty state says how a request comes to exist.
-- Replace placeholders that name one company or one vendor ("PACE
-  Technologies" as a company name, "Stored in Supabase Storage on save.").
-- The search pill shows "⌘K" on Windows; show "Ctrl K" there.
-- **Done when:** a new workspace's dashboard leads to a released file and an
-  invited teammate without the person opening the avatar menu.
+The getting-started card has six steps, in the order the work goes: upload a
+file, **release your first file**, create a part, build a BOM, submit an ECO,
+and **invite a teammate** (shown only to someone who may invite). Each link
+opens the action: `/vault?upload=1`, `/parts?new=1`, `/boms?new=1`,
+`/ecos?new=1`, `/admin/users?invite=1` (`src/hooks/use-open-on-query.ts`).
+The ECO step ticks when an ECO has been submitted, not drafted; the release
+step when a file has been released. Closing the card is saved on the person's
+account (`tenant_users.preferences`), so it stays closed in every browser.
+
+- **Empty states carry their action:** New Part, New BOM, New ECO and New
+  Vendor sit under "No … yet". The Approvals empty state says how a request
+  comes to exist.
+- **Placeholders no longer name one company or vendor:** the workspace-name
+  fields say "Your company's name", and the thumbnail hint no longer names
+  the storage provider.
+- **The search pill already showed "Ctrl K" on Windows** (`useIsMac`); seen
+  on the running app, so nothing to change.
+- **The invite entry is the checklist step.** It is on the dashboard, in
+  front of a new admin, until someone has been invited or the card is closed.
+  No second, permanent entry was added outside the avatar menu.
+- The "Release your first file" step opens the vault: releasing is done from
+  a file's own panel (C5), so there is no single dialog to open.
+- The three extra counts the card needs are only fetched while it is showing.
 
 ### F4. Where-used answers the question — section observed, rest read in code
 

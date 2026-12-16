@@ -4,29 +4,70 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { fetchJson } from "@/lib/api-client";
 import { GETTING_STARTED_COOKIE } from "./getting-started-cookie";
-import { Upload, Package, ListTree, ClipboardList, Check, X, Rocket } from "lucide-react";
+import {
+  Upload,
+  Package,
+  ListTree,
+  ClipboardList,
+  Check,
+  X,
+  Rocket,
+  BadgeCheck,
+  UserPlus,
+  type LucideIcon,
+} from "lucide-react";
 
 interface GettingStartedProps {
   hasFiles: boolean;
   hasParts: boolean;
   hasBoms: boolean;
-  hasEcos: boolean;
-  /** Read by the page from the dismissal cookie, so the card is decided on the server. */
+  /** An ECO has been submitted, not only drafted. */
+  hasSubmittedEco: boolean;
+  /** A file has reached the released state: the job the app is for. */
+  hasReleasedFile: boolean;
+  /** Someone besides the first person is in the workspace. */
+  hasTeammate: boolean;
+  /** Whether this person may invite people; the step is not shown otherwise. */
+  canInvite: boolean;
+  /** Decided on the server, from the person's preferences or the older cookie. */
   dismissed: boolean;
 }
 
 const YEAR_SECONDS = 60 * 60 * 24 * 365;
 
+/**
+ * Remembered on the person's account, so the card stays closed on every
+ * browser they use. The cookie is written as well: it is what the page reads
+ * if the save does not land, and what it read before this was stored.
+ */
 function rememberDismissal() {
   document.cookie = `${GETTING_STARTED_COOKIE}=1; path=/; max-age=${YEAR_SECONDS}; samesite=lax`;
+  // Fire and forget: closing a card must not wait on, or fail with, a save.
+  void fetchJson("/api/profile/preferences", {
+    method: "PATCH",
+    body: { gettingStartedDismissed: true },
+  }).catch(() => undefined);
+}
+
+interface Step {
+  key: string;
+  done: boolean;
+  label: string;
+  /** Opens the action itself, not the list it is on. */
+  href: string;
+  icon: LucideIcon;
 }
 
 export function GettingStarted({
   hasFiles,
   hasParts,
   hasBoms,
-  hasEcos,
+  hasSubmittedEco,
+  hasReleasedFile,
+  hasTeammate,
+  canInvite,
   dismissed: dismissedOnServer,
 }: GettingStartedProps) {
   const [dismissed, setDismissed] = useState(dismissedOnServer);
@@ -41,18 +82,60 @@ export function GettingStarted({
     queueMicrotask(() => setDismissed(true));
   }, [dismissedOnServer]);
 
-  const allDone = hasFiles && hasParts && hasBoms && hasEcos;
-
-  if (dismissed || allDone) return null;
-
-  const steps = [
-    { done: hasFiles, label: "Upload a file to the vault", href: "/vault", icon: Upload },
-    { done: hasParts, label: "Create your first part", href: "/parts", icon: Package },
-    { done: hasBoms, label: "Build a bill of materials", href: "/boms", icon: ListTree },
-    { done: hasEcos, label: "Submit an engineering change", href: "/ecos", icon: ClipboardList },
+  // In the order the work goes: get a file in, release it, then the records
+  // around it. Each link opens the action (`?upload=1`, `?new=1`).
+  const steps: Step[] = [
+    {
+      key: "upload",
+      done: hasFiles,
+      label: "Upload a file to the vault",
+      href: "/vault?upload=1",
+      icon: Upload,
+    },
+    {
+      key: "release",
+      done: hasReleasedFile,
+      label: "Release your first file",
+      // Releasing is done from the file itself: its panel has the buttons.
+      href: "/vault",
+      icon: BadgeCheck,
+    },
+    {
+      key: "part",
+      done: hasParts,
+      label: "Create your first part",
+      href: "/parts?new=1",
+      icon: Package,
+    },
+    {
+      key: "bom",
+      done: hasBoms,
+      label: "Build a bill of materials",
+      href: "/boms?new=1",
+      icon: ListTree,
+    },
+    {
+      key: "eco",
+      done: hasSubmittedEco,
+      label: "Submit an engineering change",
+      href: "/ecos?new=1",
+      icon: ClipboardList,
+    },
+    ...(canInvite
+      ? [
+          {
+            key: "invite",
+            done: hasTeammate,
+            label: "Invite a teammate",
+            href: "/admin/users?invite=1",
+            icon: UserPlus,
+          },
+        ]
+      : []),
   ];
 
   const completedCount = steps.filter((s) => s.done).length;
+  if (dismissed || completedCount === steps.length) return null;
 
   function handleDismiss() {
     rememberDismissal();
@@ -69,7 +152,13 @@ export function GettingStarted({
             {completedCount}/{steps.length}
           </span>
         </div>
-        <Button variant="ghost" size="icon-xs" onClick={handleDismiss} title="Dismiss">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          onClick={handleDismiss}
+          title="Dismiss"
+          aria-label="Dismiss getting started"
+        >
           <X className="w-3.5 h-3.5" />
         </Button>
       </CardHeader>
@@ -77,7 +166,7 @@ export function GettingStarted({
         <div className="grid sm:grid-cols-2 gap-2">
           {steps.map((step) => (
             <Link
-              key={step.href}
+              key={step.key}
               href={step.href}
               className={`flex items-center gap-3 rounded-lg p-3 transition-shadow ${
                 step.done ? "bg-fill" : "bg-card shadow-soft hover:shadow-lift"

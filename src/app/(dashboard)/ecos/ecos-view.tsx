@@ -1,5 +1,6 @@
 "use client";
 
+import { useOpenOnQuery } from "@/hooks/use-open-on-query";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
@@ -98,6 +99,8 @@ export function EcosView() {
   const [approvalOf, setApprovalOf] = useState<string | null>(null);
   // Approve or Reject, waiting on the comment dialog.
   const [pendingDecision, setPendingDecision] = useState<"APPROVED" | "REJECTED" | null>(null);
+  // `/ecos?new=1`, from the getting-started checklist, opens New ECO.
+  useOpenOnQuery("new", () => setShowCreate(true));
   // "Release changes" asked, and showing what it will release before it runs.
   const [confirmingRelease, setConfirmingRelease] = useState(false);
   // The ECO the latest detail requests were for. A slower answer for an ECO
@@ -486,7 +489,13 @@ export function EcosView() {
           }
         />
 
-        <EcoList ecos={ecos} loading={loading} selectedEcoId={selectedEcoId} onSelect={selectEco} />
+        <EcoList
+          ecos={ecos}
+          loading={loading}
+          selectedEcoId={selectedEcoId}
+          onSelect={selectEco}
+          onCreate={canCreate ? () => setShowCreate(true) : undefined}
+        />
       </div>
 
       {detailPending && <EcoDetailSkeleton />}

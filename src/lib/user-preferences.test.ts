@@ -15,6 +15,7 @@ describe("readPreferences", () => {
 
   it("reads the muted types that are stored", () => {
     expect(readPreferences({ mutedInApp: ["changelog", "system"] })).toEqual({
+      gettingStartedDismissed: false,
       mutedInApp: ["changelog", "system"],
     });
   });

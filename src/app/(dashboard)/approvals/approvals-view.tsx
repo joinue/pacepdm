@@ -365,7 +365,7 @@ export function ApprovalsView() {
               <EmptyState
                 icon={CheckCircle}
                 title="All caught up"
-                description="No pending approvals require your attention."
+                description="Nothing is waiting for your decision. A request appears here when someone asks for a file to be released, or submits an ECO, and your approval group is the one to sign."
               />
             </CardContent>
           </Card>
