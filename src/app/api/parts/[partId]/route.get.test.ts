@@ -74,3 +74,98 @@ describe("GET /api/parts/[partId] — where-used", () => {
     expect((await get()).status).toBe(404);
   });
 });
+
+/**
+ * The part sheet is where someone building the part goes for its drawing. Its
+ * file rows carried a name and a role, and nothing about which version was the
+ * released one. Each row now says, so the sheet can open that version.
+ */
+describe("GET /api/parts/[partId] — its documents", () => {
+  const linked = (id: string, role: string, file: Record<string, unknown>, isPrimary = false) => ({
+    id: `link-${id}`,
+    partId: PART,
+    fileId: id,
+    role,
+    isPrimary,
+    file: {
+      id,
+      name: `${id}.pdf`,
+      partNumber: null,
+      fileType: "pdf",
+      revision: "A",
+      lifecycleState: "WIP",
+      currentVersion: 1,
+      releasedVersion: null,
+      deletedAt: null,
+      ...file,
+    },
+  });
+
+  function setFiles(...rows: Record<string, unknown>[]) {
+    state.fake.tables.part_files = rows;
+  }
+
+  it("says which version of a reopened drawing is the released one, with its own letter", async () => {
+    // Released as version 3 under R2, reopened (the file's letter moved to Z),
+    // version 4 checked in.
+    setFiles(
+      linked("drawing", "DRAWING", {
+        revision: "Z",
+        lifecycleState: "WIP",
+        currentVersion: 4,
+        releasedVersion: 3,
+      })
+    );
+    state.fake.tables.file_versions = [
+      { fileId: "drawing", version: 3, revision: "R2" },
+      { fileId: "drawing", version: 4, revision: "Z" },
+    ];
+
+    const body = await (await get()).json();
+
+    expect(body.files[0].file).toEqual({
+      id: "drawing",
+      name: "drawing.pdf",
+      partNumber: null,
+      revision: "Z",
+      lifecycleState: "WIP",
+      fileType: "pdf",
+      currentVersion: 4,
+      releasedVersion: 3,
+      releasedRevision: "R2",
+    });
+  });
+
+  it("has no released version for a file that was never released", async () => {
+    setFiles(linked("sketch", "OTHER", {}));
+    const body = await (await get()).json();
+    expect(body.files[0].file).toMatchObject({ releasedVersion: null, releasedRevision: null });
+  });
+
+  it("orders them primary first, then by role, then by name", async () => {
+    setFiles(
+      linked("zeta-spec", "SPEC_SHEET", {}),
+      linked("model", "MODEL_3D", {}),
+      linked("b-drawing", "DRAWING", {}),
+      linked("a-drawing", "DRAWING", {}),
+      linked("main-datasheet", "DATASHEET", {}, true)
+    );
+    const body = await (await get()).json();
+    expect(body.files.map((f: { fileId: string }) => f.fileId)).toEqual([
+      "main-datasheet",
+      "a-drawing",
+      "b-drawing",
+      "model",
+      "zeta-spec",
+    ]);
+  });
+
+  it("leaves out a file that is in the trash", async () => {
+    setFiles(
+      linked("kept", "DRAWING", {}),
+      linked("trashed", "DRAWING", { deletedAt: "2026-12-01T00:00:00Z" })
+    );
+    const body = await (await get()).json();
+    expect(body.files.map((f: { fileId: string }) => f.fileId)).toEqual(["kept"]);
+  });
+});

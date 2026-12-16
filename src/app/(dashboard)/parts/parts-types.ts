@@ -37,14 +37,7 @@ export interface PartDetail extends Part {
     fileId: string;
     role: string;
     isPrimary: boolean;
-    file: {
-      id: string;
-      name: string;
-      partNumber: string | null;
-      revision: string;
-      lifecycleState: string;
-      fileType: string;
-    };
+    file: PartDocument;
   }[];
   whereUsed: {
     bomId: string;
@@ -64,6 +57,24 @@ export interface PartDetail extends Part {
     fromRevision: string | null;
     toRevision: string | null;
   }[];
+}
+
+/**
+ * A file linked to a part, as the part's sheet reads it. `revision` and
+ * `currentVersion` describe the newest check-in; `releasedVersion` and
+ * `releasedRevision` describe the version to build from, which is an older
+ * one while the file is under revision. Null when it was never released.
+ */
+export interface PartDocument {
+  id: string;
+  name: string;
+  partNumber: string | null;
+  revision: string;
+  lifecycleState: string;
+  fileType: string;
+  currentVersion: number;
+  releasedVersion: number | null;
+  releasedRevision: string | null;
 }
 
 // A row from `part_vendors` joined with the canonical `vendors` record.

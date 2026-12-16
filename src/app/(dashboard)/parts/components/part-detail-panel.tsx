@@ -15,8 +15,10 @@ import { ThumbnailPicker } from "@/components/ui/entity-thumbnail";
 import { ShareDialog } from "@/components/share/share-dialog";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/lib/permissions";
-import type { PartDetail, PartVendorLink } from "../parts-types";
+import { isReleasedState } from "@/lib/lifecycle-states";
+import type { PartDetail, PartDocument, PartVendorLink } from "../parts-types";
 import { CATEGORIES, categoryVariants } from "../parts-types";
+import { documentStanding } from "../document-standing";
 
 interface PartDetailPanelProps {
   detail: PartDetail | null;
@@ -29,7 +31,7 @@ interface PartDetailPanelProps {
   onShowAddVendor: () => void;
   onUnlinkFile: (fileId: string) => void;
   onDeleteVendorLink: (linkId: string) => void;
-  onPreviewFile: (file: { id: string; name: string }) => void;
+  onPreviewFile: (file: PartDocument) => void;
   onNavigatePartDetail: (partId: string) => void;
   /** Declare/undeclare the part as an end item. */
   onToggleEndItem: (isEndItem: boolean) => void;
@@ -181,6 +183,7 @@ export function PartDetailPanel({
         {/* Linked Files */}
         <LinkedFilesSection
           files={detail.files}
+          partIsReleased={isReleasedState(detail.lifecycleState)}
           onShowLinkFile={onShowLinkFile}
           onPreviewFile={onPreviewFile}
           onUnlinkFile={onUnlinkFile}
@@ -237,48 +240,52 @@ export function PartDetailPanel({
 
 function LinkedFilesSection({
   files,
+  partIsReleased,
   onShowLinkFile,
   onPreviewFile,
   onUnlinkFile,
 }: {
   files: PartDetail["files"];
+  partIsReleased: boolean;
   onShowLinkFile: () => void;
-  onPreviewFile: (file: { id: string; name: string }) => void;
+  onPreviewFile: (file: PartDocument) => void;
   onUnlinkFile: (fileId: string) => void;
 }) {
   return (
     <div>
       <div className="flex items-center justify-between mb-2">
         <p className="text-xs font-semibold text-muted-foreground">Files</p>
-        <Button variant="ghost" size="icon-xs" onClick={onShowLinkFile}>
+        <Button variant="ghost" size="icon-xs" aria-label="Link a file" onClick={onShowLinkFile}>
           <Plus className="w-3 h-3" />
         </Button>
       </div>
       {files.length === 0 ? (
         <p className="text-xs text-muted-foreground">No files linked.</p>
       ) : (
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           {files.map((pf) => {
-            const f = pf.file as unknown as {
-              id: string;
-              name: string;
-              revision: string;
-              lifecycleState: string;
-              fileType: string;
-            };
+            const f = pf.file;
+            const standing = documentStanding(f, partIsReleased);
             return (
-              <div key={pf.id} className="flex items-center gap-2 text-sm group">
-                <FileText className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                <button
-                  className="truncate hover:underline text-left flex-1"
-                  onClick={() => onPreviewFile({ id: f.id, name: f.name })}
-                >
-                  {f.name}
+              <div key={pf.id} className="flex items-start gap-2 text-sm group">
+                <FileText className="mt-0.5 w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                {/* Opens the released version when there is one: this is the
+                    path someone building the part takes. */}
+                <button className="min-w-0 flex-1 text-left" onClick={() => onPreviewFile(f)}>
+                  <span className="block truncate hover:underline">{f.name}</span>
+                  <span
+                    className={`block text-xs ${standing.warn ? "text-destructive" : "text-muted-foreground"}`}
+                  >
+                    {standing.text}
+                  </span>
                 </button>
-                <span className="text-3xs text-muted-foreground">{fileRoleLabel(pf.role)}</span>
+                <span className="mt-0.5 text-3xs text-muted-foreground">
+                  {fileRoleLabel(pf.role)}
+                </span>
                 <button
                   onClick={() => onUnlinkFile(f.id)}
-                  className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive"
+                  aria-label={`Unlink ${f.name}`}
+                  className="mt-0.5 opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive"
                 >
                   <X className="w-3 h-3" />
                 </button>

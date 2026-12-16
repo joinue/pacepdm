@@ -5,7 +5,10 @@ import { getCostSource, unitCostWouldChange, UNIT_COST_LOCKED_MESSAGE } from "@/
 import { z, uuid, optionalString } from "@/lib/validation";
 import { partEditRefusal, changedFields, PART_REVISION_REFUSAL } from "@/lib/part-lock";
 import { attachThumbnailUrl } from "@/lib/thumbnails";
-import { selectAll } from "@/lib/paged-query";
+import { selectAll, selectAllIn } from "@/lib/paged-query";
+import { releasedVersionOf } from "@/lib/released-version";
+import { FILE_ROLES } from "@/lib/file-roles";
+import type { ScopedDb } from "@/lib/tenant-db";
 
 // Update is partial — any of these fields can be supplied. The schema
 // keeps the route from blindly trusting arbitrary keys.
@@ -88,7 +91,7 @@ export const GET = withTenant({ params: ParamsSchema }, async ({ db, tenantUser,
       db
         .from("part_files")
         .select(
-          "*, file:files!part_files_fileId_fkey(id, name, partNumber, revision, lifecycleState, fileType)"
+          "*, file:files!part_files_fileId_fkey(id, name, partNumber, revision, lifecycleState, fileType, currentVersion, releasedVersion, deletedAt)"
         )
         .eq("partId", partId)
         .order("id")
@@ -184,17 +187,104 @@ export const GET = withTenant({ params: ParamsSchema }, async ({ db, tenantUser,
       return bT.localeCompare(aT);
     });
 
+  const files = await linkedDocuments(db, partFiles);
+
   // Resolve the storage key into a short-lived signed URL so the frontend
   // can read `thumbnailUrl` directly. Shared with BOMs and vendors — see
   // lib/thumbnails.ts.
   return {
     ...(await attachThumbnailUrl(db.storage, part as { thumbnailKey?: string | null })),
     vendors: vendors || [],
-    files: (partFiles || []).map((pf) => ({ ...pf, file: pf.file as unknown })),
+    files,
     whereUsed,
     ecoHistory,
   };
 });
+
+type LinkedFile = {
+  id: string;
+  name: string;
+  partNumber: string | null;
+  revision: string;
+  lifecycleState: string;
+  fileType: string;
+  currentVersion: number;
+  releasedVersion?: number | null;
+  deletedAt?: string | null;
+};
+
+/**
+ * The part's documents as its sheet shows them: each with its revision, its
+ * state, and the version that is the released one.
+ *
+ * This is the path someone building the part takes. The rows used to carry a
+ * name and a role, and clicking one handed over the newest check-in, released
+ * or not. `releasedRevision` is the letter of the released version's own row;
+ * `file.revision` has already moved on once the file is reopened.
+ *
+ * Primary first, then role in the order the app lists roles, then name.
+ * A file in the trash is not one of the part's documents.
+ */
+async function linkedDocuments(db: ScopedDb, partFiles: Row[]) {
+  const rows = partFiles.filter((pf) => {
+    const file = pf.file as LinkedFile | null;
+    return file && !file.deletedAt;
+  });
+
+  const withReleased = rows
+    .map((pf) => pf.file as LinkedFile)
+    .filter((file) => releasedVersionOf(file) !== null);
+  // lint-conventions-allow: child-table-direct-query — `file_versions` has no
+  // tenantId; every id here is a file joined to a part the scoped read
+  // resolved.
+  const versions = await selectAllIn<{ fileId: string; version: number; revision: string | null }>(
+    withReleased.map((file) => file.id),
+    (chunk, from, to) =>
+      db
+        .from("file_versions")
+        .select("fileId, version, revision")
+        .in("fileId", chunk)
+        .order("fileId")
+        .order("version")
+        .range(from, to)
+  );
+  const releasedRevision = new Map<string, string | null>();
+  for (const file of withReleased) {
+    const row = versions.find((v) => v.fileId === file.id && v.version === releasedVersionOf(file));
+    releasedRevision.set(file.id, row?.revision ?? null);
+  }
+
+  const roleOrder = (role: unknown) => {
+    const index = (FILE_ROLES as readonly string[]).indexOf(String(role));
+    return index === -1 ? FILE_ROLES.length : index;
+  };
+
+  return rows
+    .map((pf) => {
+      const file = pf.file as LinkedFile;
+      return {
+        ...pf,
+        role: String(pf.role ?? "OTHER"),
+        isPrimary: pf.isPrimary === true,
+        file: {
+          id: file.id,
+          name: file.name,
+          partNumber: file.partNumber,
+          revision: file.revision,
+          lifecycleState: file.lifecycleState,
+          fileType: file.fileType,
+          currentVersion: file.currentVersion,
+          releasedVersion: releasedVersionOf(file),
+          releasedRevision: releasedRevision.get(file.id) ?? null,
+        },
+      };
+    })
+    .sort((a, b) => {
+      if (a.isPrimary !== b.isPrimary) return a.isPrimary ? -1 : 1;
+      if (a.role !== b.role) return roleOrder(a.role) - roleOrder(b.role);
+      return a.file.name.localeCompare(b.file.name);
+    });
+}
 
 export const PUT = withTenant(
   { permission: PERMISSIONS.FILE_EDIT, params: ParamsSchema, body: UpdatePartSchema },

@@ -65,6 +65,22 @@ export function pickSharedFileVersion(
 }
 
 /**
+ * The version of a file a part hands over, on its sheet and in its package.
+ *
+ * The share-link rule, with one addition: an Obsolete file is never handed
+ * over. Its `releasedVersion` still names the version that was once released,
+ * and "preliminary" would be the wrong label for a withdrawn drawing, so it is
+ * left out whichever kind of reader asks.
+ */
+export function pickPartDocumentVersion(
+  file: ReleasableFile,
+  includeWip: boolean
+): SharedFileVersion | null {
+  if (isObsoleteState(file.lifecycleState)) return null;
+  return pickSharedFileVersion(file, includeWip);
+}
+
+/**
  * Where a file stands against its own released version: what the vault and
  * the part sheet say about it.
  *

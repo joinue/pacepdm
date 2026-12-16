@@ -48,7 +48,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { ApiError, fetchJson, errorMessage, uploadFile } from "@/lib/api-client";
-import type { Part, PartDetail } from "./parts-types";
+import type { Part, PartDetail, PartDocument } from "./parts-types";
 import { usePartDeepLink } from "./use-part-deep-link";
 import { PARTS_PAGE_SIZE, PARTS_SETTINGS_URL, partsListUrl } from "./initial-requests";
 import { useLoadedPages } from "./use-loaded-pages";
@@ -112,7 +112,7 @@ export function PartsView() {
   const [editingPart, setEditingPart] = useState<Part | null>(null);
   const [showAddVendor, setShowAddVendor] = useState(false);
   const [showLinkFile, setShowLinkFile] = useState(false);
-  const [previewFile, setPreviewFile] = useState<{ id: string; name: string } | null>(null);
+  const [previewFile, setPreviewFile] = useState<PartDocument | null>(null);
 
   // --- Data loading ---
 

@@ -3,7 +3,7 @@
 **Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stage Q done; Stage R in progress (R1 done)
 
 <!-- plan-metrics
-released-version-readers: 5
+released-version-readers: 8
 part-package-released-version: 0
 -->
 
@@ -293,31 +293,24 @@ checkedInAt }`. The date is the version's check-in date; a real release date
   and sign in with Playwright after waiting for `networkidle` on `/login` (a
   click before hydration submits the form natively and stays on the page).
 
-### R2. The part sheet opens the released drawing — observed
+### ~~R2. The part sheet opens the released drawing — observed~~ Done 2026-12-16
 
-**Today.** The part sheet says "Released · Revision B". Its file rows show a
-name and a raw role, with no revision or state. Clicking one opens a dialog
-titled "File preview" whose Download is the newest check-in. This is the path
-someone building the part takes, and it handed over the unapproved version.
-
-**Build.**
-
-- `GET /api/parts/[partId]` file rows carry revision, state, current version,
-  released version and its revision. Order them primary first, then role, then
-  name.
-- Each row reads "Rev B · Released", or "Rev C · WIP — released Rev B
-  available".
-- Clicking opens the **released** version when there is one. A visible switch
-  shows the in-work version, labelled as work in progress. The dialog's title
-  says which version is on screen.
-- If the part is Released and a linked file has never been released, say so on
-  the row.
-- The sheet's download icon follows R3, and tells the person when documents
-  were left out and how many.
-
-**Done when.** For `RVW-1001`, clicking the drawing from the part opens and
-downloads version 3, labelled Rev B Released, with one click to reach the
-in-work version.
+- `GET /api/parts/[partId]` file rows carry `revision`, `lifecycleState`,
+  `currentVersion`, `releasedVersion` and `releasedRevision`, ordered primary
+  first, then role, then name. A file in the trash is no longer listed.
+- Each row has a second line from `documentStanding`
+  (`parts/document-standing.ts`): "Rev B · Released", "Rev C · WIP — released
+  Rev B available", and in red "never released, though the part is" or
+  "Obsolete — do not build from this".
+- Clicking a row opens the released version when there is an older one. The
+  dialog's second line says which version is on screen ("Released · Rev B
+  (version 3)"), a two-way switch reaches "Work in progress (v4)", and Download
+  follows whichever is showing.
+- The sheet's download icon (the package) is R3's and landed with it.
+- Not done here: `GET /api/parts/[partId]` lists a linked file's name whether
+  or not the caller may see its folder. The preview and download routes do
+  check the folder, so nothing opens, but the name shows. Worth a line in
+  `functional-audit.md` if it is not already there.
 
 ### R3. Part packages serve the last released version — observed
 
