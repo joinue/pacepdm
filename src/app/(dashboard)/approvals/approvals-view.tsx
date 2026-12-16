@@ -1,7 +1,9 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Button } from "@/components/ui/button";
+import Link from "next/link";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { MentionInput } from "@/components/ui/mention-input";
 import { Card, CardContent } from "@/components/ui/card";
@@ -27,9 +29,14 @@ import {
 } from "lucide-react";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { EmptyState } from "@/components/ui/empty-state";
+import type { EcoAwaitingDecision } from "@/lib/eco-sign-off";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { useFetch } from "@/hooks/use-fetch";
-import { MY_REQUESTS_URL, PENDING_APPROVALS_URL } from "./initial-requests";
+import {
+  ECOS_AWAITING_DECISION_URL,
+  MY_REQUESTS_URL,
+  PENDING_APPROVALS_URL,
+} from "./initial-requests";
 import { toast } from "sonner";
 import { ApprovalTimeline } from "@/components/approvals/approval-timeline";
 import { useRealtimeTable } from "@/hooks/use-realtime-table";
@@ -168,8 +175,15 @@ export function ApprovalsView() {
     error: requestsError,
     refetch: fetchMyRequests,
   } = useFetch<MyRequest[]>(MY_REQUESTS_URL);
+  // ECOs decided on the ECO itself, where no workflow routes them. Without
+  // these the queue read "All caught up" with an ECO sitting in Submitted.
+  const { data: ecosData, refetch: fetchEcosAwaiting } = useFetch<EcoAwaitingDecision[]>(
+    ECOS_AWAITING_DECISION_URL
+  );
   const pending = Array.isArray(pendingData) ? pendingData : [];
   const myRequests = Array.isArray(requestsData) ? requestsData : [];
+  const ecosAwaiting = Array.isArray(ecosData) ? ecosData : [];
+  const needsReview = pending.length + ecosAwaiting.length;
 
   // Only the first load shows the skeleton. `useFetch` reports every refetch
   // as loading, and a realtime refresh must not blank the queue someone is
@@ -199,13 +213,15 @@ export function ApprovalsView() {
     markLocalWrite();
     void fetchPending();
     void fetchMyRequests();
-  }, [markLocalWrite, fetchPending, fetchMyRequests]);
+    void fetchEcosAwaiting();
+  }, [markLocalWrite, fetchPending, fetchMyRequests, fetchEcosAwaiting]);
 
   const refreshFromRemote = useCallback(() => {
     if (isEcho()) return;
     void fetchPending();
     void fetchMyRequests();
-  }, [isEcho, fetchPending, fetchMyRequests]);
+    void fetchEcosAwaiting();
+  }, [isEcho, fetchPending, fetchMyRequests, fetchEcosAwaiting]);
 
   // Subscribing to `approval_decisions` (any change) and
   // `approval_requests` (status flips when a request completes) keeps
@@ -310,9 +326,9 @@ export function ApprovalsView() {
           onClick={() => setTab("pending")}
         >
           Needs My Review
-          {pending.length > 0 && (
+          {needsReview > 0 && (
             <Badge variant="error" className="text-4xs ml-1.5 px-1.5 py-0">
-              {pending.length}
+              {needsReview}
             </Badge>
           )}
         </button>
@@ -328,7 +344,7 @@ export function ApprovalsView() {
         <ApprovalListSkeleton />
       ) : tab === "pending" ? (
         /* ---- PENDING APPROVALS ---- */
-        pending.length === 0 ? (
+        needsReview === 0 ? (
           <Card>
             <CardContent className="py-0">
               <EmptyState
@@ -340,6 +356,38 @@ export function ApprovalsView() {
           </Card>
         ) : (
           <div className="space-y-3">
+            {/* Decided on the ECO itself: this workspace has no workflow
+                assigned to ECOs, so there is no approval request to act on
+                here. The row opens the ECO, where Approve and Reject are. */}
+            {ecosAwaiting.map((eco) => (
+              <Card key={eco.id} size="sm">
+                <CardContent>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 mb-1 flex-wrap">
+                        <Badge variant="outline" className="text-xs shrink-0">
+                          ECO
+                        </Badge>
+                        <StatusBadge status={eco.status} kind="eco" />
+                      </div>
+                      <Link href={`/ecos/${eco.id}`} className="font-medium hover:underline">
+                        {eco.ecoNumber}: {eco.title}
+                      </Link>
+                      <p className="text-xs text-muted-foreground mt-1">
+                        {eco.createdBy?.fullName ? `Raised by ${eco.createdBy.fullName} · ` : ""}
+                        waiting since <FormattedDate date={eco.updatedAt} variant="date" />
+                      </p>
+                    </div>
+                    <Link
+                      href={`/ecos/${eco.id}`}
+                      className={buttonVariants({ variant: "outline", size: "sm" })}
+                    >
+                      Open to decide
+                    </Link>
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
             {pending.map((decision) => (
               <Card key={decision.id} size="sm">
                 <CardContent>

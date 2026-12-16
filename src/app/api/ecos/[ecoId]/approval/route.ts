@@ -1,11 +1,32 @@
-import { withTenant } from "@/lib/api-route";
+import { withTenant, notFound } from "@/lib/api-route";
 import { getRequestTimeline } from "@/lib/approval-engine";
+import { loadEcoSignOff } from "@/lib/eco-sign-off";
 import { z, uuid } from "@/lib/validation";
 
 const ParamsSchema = z.object({ ecoId: uuid });
 
-/** The most recent approval request for this ECO, with its decision timeline. */
+/**
+ * How this ECO is, or was, approved:
+ *
+ *   request   the most recent approval request for it, with its decision
+ *             timeline. Null when no workflow has handled it.
+ *   signOff   decisions made directly on the ECO, who can make one, and
+ *             whether a workflow governs ECO approval at all
+ *             (lib/eco-sign-off.ts).
+ *
+ * It used to return the request alone, so an ECO approved without a workflow
+ * showed "No approval request" before and after it was approved.
+ */
 export const GET = withTenant({ params: ParamsSchema }, async ({ db, params }) => {
+  const { data: eco } = await db
+    .from("ecos")
+    .select("id, createdById")
+    .eq("id", params.ecoId)
+    .is("deletedAt", null)
+    .maybeSingle();
+  if (!eco) throw notFound("ECO not found");
+  const signOff = await loadEcoSignOff(db, eco as { id: string; createdById: string | null });
+
   const { data: requests } = await db
     .from("approval_requests")
     .select(
@@ -26,10 +47,10 @@ export const GET = withTenant({ params: ParamsSchema }, async ({ db, params }) =
     .order("createdAt", { ascending: false })
     .limit(1);
 
-  if (!requests || requests.length === 0) return null;
+  if (!requests || requests.length === 0) return { request: null, signOff };
 
   const request = requests[0];
   const timeline = await getRequestTimeline(request.id);
 
-  return { ...request, timeline };
+  return { request: { ...request, timeline }, signOff };
 });

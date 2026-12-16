@@ -512,52 +512,43 @@ Draft. (The test ECO was deleted.)
    `src/lib/status-flows.test.ts` reads the function's SQL from the newest
    migration that defines it, which is now 079.
 
-### C2. ECO approval leaves a record, and reaches an approver — observed
+### ~~C2. ECO approval leaves a record, and reaches an approver — observed~~ Done 2026-12-16
 
-**Today.** A new workspace is seeded with one approval workflow, assigned only
-to the file transition "Approve & Release" (`src/app/api/tenants/route.ts`,
-near 341–351). No workflow is assigned to ECOs, so an ECO moves by status
-buttons. In the review one person clicked Submit for Review, Begin Review,
-Approve and Mark Implemented. The Approvals page stayed "All caught up", and
-the ECO's Approval tab said "No approval request — Submit the ECO to start an
-approval workflow (if one is configured)." before and after approval.
-Approvers are notified when an ECO is created, not when it is submitted (read
-in code).
+Checked on the review workspace: ECO-0011, approved before this change, now
+reads "Approved by Indy Bones on 12/16/2026" on its Approval tab, with "The
+approver is also the person who raised this ECO." It is Implemented, so the
+record outlives the approval. The five ECOs the E2E suite left in Submitted
+appear under "Needs My Review" and in the sidebar badge.
 
-**Constraint.** `self-approval.md` stands. The aim is a truthful record and an
-approver who knows something is waiting. Do not block self-approval.
+1. **The record is the audit log, so there is no migration.** The plan
+   expected one. Every direct decision already wrote an `eco.status_change`
+   row with who and when; it now carries the comment too, and
+   `src/lib/eco-sign-off.ts` reads those rows back. That is why ECOs decided
+   before this change show their approver without any data being rewritten.
+   The cost: `logAudit` logs a failed write and does not fail the request, so
+   an approval whose audit row did not land would show no approver. If the
+   owner wants the record written in the same statement as the status, add
+   `decidedById`, `decidedAt` and `decisionComment` to `ecos` and have
+   `loadEcoSignOff` prefer them.
+   Approve and Reject open a dialog: comment optional to approve, required to
+   reject (the route refuses a rejection with no reason).
+2. Submitting with no workflow notifies everyone holding `eco.approve` except
+   the submitter, linking to the ECO. `GET /api/ecos/awaiting-decision` lists
+   those ECOs for the Approvals page, `/api/approvals/count` counts them (a
+   head count), and someone who cannot approve sees who can on the ECO. The
+   notification approvers get when an ECO is _created_ was left as it is.
+3. New workspaces are seeded with "Standard ECO Approval": one step, any one
+   member of Approvers, signature "Approved", on the ECO Submitted trigger.
+4. Owner decision D1, built as recommended: no backfill. With no workflow the
+   Approval tab says so, names who can approve, and gives an admin the link to
+   Admin → Workflows.
+5. Approve is not offered on the ECO while a workflow governs approval.
+   `GET /api/ecos/[ecoId]/approval` now answers `{ request, signOff }`; it used
+   to answer the request or null.
 
-**Build.**
-
-1. **Record the decision on the direct path.** Approve and Reject open a
-   dialog: comment optional to approve, required to reject. Store who, when and
-   the comment. Prefer the shape approval decisions already have, so the
-   Approval tab has one renderer; this needs a migration either way. The tab
-   then reads "Approved by {name} on {date}" with the comment, and says so when
-   the approver is also the author. For ECOs approved before this change, show
-   what the `eco.status_change` audit rows say; do not rewrite data.
-2. **Tell approvers.** When an ECO enters Submitted on the direct path, notify
-   everyone holding `eco.approve` except the person acting, with a link to the
-   ECO. Show those ECOs under "Needs My Review" on the Approvals page. On the
-   ECO itself, a person who cannot approve sees who can.
-3. **New workspaces route ECOs through Approvals.** Seed a second workflow,
-   "Standard ECO Approval": one step, any one member of Approvers, signature
-   label "Approved", assigned to the ECO Submitted trigger. Do not reuse
-   "Standard Release Approval": its label makes the sign-off read
-   `Sign off as "Released"`.
-4. **Existing workspaces.** **Owner decision D1:** no backfill. Instead the
-   Approval tab tells admins "No approval workflow is assigned to ECOs, so
-   anyone with Approve ECOs can approve in one click", with a link to Admin →
-   Workflows.
-5. Hide Approve on the ECO page when a workflow governs approval. Today it
-   shows and answers with a 409 (`functional-audit.md`, CHG-1, "Not done").
-
-**Done when.** An ECO approved on the direct path shows who approved it, when
-and their comment, and still shows it after the ECO is closed. An approver
-other than the author is notified and finds the ECO from Approvals. A
-workspace created after this change needs no setup for ECOs to go through
-Approvals. Tests cover the recording, the notification and the seed;
-`e2e/eco-release.spec.ts` still passes.
+Tests cover the recording, the notification, the seed, the count and both
+pages. `e2e/eco-release.spec.ts` was not run (see C1).
+`../decisions/self-approval.md` has the durable part.
 
 ### C3. Reopening or obsoleting a released file asks why and tells people — observed
 

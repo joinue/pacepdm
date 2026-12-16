@@ -11,7 +11,13 @@ export const PENDING_APPROVALS_URL = "/api/approvals";
 /** Requests the signed-in user raised. */
 export const MY_REQUESTS_URL = "/api/approvals/requests";
 
+/**
+ * ECOs waiting for a decision the signed-in user makes on the ECO itself: a
+ * workspace with no ECO approval workflow has no approval request for them.
+ */
+export const ECOS_AWAITING_DECISION_URL = "/api/ecos/awaiting-decision";
+
 /** What the view fetches the moment it mounts: both tabs' lists. */
 export function initialApprovalsRequests(): string[] {
-  return [PENDING_APPROVALS_URL, MY_REQUESTS_URL];
+  return [PENDING_APPROVALS_URL, MY_REQUESTS_URL, ECOS_AWAITING_DECISION_URL];
 }

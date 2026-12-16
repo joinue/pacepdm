@@ -82,6 +82,7 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/notifications", () => ({
   notify: vi.fn().mockResolvedValue(undefined),
+  notifyPermissionHolders: vi.fn().mockResolvedValue(undefined),
   sideEffect: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/eco-release-check", async () => {
@@ -109,7 +110,7 @@ import {
   startWorkflow,
 } from "@/lib/approval-engine";
 import { logAudit } from "@/lib/audit";
-import { notify } from "@/lib/notifications";
+import { notify, notifyPermissionHolders } from "@/lib/notifications";
 import { checkEcoRelease, fillPartRevisions } from "@/lib/eco-release-check";
 import { fromDateInputValue } from "@/app/(dashboard)/ecos/effectivity";
 
@@ -436,7 +437,7 @@ describe("rejecting an approved ECO", () => {
     mockTenantUser.current = manager;
     tableResults.ecos = { data: approvedEco, error: null };
 
-    const res = await PUT(req({ status: "REJECTED" }), { params });
+    const res = await PUT(req({ status: "REJECTED", comment: "Wrong hole size" }), { params });
 
     expect(res.status).toBe(200);
     expect(updateCalls).toContainEqual(
@@ -464,7 +465,7 @@ describe("rejecting an approved ECO", () => {
     try {
       mockTenantUser.current = manager;
       tableResults.ecos = { data: approvedEco, error: null };
-      const res = await PUT(req({ status: "REJECTED" }), { params });
+      const res = await PUT(req({ status: "REJECTED", comment: "Wrong hole size" }), { params });
       expect(res.status).toBe(200);
     } finally {
       vi.mocked(findEcoApprovalWorkflow).mockResolvedValue(null);
@@ -496,7 +497,7 @@ describe("direct approval while a workflow governs ECO approvals", () => {
 
   it("still allows a direct rejection, which releases nothing", async () => {
     mockTenantUser.current = manager;
-    const res = await PUT(req({ status: "REJECTED" }), { params });
+    const res = await PUT(req({ status: "REJECTED", comment: "Wrong hole size" }), { params });
     expect(res.status).toBe(200);
   });
 
@@ -673,5 +674,123 @@ describe("typed effectivity", () => {
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatch(/only edit fields when ECO is in DRAFT/);
     expect(updateCalls).toHaveLength(0);
+  });
+});
+
+/**
+ * A workspace with no workflow on ECOs decides them here, with status buttons.
+ * That path recorded nothing a person could read: the Approval tab said "No
+ * approval request" before and after, and the approvers were told when an ECO
+ * was created, not when it was ready to decide.
+ *
+ * The record is the audit row (lib/eco-sign-off.ts): who, when, and the
+ * comment. Self-approval stays allowed (docs/decisions/self-approval.md).
+ */
+describe("deciding an ECO directly leaves a record", () => {
+  const decisionAudit = () =>
+    vi
+      .mocked(logAudit)
+      .mock.calls.map(([row]) => row)
+      .find((row) => row.action === "eco.status_change")!;
+
+  it("records the approver's comment on the audit row", async () => {
+    mockTenantUser.current = manager;
+
+    const res = await PUT(req({ status: "APPROVED", comment: "Checked against the stack-up" }), {
+      params,
+    });
+
+    expect(res.status).toBe(200);
+    expect(decisionAudit()).toMatchObject({
+      userId: "user-2",
+      entityId: ECO_ID,
+      details: { from: "IN_REVIEW", to: "APPROVED", comment: "Checked against the stack-up" },
+    });
+  });
+
+  it("lets an approval go without a comment", async () => {
+    mockTenantUser.current = manager;
+    const res = await PUT(req({ status: "APPROVED" }), { params });
+    expect(res.status).toBe(200);
+    expect(decisionAudit().details).not.toHaveProperty("comment");
+  });
+
+  it("refuses a rejection with no reason, and changes nothing", async () => {
+    mockTenantUser.current = manager;
+
+    const res = await PUT(req({ status: "REJECTED", comment: "   " }), { params });
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/Say why the ECO is rejected/);
+    expect(updateCalls.filter((c) => c.table === "ecos")).toHaveLength(0);
+    expect(logAudit).not.toHaveBeenCalled();
+  });
+
+  it("records why it was rejected", async () => {
+    mockTenantUser.current = manager;
+    await PUT(req({ status: "REJECTED", comment: "Tolerance missing on the bore" }), { params });
+    expect(decisionAudit().details).toMatchObject({
+      to: "REJECTED",
+      comment: "Tolerance missing on the bore",
+    });
+  });
+
+  /** Recorded, not refused: the author may approve their own ECO by default. */
+  it("lets the author approve their own ECO, and the row names them", async () => {
+    mockTenantUser.current = { ...manager, id: "user-1" };
+    const res = await PUT(req({ status: "APPROVED" }), { params });
+    expect(res.status).toBe(200);
+    expect(decisionAudit().userId).toBe("user-1");
+  });
+
+  it("does not put a comment on a status change that decides nothing", async () => {
+    mockTenantUser.current = engineer;
+    tableResults.ecos = { data: { ...inReviewEco, status: "DRAFT" }, error: null };
+    await PUT(req({ status: "SUBMITTED", comment: "please look" }), { params });
+    expect(decisionAudit().details).not.toHaveProperty("comment");
+  });
+});
+
+describe("submitting an ECO tells the people who can decide it", () => {
+  const draft = { ...inReviewEco, status: "DRAFT" };
+
+  it("notifies everyone holding Approve ECOs, with a link to the ECO, and not the submitter", async () => {
+    mockTenantUser.current = engineer;
+    tableResults.ecos = { data: draft, error: null };
+
+    const res = await PUT(req({ status: "SUBMITTED" }), { params });
+
+    expect(res.status).toBe(200);
+    expect(notifyPermissionHolders).toHaveBeenCalledWith({
+      tenantId: "tenant-1",
+      permission: "eco.approve",
+      title: "ECO ECO-001 is waiting for approval",
+      message: "Alice submitted ECO-001: Bracket change",
+      type: "approval",
+      link: `/ecos/${ECO_ID}`,
+      refId: ECO_ID,
+      actorId: "user-1",
+    });
+  });
+
+  it("leaves it to the workflow when one routes the ECO", async () => {
+    vi.mocked(findWorkflowForTrigger).mockResolvedValueOnce({
+      id: "wf-1",
+      name: "ECO Board",
+    } as never);
+    mockTenantUser.current = engineer;
+    tableResults.ecos = { data: draft, error: null };
+
+    await PUT(req({ status: "SUBMITTED" }), { params });
+
+    expect(startWorkflow).toHaveBeenCalled();
+    expect(notifyPermissionHolders).not.toHaveBeenCalled();
+  });
+
+  it("says nothing more when the ECO only moves on to review", async () => {
+    mockTenantUser.current = engineer;
+    tableResults.ecos = { data: { ...inReviewEco, status: "SUBMITTED" }, error: null };
+    await PUT(req({ status: "IN_REVIEW" }), { params });
+    expect(notifyPermissionHolders).not.toHaveBeenCalled();
   });
 });

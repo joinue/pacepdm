@@ -1,3 +1,5 @@
+import type { EcoSignOff } from "@/lib/eco-sign-off";
+
 // Types for the ECOs page and its sub-components.
 
 export interface ECO {
@@ -19,6 +21,8 @@ export interface ECO {
   effectiveSerial: string | null;
   createdAt: string;
   updatedAt: string;
+  /** The `tenant_users` id of whoever raised it. */
+  createdById?: string | null;
   createdBy?: { fullName: string; email: string };
 }
 
@@ -79,6 +83,15 @@ export interface ApprovalData {
   timeline: ApprovalTimelineEntry[];
 }
 
+/**
+ * `GET /api/ecos/[ecoId]/approval`: the workflow request for the ECO when one
+ * has handled it, and the record of decisions made on the ECO directly.
+ */
+export interface EcoApprovalResponse {
+  request: ApprovalData | null;
+  signOff: EcoSignOff;
+}
+
 export interface ApprovalDecision {
   id: string;
   status: string;
@@ -126,3 +139,5 @@ export const EMPTY_NEW_ECO: NewEcoForm = {
   reason: "",
   changeType: "",
 };
+
+export type { EcoSignOff, EcoDirectDecision } from "@/lib/eco-sign-off";

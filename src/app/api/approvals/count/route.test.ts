@@ -71,6 +71,11 @@ vi.mock("@/lib/auth", () => ({
   getApiTenantUser: () => Promise.resolve(mockTenantUser.current),
 }));
 
+// No ECO approval workflow unless a test says so: ECOs are then decided
+// directly, and the ones waiting are part of the count.
+const engine = vi.hoisted(() => ({ findEcoApprovalWorkflow: vi.fn() }));
+vi.mock("@/lib/approval-engine", () => engine);
+
 import { GET } from "./route";
 
 const reviewer = {
@@ -91,6 +96,7 @@ beforeEach(() => {
   filterCalls.length = 0;
   for (const k of Object.keys(tableResults)) delete tableResults[k];
   mockTenantUser.current = reviewer;
+  engine.findEcoApprovalWorkflow.mockResolvedValue(null);
 });
 
 describe("GET /api/approvals/count", () => {
@@ -174,5 +180,50 @@ describe("GET /api/approvals/count", () => {
     const res = await GET(makeRequest(), ctx);
 
     expect(res.status).toBe(500);
+  });
+});
+
+/**
+ * A workspace with no workflow on ECOs has no approval request for them, so
+ * the badge said nothing was waiting while an ECO sat in Submitted.
+ */
+describe("GET /api/approvals/count — ECOs decided directly", () => {
+  const approver = { ...reviewer, role: { permissions: ["eco.approve"] } };
+
+  it("adds the ECOs waiting on someone who can approve them", async () => {
+    mockTenantUser.current = approver;
+    tableResults["approval_group_members"] = { data: [{ groupId: "g1" }], error: null };
+    tableResults["approval_decisions"] = { count: 1, error: null };
+    tableResults["ecos"] = { count: 2, error: null };
+
+    const res = await GET(makeRequest(), ctx);
+
+    await expect(res.json()).resolves.toEqual({ count: 3 });
+    // Still a count: a head-only read of ECOs, never the rows.
+    const ecoSelect = selectCalls.find((c) => c.table === "ecos");
+    expect(ecoSelect?.options).toEqual({ count: "exact", head: true });
+  });
+
+  it("counts them for an approver who is in no approval group", async () => {
+    mockTenantUser.current = approver;
+    tableResults["approval_group_members"] = { data: [], error: null };
+    tableResults["ecos"] = { count: 2, error: null };
+    await expect((await GET(makeRequest(), ctx)).json()).resolves.toEqual({ count: 2 });
+  });
+
+  it("does not read ECOs for someone who cannot approve them", async () => {
+    tableResults["approval_group_members"] = { data: [], error: null };
+    tableResults["ecos"] = { count: 2, error: null };
+    await expect((await GET(makeRequest(), ctx)).json()).resolves.toEqual({ count: 0 });
+    expect(selectCalls.some((c) => c.table === "ecos")).toBe(false);
+  });
+
+  it("does not count them twice when a workflow routes ECOs through approval requests", async () => {
+    mockTenantUser.current = approver;
+    engine.findEcoApprovalWorkflow.mockResolvedValue({ id: "wf-1", name: "Standard ECO Approval" });
+    tableResults["approval_group_members"] = { data: [{ groupId: "g1" }], error: null };
+    tableResults["approval_decisions"] = { count: 1, error: null };
+    tableResults["ecos"] = { count: 2, error: null };
+    await expect((await GET(makeRequest(), ctx)).json()).resolves.toEqual({ count: 1 });
   });
 });

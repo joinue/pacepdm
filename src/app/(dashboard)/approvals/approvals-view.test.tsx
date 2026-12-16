@@ -164,3 +164,45 @@ describe("ApprovalsView — first load", () => {
     expect(fetched).toEqual(initialApprovalsRequests().sort());
   });
 });
+
+/**
+ * An ECO in a workspace with no ECO workflow has no approval request, so this
+ * page said "All caught up" while it sat in Submitted. It is listed, and the
+ * row opens the ECO, where Approve and Reject are.
+ */
+describe("ApprovalsView — ECOs decided on the ECO itself", () => {
+  const eco = {
+    id: "eco-1",
+    ecoNumber: "ECO-0011",
+    title: "Bracket hole 6.5 -> 7.0 mm",
+    status: "SUBMITTED",
+    priority: "MEDIUM",
+    updatedAt: "2026-12-16T16:33:12.000Z",
+    createdBy: { fullName: "Carol" },
+  };
+
+  it("lists one under Needs My Review, linked to the ECO, and counts it", async () => {
+    fetchJson.mockImplementation((url: string) =>
+      Promise.resolve(url === "/api/ecos/awaiting-decision" ? [eco] : [])
+    );
+    render(<ApprovalsView />);
+
+    const link = await screen.findByRole("link", { name: "ECO-0011: Bracket hole 6.5 -> 7.0 mm" });
+    expect(link).toHaveAttribute("href", "/ecos/eco-1");
+    expect(screen.getByRole("link", { name: "Open to decide" })).toHaveAttribute(
+      "href",
+      "/ecos/eco-1"
+    );
+    expect(screen.getByText(/Raised by Carol/)).toBeInTheDocument();
+    expect(screen.queryByText("All caught up")).not.toBeInTheDocument();
+    expect(
+      within(screen.getByRole("button", { name: /Needs My Review/ })).getByText("1")
+    ).toBeInTheDocument();
+  });
+
+  it("still says all caught up when nothing of either kind is waiting", async () => {
+    fetchJson.mockResolvedValue([]);
+    render(<ApprovalsView />);
+    expect(await screen.findByText("All caught up")).toBeInTheDocument();
+  });
+});

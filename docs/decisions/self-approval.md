@@ -20,12 +20,40 @@ lives in its own file rather than inside the approval engine:
 1. **The approval engine** (`processDecision`, `rejectForRework`), when a
    workflow is assigned to the trigger.
 2. **A direct status update** on `PUT /api/ecos/[ecoId]`, which is what runs
-   when no workflow is assigned — and no tenant is seeded with an ECO workflow,
-   so in practice this is the path almost every ECO takes.
+   when no workflow is assigned. A workspace created since 2026-12-16 is
+   seeded with "Standard ECO Approval" on the ECO trigger; one created before
+   that has no ECO workflow unless an admin assigned one, so for those this is
+   still the path every ECO takes.
 
 Gating only the engine would leave the setting looking enforced while doing
 nothing on the path everyone uses. That is finding 2 of the functional audit
 exactly. **A third decision path means a third call to `blocksSelfApproval`.**
+
+## Permitted is not the same as unrecorded
+
+Allowing an author to approve their own ECO only works if the record says
+that is what happened. On the direct path it did not: Approve was one click,
+the ECO's Approval tab read "No approval request" before and after, and one
+person could take an ECO from Draft to Implemented with nothing to show who
+approved it.
+
+- **The decision is recorded, with a comment.** Approve and Reject on the ECO
+  open a dialog: a comment is optional to approve and required to reject. The
+  record is the `eco.status_change` audit row (who, when, the comment), read
+  back by [`src/lib/eco-sign-off.ts`](../../src/lib/eco-sign-off.ts). A second
+  table would be a second place for it to be wrong; the audit log is
+  append-only and already held who and when for every ECO ever decided, so
+  older ECOs show their approver too.
+- **The Approval tab says "Approved by {name} on {date}",** and says so when
+  the approver is also the person who raised the ECO. The dialog tells the
+  author the same before they confirm. Recorded, never refused, unless the
+  tenant has turned `blockSelfApproval` on.
+- **Approvers are told when there is something to decide.** Submitting an ECO
+  with no workflow notifies everyone holding `eco.approve` except the
+  submitter, and the ECO is listed under "Needs My Review" on the Approvals
+  page and counted in its badge. A person who cannot approve sees who can.
+- **Approve is not offered where a workflow governs.** The route has always
+  answered it with a 409 there.
 
 ## Why permitted by default
 

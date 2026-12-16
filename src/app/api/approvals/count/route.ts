@@ -1,4 +1,5 @@
 import { withTenant } from "@/lib/api-route";
+import { countEcosAwaitingDirectDecision } from "@/lib/eco-sign-off";
 
 /**
  * How many approvals are waiting on the current user.
@@ -18,8 +19,15 @@ import { withTenant } from "@/lib/api-route";
  *
  * Scoping runs through group membership rather than a tenantId column — see
  * `/api/approvals` for why that is sufficient.
+ *
+ * It also counts ECOs waiting for a decision the caller makes directly on the
+ * ECO, in a workspace with no ECO workflow (lib/eco-sign-off.ts). Those have
+ * no approval request, so the badge said nothing was waiting while an ECO sat
+ * in Submitted. Still a count, never the rows.
  */
-export const GET = withTenant({}, async ({ db, tenantUser }) => {
+export const GET = withTenant({}, async ({ db, tenantUser, permissions }) => {
+  const ecosAwaiting = await countEcosAwaitingDirectDecision(db, permissions);
+
   // lint-conventions-allow: child-table-direct-query — filtered by the caller's
   // own tenant_users.id, which the wrapper resolved from the session.
   const { data: memberships } = await db
@@ -28,7 +36,7 @@ export const GET = withTenant({}, async ({ db, tenantUser }) => {
     .eq("userId", tenantUser.id);
 
   const groupIds = (memberships || []).map((m: { groupId: string }) => m.groupId);
-  if (groupIds.length === 0) return { count: 0 };
+  if (groupIds.length === 0) return { count: ecosAwaiting };
 
   // lint-conventions-allow: child-table-direct-query — `groupIds` comes from the
   // membership query above, never from the request, so it cannot name a group
@@ -45,5 +53,5 @@ export const GET = withTenant({}, async ({ db, tenantUser }) => {
 
   if (error) throw new Error(error.message);
 
-  return { count: count ?? 0 };
+  return { count: (count ?? 0) + ecosAwaiting };
 });

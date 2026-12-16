@@ -350,6 +350,52 @@ export async function POST(request: NextRequest) {
         })
       );
 
+      // ECOs go through Approvals from the first day. Without a workflow on
+      // the ECO trigger an ECO is decided by status buttons: one person could
+      // click it from Draft to Implemented, and nothing recorded an approval.
+      // A workflow of its own, not the release one: that one's signature label
+      // would make an ECO sign-off read `Sign off as "Released"`.
+      const ecoWorkflowId = uuid();
+      await setupStep(
+        "the default ECO approval workflow",
+        db.from("approval_workflows").insert({
+          id: ecoWorkflowId,
+          tenantId,
+          name: "Standard ECO Approval",
+          description:
+            "Default single-step ECO approval: any one member of Approvers. Edit in Admin → Workflows.",
+          isActive: true,
+          createdAt: now,
+          updatedAt: now,
+        })
+      );
+
+      await setupStep(
+        "the ECO workflow's approval step",
+        db.from("approval_workflow_steps").insert({
+          id: uuid(),
+          workflowId: ecoWorkflowId,
+          groupId: approversGroupId,
+          stepOrder: 1,
+          approvalMode: "ANY",
+          signatureLabel: "Approved",
+          deadlineHours: null,
+          createdAt: now,
+        })
+      );
+
+      await setupStep(
+        "the ECO workflow's assignment",
+        db.from("approval_workflow_assignments").insert({
+          id: uuid(),
+          tenantId,
+          workflowId: ecoWorkflowId,
+          transitionId: null,
+          ecoTrigger: "SUBMITTED",
+          createdAt: now,
+        })
+      );
+
       // 6. Create default metadata fields
       for (const field of DEFAULT_METADATA_FIELDS) {
         await setupStep(

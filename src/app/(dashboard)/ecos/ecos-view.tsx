@@ -27,7 +27,9 @@ import { useTenantUser } from "@/components/providers/tenant-provider";
 import { useNotifications } from "@/components/providers/notification-provider";
 import { PERMISSIONS } from "@/lib/permissions";
 
-import type { ECO, ECOItem, ApprovalData } from "./types";
+import type { ECO, ECOItem, ApprovalData, EcoApprovalResponse, EcoSignOff } from "./types";
+import { ecoAwaitsApproval } from "@/lib/status-flows";
+import { EcoDecisionDialog } from "./components/eco-decision-dialog";
 import { VALID_TRANSITIONS, DELETABLE_STATUSES, approvalStatusConfig } from "./constants";
 import { ECO_STATUS_LABELS } from "@/lib/status-flows";
 import { RecordHistory } from "@/components/history/record-history";
@@ -57,6 +59,13 @@ import { EcoDetailSkeleton } from "./components/eco-skeletons";
  * createdBy — see `/api/ecos` GET), so mutations only need to refresh
  * the list and the detail panel updates automatically.
  */
+/** "Ana Ruiz", "Ana Ruiz or Ben Okafor", "Ana Ruiz, Ben Okafor or 3 others". */
+function listNames(names: string[]): string {
+  if (names.length <= 2) return names.join(" or ");
+  if (names.length === 3) return `${names[0]}, ${names[1]} or ${names[2]}`;
+  return `${names[0]}, ${names[1]} or ${names.length - 2} others`;
+}
+
 export function EcosView() {
   // The layout keeps this mounted across `/ecos` ↔ `/ecos/<id>`; the
   // selection is whatever the address bar says.
@@ -82,7 +91,12 @@ export function EcosView() {
   // the tabs show their placeholder only until it does, not on every refetch.
   const [itemsOf, setItemsOf] = useState<string | null>(null);
   const [approval, setApproval] = useState<ApprovalData | null>(null);
+  // Decisions made on the ECO directly, who can make one, and whether a
+  // workflow governs ECO approval. Arrives with `approval`.
+  const [signOff, setSignOff] = useState<EcoSignOff | null>(null);
   const [approvalOf, setApprovalOf] = useState<string | null>(null);
+  // Approve or Reject, waiting on the comment dialog.
+  const [pendingDecision, setPendingDecision] = useState<"APPROVED" | "REJECTED" | null>(null);
   // The ECO the latest detail requests were for. A slower answer for an ECO
   // the person has already left is dropped rather than shown against this one.
   const wantedRef = useRef<string | null>(null);
@@ -141,15 +155,16 @@ export function EcosView() {
   }, []);
 
   const loadApproval = useCallback(async (ecoId: string) => {
-    let data: ApprovalData | null;
+    let data: EcoApprovalResponse | null;
     try {
-      data = await fetchJson<ApprovalData | null>(`/api/ecos/${ecoId}/approval`);
+      data = await fetchJson<EcoApprovalResponse>(`/api/ecos/${ecoId}/approval`);
     } catch {
-      // Approval may legitimately not exist (404) — show the empty state
+      // The ECO may have gone (404): the tab shows its empty state.
       data = null;
     }
     if (wantedRef.current !== ecoId) return;
-    setApproval(data);
+    setApproval(data?.request ?? null);
+    setSignOff(data?.signOff ?? null);
     setApprovalOf(ecoId);
   }, []);
 
@@ -183,6 +198,8 @@ export function EcosView() {
     if (!selectedEcoId) {
       setItems([]);
       setApproval(null);
+      setSignOff(null);
+      setSignOff(null);
       setReleaseIdForSelected(null);
       return;
     }
@@ -197,6 +214,7 @@ export function EcosView() {
     // the item count, BOM impact and approval badge would show its numbers.
     setItems([]);
     setApproval(null);
+    setSignOff(null);
     setReleaseIdForSelected(null);
     void loadItems(selectedEcoId);
     void loadApproval(selectedEcoId);
@@ -296,9 +314,21 @@ export function EcosView() {
   // this an Engineer sees "Approve", clicks it, and gets a 403 for a
   // control they were shown.
   const canApprove = can(PERMISSIONS.ECO_APPROVE);
+  // With a workflow assigned to ECOs, approving is the workflow's job: the
+  // route answers a direct Approve with a 409, so the button is not offered.
+  // (A direct Reject stays: it releases nothing and is how such an ECO gets
+  // back to draft.)
+  const workflowGoverns = !!signOff?.workflow;
   const transitions = (selectedEco ? VALID_TRANSITIONS[selectedEco.status] || [] : []).filter(
-    (t) => canApprove || (t.status !== "APPROVED" && t.status !== "REJECTED")
+    (t) =>
+      (canApprove || (t.status !== "APPROVED" && t.status !== "REJECTED")) &&
+      !(t.status === "APPROVED" && workflowGoverns)
   );
+  // Someone who cannot decide it is told who can, instead of seeing nothing.
+  const waitingOn =
+    selectedEco && ecoAwaitsApproval(selectedEco.status) && !canApprove && !workflowGoverns
+      ? (signOff?.approvers ?? []).filter((a) => a.id !== user.id)
+      : null;
   const canDelete = selectedEco && DELETABLE_STATUSES.includes(selectedEco.status);
 
   // ─── ECO-level mutations ─────────────────────────────────────────────
@@ -326,10 +356,15 @@ export function EcosView() {
       setPendingEmptyTransition(newStatus);
       return;
     }
+    // A decision asks for a comment first: it is what the record will show.
+    if (newStatus === "APPROVED" || newStatus === "REJECTED") {
+      setPendingDecision(newStatus);
+      return;
+    }
     void performTransition(newStatus);
   }
 
-  async function performTransition(newStatus: string) {
+  async function performTransition(newStatus: string, comment?: string) {
     if (!selectedEco) return;
     setTransitioning(true);
     try {
@@ -364,7 +399,7 @@ export function EcosView() {
         `/api/ecos/${selectedEco.id}`,
         {
           method: "PUT",
-          body: { status: newStatus },
+          body: { status: newStatus, ...(comment ? { comment } : {}) },
         }
       );
       if (updated.pendingApproval) {
@@ -533,6 +568,14 @@ export function EcosView() {
             </div>
           )}
 
+          {waitingOn && (
+            <p className="mb-5 rounded-lg bg-fill p-2.5 text-xs text-muted-foreground">
+              {waitingOn.length === 0
+                ? "Waiting for approval. Nobody else in this workspace can approve ECOs yet: an admin can give a role the Approve ECOs permission."
+                : `Waiting for approval. ${listNames(waitingOn.map((a) => a.name))} can approve it.`}
+            </p>
+          )}
+
           {blocked?.ecoId === selectedEco.id && (
             <EcoBlockersPanel
               ecoNumber={selectedEco.ecoNumber}
@@ -593,7 +636,13 @@ export function EcosView() {
             </TabsContent>
 
             <TabsContent value="approval" className="mt-4">
-              <EcoApprovalTab approval={approval} loading={approvalOf !== selectedEco.id} />
+              <EcoApprovalTab
+                approval={approval}
+                signOff={signOff}
+                ecoStatus={selectedEco.status}
+                canManageWorkflows={can(PERMISSIONS.ADMIN_SETTINGS)}
+                loading={approvalOf !== selectedEco.id}
+              />
             </TabsContent>
 
             {/* Who submitted it, who approved it, who implemented it and what
@@ -652,6 +701,22 @@ export function EcosView() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      {selectedEco && pendingDecision && (
+        <EcoDecisionDialog
+          key={`${selectedEco.id}:${pendingDecision}`}
+          ecoNumber={selectedEco.ecoNumber}
+          decision={pendingDecision}
+          isAuthor={selectedEco.createdById === user.id}
+          submitting={transitioning}
+          onCancel={() => setPendingDecision(null)}
+          onConfirm={(comment) => {
+            const decision = pendingDecision;
+            setPendingDecision(null);
+            void performTransition(decision, comment);
+          }}
+        />
+      )}
 
       <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <AlertDialogContent>

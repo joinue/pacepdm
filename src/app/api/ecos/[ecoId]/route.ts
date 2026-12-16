@@ -8,7 +8,7 @@ import {
 } from "@/lib/api-route";
 import { PERMISSIONS, hasPermission } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
-import { notify, sideEffect } from "@/lib/notifications";
+import { notify, notifyPermissionHolders, sideEffect } from "@/lib/notifications";
 import {
   startWorkflow,
   findWorkflowForTrigger,
@@ -25,6 +25,13 @@ import { checkEcoRelease, describeBlockers, fillPartRevisions } from "@/lib/eco-
 const UpdateEcoSchema = z
   .object({
     status: z.string().optional(),
+    /**
+     * With a status change that decides the ECO (Approved, Rejected): what
+     * the person deciding wants on the record. Optional to approve, required
+     * to reject. It is written to the audit row, which is the record of a
+     * decision made without a workflow (lib/eco-sign-off.ts).
+     */
+    comment: optionalString,
     title: z.string().trim().min(1).optional(),
     description: optionalString,
     priority: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]).optional(),
@@ -355,7 +362,15 @@ export const PUT = withTenant(
       // It is also the last moment an item can change, so a part item with no
       // "To revision" gets the one it will become written onto it here, where
       // the approvers can see it. Implement used to invent it (AUD-003 CHG-3).
+      // A rejection says why. The author has to act on it, and "Rejected" on
+      // its own sends them to find the person who pressed it.
+      const comment = body.comment?.trim() || null;
+      if (status === "REJECTED" && !comment) {
+        throw badRequest("Say why the ECO is rejected, so its author knows what to change.");
+      }
+
       const auditDetails: Record<string, unknown> = { ecoNumber: eco.ecoNumber, from: eco.status };
+      if (DECISION_STATUSES.has(status) && comment) auditDetails.comment = comment;
       if (status === "SUBMITTED") {
         const { blockers, revisionsToFill } = await checkEcoRelease(
           tenantUser.tenantId,
@@ -476,6 +491,26 @@ export const PUT = withTenant(
       });
 
       await notifyCreator(status);
+
+      // Submitted with no workflow to route it: the people who can decide it
+      // are told now. They used to hear about an ECO when it was created, and
+      // nothing when it was ready, and the Approvals page stayed "All caught
+      // up". notify() drops the person who submitted it.
+      if (status === "SUBMITTED") {
+        await sideEffect(
+          notifyPermissionHolders({
+            tenantId: tenantUser.tenantId,
+            permission: PERMISSIONS.ECO_APPROVE,
+            title: `ECO ${eco.ecoNumber} is waiting for approval`,
+            message: `${tenantUser.fullName ?? "Someone"} submitted ${eco.ecoNumber}: ${eco.title}`,
+            type: "approval",
+            link: `/ecos/${eco.id}`,
+            refId: eco.id,
+            actorId: tenantUser.id,
+          }),
+          `notify approvers that ECO ${eco.ecoNumber} was submitted`
+        );
+      }
 
       return updated;
     }
