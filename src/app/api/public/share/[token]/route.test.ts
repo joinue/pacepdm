@@ -248,7 +248,11 @@ describe("GET /api/public/share/[token]", () => {
     };
     const res = await GET(makeRequest(), { params });
     expect(res.status).toBe(500);
-    expect((await res.json()).error).toBe("connection reset");
+    // A public route: the database's text must never reach a stranger.
+    const body = await res.json();
+    expect(body.error).toMatch(/^Something went wrong on our side/);
+    expect(body.error).toContain(body.ref);
+    expect(body.error).not.toContain("connection reset");
     err.mockRestore();
   });
 });

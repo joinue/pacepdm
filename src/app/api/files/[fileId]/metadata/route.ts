@@ -1,5 +1,5 @@
 import { v4 as uuid } from "uuid";
-import { withTenant, ApiFailure, conflict, notFound } from "@/lib/api-route";
+import { withTenant, ApiFailure, conflict, notFound, serverError } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { z, uuid as uuidSchema, optionalString } from "@/lib/validation";
@@ -82,7 +82,7 @@ export const PUT = withTenant(
     if (category) updates.category = category;
 
     const { error: fileError } = await db.from("files").update(updates).eq("id", fileId);
-    if (fileError) throw new Error(`Could not update the file: ${fileError.message}`);
+    if (fileError) throw serverError("Could not update the file.", fileError);
 
     // Fields that could not be written. Collected rather than thrown on the
     // first one, so a single bad field does not silently abandon the rest —

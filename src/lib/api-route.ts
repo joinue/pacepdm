@@ -28,7 +28,7 @@
 
 import { serverEnv } from "@/lib/env";
 import { NextRequest, NextResponse } from "next/server";
-import { timingSafeEqual } from "node:crypto";
+import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { ZodType } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getApiTenantUser } from "@/lib/auth";
@@ -69,6 +69,74 @@ export const conflict = (message: string, details?: unknown) =>
   new ApiFailure(message, 409, details);
 export const unprocessable = (message: string, details?: unknown) =>
   new ApiFailure(message, 422, details);
+
+/**
+ * A server-side failure with a sentence a person should read: "Could not check
+ * the file's versions before purging. Nothing was deleted." The message is
+ * shown as written; `cause` (the database error, say) goes only to the log.
+ *
+ * For a failure with nothing useful to tell the person, throw the error
+ * itself: the wrapper answers with a fixed sentence and a reference.
+ */
+export function serverError(message: string, cause?: unknown): ApiFailure {
+  const failure = new ApiFailure(message, 500);
+  if (cause !== undefined) (failure as { cause?: unknown }).cause = cause;
+  return failure;
+}
+
+// ─── Database errors a person can cause ─────────────────────────────────────
+
+/**
+ * Postgres errors that a request, not a bug, can cause, as the failure a
+ * person should see. Recognised by SQLSTATE where the error still carries one
+ * (a thrown Supabase error, or one from `selectAll`), and by Postgres's own
+ * wording where a route rethrew only the message (`new Error(error.message)`).
+ *
+ * The sentences name what happened without the table, column or constraint
+ * the raw message would expose.
+ */
+const POSTGRES_FAILURES: Array<{
+  codes: string[];
+  wording: RegExp;
+  failure: () => ApiFailure;
+}> = [
+  {
+    codes: ["23505"],
+    wording: /duplicate key value violates unique constraint/i,
+    failure: () => conflict("That would duplicate something that already exists."),
+  },
+  {
+    codes: ["23503"],
+    wording: /violates foreign key constraint/i,
+    failure: () =>
+      conflict("That is linked to another record, so it was refused. Change the link first."),
+  },
+  {
+    codes: ["23502", "23514", "22P02", "22001", "22003", "22007", "22008"],
+    wording:
+      /violates (?:not-null|check) constraint|invalid input syntax|value too long|out of range|invalid input value/i,
+    failure: () => badRequest("One of the values is not valid there."),
+  },
+];
+
+export function failureFromPostgres(err: unknown): ApiFailure | null {
+  if (!err || typeof err !== "object") return null;
+  const { code, message } = err as { code?: unknown; message?: unknown };
+  for (const known of POSTGRES_FAILURES) {
+    if (typeof code === "string" && known.codes.includes(code)) return known.failure();
+    if (typeof message === "string" && known.wording.test(message)) return known.failure();
+  }
+  return null;
+}
+
+/** What a person sees for a failure that is ours: no database text, a reference. */
+export function internalErrorMessage(ref: string): string {
+  return `Something went wrong on our side. If it keeps happening, quote reference ${ref}.`;
+}
+
+function newReference(): string {
+  return randomUUID().replace(/-/g, "").slice(0, 8);
+}
 
 // ─── Shapes ─────────────────────────────────────────────────────────────────
 
@@ -203,21 +271,52 @@ function toResponse(result: HandlerResult): Response {
  */
 function handleError(err: unknown, label: string, who: LogContext = {}): Response {
   if (err instanceof ApiFailure) {
+    // A 5xx we chose to explain still gets reported, with what caused it.
+    if (err.status >= 500) {
+      const cause = (err as { cause?: unknown }).cause;
+      log.error(`[${label}] ${err.message}`, cause ?? err, { route: label, ...who });
+    }
     const payload: Record<string, unknown> = { error: err.message };
     if (err.details !== undefined) payload.details = err.details;
     return NextResponse.json(payload, { status: err.status });
   }
 
-  // Anything else is a bug. Report it with the route and the caller, and still
-  // surface the real message — a generic "Something went wrong" makes
-  // production failures unresolvable.
+  // A duplicate, a broken link or a bad value is the request's doing, not a
+  // bug: answer it as such, without the table or constraint names.
+  const expected = failureFromPostgres(err);
+  if (expected) {
+    log.warn(`[${label}] ${expected.message}`, {
+      route: label,
+      ...who,
+      detail: err instanceof Error ? err.message : String((err as { message?: unknown }).message),
+    });
+    return handleError(expected, label, who);
+  }
+
+  // Anything else is a bug. The real error goes to the log under a short
+  // reference, and the person gets a sentence and that reference. It used to
+  // return the raw message, which put Postgres's table, column and constraint
+  // names (and, on the public share routes, a missing environment variable's
+  // name) in front of anyone, signed in or not. The reference is what makes a
+  // production failure resolvable now: it finds the log line.
   //
   // This is the only place a wrapped route's bug is reported. The wrapper
   // catches everything and returns a response, so Next never sees the error
   // and `onRequestError` in src/instrumentation.ts does not fire for it.
-  log.error(`[${label}] unhandled error`, err, { route: label, ...who });
-  const message = err instanceof Error ? err.message : "Internal server error";
-  return NextResponse.json({ error: message }, { status: 500 });
+  const ref = newReference();
+  log.error(`[${label}] unhandled error`, err, { route: label, ref, ...who });
+  return NextResponse.json({ error: internalErrorMessage(ref), ref }, { status: 500 });
+}
+
+/**
+ * The wrapper's error answer, for a route not yet on `withTenant` that still
+ * has its own try/catch: `catch (err) { return errorResponse(err, "label"); }`.
+ * Same contract as a wrapped route: an ApiFailure as written, a Postgres error
+ * a request can cause as a 4xx, anything else as a sentence and a reference,
+ * with the real error in the log. Goes away with the last unwrapped route.
+ */
+export function errorResponse(err: unknown, label: string, who: LogContext = {}): Response {
+  return handleError(err, label, who);
 }
 
 function labelFor(request: NextRequest, name?: string): string {

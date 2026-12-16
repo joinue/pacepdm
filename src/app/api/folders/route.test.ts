@@ -309,7 +309,10 @@ describe("GET /api/folders", () => {
 
     const res = await list();
     expect(res.status).toBe(500);
-    expect((await res.json()).error).toBe("relation missing");
+    const body = await res.json();
+    expect(body.error).toMatch(/^Something went wrong on our side/);
+    expect(body.error).toContain(body.ref);
+    expect(body.error).not.toContain("relation");
     error.mockRestore();
   });
 });

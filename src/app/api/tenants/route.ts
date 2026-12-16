@@ -1,3 +1,4 @@
+import { errorResponse, serverError } from "@/lib/api-route";
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/db";
 import { DEFAULT_ROLES, DEFAULT_METADATA_FIELDS } from "@/lib/auth";
@@ -44,7 +45,7 @@ async function setupStep(
 ): Promise<void> {
   const { error } = await write;
   if (error) {
-    throw new Error(`Workspace setup failed while creating ${label}: ${error.message}`);
+    throw serverError(`Workspace setup failed while creating ${label}.`, error);
   }
 }
 
@@ -420,8 +421,6 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ tenantId, slug });
   } catch (err) {
-    console.error("Tenant creation error:", err);
-    const message = err instanceof Error ? err.message : "Failed to create workspace";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return errorResponse(err, "Tenant creation error");
   }
 }

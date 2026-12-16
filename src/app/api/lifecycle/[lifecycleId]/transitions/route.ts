@@ -1,3 +1,4 @@
+import { errorResponse } from "@/lib/api-route";
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/db";
 import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
@@ -65,9 +66,7 @@ export async function GET(
 
     return NextResponse.json(transitions || []);
   } catch (err) {
-    console.error("Failed to fetch transitions:", err);
-    const message = err instanceof Error ? err.message : "Failed to fetch transitions";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return errorResponse(err, "Failed to fetch transitions");
   }
 }
 
@@ -143,9 +142,7 @@ export async function POST(
 
     return NextResponse.json(transition);
   } catch (err) {
-    console.error("Failed to create transition:", err);
-    const message = err instanceof Error ? err.message : "Failed to create transition";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return errorResponse(err, "Failed to create transition");
   }
 }
 
@@ -204,8 +201,6 @@ export async function DELETE(
 
     return NextResponse.json({ success: true });
   } catch (err) {
-    console.error("Failed to delete transition:", err);
-    const message = err instanceof Error ? err.message : "Failed to delete transition";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return errorResponse(err, "Failed to delete transition");
   }
 }

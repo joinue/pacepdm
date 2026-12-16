@@ -1,5 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { withTenant, badRequest, conflict, forbidden, notFound } from "@/lib/api-route";
+import {
+  withTenant,
+  badRequest,
+  conflict,
+  forbidden,
+  notFound,
+  serverError,
+} from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { log } from "@/lib/log";
@@ -411,9 +418,9 @@ export const POST = withTenant(
           `[files] version row failed for ${grant.fileId} and the file row could not be removed:`,
           cleanupError.message
         );
-        throw new Error(`Could not record the initial version: ${versionError.message}`);
+        throw serverError("Could not record the initial version.", versionError);
       }
-      return refuse(new Error(`Could not record the initial version: ${versionError.message}`));
+      return refuse(serverError("Could not record the initial version.", versionError));
     }
 
     await logAudit({

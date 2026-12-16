@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { v4 as uuid } from "uuid";
-import { withTenant, type TenantUser } from "@/lib/api-route";
+import { withTenant, serverError, failureFromPostgres, type TenantUser } from "@/lib/api-route";
+import { log } from "@/lib/log";
 import type { ScopedDb } from "@/lib/tenant-db";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
@@ -77,9 +78,9 @@ async function linkPreferredVendor(
   try {
     vendorId = await vendors.resolve(rawVendorName, now);
   } catch (err) {
-    return `Preferred vendor "${vendorName}" could not be recorded: ${
-      err instanceof Error ? err.message : String(err)
-    }`;
+    // The part itself was saved; only the vendor link was not.
+    const known = rowFailure(err, { partId }, null);
+    return `Preferred vendor "${vendorName}" could not be recorded${known ? `: ${known}` : "."}`;
   }
   if (!vendorId) return null;
 
@@ -312,6 +313,28 @@ async function importFromQuickBooks(
  * than JSON. `FILE_EDIT` is the same permission the UI paths use — import is
  * not a lower bar.
  */
+
+/**
+ * What the import report says about a row that failed. A Postgres error the
+ * file can cause (a duplicate, a bad value) reads as such; anything else as a
+ * row that could not be saved. The database's own text, with its table and
+ * constraint names, goes to the log, never into the report.
+ */
+function rowFailure(err: unknown, context: Record<string, unknown>): string;
+function rowFailure(err: unknown, context: Record<string, unknown>, otherwise: null): string | null;
+function rowFailure(
+  err: unknown,
+  context: Record<string, unknown>,
+  otherwise: string | null = "This row could not be saved."
+): string | null {
+  log.warn("[parts/import] row failed", {
+    ...context,
+    detail:
+      err instanceof Error ? err.message : String((err as { message?: unknown })?.message ?? err),
+  });
+  return failureFromPostgres(err)?.message ?? otherwise;
+}
+
 export const POST = withTenant(
   { permission: PERMISSIONS.FILE_EDIT },
   async ({ db, tenantUser, request }) => {
@@ -420,7 +443,12 @@ export const POST = withTenant(
         .select("id, partNumber")
         .eq("tenantId", tenantUser.tenantId)
         .in("partNumber", incomingPartNumbers.slice(i, i + LOOKUP_CHUNK));
-      if (error) throw new Error(`Could not look up existing parts: ${error.message}`);
+      if (error) {
+        throw serverError(
+          "Could not look up the parts that already exist, so nothing was imported.",
+          error
+        );
+      }
       for (const row of existing ?? []) {
         existingById.set(row.partNumber, { id: row.id });
       }
@@ -533,12 +561,11 @@ export const POST = withTenant(
           if (costWithheld) costsNotImported++;
         }
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
         results.push({
           row: rowNumber,
           partNumber: parsed.partNumber,
           action: "failed",
-          error: message,
+          error: rowFailure(err, { tenantId: tenantUser.tenantId, row: rowNumber }),
         });
         failed++;
       }

@@ -41,7 +41,7 @@ A single wrapper owns the contract. `withTenant` in [`src/lib/api-route.ts`](../
 - Checks the declared permission, returning 403 if missing.
 - Parses and validates the body / query with Zod, returning 400 with a field-level error map.
 - Hands the handler a **tenant-scoped data client** where the filter is applied by construction.
-- Catches `ApiFailure` subclasses and maps them to their status; catches anything else, logs it with route context, and returns 500 with the real message.
+- Catches `ApiFailure` subclasses and maps them to their status; catches anything else, logs it with route context, and answers with a fixed sentence and a reference. See [What a failure tells the person](#what-a-failure-tells-the-person).
 
 The route declares what it needs and then does its work:
 
@@ -51,6 +51,38 @@ export const POST = withTenant(
   async ({ db, tenantUser, body }) => { ... }
 );
 ```
+
+## What a failure tells the person
+
+**No database text reaches a response.** Revised 2026-12-16; until then a
+500 carried the thrown error's message, on the reasoning that "Something went
+wrong" makes a production failure unresolvable. It also put Postgres's table,
+column and constraint names in front of whoever made the request, and on the
+public share routes it told an anonymous visitor the name of a missing
+environment variable. The reasoning still holds; the answer is a reference,
+not the raw text.
+
+What `handleError` in `src/lib/api-route.ts` sends, in order:
+
+1. **An `ApiFailure`**: its message, as written, with its status. Expected
+   failures are `badRequest`, `notFound`, `forbidden`, `conflict`.
+2. **`serverError(sentence, cause)`**: a 500 whose sentence a person needs
+   because it says what did or did not happen ("The restored version was
+   created but not made current.", "Nothing was deleted."). The sentence is
+   shown; the cause is logged.
+3. **A Postgres error a request can cause**: a duplicate (`23505`) or a broken
+   link (`23503`) as a 409, a bad value (not-null, check, invalid input) as a
+   400, each with a fixed sentence and no names. Recognised by SQLSTATE, or by
+   Postgres's wording when a route rethrew only the message.
+4. **Anything else**: "Something went wrong on our side. If it keeps happening,
+   quote reference `ab12cd34`." The real error is logged with that `ref`, the
+   route and the caller, which is what makes the failure resolvable.
+
+So: throw `ApiFailure` for what the person did, `serverError` for a failure
+whose consequence they must know, and the error itself for everything else.
+Never append `error.message` to a sentence meant for a person. A route not yet
+on the wrapper answers from its own `catch` with `errorResponse(err, label)`,
+the same function.
 
 ## Why a scoped client rather than a lint rule
 

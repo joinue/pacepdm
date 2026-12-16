@@ -1,3 +1,4 @@
+import { errorResponse } from "@/lib/api-route";
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/db";
 import {
@@ -254,9 +255,7 @@ export async function PATCH(
       releasedCheckouts,
     });
   } catch (err) {
-    console.error("Failed to update user:", err);
-    const message = err instanceof Error ? err.message : "Failed to update user";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return errorResponse(err, "Failed to update user");
   }
 }
 
@@ -385,9 +384,7 @@ export async function DELETE(
 
     return NextResponse.json({ success: true, releasedCheckouts });
   } catch (err) {
-    console.error("Failed to remove user:", err);
-    const message = err instanceof Error ? err.message : "Failed to remove user";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return errorResponse(err, "Failed to remove user");
   }
 }
 

@@ -1,5 +1,5 @@
 import { v4 as newId } from "uuid";
-import { withTenant } from "@/lib/api-route";
+import { withTenant, serverError } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { notify, sideEffect } from "@/lib/notifications";
@@ -178,9 +178,10 @@ export const POST = withTenant(
         }))
       );
       if (memberError) {
-        throw new Error(
-          `${project.name} was created, but its contributors could not be saved: ` +
-            `${memberError.message}. Open the card and add them again.`
+        throw serverError(
+          `${project.name} was created, but its contributors could not be saved. ` +
+            "Open the card and add them again.",
+          memberError
         );
       }
     }

@@ -37,11 +37,11 @@ export const POST = withTenant(
 );
 ```
 
-The wrapper resolves the session (401 if absent), checks the permission (403 if missing), validates the body with Zod (400 with a field-level error map), catches throws and surfaces the real message, and — critically — hands you a **tenant-scoped database client**. `db.from("boms")` is already filtered to the caller's tenant on read and stamps `tenantId` on write. You cannot forget the filter, because you never write it.
+The wrapper resolves the session (401 if absent), checks the permission (403 if missing), validates the body with Zod (400 with a field-level error map), catches throws (logging the real error under a reference the person is shown, never the database's text), and — critically — hands you a **tenant-scoped database client**. `db.from("boms")` is already filtered to the caller's tenant on read and stamps `tenantId` on write. You cannot forget the filter, because you never write it.
 
 - Reaching for the raw `getServiceClient()` inside a route means you are deliberately going cross-tenant. That requires `db.unscoped(reason)` with a reason string, and the conventions linter will fail the build on a bare import.
 - **Older routes have not all been converted yet.** They resolve auth by hand and are frozen in `scripts/conventions.baseline.json`; `node scripts/lint-conventions.mjs --list unwrapped-route` shows what is left. Do not copy their shape when writing something new, and convert the domain you are touching rather than adding to it.
-- Throw `ApiFailure` (`badRequest`, `notFound`, `forbidden`, `conflict`) for expected failures. The wrapper maps them to the right status. Throw anything else only for genuine bugs.
+- Throw `ApiFailure` (`badRequest`, `notFound`, `forbidden`, `conflict`) for expected failures. The wrapper maps them to the right status. For a 500 whose consequence the person must know ("Nothing was deleted"), throw `serverError(sentence, cause)`. Throw anything else only for genuine bugs, and never append `error.message` to a sentence meant for a person. See [`docs/decisions/api-route-contract.md`](docs/decisions/api-route-contract.md).
 - Routes that must run before a tenant exists (login, SSO resolve, health, cron, public share) use `withPublicRoute` and are listed explicitly in the wrapper's docs.
 
 ## Tenant isolation

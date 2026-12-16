@@ -774,14 +774,18 @@ describe("failure handling", () => {
     expect(sawLimit).toBe(true);
   });
 
-  it("500s with the underlying message when a lookup throws", async () => {
+  it("500s with a reference, not the underlying message, when a lookup throws", async () => {
     const err = vi.spyOn(console, "error").mockImplementation(() => {});
     tableResults["share_tokens"] = () => {
       throw new Error("connection reset");
     };
     const res = await GET(makeRequest(), { params });
     expect(res.status).toBe(500);
-    expect((await res.json()).error).toBe("connection reset");
+    // A public route: the database's text must never reach a stranger.
+    const body = await res.json();
+    expect(body.error).toMatch(/^Something went wrong on our side/);
+    expect(body.error).toContain(body.ref);
+    expect(body.error).not.toContain("connection reset");
     err.mockRestore();
   });
 });

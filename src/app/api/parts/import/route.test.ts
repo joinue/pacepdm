@@ -647,7 +647,9 @@ describe("POST /api/parts/import — finding existing parts", () => {
     const res = await POST(csv(`${HEADER}\nPN-1,Bracket,A`));
 
     expect(res.status).toBe(500);
-    expect((await res.json()).error).toMatch(/statement timeout/);
+    const { error } = await res.json();
+    expect(error).toBe("Could not look up the parts that already exist, so nothing was imported.");
+    expect(error).not.toMatch(/statement timeout/);
     expect(inserts).toHaveLength(0);
     expect(updates).toHaveLength(0);
   });
@@ -887,7 +889,9 @@ describe("POST /api/parts/import — QuickBooks export", () => {
     expect(body.warned).toBe(1);
     expect(body.results[0].action).toBe("updated");
     expect(body.results[0].warning).toMatch(/Kunshan/);
-    expect(body.results[0].warning).toMatch(/permission denied/);
+    // The database's own text stays in the log, out of the import report.
+    expect(body.results[0].warning).toBe('Preferred vendor "Kunshan" could not be recorded.');
+    expect(body.results[0].warning).not.toMatch(/permission denied/);
   });
 
   /**

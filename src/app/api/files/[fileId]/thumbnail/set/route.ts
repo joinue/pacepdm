@@ -1,4 +1,4 @@
-import { withTenant, badRequest, conflict } from "@/lib/api-route";
+import { withTenant, badRequest, conflict, serverError } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { extractThumbnail } from "@/lib/thumbnail";
@@ -84,7 +84,7 @@ export const POST = withTenant(
       .update({ thumbnailKey, updatedAt: new Date().toISOString() })
       .eq("id", fileId);
     if (linkError) {
-      throw new Error(`The thumbnail was uploaded but not applied: ${linkError.message}`);
+      throw serverError("The thumbnail was uploaded but not applied.", linkError);
     }
 
     await logAudit({

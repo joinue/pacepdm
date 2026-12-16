@@ -1,3 +1,4 @@
+import { errorResponse } from "@/lib/api-route";
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/db";
 import {
@@ -57,9 +58,7 @@ export async function GET() {
 
     return NextResponse.json({ domains: withCounts });
   } catch (err) {
-    console.error("Failed to fetch SSO domains:", err);
-    const message = err instanceof Error ? err.message : "Failed to fetch SSO domains";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return errorResponse(err, "Failed to fetch SSO domains");
   }
 }
 
@@ -168,9 +167,7 @@ export async function POST(request: NextRequest) {
       createdAt: now,
     });
   } catch (err) {
-    console.error("Failed to register SSO domain:", err);
-    const message = err instanceof Error ? err.message : "Failed to register SSO domain";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return errorResponse(err, "Failed to register SSO domain");
   }
 }
 

@@ -1,4 +1,4 @@
-import { withTenant, conflict } from "@/lib/api-route";
+import { withTenant, conflict, serverError } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { loadDeletedFile } from "@/lib/folder-access-guards";
@@ -72,9 +72,9 @@ export const DELETE = withTenant(
       try {
         return await read;
       } catch (err) {
-        throw new Error(
-          `Could not check ${what} before purging: ${err instanceof Error ? err.message : String(err)}. Nothing was deleted.`
-        );
+        // The sentence says what did not happen; the database's reason goes
+        // to the log, not to the person.
+        throw serverError(`Could not check ${what} before purging. Nothing was deleted.`, err);
       }
     };
 

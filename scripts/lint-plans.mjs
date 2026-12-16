@@ -193,14 +193,15 @@ const METRICS = {
       /\bselectAll(?:In)?\b/,
       (p) => /\.tsx?$/.test(p) && !/\.test\.tsx?$/.test(p) && !p.endsWith("paged-query.ts")
     ),
-  /** 1 while the route wrapper hands an unexpected error's raw message to the
-   *  client on a 500. Goes to 0. */
+  /** 1 until the route wrapper answers an unexpected error with the fixed
+   *  sentence and a reference (`internalErrorMessage(ref)`) instead of its
+   *  raw message. 0 since 2026-12-16. */
   "raw-500-passthrough": () =>
-    /err instanceof Error \? err\.message/.test(
+    /json\(\{\s*error:\s*internalErrorMessage\(ref\)/.test(
       readFileSync(join(ROOT, "src/lib/api-route.ts"), "utf8")
     )
-      ? 1
-      : 0,
+      ? 0
+      : 1,
   /** Test files that prove a gate fails. They live in src/lib/gates/, where
    *  `npm test` runs them (it covers src/ only). Goes UP from 0. */
   "gate-tests": () => {

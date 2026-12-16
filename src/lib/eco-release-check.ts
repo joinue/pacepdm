@@ -24,6 +24,7 @@
 // function does and what it reports agree.
 
 import { getServiceClient } from "@/lib/db";
+import { serverError } from "@/lib/api-route";
 import { selectAll, selectAllIn } from "@/lib/paged-query";
 import { nextRevision, revisionTargetProblem } from "@/lib/revision";
 
@@ -260,8 +261,9 @@ export async function fillPartRevisions(
       .eq("id", fill.itemId)
       .eq("ecoId", ecoId);
     if (error) {
-      throw new Error(
-        `Could not record revision ${fill.toRevision} for part ${fill.partNumber}: ${error.message}`
+      throw serverError(
+        `Could not record revision ${fill.toRevision} for part ${fill.partNumber}.`,
+        error
       );
     }
   }

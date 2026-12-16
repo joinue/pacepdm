@@ -1,4 +1,4 @@
-import { withTenant, badRequest, conflict } from "@/lib/api-route";
+import { withTenant, badRequest, conflict, serverError } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { notifyFileTransition, sideEffect } from "@/lib/notifications";
@@ -162,7 +162,7 @@ export const POST = withTenant(
     // describing a state the file is not in.
     const { error: transitionError } = await db.from("files").update(updateData).eq("id", fileId);
     if (transitionError) {
-      throw new Error(`Could not move the file to ${toStateName}: ${transitionError.message}`);
+      throw serverError(`Could not move the file to ${toStateName}.`, transitionError);
     }
 
     await logAudit({

@@ -1,5 +1,5 @@
 import { v4 as uuid } from "uuid";
-import { withTenant, badRequest, conflict, notFound } from "@/lib/api-route";
+import { withTenant, badRequest, conflict, notFound, serverError } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { z, uuid as uuidSchema } from "@/lib/validation";
@@ -82,7 +82,7 @@ export const POST = withTenant(
     // is the recovery path, so it is the last place that should invent a new
     // way to lose a version.
     if (versionError) {
-      throw new Error(`Could not create the restored version: ${versionError.message}`);
+      throw serverError("Could not create the restored version.", versionError);
     }
 
     // Refuse before the audit row. A restore that reports success without
@@ -97,9 +97,7 @@ export const POST = withTenant(
       })
       .eq("id", fileId);
     if (bumpError) {
-      throw new Error(
-        `The restored version was created but not made current: ${bumpError.message}`
-      );
+      throw serverError("The restored version was created but not made current.", bumpError);
     }
 
     await logAudit({

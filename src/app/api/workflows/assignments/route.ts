@@ -1,3 +1,4 @@
+import { errorResponse } from "@/lib/api-route";
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/db";
 import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
@@ -80,9 +81,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(data);
   } catch (err) {
-    console.error("Failed to create assignment:", err);
-    const message = err instanceof Error ? err.message : "Failed to create assignment";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return errorResponse(err, "Failed to create assignment");
   }
 }
 
@@ -123,8 +122,6 @@ export async function DELETE(request: NextRequest) {
 
     return NextResponse.json({ success: true });
   } catch (err) {
-    console.error("Failed to delete assignment:", err);
-    const message = err instanceof Error ? err.message : "Failed to delete assignment";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return errorResponse(err, "Failed to delete assignment");
   }
 }

@@ -26,7 +26,16 @@ vi.mock("@/lib/db", () => ({
   }),
 }));
 
-import { withTenant, withPublicRoute, withCron, badRequest, notFound, conflict } from "./api-route";
+import {
+  withTenant,
+  withPublicRoute,
+  withCron,
+  badRequest,
+  notFound,
+  conflict,
+  serverError,
+  failureFromPostgres,
+} from "./api-route";
 
 const admin = {
   id: "user-a",
@@ -253,17 +262,102 @@ describe("withTenant — error mapping", () => {
     });
   });
 
-  it("maps an unexpected throw to 500 while preserving the message", async () => {
-    // A generic "Something went wrong" makes a production 500 unresolvable.
+  it("answers an unexpected throw with a sentence and a reference, never the raw message", async () => {
+    // The raw message named Postgres's tables, columns and constraints to
+    // whoever made the request. The reference finds the log line instead.
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const route = withTenant({}, async () => {
       throw new Error('relation "widgets" does not exist');
     });
     const res = await route(req());
     expect(res.status).toBe(500);
-    expect((await res.json()).error).toContain("relation");
+    const body = await res.json();
+    expect(body.ref).toMatch(/^[0-9a-f]{8}$/);
+    expect(body.error).toBe(
+      `Something went wrong on our side. If it keeps happening, quote reference ${body.ref}.`
+    );
+    expect(JSON.stringify(body)).not.toContain("widgets");
     expect(spy).toHaveBeenCalled();
     spy.mockRestore();
+  });
+
+  it("logs the real error under the same reference the person was given", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const boom = new Error("deadlock detected");
+    const route = withTenant({}, async () => {
+      throw boom;
+    });
+    const { ref } = await (await route(req())).json();
+    expect(spy).toHaveBeenCalledWith(
+      "[GET /api/x] unhandled error",
+      boom,
+      expect.objectContaining({ ref })
+    );
+    spy.mockRestore();
+  });
+
+  it("shows a serverError's sentence as written, and logs what caused it", async () => {
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const cause = { code: "57014", message: "canceling statement due to statement timeout" };
+    const route = withTenant({}, async () => {
+      throw serverError("Could not check the versions. Nothing was deleted.", cause);
+    });
+    const res = await route(req());
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toBe("Could not check the versions. Nothing was deleted.");
+    expect(spy).toHaveBeenCalledWith(
+      "[GET /api/x] Could not check the versions. Nothing was deleted.",
+      cause,
+      expect.objectContaining({ route: "GET /api/x" })
+    );
+    spy.mockRestore();
+  });
+
+  describe("database errors a request can cause", () => {
+    it.each([
+      [
+        { code: "23505", message: 'duplicate key value violates unique constraint "parts_x_key"' },
+        409,
+      ],
+      [new Error('duplicate key value violates unique constraint "parts_x_key"'), 409],
+      [
+        {
+          code: "23503",
+          message: 'insert or update on table "bom_items" violates foreign key constraint',
+        },
+        409,
+      ],
+      [
+        new Error(
+          'update or delete on table "parts" violates foreign key constraint "bom_items_partId_fkey"'
+        ),
+        409,
+      ],
+      [{ code: "23502", message: 'null value in column "name" violates not-null constraint' }, 400],
+      [{ code: "22P02", message: 'invalid input syntax for type uuid: "abc"' }, 400],
+      [
+        new Error('new row for relation "parts" violates check constraint "parts_state_check"'),
+        400,
+      ],
+    ])("answers %o with %i, naming no table, column or constraint", async (thrown, status) => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      const route = withTenant({}, async () => {
+        throw thrown;
+      });
+      const res = await route(req());
+      expect(res.status).toBe(status);
+      const text = JSON.stringify(await res.json());
+      for (const leak of ["parts", "bom_items", "_key", "_fkey", "_check", "column", "uuid"]) {
+        expect(text).not.toContain(leak);
+      }
+      warn.mockRestore();
+    });
+
+    it("leaves an error it does not recognise as a 500", () => {
+      expect(failureFromPostgres({ code: "57014", message: "statement timeout" })).toBeNull();
+      expect(failureFromPostgres(new Error("something else"))).toBeNull();
+      expect(failureFromPostgres("not an error")).toBeNull();
+    });
   });
 
   /**
@@ -280,6 +374,7 @@ describe("withTenant — error mapping", () => {
     await route(req());
     expect(spy).toHaveBeenCalledWith("[GET /api/x] unhandled error", boom, {
       route: "GET /api/x",
+      ref: expect.stringMatching(/^[0-9a-f]{8}$/),
       tenantId: "tenant-a",
       userId: "user-a",
     });

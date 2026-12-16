@@ -1,3 +1,4 @@
+import { errorResponse } from "@/lib/api-route";
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/db";
 import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
@@ -123,9 +124,7 @@ export async function DELETE(
 
     return NextResponse.json({ success: true, archived: false });
   } catch (err) {
-    console.error("Failed to delete group:", err);
-    const message = err instanceof Error ? err.message : "Failed to delete group";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return errorResponse(err, "Failed to delete group");
   }
 }
 
@@ -184,8 +183,6 @@ export async function PATCH(
 
     return NextResponse.json(data);
   } catch (err) {
-    console.error("Failed to update group:", err);
-    const message = err instanceof Error ? err.message : "Failed to update group";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return errorResponse(err, "Failed to update group");
   }
 }

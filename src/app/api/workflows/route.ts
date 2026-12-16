@@ -1,3 +1,4 @@
+import { errorResponse } from "@/lib/api-route";
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/db";
 import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
@@ -42,9 +43,7 @@ export async function GET() {
 
     return NextResponse.json(sorted);
   } catch (err) {
-    console.error("Failed to fetch workflows:", err);
-    const message = err instanceof Error ? err.message : "Failed to fetch workflows";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return errorResponse(err, "Failed to fetch workflows");
   }
 }
 
@@ -98,8 +97,6 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(workflow);
   } catch (err) {
-    console.error("Failed to create workflow:", err);
-    const message = err instanceof Error ? err.message : "Failed to create workflow";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return errorResponse(err, "Failed to create workflow");
   }
 }

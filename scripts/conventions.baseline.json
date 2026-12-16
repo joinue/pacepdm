@@ -12,31 +12,26 @@
     "raw-fetch": 6
   },
   "src/app/api/admin/sso/[id]/activate/route.ts": {
-    "raw-console": 2,
-    "unwrapped-route": 4
-  },
-  "src/app/api/admin/sso/[id]/route.ts": {
-    "raw-console": 2,
-    "unwrapped-route": 4
-  },
-  "src/app/api/admin/sso/[id]/verify/route.ts": {
     "raw-console": 1,
     "unwrapped-route": 4
   },
+  "src/app/api/admin/sso/[id]/route.ts": {
+    "raw-console": 1,
+    "unwrapped-route": 4
+  },
+  "src/app/api/admin/sso/[id]/verify/route.ts": {
+    "unwrapped-route": 4
+  },
   "src/app/api/admin/sso/route.ts": {
-    "raw-console": 2,
     "unwrapped-route": 6
   },
   "src/app/api/approval-groups/[groupId]/members/route.ts": {
-    "raw-console": 2,
     "unwrapped-route": 6
   },
   "src/app/api/approval-groups/[groupId]/route.ts": {
-    "raw-console": 2,
     "unwrapped-route": 6
   },
   "src/app/api/approval-groups/route.ts": {
-    "raw-console": 2,
     "unwrapped-route": 6
   },
   "src/app/api/approvals/[decisionId]/route.ts": {
@@ -44,7 +39,6 @@
     "unwrapped-route": 2
   },
   "src/app/api/approvals/requests/route.ts": {
-    "raw-console": 2,
     "unwrapped-route": 5
   },
   "src/app/api/auth/register/route.ts": {
@@ -78,19 +72,15 @@
     "raw-console": 2
   },
   "src/app/api/lifecycle/[lifecycleId]/route.ts": {
-    "raw-console": 2,
     "unwrapped-route": 6
   },
   "src/app/api/lifecycle/[lifecycleId]/states/route.ts": {
-    "raw-console": 3,
     "unwrapped-route": 8
   },
   "src/app/api/lifecycle/[lifecycleId]/transitions/route.ts": {
-    "raw-console": 3,
     "unwrapped-route": 8
   },
   "src/app/api/lifecycle/route.ts": {
-    "raw-console": 2,
     "unwrapped-route": 6
   },
   "src/app/api/lifecycle/transitions/route.ts": {
@@ -98,27 +88,22 @@
     "unwrapped-route": 4
   },
   "src/app/api/tenants/route.ts": {
-    "raw-console": 2,
+    "raw-console": 1,
     "unwrapped-route": 2
   },
   "src/app/api/users/[userId]/route.ts": {
-    "raw-console": 2,
     "unwrapped-route": 7
   },
   "src/app/api/workflows/[workflowId]/route.ts": {
-    "raw-console": 2,
     "unwrapped-route": 6
   },
   "src/app/api/workflows/[workflowId]/steps/route.ts": {
-    "raw-console": 2,
     "unwrapped-route": 6
   },
   "src/app/api/workflows/assignments/route.ts": {
-    "raw-console": 2,
     "unwrapped-route": 6
   },
   "src/app/api/workflows/route.ts": {
-    "raw-console": 2,
     "unwrapped-route": 6
   },
   "src/app/share/[token]/file-content-view.tsx": {

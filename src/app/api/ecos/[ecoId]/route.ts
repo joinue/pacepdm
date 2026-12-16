@@ -1,4 +1,11 @@
-import { withTenant, badRequest, notFound, forbidden, conflict } from "@/lib/api-route";
+import {
+  withTenant,
+  badRequest,
+  notFound,
+  forbidden,
+  conflict,
+  serverError,
+} from "@/lib/api-route";
 import { PERMISSIONS, hasPermission } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { notify, sideEffect } from "@/lib/notifications";
@@ -384,7 +391,7 @@ export const PUT = withTenant(
             .update({ status, updatedAt: now })
             .eq("id", ecoId);
           if (statusError) {
-            throw new Error(`Could not move the ECO to ${status}: ${statusError.message}`);
+            throw serverError(`Could not move the ECO to ${status}.`, statusError);
           }
 
           const result = await startWorkflow({
@@ -412,9 +419,10 @@ export const PUT = withTenant(
               .eq("id", ecoId)
               .eq("status", status);
             if (revertError) {
-              throw new Error(
+              throw serverError(
                 `The approval workflow could not start (${result.error}), and ${eco.ecoNumber} ` +
-                  `could not be moved back to ${eco.status}: ${revertError.message}`
+                  `could not be moved back to ${eco.status}.`,
+                revertError
               );
             }
             throw badRequest(

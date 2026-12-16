@@ -246,7 +246,11 @@ describe("POST /api/public/share/[token]/unlock", () => {
     await givenGatedToken("hunter2");
     const res = await POST(makeRequest({ password: "hunter2" }), { params });
     expect(res.status).toBe(500);
-    expect((await res.json()).error).toMatch(/SUPABASE_SERVICE_ROLE_KEY/);
+    // A public route: it used to tell a stranger the name of the missing key.
+    const body = await res.json();
+    expect(body.error).toMatch(/^Something went wrong on our side/);
+    expect(body.error).toContain(body.ref);
+    expect(body.error).not.toContain("SUPABASE_SERVICE_ROLE_KEY");
     err.mockRestore();
   });
 });

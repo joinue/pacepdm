@@ -1,3 +1,4 @@
+import { errorResponse } from "@/lib/api-route";
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/db";
 import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
@@ -128,8 +129,6 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       providerId: provider.id,
     });
   } catch (err) {
-    console.error("Failed to activate SSO:", err);
-    const message = err instanceof Error ? err.message : "Failed to activate SSO";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return errorResponse(err, "Failed to activate SSO");
   }
 }

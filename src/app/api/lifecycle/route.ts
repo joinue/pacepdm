@@ -1,3 +1,4 @@
+import { errorResponse } from "@/lib/api-route";
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/db";
 import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
@@ -39,9 +40,7 @@ export async function GET() {
 
     return NextResponse.json(enriched);
   } catch (err) {
-    console.error("Failed to fetch lifecycles:", err);
-    const message = err instanceof Error ? err.message : "Failed to fetch lifecycles";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return errorResponse(err, "Failed to fetch lifecycles");
   }
 }
 
@@ -110,8 +109,6 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json(lifecycle);
   } catch (err) {
-    console.error("Failed to create lifecycle:", err);
-    const message = err instanceof Error ? err.message : "Failed to create lifecycle";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return errorResponse(err, "Failed to create lifecycle");
   }
 }

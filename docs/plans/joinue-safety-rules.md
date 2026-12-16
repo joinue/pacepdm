@@ -1,12 +1,12 @@
 # Safety rules adopted from joinue
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** item 1 done; items 3 and 8 started; the rest not started
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** items 1 and 2 done; items 3 and 8 started; the rest not started
 
 <!-- plan-metrics
-paged-read-files: 50
-raw-500-passthrough: 1
+paged-read-files: 51
+raw-500-passthrough: 0
 gate-tests: 1
-agents-md-bytes: 16890
+agents-md-bytes: 17213
 baselined-swallowed-error: 6
 -->
 
@@ -36,37 +36,23 @@ on a new unbounded read, with no baseline. The rule and its reasons are in
 one line of `AGENTS.md`. Commits: 4ff1acc, 66fb051, 3cf5f41, aef88f6 and the
 one that adds the rule.
 
-## 2. No database or raw error text reaches a user
+## ~~2. No database or raw error text reaches a user~~ Done (2026-12-16)
 
-**Joinue source:** the "Data and errors" section of `AGENTS.md`,
-`src/lib/db-error.ts` (`dbErr`, `dbMessage`), `scripts/lint-raw-db-errors.mjs`.
+The wrapper answers an unexpected throw with a sentence and a reference and
+logs the real error under it; maps the Postgres errors a request can cause to
+a 409 or 400 with no names; and offers `serverError(sentence, cause)` for a
+500 whose consequence a person must know. The routes not yet on the wrapper
+answer through `errorResponse`, the same function, until they are converted.
+The parts import's per-row report goes through the same mapping. The rule and
+its reasons are in
+[`../decisions/api-route-contract.md`](../decisions/api-route-contract.md#what-a-failure-tells-the-person)
+and `AGENTS.md`.
 
-**The bug.** `withTenant` returns `err.message` on any unexpected 500
-([`api-route.ts`](../../src/lib/api-route.ts), the final catch), and about 88
-routes do `throw new Error(error.message)` with a Supabase error. A Postgres
-message names tables, columns and constraints, and it reaches every customer's
-toast.
-
-**This reverses a standing decision.** `docs/decisions/api-route-contract.md`
-says the wrapper "returns 500 with the real message". The reason for that
-choice (a generic "Something went wrong" hides the cause) still holds, but
-the right home for the real message is the log, not the client.
-
-**Steps.**
-
-1. `ApiFailure` messages pass through unchanged. They are written for a
-   person.
-2. Anything else: `log.error` with the full error and route context (already
-   done), then return a fixed sentence plus a short reference id that also
-   appears in the log line, so a support request can be matched to it.
-3. Map the Postgres codes users can actually cause to `ApiFailure`s before
-   the generic fallback: `23505` → `conflict`, `23503` → `conflict` ("still
-   in use"), `23514` / `22P02` → `badRequest`. Cover each in the wrapper's
-   tests.
-4. Sweep the 3 call sites that return `error.message` directly.
-5. Grep for routes that throw a plain `Error` because they mean its message
-   for the user. Those become `ApiFailure`s first, or their message is lost.
-6. Update `api-route-contract.md` and the error-handling line in `AGENTS.md`.
+Left for whoever touches it next: a plain `throw new Error("…")` with a
+sentence meant for a person now shows the generic sentence. The known ones
+were converted; a new one should be `badRequest`, `conflict` or `serverError`.
+`auth/verify-otp` still returns Supabase Auth's message on a 400, which is
+auth wording ("Token has expired"), not schema, and was left.
 
 ## 3. Every gate proves it fails
 

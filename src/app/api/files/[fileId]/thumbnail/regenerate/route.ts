@@ -1,4 +1,4 @@
-import { withTenant, conflict, notFound } from "@/lib/api-route";
+import { withTenant, conflict, notFound, serverError } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { extractThumbnail } from "@/lib/thumbnail";
@@ -88,7 +88,7 @@ export const POST = withTenant(
         .from("files")
         .update({ thumbnailKey: null, thumbnailAttemptedAt: now, updatedAt: now })
         .eq("id", fileId);
-      if (clearError) throw new Error(`Could not clear the stale thumbnail: ${clearError.message}`);
+      if (clearError) throw serverError("Could not clear the stale thumbnail.", clearError);
       return {
         regenerated: false,
         cleared: !!file.thumbnailKey,
@@ -115,7 +115,7 @@ export const POST = withTenant(
       .update({ thumbnailKey, thumbnailAttemptedAt: now, updatedAt: now })
       .eq("id", fileId);
     if (linkError) {
-      throw new Error(`The thumbnail was regenerated but not applied: ${linkError.message}`);
+      throw serverError("The thumbnail was regenerated but not applied.", linkError);
     }
 
     await logAudit({

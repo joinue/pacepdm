@@ -11,6 +11,7 @@
  */
 
 import { publicEnv, serverEnv } from "@/lib/env";
+import { badRequest } from "@/lib/api-route";
 import dns from "node:dns/promises";
 import crypto from "node:crypto";
 
@@ -114,7 +115,7 @@ export async function createSupabaseSamlProvider(params: {
   domains: string[];
 }): Promise<SupabaseSsoProvider> {
   if (!params.metadataXml && !params.metadataUrl) {
-    throw new Error("Either metadataXml or metadataUrl is required");
+    throw badRequest("Either metadataXml or metadataUrl is required");
   }
 
   const body: Record<string, unknown> = {

@@ -167,7 +167,11 @@ describe("PUT /api/project-settings", () => {
     const res = await save();
 
     expect(res.status).toBe(500);
-    expect((await res.json()).error).toContain("disk full");
+    const body = await res.json();
+    // Says it failed, with a reference to the log line, not the database's text.
+    expect(body.error).toMatch(/^Something went wrong on our side/);
+    expect(body.error).toContain(body.ref);
+    expect(body.error).not.toContain("disk full");
   });
 
   it("leaves another workspace's settings alone", async () => {

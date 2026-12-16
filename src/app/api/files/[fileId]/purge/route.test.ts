@@ -289,7 +289,12 @@ describe("DELETE /api/files/[fileId]/purge — what refuses it, before anything 
     const res = await DELETE(req(), { params });
 
     expect(res.status).toBe(500);
-    expect((await res.json()).error).toContain("statement timeout");
+    const { error } = await res.json();
+    // Says what did not happen, and keeps the database's reason to the log.
+    expect(error).toBe(
+      "Could not check the ECOs listing this file before purging. Nothing was deleted."
+    );
+    expect(error).not.toContain("statement timeout");
     expect(ops).toHaveLength(0);
   });
 
