@@ -459,7 +459,7 @@ select:not([multiple], [size]) {
   transition-duration: 90ms;
 }
 
-/* The light/dark switch cross-fades (theme-switch.tsx uses View Transitions). */
+/* Changing the theme cross-fades (theme-choice.tsx uses View Transitions). */
 ::view-transition-old(root),
 ::view-transition-new(root) {
   animation-duration: 320ms;

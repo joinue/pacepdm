@@ -31,12 +31,11 @@ import {
   ChevronLeft,
   ChevronRight,
   CheckCheck,
-  Moon,
 } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
 import { GlobalSearch } from "@/components/layout/global-search";
-import { ThemeKnob, ThemeSwitch, useThemeToggle } from "@/components/layout/theme-switch";
+import { ThemeMenuItems } from "@/components/layout/theme-choice";
 
 // Words that appear as a path segment but are not a page of their own. A page
 // in the sidebar or the admin hub takes its crumb from there instead, so a new
@@ -182,7 +181,6 @@ export function Header({
   // On a phone the trail gives way to an iOS back link to the level above;
   // the page's own large title already says where you are.
   const up = crumbs.length > 1 ? crumbs[crumbs.length - 2] : null;
-  const theme = useThemeToggle();
 
   const [notifOpen, setNotifOpen] = useState(false);
 
@@ -424,9 +422,6 @@ export function Header({
           </PopoverContent>
         </Popover>
 
-        {/* On a phone the switch moves into the account menu below. */}
-        <ThemeSwitch className="mx-1 hidden sm:inline-flex" />
-
         <DropdownMenu>
           <DropdownMenuTrigger
             render={
@@ -467,16 +462,8 @@ export function Header({
                 Admin
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem
-              className="sm:hidden"
-              closeOnClick={false}
-              onClick={theme.toggle}
-              aria-label={`Dark mode, ${theme.dark ? "on" : "off"}`}
-            >
-              <Moon className="w-4 h-4 mr-2" />
-              Dark mode
-              <ThemeKnob dark={theme.dark} mounted={theme.mounted} decorative className="ml-auto" />
-            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <ThemeMenuItems />
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleSignOut}>
               <LogOut className="w-4 h-4 mr-2" />
