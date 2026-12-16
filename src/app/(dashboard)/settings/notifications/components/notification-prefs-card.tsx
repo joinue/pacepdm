@@ -18,6 +18,8 @@ import {
 import { readPreferences, type UserPreferences } from "@/lib/user-preferences";
 import { EMAIL_PREFS_URL, PREFERENCES_URL, WORKSPACE_SETTINGS_URL } from "../initial-requests";
 import { NotificationPrefsSkeleton } from "./notification-prefs-skeleton";
+import { useWorkspaceSections } from "@/components/providers/tenant-provider";
+import { notificationTypeIsOn } from "@/lib/workspace-sections";
 
 // One row per notification type, in the order the shared list gives them,
 // with the label and hint the type declares for itself. This card used to
@@ -36,6 +38,9 @@ const ROWS = NOTIFICATION_TYPES.map((key) => ({ key, ...NOTIFICATION_TYPE_INFO[k
  */
 export function NotificationPrefsCard() {
   const [saving, setSaving] = useState(false);
+  // A type from a section the workspace has switched off cannot arrive, so it
+  // is not offered as something to mute.
+  const sections = useWorkspaceSections();
   const email = useFetch<{ prefs: EmailPrefs }>(EMAIL_PREFS_URL);
   const mine = useFetch<{ preferences: UserPreferences }>(PREFERENCES_URL);
   const workspace = useFetch<{ settings: { emailNotifications?: boolean } }>(
@@ -104,7 +109,7 @@ export function NotificationPrefsCard() {
               <span />
               <span className="text-xs font-medium text-muted-foreground">In app</span>
               <span className="text-xs font-medium text-muted-foreground">Email</span>
-              {ROWS.map((row) => (
+              {ROWS.filter((row) => notificationTypeIsOn(row.key, sections)).map((row) => (
                 <Fragment key={row.key}>
                   <Separator className="col-span-3 my-3" />
                   <div>

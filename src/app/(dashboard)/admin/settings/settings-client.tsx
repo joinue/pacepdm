@@ -15,7 +15,18 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Save, Building2, HardDrive, FileType, Bell, Hash, ShieldCheck } from "lucide-react";
+import {
+  Save,
+  Building2,
+  HardDrive,
+  FileType,
+  Bell,
+  Hash,
+  ShieldCheck,
+  LayoutGrid,
+} from "lucide-react";
+import { useRouter } from "next/navigation";
+import { SECTION_IDS, WORKSPACE_SECTIONS, enabledSections } from "@/lib/workspace-sections";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
@@ -35,6 +46,10 @@ export interface TenantSettings {
   blockSelfApproval: boolean;
   reopenRequiresEco: boolean;
   costSource: "OPEN" | "LOCKED";
+  /** The optional sections (lib/workspace-sections.ts). On unless false. */
+  sectionProjects: boolean;
+  sectionChangeLog: boolean;
+  sectionLeadTimes: boolean;
 }
 
 const DEFAULT_SETTINGS: TenantSettings = {
@@ -56,6 +71,10 @@ const DEFAULT_SETTINGS: TenantSettings = {
   reopenRequiresEco: false,
   // Open unless the tenant has a source of cost truth to defer to.
   costSource: "OPEN",
+  // All three on unless the workspace says otherwise.
+  sectionProjects: true,
+  sectionChangeLog: true,
+  sectionLeadTimes: true,
 };
 
 export function SettingsClient({
@@ -73,6 +92,9 @@ export function SettingsClient({
     ...initialSettings,
   });
   const [saving, setSaving] = useState(false);
+  const router = useRouter();
+  const [sectionsAtLoad] = useState(() => enabledSections(initialSettings));
+  const currentSections = enabledSections(settings);
 
   function updateSetting<K extends keyof TenantSettings>(key: K, value: TenantSettings[K]) {
     setSettings((prev) => ({ ...prev, [key]: value }));
@@ -85,6 +107,9 @@ export function SettingsClient({
     try {
       await fetchJson("/api/settings", { method: "PUT", body: { name, settings } });
       toast.success("Settings saved.");
+      // The sidebar and search read the section switches from the page's
+      // server data, so a change to them shows after a reload of that data.
+      if (SECTION_IDS.some((id) => sectionsAtLoad[id] !== currentSections[id])) router.refresh();
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
@@ -354,6 +379,39 @@ export function SettingsClient({
               </span>
               , …
             </p>
+          </CardContent>
+        </Card>
+
+        {/* Optional sections */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <LayoutGrid className="w-4 h-4 text-primary" />
+              Sections
+            </CardTitle>
+            <CardDescription>
+              Parts of the app your team may not use. Switching one off hides it from the sidebar
+              and search for everyone, stops its notifications, and closes its pages. Nothing in it
+              is deleted, and switching it back on brings it all back.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            {SECTION_IDS.map((id) => {
+              const section = WORKSPACE_SECTIONS[id];
+              return (
+                <label key={id} className="flex items-start gap-3 cursor-pointer">
+                  <Checkbox
+                    checked={settings[section.setting]}
+                    onCheckedChange={(v) => updateSetting(section.setting, !!v)}
+                    className="mt-0.5"
+                  />
+                  <div>
+                    <p className="text-sm font-medium">{section.label}</p>
+                    <p className="text-xs text-muted-foreground">{section.description}</p>
+                  </div>
+                </label>
+              );
+            })}
           </CardContent>
         </Card>
 

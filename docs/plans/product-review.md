@@ -1,6 +1,6 @@
 # Product review — what a first-time team hits, and what to fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H and C done. V1 is written and waiting for the owner's answer (V2 is blocked on it); V3 to V6 done; Stage F is next
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H and C done. V1 is written and waiting for the owner's answer (V2 is blocked on it); V3 to V6 and F1 done; F2 is next
 
 <!-- plan-metrics
 released-version-readers: 13
@@ -836,29 +836,38 @@ released as D.
 
 ## Stage F — fit for a small team
 
-### F1. Projects, Change Log and Lead Times are optional — sidebar observed, rest read in code
+### ~~F1. Projects, Change Log and Lead Times are optional — sidebar observed, rest read in code~~ Done 2026-12-16
 
-**Today.** Every workspace's sidebar has Projects, and a "Sales" group with
-Change Log and Lead Times. None of the three links to a part, file, ECO or
-release. Lead Times is a table of machine models. A change-log post or a
-lead-time change notifies every active member by default, while reopening a
-released drawing notifies one person.
+Admin → Settings has a **Sections** card with a switch each for Projects,
+Updates (the change log) and Lead Times. Off hides the section from the
+sidebar, ⌘K and the admin hub, removes its notification type from the
+notifications page and from each person's settings, closes its pages, and
+makes every route under it answer 404. All three are **on by default**, so no
+workspace changes until an admin touches a switch.
 
-**Build.** Per-workspace switches under Admin → Settings for the three
-sections. Off hides the sidebar entry, the ⌘K entry, the dashboard cards and
-the notification types, and the section's routes refuse. Existing workspaces
-keep all three on. **Owner decision D5:** new workspaces start with them off.
-Until the owner answers, ship the switches with everything on.
-
-**Coordinate.** The change log had another session's uncommitted work when
-this was written, and [`sales-visibility.md`](sales-visibility.md) is its plan.
-The board's plan is [`project-board.md`](project-board.md). Read both before
-touching either. The change-log composer cannot attach a part, file, ECO or
-release although its API accepts them; add that to `sales-visibility.md`
-instead of building it here.
-
-**Done when.** A workspace with the three switched off shows a sidebar of
-Dashboard, Library and Change, and receives none of their notifications.
+- **Owner decision D5 is still open.** The plan says to ship with everything
+  on until the owner answers whether new workspaces should start with the
+  three off. Making that the default for new workspaces is one line where a
+  tenant is created (seed the three settings as `false`).
+- **One list says what a section is** (`src/lib/workspace-sections.ts`): its
+  setting, its pages, its API prefixes and its notification type.
+- **Routes refuse in the wrapper, not one by one.** `withTenant` looks the
+  request's path up in that list, so a route added to a section later is
+  covered without knowing about any of this. A new section, or a new API
+  prefix for an old one, is one entry in the list.
+- **Notifications stop at the source.** With the routes closed nothing
+  writes a change-log or lead-time event, and the project reminder job skips
+  a workspace that has Projects off, whatever its reporting settings say.
+- The dashboard has no cards for these three any more, so there was nothing
+  to hide there.
+- A page that is not there now has a not-found screen inside the app's shell
+  (`src/app/(dashboard)/not-found.tsx`); it had none.
+- Not checked with a section actually switched off on the live workspace:
+  that would change the shared test workspace's settings under the E2E
+  suite. The wrapper, navigation and notification filtering are covered by
+  tests.
+- As asked, the change-log composer's missing part / file / ECO / release
+  picker was added to `sales-visibility.md`, not built here.
 
 ### F2. The right people hear about a revision — read in code
 

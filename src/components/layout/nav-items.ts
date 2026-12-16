@@ -5,6 +5,7 @@
  */
 import { PERMISSIONS, hasPermission } from "@/lib/permissions";
 import type { NotificationCategory } from "@/lib/notification-types";
+import type { SectionId, SectionSwitches } from "@/lib/workspace-sections";
 import {
   ApprovalGroupsIcon,
   ApprovalsIcon,
@@ -41,6 +42,8 @@ export type NavItem = {
   badge?: BadgeKind;
   /** If set, item is only shown when user has this permission. */
   permission?: string;
+  /** If set, the item belongs to a section a workspace can switch off. */
+  workspaceSection?: SectionId;
 };
 
 /** The hub's headings, in the order they render. */
@@ -64,6 +67,24 @@ export type NavGroup = {
   items: NavItem[];
 };
 
+/**
+ * The sidebar's groups as this person sees them: without the items their role
+ * does not reach, and without the sections the workspace has switched off. A
+ * group with nothing left in it is dropped, heading and all.
+ */
+export function visibleNavGroups(permissions: string[], sections: SectionSwitches): NavGroup[] {
+  return navGroups
+    .map((group) => ({
+      ...group,
+      items: group.items.filter(
+        (item) =>
+          (!item.permission || hasPermission(permissions, item.permission)) &&
+          (!item.workspaceSection || sections[item.workspaceSection])
+      ),
+    }))
+    .filter((group) => group.items.length > 0);
+}
+
 export const navGroups: NavGroup[] = [
   {
     items: [
@@ -75,11 +96,24 @@ export const navGroups: NavGroup[] = [
         href: "/projects",
         icon: ProjectsIcon,
         permission: PERMISSIONS.PROJECT_VIEW,
+        workspaceSection: "projects",
       },
       // Read by everyone, kept current by engineering: where things stand,
       // beside the board, rather than filed under the team that asked for it.
-      { name: "Updates", href: "/change-log", icon: UpdatesIcon, badge: "changeLog" },
-      { name: "Lead Times", href: "/lead-times", icon: LeadTimesIcon, badge: "leadTimes" },
+      {
+        name: "Updates",
+        href: "/change-log",
+        icon: UpdatesIcon,
+        badge: "changeLog",
+        workspaceSection: "changeLog",
+      },
+      {
+        name: "Lead Times",
+        href: "/lead-times",
+        icon: LeadTimesIcon,
+        badge: "leadTimes",
+        workspaceSection: "leadTimes",
+      },
     ],
   },
   {
@@ -187,6 +221,7 @@ export const adminItems: AdminNavItem[] = [
     name: "Board Setup",
     href: "/admin/projects",
     section: "Workspace",
+    workspaceSection: "projects",
     icon: BoardSetupIcon,
     permission: PERMISSIONS.PROJECT_CONFIGURE,
     description: "What the project board is built from, and its weekly reporting.",
@@ -216,6 +251,14 @@ export const adminItems: AdminNavItem[] = [
 ];
 
 /** The admin pages these permissions can open. Empty means no Admin entry. */
-export function visibleAdminItems(permissions: string[]): AdminNavItem[] {
-  return adminItems.filter((item) => hasPermission(permissions, item.permission));
+export function visibleAdminItems(
+  permissions: string[],
+  /** Omit to ignore the workspace's switches (asking only "is this person an admin of anything"). */
+  sections?: SectionSwitches
+): AdminNavItem[] {
+  return adminItems.filter(
+    (item) =>
+      hasPermission(permissions, item.permission) &&
+      (!sections || !item.workspaceSection || sections[item.workspaceSection])
+  );
 }

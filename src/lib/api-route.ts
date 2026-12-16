@@ -32,6 +32,7 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { ZodType } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getApiTenantUser } from "@/lib/auth";
+import { enabledSections, sectionForPath, sectionOffMessage } from "@/lib/workspace-sections";
 import { hasPermission } from "@/lib/permissions";
 import { getServiceClient } from "@/lib/db";
 import { createScopedDb, type ScopedDb } from "@/lib/tenant-db";
@@ -346,6 +347,14 @@ export function withTenant<
       if (!tenantUser) throw unauthorized();
       who.tenantId = tenantUser.tenantId;
       who.userId = tenantUser.id;
+
+      // A section the workspace has switched off refuses on every route under
+      // it, here, so no route has to remember (lib/workspace-sections.ts).
+      // A 404, as for anything else that is not there for this caller.
+      const section = sectionForPath(new URL(request.url).pathname);
+      if (section && !enabledSections(tenantUser.tenant?.settings)[section]) {
+        throw notFound(sectionOffMessage(section));
+      }
 
       const permissions = toPermissionList(tenantUser.role);
       const required = options.permission;

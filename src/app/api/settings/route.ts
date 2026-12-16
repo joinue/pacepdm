@@ -2,6 +2,7 @@ import { withTenant, badRequest } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { z, nonEmptyString, formatZodError } from "@/lib/validation";
+import { SECTION_SETTING_KEYS } from "@/lib/workspace-sections";
 
 const SETTINGS_KEYS = [
   "maxUploadSizeMb",
@@ -31,6 +32,9 @@ const SETTINGS_KEYS = [
   // in the app so only a source of cost truth writes it; `estimatedCost` stays
   // open either way. See docs/decisions/erp-ownership.md.
   "costSource",
+  // Projects, Updates and Lead Times, each on unless set to false
+  // (lib/workspace-sections.ts).
+  ...SECTION_SETTING_KEYS,
 ] as const;
 
 const UpdateSettingsSchema = z.object({

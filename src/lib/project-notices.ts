@@ -28,6 +28,7 @@
 //
 // See docs/plans/project-board.md, section 5.
 
+import { enabledSections } from "@/lib/workspace-sections";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createScopedDb, type ScopedDb } from "@/lib/tenant-db";
 import { notify } from "@/lib/notifications";
@@ -730,6 +731,28 @@ async function runForTenant(
  * workspace being handled. A failure in one workspace is logged and reported,
  * and does not stop the rest.
  */
+/** Of these workspaces, the ones whose settings have the Projects section off. */
+async function workspacesWithProjectsOff(
+  raw: SupabaseClient,
+  tenantIds: string[]
+): Promise<Set<string>> {
+  const off = new Set<string>();
+  const unique = [...new Set(tenantIds)];
+  for (let i = 0; i < unique.length; i += 100) {
+    const { data, error } = await raw
+      .from("tenants")
+      .select("id, settings")
+      .in("id", unique.slice(i, i + 100))
+      .limit(100);
+    // Failing open would email a workspace that asked for silence.
+    if (error) throw new Error(`Could not read the workspaces' settings: ${error.message}`);
+    for (const tenant of (data ?? []) as Array<{ id: string; settings: unknown }>) {
+      if (!enabledSections(tenant.settings).projects) off.add(tenant.id);
+    }
+  }
+  return off;
+}
+
 export async function runProjectReminders(
   raw: SupabaseClient,
   options: { now: Date; dryRun: boolean }
@@ -741,7 +764,16 @@ export async function runProjectReminders(
   const run: ReminderRun = { at: options.now.toISOString(), dryRun: options.dryRun, tenants: [] };
   const errors: string[] = [];
 
-  for (const row of (data ?? []) as Array<Record<string, unknown>>) {
+  // A workspace that has switched Projects off gets none of its emails,
+  // whatever its reporting settings still say (lib/workspace-sections.ts).
+  const rows = (data ?? []) as Array<Record<string, unknown>>;
+  const switchedOff = await workspacesWithProjectsOff(
+    raw,
+    rows.map((row) => String(row.tenantId))
+  );
+
+  for (const row of rows) {
+    if (switchedOff.has(String(row.tenantId))) continue;
     try {
       run.tenants.push(await runForTenant(raw, row, options));
     } catch (err) {

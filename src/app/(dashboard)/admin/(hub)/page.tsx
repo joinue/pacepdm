@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ChevronRight } from "lucide-react";
 import { getCurrentTenantUser } from "@/lib/auth";
 import { ADMIN_SECTIONS, visibleAdminItems } from "@/components/layout/nav-items";
+import { enabledSections } from "@/lib/workspace-sections";
 import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
@@ -30,7 +31,10 @@ import { AccessDenied } from "../admin-gate";
  */
 export default async function AdminPage() {
   const tenantUser = await getCurrentTenantUser();
-  const items = visibleAdminItems(tenantUser.role.permissions as string[]);
+  const items = visibleAdminItems(
+    tenantUser.role.permissions as string[],
+    enabledSections(tenantUser.tenant.settings)
+  );
   if (items.length === 0) return <AccessDenied />;
   const sections = ADMIN_SECTIONS.map((section) => ({
     section,

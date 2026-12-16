@@ -1,3 +1,4 @@
+import { requireWorkspaceSection } from "@/lib/workspace-sections-server";
 import { getCurrentTenantUser } from "@/lib/auth";
 import { createScopedDb } from "@/lib/tenant-db";
 import { eligiblePeople, loadBoardLists, loadReportingForm } from "@/lib/project-store";
@@ -16,6 +17,7 @@ export const metadata = { title: "Project Board Setup" };
  * Read on the server so everything arrives with the page.
  */
 export default async function ProjectBoardSetupPage() {
+  await requireWorkspaceSection("projects");
   const tenantUser = await getCurrentTenantUser();
   const db = createScopedDb(tenantUser.tenantId);
   const [{ lines, types, stages }, reporting, people] = await Promise.all([

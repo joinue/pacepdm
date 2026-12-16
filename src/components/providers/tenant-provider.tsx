@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, ReactNode } from "react";
+import { enabledSections, type SectionSwitches } from "@/lib/workspace-sections";
 
 interface TenantUserContext {
   id: string;
@@ -11,6 +12,8 @@ interface TenantUserContext {
   tenantSlug: string;
   role: string;
   permissions: string[];
+  /** Which optional sections this workspace has on (lib/workspace-sections.ts). */
+  sections: SectionSwitches;
 }
 
 const TenantContext = createContext<TenantUserContext | null>(null);
@@ -19,11 +22,27 @@ export function TenantProvider({
   tenantUser,
   children,
 }: {
-  tenantUser: TenantUserContext;
+  /** `sections` may be left out: every section is then on, as it is by default. */
+  tenantUser: Omit<TenantUserContext, "sections"> & { sections?: SectionSwitches };
   children: ReactNode;
 }) {
-  return <TenantContext.Provider value={tenantUser}>{children}</TenantContext.Provider>;
+  const value: TenantUserContext = {
+    ...tenantUser,
+    sections: tenantUser.sections ?? enabledSections(null),
+  };
+  return <TenantContext.Provider value={value}>{children}</TenantContext.Provider>;
 }
+
+/**
+ * Which optional sections this workspace has on. Unlike `useTenantUser`, this
+ * does not need the provider: outside it (a component rendered on its own)
+ * every section reads as on, which is the default.
+ */
+export function useWorkspaceSections(): SectionSwitches {
+  return useContext(TenantContext)?.sections ?? ALL_SECTIONS_ON;
+}
+
+const ALL_SECTIONS_ON = enabledSections(null);
 
 export function useTenantUser() {
   const context = useContext(TenantContext);

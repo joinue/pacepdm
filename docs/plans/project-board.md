@@ -25,6 +25,14 @@ It also has to work for other tenants. Nothing about the columns, the stages,
 the people or the reporting schedule may be hardcoded to this company, and a
 tenant that never switches reporting on gets a plain board with no emails.
 
+**The whole board is optional per workspace (2026-12-16).** Admin → Settings →
+Sections has a Projects switch, on by default. Off hides the board and Board
+Setup, closes every route under `/api/projects`, `/api/product-lines`,
+`/api/project-settings`, `/api/project-stages` and `/api/project-types` (in
+`withTenant`, by path: `src/lib/workspace-sections.ts`), and makes the
+reminder job skip the workspace. A board route under a new prefix has to be
+added to that file's list.
+
 **The underlying requirement is reporting.** The owner wants the board to
 _replace status emails_. So the parts that matter most are a weekly update per
 project, a health signal, slipped dates made visible, and reminders and

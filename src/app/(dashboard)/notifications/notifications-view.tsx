@@ -16,6 +16,8 @@ import { notificationsPageUrl } from "./initial-requests";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
+import { useWorkspaceSections } from "@/components/providers/tenant-provider";
+import { notificationTypeIsOn } from "@/lib/workspace-sections";
 import {
   NOTIFICATION_TYPES,
   NOTIFICATION_TYPE_INFO,
@@ -77,6 +79,7 @@ function dateBucket(iso: string): string {
 const BUCKET_ORDER = ["Today", "Yesterday", "Earlier this week"];
 
 export function NotificationsView() {
+  const sections = useWorkspaceSections();
   const router = useRouter();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -237,19 +240,22 @@ export function NotificationsView() {
       ) : (
         <Tabs value={filter} onValueChange={(v) => v && setFilter(v as FilterKey)}>
           <TabsList variant="line" className="w-full justify-start flex-wrap h-auto">
-            {(Object.keys(FILTER_LABELS) as FilterKey[]).map((key) => {
-              const n = countsByFilter[key];
-              return (
-                <TabsTrigger key={key} value={key}>
-                  {FILTER_LABELS[key]}
-                  {n > 0 && (
-                    <Badge variant="secondary" className="ml-1.5 text-3xs px-1.5 py-0">
-                      {n}
-                    </Badge>
-                  )}
-                </TabsTrigger>
-              );
-            })}
+            {(Object.keys(FILTER_LABELS) as FilterKey[])
+              // No tab for a type from a section this workspace has switched off.
+              .filter((key) => notificationTypeIsOn(key, sections))
+              .map((key) => {
+                const n = countsByFilter[key];
+                return (
+                  <TabsTrigger key={key} value={key}>
+                    {FILTER_LABELS[key]}
+                    {n > 0 && (
+                      <Badge variant="secondary" className="ml-1.5 text-3xs px-1.5 py-0">
+                        {n}
+                      </Badge>
+                    )}
+                  </TabsTrigger>
+                );
+              })}
           </TabsList>
 
           <TabsContent value={filter} className="mt-4 space-y-6">

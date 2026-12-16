@@ -4,6 +4,7 @@ import { preloadFetches } from "@/lib/preload-fetches";
 import { AppShell } from "@/components/layout/app-shell";
 import { AvatarProvider } from "@/components/providers/avatar-provider";
 import { TenantProvider } from "@/components/providers/tenant-provider";
+import { enabledSections } from "@/lib/workspace-sections";
 import { NotificationProvider } from "@/components/providers/notification-provider";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -25,6 +26,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         tenantSlug: tenantUser.tenant.slug,
         role: tenantUser.role.name,
         permissions: tenantUser.role.permissions as string[],
+        sections: enabledSections(tenantUser.tenant.settings),
       }}
     >
       <AvatarProvider selfId={tenantUser.id} selfAvatarUrl={avatarUrlFor(tenantUser.avatarKey)}>

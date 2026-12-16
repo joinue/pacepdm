@@ -493,3 +493,46 @@ describe("withCron", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 });
+
+/**
+ * Projects, Updates and Lead Times can be switched off per workspace
+ * (lib/workspace-sections.ts). Off has to mean the routes refuse too, and it
+ * is enforced here so that no route, old or new, has to remember.
+ */
+describe("withTenant — a section the workspace has switched off", () => {
+  const withSettings = (settings: Record<string, unknown>) =>
+    ({ ...admin, tenant: { id: "tenant-a", name: "Acme", settings } }) as typeof admin;
+  const handler = vi.fn(async () => ({ ok: true }));
+  const call = (path: string) => withTenant({}, handler)(req(`http://test.local${path}`));
+
+  beforeEach(() => handler.mockClear());
+
+  it("refuses every route under the section, even for an admin, without running it", async () => {
+    mockTenantUser.current = withSettings({ sectionProjects: false });
+
+    for (const path of ["/api/projects", "/api/projects/p1/comments", "/api/project-stages"]) {
+      const res = await call(path);
+      expect(res.status).toBe(404);
+      expect((await res.json()).error).toMatch(/Projects is switched off for this workspace/);
+    }
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("leaves the other sections and the rest of the app working", async () => {
+    mockTenantUser.current = withSettings({ sectionProjects: false });
+
+    expect((await call("/api/change-log")).status).toBe(200);
+    expect((await call("/api/lead-times")).status).toBe(200);
+    expect((await call("/api/parts")).status).toBe(200);
+  });
+
+  it("has every section on for a workspace that never touched the switches", async () => {
+    mockTenantUser.current = withSettings({});
+    expect((await call("/api/projects")).status).toBe(200);
+    expect((await call("/api/change-log")).status).toBe(200);
+
+    // And for a caller whose tenant row was not loaded at all.
+    mockTenantUser.current = admin;
+    expect((await call("/api/lead-times")).status).toBe(200);
+  });
+});

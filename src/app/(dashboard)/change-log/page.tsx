@@ -1,3 +1,4 @@
+import { requireWorkspaceSection } from "@/lib/workspace-sections-server";
 import { PROJECT_FILTER_PARAM } from "@/lib/change-log";
 import { preloadFetches } from "@/lib/preload-fetches";
 import { ChangeLogView } from "./change-log-view";
@@ -19,6 +20,7 @@ export default async function ChangeLogPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  await requireWorkspaceSection("changeLog");
   const params = await searchParams;
   const id = (value: string | string[] | undefined) =>
     typeof value === "string" && UUID.test(value) ? value : null;

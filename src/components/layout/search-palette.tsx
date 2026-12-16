@@ -20,8 +20,8 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { usePermissions } from "@/hooks/use-permissions";
 import { usePaletteSearch } from "@/hooks/use-palette-search";
 import { useIsMac } from "@/hooks/use-is-mac";
-import { navGroups, visibleAdminItems } from "./nav-items";
-import { hasPermission } from "@/lib/permissions";
+import { visibleNavGroups, visibleAdminItems } from "./nav-items";
+import { useTenantUser } from "@/components/providers/tenant-provider";
 import type { AnchoredBox } from "@/lib/search/anchored-box";
 import { FIELD_HEIGHT_PX, FIELD_INSET_PX } from "@/lib/search/anchored-box";
 import {
@@ -107,6 +107,7 @@ export function SearchPalette({
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const { permissions } = usePermissions();
+  const { sections: workspaceSections } = useTenantUser();
   const [term, setTerm] = useState("");
   const [selected, setSelected] = useState("");
   const [scope, setScope] = useState<PaletteScope>("all");
@@ -122,19 +123,24 @@ export function SearchPalette({
   // groups, then the admin pages it reaches through the admin hub.
   const pages = useMemo(
     () => [
-      ...navGroups.flatMap((g) =>
-        g.items
-          .filter((item) => !item.permission || hasPermission(permissions, item.permission))
-          .map((item) => ({ name: item.name, href: item.href, group: g.label, icon: item.icon }))
+      // The same pages the sidebar lists: none this person's role does not
+      // reach, and none from a section the workspace has switched off.
+      ...visibleNavGroups(permissions, workspaceSections).flatMap((g) =>
+        g.items.map((item) => ({
+          name: item.name,
+          href: item.href,
+          group: g.label,
+          icon: item.icon,
+        }))
       ),
-      ...visibleAdminItems(permissions).map((item) => ({
+      ...visibleAdminItems(permissions, workspaceSections).map((item) => ({
         name: item.name,
         href: item.href,
         group: "Admin",
         icon: item.icon,
       })),
     ],
-    [permissions]
+    [permissions, workspaceSections]
   );
   const pageIcon = useMemo(() => new Map(pages.map((p) => [p.href, p.icon])), [pages]);
 

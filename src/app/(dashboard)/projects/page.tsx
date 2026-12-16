@@ -1,3 +1,4 @@
+import { requireWorkspaceSection } from "@/lib/workspace-sections-server";
 import { ShieldAlert } from "lucide-react";
 import { getCurrentTenantUser } from "@/lib/auth";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
@@ -30,6 +31,7 @@ export default async function ProjectsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
+  await requireWorkspaceSection("projects");
   const [tenantUser, params] = await Promise.all([getCurrentTenantUser(), searchParams]);
 
   if (!hasPermission(tenantUser.role.permissions as string[], PERMISSIONS.PROJECT_VIEW)) {

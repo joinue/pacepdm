@@ -5,11 +5,10 @@ import { usePathname } from "next/navigation";
 import { cn } from "@/lib/utils";
 import { useTenantUser } from "@/components/providers/tenant-provider";
 import { useNotifications } from "@/components/providers/notification-provider";
-import { hasPermission } from "@/lib/permissions";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Logo } from "./logo";
 import { AdminIcon } from "@/components/icons/section-icons";
-import { navGroups, visibleAdminItems, type BadgeKind, type NavItem } from "./nav-items";
+import { visibleNavGroups, visibleAdminItems, type BadgeKind, type NavItem } from "./nav-items";
 
 function isItemActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
@@ -41,14 +40,7 @@ export function Sidebar({
   }
   // A group appears only if something in it survived the per-item permission
   // filter, so the Admin heading no longer renders above an empty list.
-  const visibleGroups = navGroups
-    .map((g) => ({
-      ...g,
-      items: g.items.filter(
-        (item) => !item.permission || hasPermission(user.permissions, item.permission)
-      ),
-    }))
-    .filter((g) => g.items.length > 0);
+  const visibleGroups = visibleNavGroups(user.permissions, user.sections);
 
   // Offered on the same rule the /admin fence admits by, so the link never
   // leads to a refusal. Also in the avatar menu, where people look for it.

@@ -16,6 +16,17 @@ Lead Times in the sidebar's top group, beside Dashboard and Projects. There is
 no "Sales" heading any more, because both pages are for everyone. The route,
 tables, permission and code still say `change-log` / `changelog`.
 
+**Optional per workspace, 2026-12-16:** Updates and Lead Times each have a
+switch under Admin → Settings → Sections, on by default. Off hides the page,
+closes its routes (in `withTenant`, by path: `src/lib/workspace-sections.ts`)
+and drops its notification type. A new route under `/api/change-log` or
+`/api/lead-times` is covered without doing anything; a route for either
+feature under a different prefix has to be added to that file's list.
+
+**Still to build, found by the product review (2026-12-16):** the composer
+cannot attach a part, file, ECO or release to a post, although the API accepts
+all four. Only a project can be picked. The picker belongs here.
+
 Two requests from sales, a week apart, with the same shape underneath: a fact
 engineering knows, that sales needs, and no way to get it without asking
 someone.
