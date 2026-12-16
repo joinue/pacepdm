@@ -1,9 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getApiTenantUser } from "@/lib/auth";
+import { withTenant, badRequest } from "@/lib/api-route";
 import { processDecision, rejectForRework } from "@/lib/approval-engine";
 import { processMentions } from "@/lib/mentions";
 import { sideEffect } from "@/lib/notifications";
-import { z, parseBody } from "@/lib/validation";
+import { z, uuid } from "@/lib/validation";
+
+const ParamsSchema = z.object({ decisionId: uuid });
 
 // A single decision body covers three flows:
 //   - rework: true                 → reject-and-request-rework path
@@ -15,96 +16,69 @@ const DecisionSchema = z.object({
   rework: z.boolean().optional(),
 });
 
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: Promise<{ decisionId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+/**
+ * PUT /api/approvals/[decisionId]: record the caller's decision on one step
+ * of an approval request, or send it back for rework.
+ *
+ * No permission is declared: whether this caller may decide this step (an
+ * approver on it, in the caller's tenant, not already decided) is the
+ * approval engine's question, and it answers with an error message when not.
+ */
+export const PUT = withTenant(
+  { params: ParamsSchema, body: DecisionSchema },
+  async ({ tenantUser, params, body }) => {
+    const { decisionId } = params;
+    const { status, comment, rework } = body;
+    const actorName = tenantUser.fullName ?? tenantUser.email ?? "Unknown user";
 
-    const parsed = await parseBody(request, DecisionSchema);
-    if (!parsed.ok) return parsed.response;
-    const { status, comment, rework } = parsed.data;
-
-    const { decisionId } = await params;
+    const mention = (text: string) =>
+      sideEffect(
+        processMentions({
+          tenantId: tenantUser.tenantId,
+          mentionedById: tenantUser.id,
+          mentionedByName: actorName,
+          entityType: "approval_decision",
+          entityId: decisionId,
+          comment: text,
+          link: "/approvals",
+        }),
+        `process mentions for approval decision ${decisionId}`
+      );
 
     if (rework) {
-      // Reject-and-rework flow requires a non-empty comment
-      if (!comment?.trim()) {
-        return NextResponse.json(
-          { error: "Comment is required for rework requests" },
-          { status: 400 }
-        );
-      }
+      // Reject-and-rework requires saying what to rework.
+      if (!comment?.trim()) throw badRequest("Comment is required for rework requests");
 
       const result = await rejectForRework({
         decisionId,
         tenantId: tenantUser.tenantId,
         userId: tenantUser.id,
-        userFullName: tenantUser.fullName,
+        userFullName: actorName,
         comment: comment.trim(),
       });
+      if ("error" in result) throw badRequest(result.error ?? "Could not record the decision");
 
-      if ("error" in result) {
-        return NextResponse.json({ error: result.error }, { status: 400 });
-      }
-
-      await sideEffect(
-        processMentions({
-          tenantId: tenantUser.tenantId,
-          mentionedById: tenantUser.id,
-          mentionedByName: tenantUser.fullName,
-          entityType: "approval_decision",
-          entityId: decisionId,
-          comment: comment.trim(),
-          link: "/approvals",
-        }),
-        `process mentions for approval decision ${decisionId}`
-      );
-
-      return NextResponse.json({
+      await mention(comment.trim());
+      return {
         success: true,
         requestStatus: "REWORK",
         warning: "warning" in result ? result.warning : undefined,
-      });
+      };
     }
 
-    if (!status) {
-      return NextResponse.json({ error: "Status must be APPROVED or REJECTED" }, { status: 400 });
-    }
+    if (!status) throw badRequest("Status must be APPROVED or REJECTED");
 
     const result = await processDecision({
       decisionId,
       tenantId: tenantUser.tenantId,
       userId: tenantUser.id,
-      userFullName: tenantUser.fullName,
+      userFullName: actorName,
       status,
       comment,
     });
+    if ("error" in result) throw badRequest(result.error ?? "Could not record the decision");
 
-    if ("error" in result) {
-      return NextResponse.json({ error: result.error }, { status: 400 });
-    }
-
-    if (comment?.trim()) {
-      await sideEffect(
-        processMentions({
-          tenantId: tenantUser.tenantId,
-          mentionedById: tenantUser.id,
-          mentionedByName: tenantUser.fullName,
-          entityType: "approval_decision",
-          entityId: decisionId,
-          comment: comment.trim(),
-          link: "/approvals",
-        }),
-        `process mentions for approval decision ${decisionId}`
-      );
-    }
-
-    return NextResponse.json(result);
-  } catch (error) {
-    console.error("Approval decision error:", error);
-    return NextResponse.json({ error: "Failed to record decision" }, { status: 500 });
+    if (comment?.trim()) await mention(comment.trim());
+    return result;
   }
-}
+);

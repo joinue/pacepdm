@@ -34,18 +34,11 @@
   "src/app/api/approval-groups/route.ts": {
     "unwrapped-route": 6
   },
-  "src/app/api/approvals/[decisionId]/route.ts": {
-    "raw-console": 1,
-    "unwrapped-route": 2
-  },
   "src/app/api/approvals/requests/route.ts": {
     "unwrapped-route": 5
   },
   "src/app/api/auth/register/route.ts": {
     "raw-console": 1
-  },
-  "src/app/api/auth/sso/resolve/route.ts": {
-    "unwrapped-route": 2
   },
   "src/app/api/boms/[bomId]/revise/route.ts": {
     "raw-console": 1
@@ -82,10 +75,6 @@
   },
   "src/app/api/lifecycle/route.ts": {
     "unwrapped-route": 6
-  },
-  "src/app/api/lifecycle/transitions/route.ts": {
-    "raw-console": 1,
-    "unwrapped-route": 4
   },
   "src/app/api/tenants/route.ts": {
     "raw-console": 1,

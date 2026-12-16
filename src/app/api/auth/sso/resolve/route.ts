@@ -1,7 +1,6 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
+import { withPublicRoute } from "@/lib/api-route";
 import { emailDomain } from "@/lib/sso-jit";
-import { z, parseBody } from "@/lib/validation";
+import { z } from "@/lib/validation";
 
 /**
  * Public (unauthenticated) endpoint — given an email address, answer
@@ -14,20 +13,19 @@ import { z, parseBody } from "@/lib/validation";
  * client then calls `supabase.auth.signInWithSSO({ domain })` which
  * requires Supabase to have its own domain→provider registration — see
  * docs/sso-setup.md.
+ *
+ * Public because it runs on the login page, before there is a session or
+ * a tenant: `withPublicRoute`, whose raw client reads one row by domain.
  */
 
 const ResolveSchema = z.object({
   email: z.string().email(),
 });
 
-export async function POST(request: NextRequest) {
-  const parsed = await parseBody(request, ResolveSchema);
-  if (!parsed.ok) return parsed.response;
+export const POST = withPublicRoute({ body: ResolveSchema }, async ({ db, body }) => {
+  const domain = emailDomain(body.email);
+  if (!domain) return { useSso: false };
 
-  const domain = emailDomain(parsed.data.email);
-  if (!domain) return NextResponse.json({ useSso: false });
-
-  const db = getServiceClient();
   const { data: mapping } = await db
     .from("tenant_sso_domains")
     .select("domain, status")
@@ -35,6 +33,5 @@ export async function POST(request: NextRequest) {
     .eq("status", "active")
     .maybeSingle();
 
-  if (!mapping) return NextResponse.json({ useSso: false });
-  return NextResponse.json({ useSso: true, domain });
-}
+  return mapping ? { useSso: true, domain } : { useSso: false };
+});

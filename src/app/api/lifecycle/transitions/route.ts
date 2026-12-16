@@ -1,56 +1,58 @@
-import { NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser } from "@/lib/auth";
+import { withTenant } from "@/lib/api-route";
+import { selectAll, selectAllIn } from "@/lib/paged-query";
 
-export async function GET() {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const db = getServiceClient();
+/**
+ * GET /api/lifecycle/transitions: every lifecycle transition in the tenant,
+ * with its lifecycle's name and its from/to state names. Feeds the workflow
+ * assignment picker. Needs a session and nothing more.
+ */
+export const GET = withTenant({}, async ({ db }) => {
+  const lifecycles = (await selectAll((from, to) =>
+    db.from("lifecycles").select("id, name").order("id").range(from, to)
+  )) as Array<{ id: string; name: string }>;
+  if (lifecycles.length === 0) return [];
 
-    // Get all lifecycles for tenant
-    const { data: lifecycles } = await db
-      .from("lifecycles")
-      .select("id, name")
-      .eq("tenantId", tenantUser.tenantId);
+  const nameById = new Map(lifecycles.map((l) => [l.id, l.name]));
 
-    if (!lifecycles || lifecycles.length === 0) {
-      return NextResponse.json([]);
-    }
+  type Row = {
+    id: string;
+    name: string;
+    lifecycleId: string;
+    requiresApproval: boolean;
+    fromState: { name: string } | { name: string }[] | null;
+    toState: { name: string } | { name: string }[] | null;
+  };
+  const transitions = (await selectAllIn(
+    lifecycles.map((l) => l.id),
+    (chunk, from, to) =>
+      // lint-conventions-allow: child-table-direct-query — keyed on lifecycle
+      // ids just read through the scoped client.
+      db
+        .from("lifecycle_transitions")
+        .select(
+          "id, name, lifecycleId, requiresApproval, " +
+            "fromState:lifecycle_states!lifecycle_transitions_fromStateId_fkey(name), " +
+            "toState:lifecycle_states!lifecycle_transitions_toStateId_fkey(name)"
+        )
+        .in("lifecycleId", chunk)
+        .order("name")
+        .order("id")
+        .range(from, to)
+  )) as unknown as Row[];
 
-    const lifecycleIds = lifecycles.map((l) => l.id);
-    const lifecycleMap = Object.fromEntries(lifecycles.map((l) => [l.id, l.name]));
+  const stateName = (s: Row["fromState"]) => (Array.isArray(s) ? s[0]?.name : s?.name) || "?";
 
-    // Get all transitions with state names
-    const { data: transitions } = await db
-      .from("lifecycle_transitions")
-      .select(
-        `
-        id, name, lifecycleId, requiresApproval,
-        fromState:lifecycle_states!lifecycle_transitions_fromStateId_fkey(name),
-        toState:lifecycle_states!lifecycle_transitions_toStateId_fkey(name)
-      `
-      )
-      .in("lifecycleId", lifecycleIds)
-      .order("name");
-
-    const result = (transitions || []).map((t) => ({
-      id: t.id,
-      name: t.name,
-      lifecycleName: lifecycleMap[t.lifecycleId] || "Unknown",
-      fromState:
-        (Array.isArray(t.fromState)
-          ? t.fromState[0]?.name
-          : (t.fromState as { name: string })?.name) || "?",
-      toState:
-        (Array.isArray(t.toState) ? t.toState[0]?.name : (t.toState as { name: string })?.name) ||
-        "?",
-      requiresApproval: t.requiresApproval,
-    }));
-
-    return NextResponse.json(result);
-  } catch (err) {
-    console.error("GET /api/lifecycle/transitions failed:", err);
-    return NextResponse.json({ error: "Failed to fetch transitions" }, { status: 500 });
-  }
-}
+  return (
+    transitions
+      .map((t) => ({
+        id: t.id,
+        name: t.name,
+        lifecycleName: nameById.get(t.lifecycleId) || "Unknown",
+        fromState: stateName(t.fromState),
+        toState: stateName(t.toState),
+        requiresApproval: t.requiresApproval,
+      }))
+      // Chunked reads arrive grouped by chunk; keep the list in name order.
+      .sort((a, b) => a.name.localeCompare(b.name))
+  );
+});
