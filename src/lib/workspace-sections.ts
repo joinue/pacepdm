@@ -5,9 +5,11 @@ import type { NotificationType } from "@/lib/notification-types";
  * change log) and Lead Times.
  *
  * None of the three links to a part, file, ECO or release, and a small
- * hardware team may use none of them. They are on unless the workspace has
- * turned one off (Admin → Settings), so nothing changes for a workspace that
- * never touches the switches. Off means off everywhere: the sidebar entry,
+ * hardware team may use none of them. A section is on unless the workspace's
+ * settings say otherwise (Admin → Settings), so nothing changes for a
+ * workspace that existed before the switches did; a new workspace is created
+ * with all three off (`newWorkspaceSectionSettings`). Off means off
+ * everywhere: the sidebar entry,
  * the ⌘K entry, the notification types, the pages and every route under the
  * section. This file is the one list of what "everywhere" is; the route
  * wrapper (`withTenant`) and the navigation both read it.
@@ -61,6 +63,20 @@ export type SectionId = keyof typeof WORKSPACE_SECTIONS;
 export type SectionSwitches = Record<SectionId, boolean>;
 
 export const SECTION_IDS = Object.keys(WORKSPACE_SECTIONS) as SectionId[];
+
+/**
+ * The section settings a **new** workspace is created with: all three off.
+ *
+ * Decided by the owner on 2026-12-16. None of the three is part of the core
+ * job (vault, parts, BOMs, change), so a team trying the product starts with
+ * a sidebar of Home, Library and Change, and turns a section on when it wants
+ * it (Admin → Settings → Sections). Existing workspaces are not touched: a
+ * workspace with no such settings has every section on, which is what
+ * `enabledSections` reads an absent key as.
+ */
+export function newWorkspaceSectionSettings(): Record<string, boolean> {
+  return Object.fromEntries(SECTION_IDS.map((id) => [WORKSPACE_SECTIONS[id].setting, false]));
+}
 
 /** The settings keys, for the settings route's allow-list. */
 export const SECTION_SETTING_KEYS = SECTION_IDS.map((id) => WORKSPACE_SECTIONS[id].setting);

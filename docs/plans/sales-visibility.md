@@ -19,7 +19,8 @@ redirects there, because notifications sent before the move link to it. The
 API, tables, permission and code still say `change-log` / `changelog`.
 
 **Optional per workspace, 2026-12-16:** Updates and Lead Times each have a
-switch under Admin → Settings → Sections, on by default. Off hides the page,
+switch under Admin → Settings → Sections: on for every workspace that existed
+before the switches, off for a workspace created since. Off hides the page,
 closes its routes (in `withTenant`, by path: `src/lib/workspace-sections.ts`)
 and drops its notification type. A new route under `/api/change-log` or
 `/api/lead-times` is covered without doing anything; a route for either

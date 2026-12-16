@@ -22,6 +22,7 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 import { POST } from "./route";
+import { enabledSections } from "@/lib/workspace-sections";
 
 const create = () =>
   POST(
@@ -34,6 +35,31 @@ const create = () =>
 
 beforeEach(() => {
   state.fake = createFakeSupabase();
+});
+
+/**
+ * Projects, Updates and Lead Times are not part of the core job, so a new
+ * workspace starts without them and turns on what it wants. Existing
+ * workspaces are untouched: they have no such settings, which reads as on.
+ */
+describe("POST /api/tenants — the sections a new workspace starts with", () => {
+  it("starts the workspace with the optional sections switched off", async () => {
+    await create();
+    const [tenant] = state.fake.rows("tenants");
+
+    expect(tenant.settings).toEqual({
+      sectionProjects: false,
+      sectionChangeLog: false,
+      sectionLeadTimes: false,
+    });
+    expect(enabledSections(tenant.settings)).toEqual({
+      projects: false,
+      changeLog: false,
+      leadTimes: false,
+    });
+    // A workspace from before the switches existed still has all three.
+    expect(enabledSections({})).toEqual({ projects: true, changeLog: true, leadTimes: true });
+  });
 });
 
 describe("POST /api/tenants — approval workflows a new workspace starts with", () => {

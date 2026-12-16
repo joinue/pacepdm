@@ -1144,21 +1144,12 @@ of its items were built. Its decisions live in
 `released-file-reopen.md`, `supplier-access.md`). What it found and did
 **not** fix is kept here.
 
-**For the owner**
-
-- **Paste `supabase/migrations/migration-081-part-first-release-keeps-revision.sql`**
-  into the Supabase SQL editor (safe to paste twice). It replaces
-  `implement_eco` and contains everything migration 079 does, so 079 need not
-  be pasted on its own. Until it is in, a part's first release still has to
-  name a later revision, and an ECO that releases one of a part's documents
-  still stamps the part's other, untouched documents as "Released by" it. The
-  app works either way: it asks the database which rule is live
-  (`src/lib/eco-capabilities.ts`).
-- **One decision left: should new workspaces start with Projects, Updates and
-  Lead Times switched off?** The switches exist (Admin → Settings → Sections)
-  and everything is on, for every workspace. Recommended: off for new
-  workspaces, unchanged for existing ones. It is one change where a tenant is
-  created (seed the three settings as `false`).
+**Nothing is waiting on the owner.** Migration 081 is live (checked on
+2026-12-16: `implement_eco_capabilities()` answers), so a part's first release
+keeps its revision. And the last decision is made and built: a **new**
+workspace starts with Projects, Updates and Lead Times switched off
+(`newWorkspaceSectionSettings` in `src/lib/workspace-sections.ts`); existing
+workspaces keep all three on.
 
 **Not run**
 

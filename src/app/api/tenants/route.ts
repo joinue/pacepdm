@@ -1,3 +1,4 @@
+import { newWorkspaceSectionSettings } from "@/lib/workspace-sections";
 import { errorResponse, serverError } from "@/lib/api-route";
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/db";
@@ -98,6 +99,9 @@ export async function POST(request: NextRequest) {
       id: tenantId,
       name: companyName,
       slug,
+      // A new workspace starts with the optional sections (Projects, Updates,
+      // Lead Times) switched off; an admin turns on the ones the team wants.
+      settings: newWorkspaceSectionSettings(),
       createdAt: now,
       updatedAt: now,
     });
