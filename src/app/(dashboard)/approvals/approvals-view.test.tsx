@@ -196,7 +196,7 @@ describe("ApprovalsView — ECOs decided on the ECO itself", () => {
     expect(screen.getByText(/Raised by Carol/)).toBeInTheDocument();
     expect(screen.queryByText("All caught up")).not.toBeInTheDocument();
     expect(
-      within(screen.getByRole("button", { name: /Needs My Review/ })).getByText("1")
+      within(screen.getByRole("tab", { name: /Needs my review/ })).getByText("1")
     ).toBeInTheDocument();
   });
 
@@ -300,7 +300,7 @@ describe("ApprovalsView — what is being approved", () => {
       )
     );
     render(<ApprovalsView />);
-    await user.click(await screen.findByRole("button", { name: "My Requests" }));
+    await user.click(await screen.findByRole("tab", { name: /My requests/ }));
 
     expect(await screen.findByRole("link", { name: "Release: open.pdf" })).toHaveAttribute(
       "href",

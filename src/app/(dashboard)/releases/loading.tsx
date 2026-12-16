@@ -1,12 +1,13 @@
 import { PageContainer } from "@/components/ui/page-container";
-import { PageHeaderSkeleton } from "@/components/ui/page-skeleton";
+import { DataToolbarSkeleton, PageHeaderSkeleton } from "@/components/ui/page-skeleton";
 import { ReleaseListSkeleton } from "./list-skeleton";
 
-/** Header with its description and the search in the action slot, then the rows. */
+/** Header with its description, the search, then the flat table. */
 export default function ReleasesLoading() {
   return (
     <PageContainer>
-      <PageHeaderSkeleton actions="search" />
+      <PageHeaderSkeleton />
+      <DataToolbarSkeleton />
       <ReleaseListSkeleton />
     </PageContainer>
   );

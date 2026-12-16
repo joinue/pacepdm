@@ -7,7 +7,6 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { MentionInput } from "@/components/ui/mention-input";
-import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import {
   Dialog,
@@ -44,6 +43,7 @@ import { useRealtimeTable } from "@/hooks/use-realtime-table";
 import { useRealtimeEchoGuard } from "@/hooks/use-realtime-echo-guard";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
+import { DataToolbar, FilterSegments } from "@/components/ui/data-toolbar";
 import { ApprovalListSkeleton } from "./list-skeleton";
 import type { ApprovalSubject } from "@/lib/approval-subject";
 import { revisionAndVersion } from "@/lib/revision-label";
@@ -342,193 +342,178 @@ export function ApprovalsView() {
         }
       />
 
-      {/* Tabs */}
-      <div className="flex gap-1 p-1 bg-muted/50 rounded-lg w-fit">
-        <button
-          className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${tab === "pending" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground"}`}
-          onClick={() => setTab("pending")}
-        >
-          Needs My Review
-          {needsReview > 0 && (
-            <Badge variant="error" className="text-4xs ml-1.5 px-1.5 py-0">
-              {needsReview}
-            </Badge>
-          )}
-        </button>
-        <button
-          className={`px-4 py-1.5 rounded-md text-sm font-medium transition-colors ${tab === "my-requests" ? "bg-background shadow-sm text-foreground" : "text-muted-foreground"}`}
-          onClick={() => setTab("my-requests")}
-        >
-          My Requests
-        </button>
-      </div>
+      {/* The shared filter control, in place of a hand-built pair of tabs.
+          Each choice says how many it holds. */}
+      <DataToolbar
+        filters={
+          <FilterSegments
+            label="Show"
+            value={tab}
+            onChange={setTab}
+            options={[
+              { value: "pending", label: "Needs my review", count: loading ? null : needsReview },
+              {
+                value: "my-requests",
+                label: "My requests",
+                count: loading ? null : myRequests.length,
+              },
+            ]}
+          />
+        }
+      />
 
       {loading ? (
         <ApprovalListSkeleton />
       ) : tab === "pending" ? (
         /* ---- PENDING APPROVALS ---- */
         needsReview === 0 ? (
-          <Card>
-            <CardContent className="py-0">
-              <EmptyState
-                icon={CheckCircle}
-                title="All caught up"
-                description="Nothing is waiting for your decision. A request appears here when someone asks for a file to be released, or submits an ECO, and your approval group is the one to sign."
-              />
-            </CardContent>
-          </Card>
+          <EmptyState
+            icon={CheckCircle}
+            title="All caught up"
+            description="Nothing is waiting for your decision. A request appears here when someone asks for a file to be released, or submits an ECO, and your approval group is the one to sign."
+          />
         ) : (
-          <div className="space-y-3">
+          <div className="divide-y">
             {/* Decided on the ECO itself: this workspace has no workflow
                 assigned to ECOs, so there is no approval request to act on
                 here. The row opens the ECO, where Approve and Reject are. */}
             {ecosAwaiting.map((eco) => (
-              <Card key={eco.id} size="sm">
-                <CardContent>
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 mb-1 flex-wrap">
-                        <Badge variant="outline" className="text-xs shrink-0">
-                          ECO
-                        </Badge>
-                        <StatusBadge status={eco.status} kind="eco" />
-                      </div>
-                      <Link href={`/ecos/${eco.id}`} className="font-medium hover:underline">
-                        {eco.ecoNumber}: {eco.title}
-                      </Link>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        {eco.createdBy?.fullName ? `Raised by ${eco.createdBy.fullName} · ` : ""}
-                        waiting since <FormattedDate date={eco.updatedAt} variant="date" />
-                      </p>
+              <div key={eco.id} className="py-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 mb-1 flex-wrap">
+                      <Badge variant="outline" className="text-xs shrink-0">
+                        ECO
+                      </Badge>
+                      <StatusBadge status={eco.status} kind="eco" />
                     </div>
-                    <Link
-                      href={`/ecos/${eco.id}`}
-                      className={buttonVariants({ variant: "outline", size: "sm" })}
-                    >
-                      Open to decide
+                    <Link href={`/ecos/${eco.id}`} className="font-medium hover:underline">
+                      {eco.ecoNumber}: {eco.title}
                     </Link>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      {eco.createdBy?.fullName ? `Raised by ${eco.createdBy.fullName} · ` : ""}
+                      waiting since <FormattedDate date={eco.updatedAt} variant="date" />
+                    </p>
                   </div>
-                </CardContent>
-              </Card>
+                  <Link
+                    href={`/ecos/${eco.id}`}
+                    className={buttonVariants({ variant: "outline", size: "sm" })}
+                  >
+                    Open to decide
+                  </Link>
+                </div>
+              </div>
             ))}
             {pending.map((decision) => (
-              <Card key={decision.id} size="sm">
-                <CardContent>
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 mb-1 flex-wrap">
-                        <Badge variant="outline" className="text-xs shrink-0">
-                          <Shield className="w-3 h-3 mr-1" />
-                          Group: {decision.group.name}
-                        </Badge>
-                        {/* Labelled: bare, "Approvers" and "Released" read as
+              <div key={decision.id} className="py-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 mb-1 flex-wrap">
+                      <Badge variant="outline" className="text-xs shrink-0">
+                        <Shield className="w-3 h-3 mr-1" />
+                        Group: {decision.group.name}
+                      </Badge>
+                      {/* Labelled: bare, "Approvers" and "Released" read as
                             the request's status, not who signs and as what. */}
-                        {decision.signatureLabel && (
-                          <Badge variant="secondary" className="text-xs shrink-0">
-                            Signs as: {decision.signatureLabel}
-                          </Badge>
-                        )}
-                        {decision.approvalMode && decision.approvalMode !== "ANY" && (
-                          <Badge variant="muted" className="text-3xs shrink-0">
-                            {modeLabels[decision.approvalMode] || decision.approvalMode}
-                          </Badge>
-                        )}
-                        {decision.deadlineAt && (
-                          <Badge
-                            variant={
-                              new Date(decision.deadlineAt) < new Date() ? "error" : "warning"
-                            }
-                            className="text-3xs shrink-0"
-                          >
-                            <Clock className="w-3 h-3 mr-0.5" />
-                            {new Date(decision.deadlineAt) < new Date() ? (
-                              "Overdue"
-                            ) : (
-                              <>
-                                <span>Due </span>
-                                <FormattedDate date={decision.deadlineAt} variant="date" />
-                              </>
-                            )}
-                          </Badge>
-                        )}
-                      </div>
-                      <h3 className="font-medium">
-                        <RequestTitle
-                          title={decision.request.title}
-                          subject={decision.request.subject}
-                        />
-                      </h3>
-                      {decision.request.description && (
-                        <p className="text-sm text-muted-foreground mt-0.5 whitespace-pre-line">
-                          {decision.request.description}
-                        </p>
+                      {decision.signatureLabel && (
+                        <Badge variant="secondary" className="text-xs shrink-0">
+                          Signs as: {decision.signatureLabel}
+                        </Badge>
                       )}
-                      <FileUnderReview
-                        subject={decision.request.subject}
-                        onPreview={setPreviewFile}
-                      />
-                      <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
-                        <span>Requested by {decision.request.requestedBy.fullName}</span>
-                        <span>&middot;</span>
-                        <span className="flex items-center gap-1">
-                          <Clock className="w-3 h-3" />
-                          <FormattedDate date={decision.request.createdAt} variant="date" />
-                        </span>
-                        {decision.request.currentStepOrder > 1 && (
-                          <>
-                            <span>&middot;</span>
-                            <span>Step {decision.request.currentStepOrder}</span>
-                          </>
-                        )}
-                      </div>
+                      {decision.approvalMode && decision.approvalMode !== "ANY" && (
+                        <Badge variant="muted" className="text-3xs shrink-0">
+                          {modeLabels[decision.approvalMode] || decision.approvalMode}
+                        </Badge>
+                      )}
+                      {decision.deadlineAt && (
+                        <Badge
+                          variant={new Date(decision.deadlineAt) < new Date() ? "error" : "warning"}
+                          className="text-3xs shrink-0"
+                        >
+                          <Clock className="w-3 h-3 mr-0.5" />
+                          {new Date(decision.deadlineAt) < new Date() ? (
+                            "Overdue"
+                          ) : (
+                            <>
+                              <span>Due </span>
+                              <FormattedDate date={decision.deadlineAt} variant="date" />
+                            </>
+                          )}
+                        </Badge>
+                      )}
                     </div>
-                    <div className="flex gap-2 shrink-0">
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="text-chart-4 hover:bg-chart-4/10 dark:hover:bg-chart-4/30"
-                        onClick={() => setActionTarget({ decision, action: "REWORK" })}
-                      >
-                        <RotateCcw className="w-4 h-4 mr-1" />
-                        Rework
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        className="text-destructive hover:bg-destructive/10"
-                        onClick={() => setActionTarget({ decision, action: "REJECTED" })}
-                      >
-                        <XCircle className="w-4 h-4 mr-1" />
-                        Reject
-                      </Button>
-                      <Button
-                        variant="success"
-                        size="sm"
-                        onClick={() => setActionTarget({ decision, action: "APPROVED" })}
-                      >
-                        <CheckCircle className="w-4 h-4 mr-1" />
-                        Approve
-                      </Button>
+                    <h3 className="font-medium">
+                      <RequestTitle
+                        title={decision.request.title}
+                        subject={decision.request.subject}
+                      />
+                    </h3>
+                    {decision.request.description && (
+                      <p className="text-sm text-muted-foreground mt-0.5 whitespace-pre-line">
+                        {decision.request.description}
+                      </p>
+                    )}
+                    <FileUnderReview
+                      subject={decision.request.subject}
+                      onPreview={setPreviewFile}
+                    />
+                    <div className="flex items-center gap-3 mt-2 text-xs text-muted-foreground">
+                      <span>Requested by {decision.request.requestedBy.fullName}</span>
+                      <span>&middot;</span>
+                      <span className="flex items-center gap-1">
+                        <Clock className="w-3 h-3" />
+                        <FormattedDate date={decision.request.createdAt} variant="date" />
+                      </span>
+                      {decision.request.currentStepOrder > 1 && (
+                        <>
+                          <span>&middot;</span>
+                          <span>Step {decision.request.currentStepOrder}</span>
+                        </>
+                      )}
                     </div>
                   </div>
-                </CardContent>
-              </Card>
+                  <div className="flex gap-2 shrink-0">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="text-chart-4 hover:bg-chart-4/10 dark:hover:bg-chart-4/30"
+                      onClick={() => setActionTarget({ decision, action: "REWORK" })}
+                    >
+                      <RotateCcw className="w-4 h-4 mr-1" />
+                      Rework
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="text-destructive hover:bg-destructive/10"
+                      onClick={() => setActionTarget({ decision, action: "REJECTED" })}
+                    >
+                      <XCircle className="w-4 h-4 mr-1" />
+                      Reject
+                    </Button>
+                    <Button
+                      variant="success"
+                      size="sm"
+                      onClick={() => setActionTarget({ decision, action: "APPROVED" })}
+                    >
+                      <CheckCircle className="w-4 h-4 mr-1" />
+                      Approve
+                    </Button>
+                  </div>
+                </div>
+              </div>
             ))}
           </div>
         )
       ) : /* ---- MY REQUESTS ---- */
       myRequests.length === 0 ? (
-        <Card>
-          <CardContent className="py-0">
-            <EmptyState
-              icon={Clock}
-              title="No requests yet"
-              description="You haven't submitted any approval requests."
-            />
-          </CardContent>
-        </Card>
+        <EmptyState
+          icon={Clock}
+          title="No requests yet"
+          description="You haven't submitted any approval requests."
+        />
       ) : (
-        <div className="space-y-3">
+        <div className="divide-y">
           {myRequests.map((req) => {
             const config = statusConfig[req.status] || statusConfig.PENDING;
             const totalSteps =
@@ -536,107 +521,102 @@ export function ApprovalsView() {
             const completedSteps = req.decisions.filter((d) => d.status === "APPROVED").length;
 
             return (
-              <Card
+              <div
                 key={req.id}
-                size="sm"
-                className="cursor-pointer transition-shadow hover:shadow-lift"
+                className="-mx-2 cursor-pointer rounded-lg px-2 py-4 transition-colors duration-150 ease-ios hover:bg-muted/70"
                 onClick={() => loadRequestDetail(req.id)}
               >
-                <CardContent>
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 mb-1">
-                        <Badge variant={config.variant} className="text-xs">
-                          {config.label}
-                        </Badge>
-                        {req.workflow && (
-                          <span className="text-3xs text-muted-foreground">
-                            {req.workflow.name}
-                          </span>
-                        )}
-                      </div>
-                      <h3 className="font-medium">
-                        <RequestTitle title={req.title} subject={req.subject} />
-                      </h3>
-                      {/* Only while it is open: afterwards the file may have
+                <div className="flex items-center justify-between gap-3">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2 mb-1">
+                      <Badge variant={config.variant} className="text-xs">
+                        {config.label}
+                      </Badge>
+                      {req.workflow && (
+                        <span className="text-3xs text-muted-foreground">{req.workflow.name}</span>
+                      )}
+                    </div>
+                    <h3 className="font-medium">
+                      <RequestTitle title={req.title} subject={req.subject} />
+                    </h3>
+                    {/* Only while it is open: afterwards the file may have
                           moved on, and its current revision is not what was
                           reviewed. */}
-                      {(req.status === "PENDING" || req.status === "REWORK") && (
-                        <FileUnderReview subject={req.subject} onPreview={setPreviewFile} />
+                    {(req.status === "PENDING" || req.status === "REWORK") && (
+                      <FileUnderReview subject={req.subject} onPreview={setPreviewFile} />
+                    )}
+                    <div className="flex items-center gap-3 mt-1.5 text-xs text-muted-foreground">
+                      <FormattedDate date={req.createdAt} variant="date" />
+                      {totalSteps > 0 && (
+                        <>
+                          <span>&middot;</span>
+                          <span>
+                            {completedSteps}/{totalSteps} steps
+                          </span>
+                        </>
                       )}
-                      <div className="flex items-center gap-3 mt-1.5 text-xs text-muted-foreground">
-                        <FormattedDate date={req.createdAt} variant="date" />
-                        {totalSteps > 0 && (
-                          <>
-                            <span>&middot;</span>
-                            <span>
-                              {completedSteps}/{totalSteps} steps
-                            </span>
-                          </>
-                        )}
-                        {req.completedAt && (
-                          <>
-                            <span>&middot;</span>
-                            <span>
-                              Completed <FormattedDate date={req.completedAt} variant="date" />
-                            </span>
-                          </>
-                        )}
+                      {req.completedAt && (
+                        <>
+                          <span>&middot;</span>
+                          <span>
+                            Completed <FormattedDate date={req.completedAt} variant="date" />
+                          </span>
+                        </>
+                      )}
+                    </div>
+                    {/* Step progress bar */}
+                    {totalSteps > 1 && (
+                      <div className="flex gap-1 mt-2">
+                        {req.decisions.map((d, i) => (
+                          <div
+                            key={i}
+                            className={`h-1.5 flex-1 rounded-full ${
+                              d.status === "APPROVED"
+                                ? "bg-success"
+                                : d.status === "REJECTED"
+                                  ? "bg-destructive"
+                                  : d.status === "PENDING"
+                                    ? "bg-warning"
+                                    : d.status === "REWORK"
+                                      ? "bg-chart-4"
+                                      : "bg-muted"
+                            }`}
+                          />
+                        ))}
                       </div>
-                      {/* Step progress bar */}
-                      {totalSteps > 1 && (
-                        <div className="flex gap-1 mt-2">
-                          {req.decisions.map((d, i) => (
-                            <div
-                              key={i}
-                              className={`h-1.5 flex-1 rounded-full ${
-                                d.status === "APPROVED"
-                                  ? "bg-success"
-                                  : d.status === "REJECTED"
-                                    ? "bg-destructive"
-                                    : d.status === "PENDING"
-                                      ? "bg-warning"
-                                      : d.status === "REWORK"
-                                        ? "bg-chart-4"
-                                        : "bg-muted"
-                              }`}
-                            />
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-2 shrink-0">
-                      {req.status === "PENDING" && (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleRecall(req.id);
-                          }}
-                        >
-                          <Undo2 className="w-3.5 h-3.5 mr-1" />
-                          Recall
-                        </Button>
-                      )}
-                      {req.status === "REWORK" && (
-                        <Button
-                          variant="default"
-                          size="sm"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            handleResubmit(req.id);
-                          }}
-                        >
-                          <RotateCcw className="w-3.5 h-3.5 mr-1" />
-                          Resubmit
-                        </Button>
-                      )}
-                      <ChevronRight className="w-4 h-4 text-muted-foreground" />
-                    </div>
+                    )}
                   </div>
-                </CardContent>
-              </Card>
+                  <div className="flex items-center gap-2 shrink-0">
+                    {req.status === "PENDING" && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleRecall(req.id);
+                        }}
+                      >
+                        <Undo2 className="w-3.5 h-3.5 mr-1" />
+                        Recall
+                      </Button>
+                    )}
+                    {req.status === "REWORK" && (
+                      <Button
+                        variant="default"
+                        size="sm"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleResubmit(req.id);
+                        }}
+                      >
+                        <RotateCcw className="w-3.5 h-3.5 mr-1" />
+                        Resubmit
+                      </Button>
+                    )}
+                    <ChevronRight className="w-4 h-4 text-muted-foreground" />
+                  </div>
+                </div>
+              </div>
             );
           })}
         </div>

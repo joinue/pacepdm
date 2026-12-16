@@ -2,15 +2,25 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Download, FileText, Layers, Package, ReleasesIcon, Search } from "@/components/icons";
+import { useRouter } from "next/navigation";
+import { Download, ReleasesIcon, SearchX } from "@/components/icons";
 import { useFetch } from "@/hooks/use-fetch";
 import { errorMessage } from "@/lib/api-client";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormattedDate } from "@/components/ui/formatted-date";
-import { Input } from "@/components/ui/input";
-import { Card, CardContent } from "@/components/ui/card";
+import { DataToolbar } from "@/components/ui/data-toolbar";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+  TableSortHead,
+} from "@/components/ui/table";
+import { sortRows, useTableSort } from "@/hooks/use-table-sort";
 import { ReleaseListSkeleton } from "./list-skeleton";
 import { RELEASES_URL } from "./initial-requests";
 import { cn } from "@/lib/utils";
@@ -57,113 +67,158 @@ export function ReleasesView() {
   }, [debounced]);
 
   const { data, loading, error } = useFetch<ReleaseListRow[]>(url);
-  const releases = data ?? [];
+  const router = useRouter();
+  // The search runs on the server; the sort runs here, over every release
+  // the search returned.
+  const { sort, toggle: toggleSort } = useTableSort<"name" | "eco" | "released">({
+    key: "released",
+    dir: "desc",
+  });
+  const releases = useMemo(
+    () =>
+      sortRows(data ?? [], sort, {
+        name: (r) => r.name,
+        eco: (r) => r.ecoNumber,
+        released: (r) => Date.parse(r.releasedAt),
+      }),
+    [data, sort]
+  );
 
   return (
     <PageContainer>
       <PageHeader
         title="Releases"
         description="What each ECO released, frozen as the package that shipped with it. A file released on its own, without an ECO, is not listed here: its own History says when it was released."
-        actions={
-          <div className="relative w-full sm:w-64">
-            <Search
-              className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground"
-              aria-hidden="true"
-            />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search by name or ECO"
-              aria-label="Search releases"
-              className="pl-8"
-            />
-          </div>
-        }
+      />
+
+      <DataToolbar
+        search={{
+          value: search,
+          onChange: setSearch,
+          placeholder: "Search releases",
+          label: "Search releases by name or ECO",
+        }}
       />
 
       {error ? (
-        <Card>
-          <CardContent className="text-sm text-destructive">{errorMessage(error)}</CardContent>
-        </Card>
+        <p className="py-12 text-center text-sm text-destructive">{errorMessage(error)}</p>
       ) : loading && !data ? (
         // First load only: each debounced search keystroke is a refetch, and
         // it used to swap the list for this skeleton while you typed.
         <ReleaseListSkeleton />
       ) : releases.length === 0 ? (
-        <Card>
+        debounced.trim() ? (
+          <EmptyState
+            icon={SearchX}
+            title="No matching releases"
+            description="No release name or ECO number matches that search."
+          />
+        ) : (
           <EmptyState
             icon={ReleasesIcon}
-            title={debounced.trim() ? "No matching releases" : "No releases yet"}
-            description={
-              debounced.trim()
-                ? "No release name or ECO number matches that search."
-                : "A release is recorded when an approved ECO releases its changes. A file released on its own, without an ECO, does not appear here."
-            }
+            title="No releases yet"
+            description="A release is recorded when an approved ECO releases its changes. A file released on its own, without an ECO, does not appear here."
           />
-        </Card>
+        )
       ) : (
-        <ul
-          className={cn(
-            "space-y-1 rounded-card bg-card p-2 shadow-soft transition-opacity duration-150",
-            loading && "opacity-60"
-          )}
-        >
-          {releases.map((release) => (
-            <li key={release.id}>
-              <div className="flex items-center gap-4 rounded-lg px-3 py-3 transition-colors hover:bg-accent">
-                <Link href={`/releases/${release.id}`} className="min-w-0 flex-1">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="truncate font-medium">{release.name}</span>
-                    <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">
-                      {release.ecoNumber}
-                    </span>
-                  </div>
-                  <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+        /* A flat table: a release is a record you scan and compare (when, by
+           whom, how much went out), not a document you work inside. The
+           counts are columns, right-aligned, so they line up down the list.
+           On a phone they fold into the summary under the name. */
+        <div className={cn("transition-opacity duration-150", loading && "opacity-60")}>
+          <Table variant="flat" className="table-fixed">
+            <TableHeader>
+              <TableRow>
+                <TableSortHead sortKey="name" sort={sort} onSort={toggleSort}>
+                  Release
+                </TableSortHead>
+                <TableSortHead
+                  sortKey="eco"
+                  sort={sort}
+                  onSort={toggleSort}
+                  className="hidden w-28 sm:table-cell"
+                >
+                  ECO
+                </TableSortHead>
+                <TableSortHead
+                  sortKey="released"
+                  sort={sort}
+                  onSort={toggleSort}
+                  firstDir="desc"
+                  className="hidden w-48 md:table-cell"
+                >
+                  Released
+                </TableSortHead>
+                <TableHead className="hidden w-16 text-right lg:table-cell">Parts</TableHead>
+                <TableHead className="hidden w-16 text-right lg:table-cell">Files</TableHead>
+                <TableHead className="hidden w-16 text-right lg:table-cell">BOMs</TableHead>
+                <TableHead className="w-10">
+                  <span className="sr-only">Download</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {releases.map((release) => (
+                <TableRow
+                  key={release.id}
+                  className="cursor-pointer"
+                  onClick={() => router.push(`/releases/${release.id}`)}
+                >
+                  <TableCell>
+                    <Link
+                      href={`/releases/${release.id}`}
+                      onClick={(e) => e.stopPropagation()}
+                      className="block truncate font-medium focus-visible:underline focus-visible:outline-none"
+                      title={release.name}
+                    >
+                      {release.name}
+                    </Link>
+                    <p className="truncate text-xs text-muted-foreground lg:hidden">
+                      <span className="font-mono sm:hidden">{release.ecoNumber} · </span>
+                      <span className="md:hidden">
+                        <FormattedDate date={release.releasedAt} variant="date" />
+                        {" · "}
+                      </span>
+                      {contentsSummary(release)}
+                    </p>
+                  </TableCell>
+                  <TableCell className="hidden font-mono text-xs text-muted-foreground sm:table-cell">
+                    {release.ecoNumber}
+                  </TableCell>
+                  <TableCell className="hidden md:table-cell">
                     <FormattedDate date={release.releasedAt} variant="datetime" />
-                    {release.releasedBy?.fullName ? (
-                      <>
-                        <span aria-hidden="true">·</span>
-                        <span>{release.releasedBy.fullName}</span>
-                      </>
-                    ) : null}
-                    <span aria-hidden="true">·</span>
-                    <span>{contentsSummary(release)}</span>
-                  </div>
-                </Link>
-
-                <div
-                  className="hidden shrink-0 items-center gap-3 text-xs text-muted-foreground sm:flex"
-                  aria-hidden="true"
-                >
-                  {release.partCount > 0 && (
-                    <span className="flex items-center gap-1">
-                      <Package className="size-3.5" /> {release.partCount}
-                    </span>
-                  )}
-                  {release.fileCount > 0 && (
-                    <span className="flex items-center gap-1">
-                      <FileText className="size-3.5" /> {release.fileCount}
-                    </span>
-                  )}
-                  {release.bomCount > 0 && (
-                    <span className="flex items-center gap-1">
-                      <Layers className="size-3.5" /> {release.bomCount}
-                    </span>
-                  )}
-                </div>
-
-                <a
-                  href={`/api/releases/${release.id}/zip`}
-                  className="shrink-0 rounded-md p-2 text-muted-foreground hover:bg-muted hover:text-foreground"
-                  aria-label={`Download ${release.name} as ZIP`}
-                  title="Download ZIP"
-                >
-                  <Download className="size-4" />
-                </a>
-              </div>
-            </li>
-          ))}
-        </ul>
+                    {release.releasedBy?.fullName && (
+                      <p className="truncate text-xs text-muted-foreground">
+                        {release.releasedBy.fullName}
+                      </p>
+                    )}
+                  </TableCell>
+                  {[release.partCount, release.fileCount, release.bomCount].map((n, i) => (
+                    <TableCell
+                      key={i}
+                      className={cn(
+                        "hidden text-right tabular-nums lg:table-cell",
+                        !n && "text-muted-foreground"
+                      )}
+                    >
+                      {n || "—"}
+                    </TableCell>
+                  ))}
+                  <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
+                    <a
+                      href={`/api/releases/${release.id}/zip`}
+                      className="inline-flex rounded-md p-1.5 text-muted-foreground hover:bg-muted hover:text-foreground"
+                      aria-label={`Download ${release.name} as ZIP`}
+                      title="Download ZIP"
+                    >
+                      <Download className="size-4" />
+                    </a>
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       )}
     </PageContainer>
   );
