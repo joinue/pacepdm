@@ -196,7 +196,7 @@ rank computed on the server.
 ### 1.8 Reuse the change-log thread, don't build a second comment system
 
 `change_log_comments` (migration 065) and
-`src/app/(dashboard)/updates/comment-thread.tsx` already do replies, edit
+`src/components/feed/comment-thread.tsx` already do replies, edit
 marks, soft delete, @mentions through `comment_mentions` / `processMentions`,
 and notifying thread participants. `project_comments` copies the table shape.
 The thread component is hardwired to three `/api/change-log/…` calls, so it is
@@ -580,11 +580,10 @@ of them, not the lists.
   builder use them, the way file routes use `loadFile`. Today they only check
   the tenant. They are where "only my cards" goes later (1.10).
 
-**Comment thread (after launch).** Extract
-`src/app/(dashboard)/updates/comment-thread.tsx` into a shared component
-that takes its endpoints as props, and switch the change log to it **in its own
-commit before** the project comments work, so a change-log regression can be
-traced to the extraction alone. Its test moves with it. Add
+**Comment thread (after launch).** The extraction is done (2026-12-16, for
+issues, in its own commit): the thread is `src/components/feed/comment-thread.tsx`,
+handed the address replies go to (`commentsUrl`), and Updates and Issues both
+use it. Its test moved with it. What is left for project comments: add
 `"project_comment"` to the `entityType` union in `src/lib/mentions.ts`, with
 the eligible-users filter from section 3.
 

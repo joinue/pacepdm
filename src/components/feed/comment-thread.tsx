@@ -9,16 +9,27 @@ import { Textarea } from "@/components/ui/textarea";
 import { Loader2, Pencil, Trash2 } from "@/components/icons";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { COMMENT_MAX_LENGTH, THREAD_PREVIEW } from "@/lib/change-log";
-import { personName } from "./people";
-import { ClampedText, PostTime } from "./post-parts";
-import type { Comment } from "./types";
+import { personName, type Person } from "@/lib/joined-person";
+import { ClampedText, PostTime } from "./feed-parts";
 
-export type { Comment } from "./types";
+/** A reply, as any thread's routes return it. */
+export interface ThreadComment {
+  id: string;
+  body: string;
+  createdAt: string;
+  editedAt: string | null;
+  authorId: string | null;
+  author: Person;
+}
 
 /**
- * The thread under a post: where "does this affect the order in flight?" is
- * asked and answered next to the change, instead of in a reply to the
- * notification email that only one inbox ever sees.
+ * The thread under a post or an issue: where "does this affect the order in
+ * flight?" is asked and answered next to the change, instead of in a reply to
+ * the notification email that only one inbox ever sees.
+ *
+ * It belongs to no one page. What it replies to is the address it is handed
+ * (`commentsUrl`): `POST` there adds a reply, `PATCH` and `DELETE` on
+ * `<commentsUrl>/<id>` edit and withdraw one.
  *
  * The newest replies are always showing: a thread behind a click is one
  * nobody reads, and the point of keeping the answer here is that the next
@@ -30,9 +41,12 @@ export type { Comment } from "./types";
  * Reply button asks for it. A feed of twenty posts is not twenty text boxes.
  */
 
-interface CommentThreadProps {
-  postId: string;
-  comments: Comment[];
+interface CommentThreadProps<C extends ThreadComment> {
+  /** Names the reply box, so two threads on a page do not share an id. */
+  threadId: string;
+  /** Where replies are sent: `/api/change-log/<postId>/comments`. */
+  commentsUrl: string;
+  comments: C[];
   currentUserId: string;
   currentUserName: string;
   /** Admins can withdraw anyone's reply, as they can anyone's post. */
@@ -43,14 +57,21 @@ interface CommentThreadProps {
   defaultExpanded?: boolean;
   /** For the times on replies. Read once by the feed, so they agree. */
   now?: Date;
-  /** The thread as it now reads. The caller patches the post it belongs to. */
-  onChange: (comments: Comment[]) => void;
+  /** The longest reply the route takes. */
+  maxLength?: number;
+  /** Who a reply reaches, said on the Reply button. */
+  tellsWhom?: string;
+  /** Nothing more can be said here: the replies show, the reply box does not. */
+  closed?: boolean;
+  /** The thread as it now reads. The caller patches the record it belongs to. */
+  onChange: (comments: C[]) => void;
   /** Tell the realtime echo guard that the next change on the table is ours. */
-  onLocalWrite: () => void;
+  onLocalWrite?: () => void;
 }
 
-export function CommentThread({
-  postId,
+export function CommentThread<C extends ThreadComment>({
+  threadId,
+  commentsUrl,
   comments,
   currentUserId,
   currentUserName,
@@ -58,16 +79,19 @@ export function CommentThread({
   replyOpen = false,
   defaultExpanded = false,
   now = new Date(),
+  maxLength = COMMENT_MAX_LENGTH,
+  tellsWhom = "The author and everyone in this thread are told",
+  closed = false,
   onChange,
-  onLocalWrite,
-}: CommentThreadProps) {
+  onLocalWrite = () => {},
+}: CommentThreadProps<C>) {
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const [editing, setEditing] = useState<{ id: string; body: string } | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [expanded, setExpanded] = useState(defaultExpanded);
 
-  const tooLong = draft.length > COMMENT_MAX_LENGTH;
+  const tooLong = draft.length > maxLength;
 
   // One more than the preview is shown whole: a button saying "1 earlier
   // reply" takes the room the reply would have.
@@ -82,7 +106,7 @@ export function CommentThread({
     setSending(true);
     onLocalWrite();
     try {
-      const saved = await fetchJson<Comment>(`/api/change-log/${postId}/comments`, {
+      const saved = await fetchJson<C>(commentsUrl, {
         method: "POST",
         body: { body: text },
       });
@@ -100,7 +124,7 @@ export function CommentThread({
     setBusyId(editing.id);
     onLocalWrite();
     try {
-      const updated = await fetchJson<Comment>(`/api/change-log/${postId}/comments/${editing.id}`, {
+      const updated = await fetchJson<C>(`${commentsUrl}/${editing.id}`, {
         method: "PATCH",
         body: { body: editing.body },
       });
@@ -117,12 +141,12 @@ export function CommentThread({
     }
   }
 
-  async function withdraw(comment: Comment) {
+  async function withdraw(comment: C) {
     if (!window.confirm("Withdraw this reply? It stops showing in the thread.")) return;
     setBusyId(comment.id);
     onLocalWrite();
     try {
-      await fetchJson(`/api/change-log/${postId}/comments/${comment.id}`, { method: "DELETE" });
+      await fetchJson(`${commentsUrl}/${comment.id}`, { method: "DELETE" });
       onChange(comments.filter((c) => c.id !== comment.id));
     } catch (err) {
       toast.error(errorMessage(err));
@@ -131,8 +155,8 @@ export function CommentThread({
     }
   }
 
-  const showReplyBox = comments.length > 0 || replyOpen;
-  if (!showReplyBox) return null;
+  const showReplyBox = !closed && (comments.length > 0 || replyOpen);
+  if (!showReplyBox && comments.length === 0) return null;
 
   return (
     <div className="space-y-3 rounded-control bg-fill/60 p-3">
@@ -230,53 +254,55 @@ export function CommentThread({
         </ul>
       )}
 
-      <form
-        onSubmit={reply}
-        // Ctrl or ⌘ with Enter sends, from anywhere in the box. Plain Enter
-        // stays a new line, and picks a name while the @ list is open.
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void reply(e);
-        }}
-        className="space-y-1.5"
-      >
-        {/* The box and its button share a line, and the button is there from
-            the start: one that appeared with the first letter typed made the
-            card jump under the person typing. */}
-        <div className="flex items-start gap-2">
-          <UserAvatar
-            userId={currentUserId}
-            name={currentUserName}
-            size="sm"
-            className="mt-1.5 hidden sm:flex"
-            fallbackClassName="text-2xs"
-          />
-          <div className="min-w-0 flex-1">
-            <MentionInput
-              id={`reply-${postId}`}
-              value={draft}
-              onChange={setDraft}
-              rows={1}
-              placeholder="Reply or @mention"
-              className="max-h-48 min-h-9 resize-none"
+      {showReplyBox && (
+        <form
+          onSubmit={reply}
+          // Ctrl or ⌘ with Enter sends, from anywhere in the box. Plain Enter
+          // stays a new line, and picks a name while the @ list is open.
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void reply(e);
+          }}
+          className="space-y-1.5"
+        >
+          {/* The box and its button share a line, and the button is there from
+              the start: one that appeared with the first letter typed made the
+              card jump under the person typing. */}
+          <div className="flex items-start gap-2">
+            <UserAvatar
+              userId={currentUserId}
+              name={currentUserName}
+              size="sm"
+              className="mt-1.5 hidden sm:flex"
+              fallbackClassName="text-2xs"
             />
+            <div className="min-w-0 flex-1">
+              <MentionInput
+                id={`reply-${threadId}`}
+                value={draft}
+                onChange={setDraft}
+                rows={1}
+                placeholder="Reply or @mention"
+                className="max-h-48 min-h-9 resize-none"
+              />
+            </div>
+            <Button
+              type="submit"
+              variant="secondary"
+              className="h-9"
+              title={tellsWhom}
+              disabled={!draft.trim() || sending || tooLong}
+            >
+              {sending ? <Loader2 className="animate-spin" /> : null}
+              Reply
+            </Button>
           </div>
-          <Button
-            type="submit"
-            variant="secondary"
-            className="h-9"
-            title="The author and everyone in this thread are told"
-            disabled={!draft.trim() || sending || tooLong}
-          >
-            {sending ? <Loader2 className="animate-spin" /> : null}
-            Reply
-          </Button>
-        </div>
-        {tooLong && (
-          <p className="text-xs text-destructive sm:pl-8">
-            {draft.length - COMMENT_MAX_LENGTH} characters over the limit
-          </p>
-        )}
-      </form>
+          {tooLong && (
+            <p className="text-xs text-destructive sm:pl-8">
+              {draft.length - maxLength} characters over the limit
+            </p>
+          )}
+        </form>
+      )}
     </div>
   );
 }

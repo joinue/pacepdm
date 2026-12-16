@@ -157,11 +157,26 @@ export function readsAsList(body: string | null | undefined): boolean {
   return postLines(body).length > 1;
 }
 
-/** The object key an attachment is stored under, inside the vault bucket. */
-export function attachmentKey(tenantId: string, postId: string, id: string, fileName: string) {
+/**
+ * The object key an attachment is stored under, inside the vault bucket:
+ * `{prefix}/{tenantId}/{parentId}/{id}.{ext}`. Updates keeps its files under
+ * `change-log/`, issues under `issues/`.
+ */
+export function storedAttachmentKey(
+  prefix: string,
+  tenantId: string,
+  parentId: string,
+  id: string,
+  fileName: string
+) {
   // The name is kept for the download, not the key: Ø, °, [ and ] in a real
   // drawing name are what broke storage keys built from names before.
   const extension = fileName.includes(".") ? fileName.split(".").pop()!.toLowerCase() : "bin";
   const safeExtension = /^[a-z0-9]{1,8}$/.test(extension) ? extension : "bin";
-  return `change-log/${tenantId}/${postId}/${id}.${safeExtension}`;
+  return `${prefix}/${tenantId}/${parentId}/${id}.${safeExtension}`;
+}
+
+/** The key a post's attachment is stored under. */
+export function attachmentKey(tenantId: string, postId: string, id: string, fileName: string) {
+  return storedAttachmentKey("change-log", tenantId, postId, id, fileName);
 }

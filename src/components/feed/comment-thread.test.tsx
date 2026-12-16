@@ -1,7 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { CommentThread, type Comment } from "./comment-thread";
+import { CommentThread, type ThreadComment } from "./comment-thread";
+
+/** A reply as Updates returns it: the thread's own fields, and the post it is under. */
+type Comment = ThreadComment & { postId: string };
 
 /**
  * The thread's two decisions: whose replies show edit/withdraw controls, and
@@ -41,7 +44,8 @@ const fromAlice: Comment = {
 
 function renderThread(overrides: Partial<Parameters<typeof CommentThread>[0]> = {}) {
   const props = {
-    postId: POST_ID,
+    threadId: POST_ID,
+    commentsUrl: `/api/change-log/${POST_ID}/comments`,
     comments: [fromSam, fromAlice],
     currentUserId: "user-2",
     currentUserName: "Sam",
@@ -57,7 +61,8 @@ function renderThread(overrides: Partial<Parameters<typeof CommentThread>[0]> = 
 /** The same, for a test that draws the thread a second time. */
 function renderThreadWith(overrides: Partial<Parameters<typeof CommentThread>[0]> = {}) {
   const props = {
-    postId: POST_ID,
+    threadId: POST_ID,
+    commentsUrl: `/api/change-log/${POST_ID}/comments`,
     comments: [fromSam, fromAlice],
     currentUserId: "user-2",
     currentUserName: "Sam",

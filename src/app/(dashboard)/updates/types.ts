@@ -1,4 +1,4 @@
-import type { Person } from "./people";
+import type { Person } from "@/lib/joined-person";
 
 export interface Attachment {
   id: string;

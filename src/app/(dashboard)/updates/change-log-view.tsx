@@ -28,7 +28,7 @@ import { PERMISSIONS } from "@/lib/permissions";
 import { PROJECT_OPTIONS_URL, projectHref } from "@/lib/projects";
 import { Composer } from "./composer";
 import { ChangeLogFeedSkeleton } from "./feed-skeleton";
-import { byDay } from "./feed-format";
+import { byDay } from "@/lib/feed-format";
 import { changeLogUrl } from "./initial-requests";
 import { PostItem } from "./post-item";
 import type { Feed, Post, ProjectRef } from "./types";

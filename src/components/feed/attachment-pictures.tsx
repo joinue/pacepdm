@@ -1,10 +1,14 @@
 "use client";
 
-import { attachmentPreviewHref } from "@/lib/change-log";
 import { cn } from "@/lib/utils";
-import type { Attachment } from "./types";
 
-/** How many tiles a post shows. The rest are one press away, in the viewer. */
+/** What a tile needs to know about an attached picture. */
+export interface PictureFile {
+  id: string;
+  fileName: string;
+}
+
+/** How many tiles are shown. The rest are one press away, in the viewer. */
 const SHOWN = 4;
 
 /**
@@ -25,17 +29,23 @@ const LAYOUT: Record<number, { grid: string; tile: string }> = {
 };
 
 /**
- * A post's attached pictures, in the post. Pressing one opens it.
+ * Attached pictures, as tiles, on a post or an issue. Pressing one opens it.
  *
- * A picture that will not load is reported, so the post can list it as a
+ * Where a tile's picture comes from is the caller's to say (`previewHref`):
+ * Updates and Issues each serve their own attachments.
+ *
+ * A picture that will not load is reported, so the caller can list it as a
  * file instead of leaving an empty tile nobody can open.
  */
-export function PostPictures({
+export function AttachmentPictures({
   pictures,
+  previewHref,
   onOpen,
   onBroken,
 }: {
-  pictures: readonly Attachment[];
+  pictures: readonly PictureFile[];
+  /** The address of a picture at the size a tile shows it. */
+  previewHref: (attachmentId: string) => string;
   onOpen: (attachmentId: string) => void;
   onBroken: (attachmentId: string) => void;
 }) {
@@ -66,7 +76,7 @@ export function PostPictures({
               // The same address as the picture in front, so it is one download.
               // eslint-disable-next-line @next/next/no-img-element -- an authenticated route the optimizer cannot fetch
               <img
-                src={attachmentPreviewHref(file.id, "thumb")}
+                src={previewHref(file.id)}
                 alt=""
                 aria-hidden
                 loading="lazy"
@@ -77,7 +87,7 @@ export function PostPictures({
             )}
             {/* eslint-disable-next-line @next/next/no-img-element -- an authenticated route the optimizer cannot fetch */}
             <img
-              src={attachmentPreviewHref(file.id, "thumb")}
+              src={previewHref(file.id)}
               alt=""
               loading="lazy"
               decoding="async"

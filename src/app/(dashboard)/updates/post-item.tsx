@@ -48,11 +48,12 @@ import {
   updatesPostHref,
 } from "@/lib/change-log";
 import { cn } from "@/lib/utils";
-import { CommentThread } from "./comment-thread";
-import { fileKind, fileSize } from "./feed-format";
-import { personName } from "./people";
-import { CategoryMark, PostBody, PostTime } from "./post-parts";
-import { PostPictures } from "./post-pictures";
+import { CommentThread } from "@/components/feed/comment-thread";
+import { PostTime } from "@/components/feed/feed-parts";
+import { fileKind, fileSize } from "@/lib/feed-format";
+import { personName } from "@/lib/joined-person";
+import { CategoryMark, PostBody } from "./post-parts";
+import { AttachmentPictures } from "@/components/feed/attachment-pictures";
 import { ProjectPicker } from "./project-picker";
 import type { Post, ProjectRef } from "./types";
 
@@ -324,8 +325,9 @@ export function PostItem({
 
           {pictures.length > 0 && (
             <>
-              <PostPictures
+              <AttachmentPictures
                 pictures={pictures}
+                previewHref={(id) => attachmentPreviewHref(id, "thumb")}
                 onOpen={setOpenPicture}
                 onBroken={(id) => setBroken((prev) => (prev.includes(id) ? prev : [...prev, id]))}
               />
@@ -403,7 +405,8 @@ export function PostItem({
           </div>
 
           <CommentThread
-            postId={post.id}
+            threadId={post.id}
+            commentsUrl={`/api/change-log/${post.id}/comments`}
             comments={post.comments}
             currentUserId={me.id}
             currentUserName={me.fullName}
