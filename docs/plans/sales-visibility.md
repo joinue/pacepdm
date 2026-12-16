@@ -1,8 +1,8 @@
 # Sales visibility — what engineering changed, and what we can promise
 
 **Started:** 2026-09-22 · **Last updated:** 2026-12-16 · **Status:** lead times and the
-change log built; an update can name a project once migration 078 is pasted;
-releases still come only from an implemented ECO
+change log built; an update can name a project; releases still come only from
+an implemented ECO
 
 <!-- plan-metrics
 lead-time-routes: 3
@@ -220,11 +220,9 @@ company", and he asked that a post could be linked to a project.
   newest fifty), with a link on to the card. The card's drawer links back the
   same way. A post written while the feed is narrowed starts out about that
   project.
-- **Until 078 is pasted the feed works as it did and offers no project.** The
-  feed's read names `projectId`, is refused for it, and is made again without
-  (`newestPosts` in `api/change-log/route.ts`, which logs a warning each
-  time). The response's `projectLinks` flag is what hides the picker. **Once
-  078 is confirmed live, delete that second read and the flag.**
+- **Migration 078 is live** (the column and its link to `projects` read back
+  from the live schema on 16 Dec). The second read that carried the feed until
+  then, and the `projectLinks` flag that hid the picker, are gone.
 
 **Not built, and deliberate:** no digest (every post notifies immediately, as
 lead-time changes do), and no read receipts on replies — the post's receipt

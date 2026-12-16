@@ -250,8 +250,7 @@ describe("editing and withdrawing", () => {
 /**
  * A post can say which project it is about. The post itself is for everyone;
  * the project's name is for people who can see the board, which is the same
- * line the board draws. And until migration 078 is pasted the column is not
- * there, and the feed has to carry on as it did.
+ * line the board draws.
  */
 describe("naming a project", () => {
   beforeEach(() => {
@@ -294,7 +293,6 @@ describe("naming a project", () => {
 
   it("shows the project on the post to someone who can see the board", async () => {
     const body = await (await GET(req("GET"), noParams)).json();
-    expect(body.projectLinks).toBe(true);
     expect(body.posts[0]).toMatchObject({
       projectId: PROJECT_ID,
       project: { name: "TR-40 bracket redesign" },
@@ -360,35 +358,11 @@ describe("naming a project", () => {
     expect((await PATCH(req("PATCH", {}), postParams)).status).toBe(400);
   });
 
-  describe("before migration 078 is pasted", () => {
-    beforeEach(() => {
-      seed({ change_log_posts: [existingPost()] });
-      state.fake.missingColumns.change_log_posts = ["projectId"];
-    });
-
-    it("still shows the feed, and says posts cannot name a project yet", async () => {
-      const body = await (await GET(req("GET"), noParams)).json();
-      expect(body.posts).toHaveLength(1);
-      expect(body.projectLinks).toBe(false);
-    });
-
-    it("still posts", async () => {
-      const res = await POST(req("POST", { body: "Paint booth moved" }), noParams);
-      expect(res.status).toBe(200);
-      expect(posts()).toHaveLength(2);
-    });
-
-    it("still edits", async () => {
-      const res = await PATCH(req("PATCH", { body: "Paint booth moved again" }), postParams);
-      expect(res.status).toBe(200);
-      expect(posts()[0].body).toBe("Paint booth moved again");
-    });
-
-    it("has nothing to show for a project, instead of failing", async () => {
-      const body = await (
-        await GET(req("GET", undefined, `?project=${PROJECT_ID}`), noParams)
-      ).json();
-      expect(body).toMatchObject({ posts: [], projectLinks: false });
-    });
+  it("does not send the project back for an edit to the words alone", async () => {
+    const res = await PATCH(req("PATCH", { body: "Bracket needs the M5 screw" }), postParams);
+    const body = await res.json();
+    expect(body.body).toBe("Bracket needs the M5 screw");
+    expect(body).not.toHaveProperty("projectId");
+    expect(posts()[0].projectId).toBe(PROJECT_ID);
   });
 });

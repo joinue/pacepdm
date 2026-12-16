@@ -41,8 +41,6 @@ export interface Post {
 
 export interface Feed {
   posts: Post[];
-  /** False until migration 078 is live: posts cannot name a project yet. */
-  projectLinks?: boolean;
   /** The project the feed is narrowed to, when it is. */
   project?: ProjectRef | null;
 }

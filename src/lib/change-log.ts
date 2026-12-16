@@ -35,17 +35,10 @@ export const POST_MAX_LENGTH = 5000;
 /** A reply is a clarification, not a second post. */
 export const COMMENT_MAX_LENGTH = 2000;
 
-/**
- * The columns a post is read with, wherever it is read.
- *
- * `projectId` is kept apart because it arrived later (migration 078) and the
- * feed has to read with or without it: migrations here are pasted by hand, so
- * the app can be deployed before the column exists.
- */
+/** The columns a post is read with, wherever it is read. */
 export const POST_COLUMNS =
-  "id, body, category, createdAt, editedAt, partId, fileId, ecoId, releaseId, authorId, " +
-  "author:tenant_users!change_log_posts_authorId_fkey(fullName)";
-export const POST_COLUMNS_WITH_PROJECT = `${POST_COLUMNS}, projectId`;
+  "id, body, category, createdAt, editedAt, partId, fileId, ecoId, releaseId, projectId, " +
+  "authorId, author:tenant_users!change_log_posts_authorId_fkey(fullName)";
 
 /** `/change-log?project=<id>`: the feed, narrowed to what was said about one project. */
 export const PROJECT_FILTER_PARAM = "project";

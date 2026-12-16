@@ -55,7 +55,6 @@ function post(overrides: Partial<Post> = {}): Post {
 /** What the server holds; each test sets it and the fake answers from it. */
 const server = {
   posts: [] as Post[],
-  projectLinks: true,
   refuseRead: false,
 };
 
@@ -65,7 +64,6 @@ const requests = () => fetchJson.mock.calls.map(([url, init]) => `${init?.method
 beforeEach(() => {
   me.permissions = ["changelog.post", "project.view"];
   server.posts = [post({ projectId: PROJECT.id, project: PROJECT })];
-  server.projectLinks = true;
   server.refuseRead = false;
   toastCalls.error.mockReset();
   toastCalls.success.mockReset();
@@ -78,7 +76,6 @@ beforeEach(() => {
       const about = new URL(url, "http://localhost").searchParams.get("project");
       return {
         posts: about ? server.posts.filter((p) => p.projectId === about) : server.posts,
-        projectLinks: server.projectLinks,
         project: about ? PROJECT : null,
       };
     }
@@ -148,14 +145,6 @@ describe("ChangeLogView — the project a post is about", () => {
 
   it("offers no project to someone who cannot see the board", async () => {
     me.permissions = ["changelog.post"];
-    server.posts = [post()];
-    render(<ChangeLogView />);
-    await screen.findByText("Bracket now needs the longer screw");
-    expect(screen.queryByRole("combobox", { name: "Project" })).not.toBeInTheDocument();
-  });
-
-  it("offers no project until the workspace can store one", async () => {
-    server.projectLinks = false;
     server.posts = [post()];
     render(<ChangeLogView />);
     await screen.findByText("Bracket now needs the longer screw");

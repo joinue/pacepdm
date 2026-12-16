@@ -2,16 +2,13 @@ import { v4 as newId } from "uuid";
 import { withTenant, badRequest, forbidden, notFound } from "@/lib/api-route";
 import { PERMISSIONS, hasPermission } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
-import { log } from "@/lib/log";
 import { notify, sideEffect } from "@/lib/notifications";
 import { selectAll, selectAllIn } from "@/lib/paged-query";
 import { linkableProject, projectRefs, type ProjectRef } from "@/lib/project-store";
-import type { ScopedDb } from "@/lib/tenant-db";
 import {
   COMMENT_COLUMNS,
   DEFAULT_CATEGORY,
   POST_COLUMNS,
-  POST_COLUMNS_WITH_PROJECT,
   POST_MAX_LENGTH,
   categoryLabel,
   isChangeLogCategory,
@@ -53,50 +50,6 @@ const NewPostSchema = z.object({
 
 type PostRow = Record<string, unknown> & { id: string; projectId?: string | null };
 
-/** Postgres's "no such column", as PostgREST passes it on. */
-const isMissingColumn = (error: { code?: string } | null) => error?.code === "42703";
-
-/**
- * The newest posts, and whether posts can name a project yet.
- *
- * `projectId` arrives with migration 078, which is pasted by hand and may
- * land after this code does. Until then the read is refused for naming a
- * column that is not there, so it is made again without it: the feed works as
- * it always did and offers no project. Delete the second read once 078 is
- * confirmed live.
- */
-async function newestPosts(
-  db: ScopedDb,
-  projectId: string | undefined
-): Promise<{ posts: PostRow[]; projectLinks: boolean }> {
-  const read = (columns: string, about?: string) => {
-    const live = db.from("change_log_posts").select(columns).is("deletedAt", null);
-    return (about ? live.eq("projectId", about) : live)
-      .order("createdAt", { ascending: false })
-      .limit(PAGE_SIZE);
-  };
-
-  const linked = await read(POST_COLUMNS_WITH_PROJECT, projectId);
-  if (!linked.error) return { posts: (linked.data ?? []) as PostRow[], projectLinks: true };
-  if (!isMissingColumn(linked.error)) {
-    throw new Error(`Could not load the change log: ${linked.error.message}`);
-  }
-
-  log.warn(
-    "change_log_posts.projectId is missing: posts cannot name a project. Apply migration 078.",
-    {
-      tenantId: db.tenantId,
-      route: "GET /api/change-log",
-    }
-  );
-  // Nothing can be about a project yet.
-  if (projectId) return { posts: [], projectLinks: false };
-
-  const plain = await read(POST_COLUMNS);
-  if (plain.error) throw new Error(`Could not load the change log: ${plain.error.message}`);
-  return { posts: (plain.data ?? []) as PostRow[], projectLinks: false };
-}
-
 export const GET = withTenant(
   { query: FeedQuerySchema },
   async ({ db, tenantUser, permissions, query }) => {
@@ -105,7 +58,12 @@ export const GET = withTenant(
       throw forbidden("Seeing a project's updates needs access to the project board.");
     }
 
-    const { posts, projectLinks } = await newestPosts(db, query.project);
+    const newest = db.from("change_log_posts").select(POST_COLUMNS).is("deletedAt", null);
+    const { data, error } = await (query.project ? newest.eq("projectId", query.project) : newest)
+      .order("createdAt", { ascending: false })
+      .limit(PAGE_SIZE);
+    if (error) throw new Error(`Could not load the change log: ${error.message}`);
+    const posts = (data ?? []) as unknown as PostRow[];
 
     const projects = seesProjects
       ? await projectRefs(db, tenantUser, [query.project, ...posts.map((post) => post.projectId)])
@@ -114,7 +72,7 @@ export const GET = withTenant(
     if (query.project && !about) throw notFound("That project does not exist");
 
     const ids = posts.map((post) => post.id);
-    if (ids.length === 0) return { posts: [], projectLinks, project: about };
+    if (ids.length === 0) return { posts: [], project: about };
 
     // Attachments, read receipts and replies for the page of posts being
     // shown. The whole thread comes with the post: replies are short and few,
@@ -183,7 +141,6 @@ export const GET = withTenant(
           readByMe: seen.some((r) => r.userId === tenantUser.id),
         };
       }),
-      projectLinks,
       project: about,
     };
   }
@@ -214,9 +171,7 @@ export const POST = withTenant(
         fileId: body.fileId ?? null,
         ecoId: body.ecoId ?? null,
         releaseId: body.releaseId ?? null,
-        // Named only when there is one, so a post with no project still
-        // saves where migration 078 has not been pasted yet.
-        ...(project ? { projectId: project.id } : {}),
+        projectId: project?.id ?? null,
         createdAt: new Date().toISOString(),
       })
       .select(POST_COLUMNS)

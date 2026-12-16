@@ -76,12 +76,12 @@ export const PATCH = withTenant(
       },
     });
 
-    // The project comes back only when this request set it; what the post
-    // named before is not read here.
-    return {
-      ...updated,
-      ...(body.projectId !== undefined ? { projectId: project?.id ?? null, project } : {}),
-    };
+    // The project comes back only when this request set it. What the post
+    // named before is left out: the author may no longer see the board.
+    const edited: Record<string, unknown> = { ...updated };
+    if (body.projectId === undefined) delete edited.projectId;
+    else Object.assign(edited, { projectId: project?.id ?? null, project });
+    return edited;
   }
 );
 

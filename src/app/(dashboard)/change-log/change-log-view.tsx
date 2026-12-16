@@ -92,8 +92,8 @@ export function ChangeLogView({
   const posts = useMemo(() => data?.posts ?? [], [data]);
 
   // Saying which project a post is about: for someone who can post and can
-  // see the board, once the column it is stored in exists (migration 078).
-  const canLink = canPost && can(PERMISSIONS.PROJECT_VIEW) && data?.projectLinks === true;
+  // see the board.
+  const canLink = canPost && can(PERMISSIONS.PROJECT_VIEW);
   // The list of projects is fetched when someone starts writing or editing,
   // not for everyone who came to read.
   const [wantProjects, setWantProjects] = useState(false);
