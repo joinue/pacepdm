@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { folderSummary, formatFileSize, needsNeutralExport, isNeutralCadFile } from "./vault-types";
+import {
+  folderSummary,
+  formatFileSize,
+  shortFolderPath,
+  needsNeutralExport,
+  isNeutralCadFile,
+} from "./vault-types";
 
 /**
  * `needsNeutralExport` decides whether the upload dialog nudges someone to
@@ -109,5 +115,22 @@ describe("folderSummary", () => {
   it("pluralises", () => {
     expect(summary(1, 1)).toBe("1 file, 1 folder");
     expect(summary(2, 2)).toBe("2 files, 2 folders");
+  });
+});
+
+describe("shortFolderPath", () => {
+  it("keeps a short path whole", () => {
+    expect(shortFolderPath("/Projects/Gearbox", "Gearbox")).toBe("Projects/Gearbox");
+  });
+
+  it("keeps the end of a deep path, where the file actually is", () => {
+    expect(shortFolderPath("/Programs/FEMTO/Release/Mechanical", "Mechanical")).toBe(
+      "…/Release/Mechanical"
+    );
+  });
+
+  it("falls back to the folder's name when there is no path", () => {
+    expect(shortFolderPath("", "Drawings")).toBe("Drawings");
+    expect(shortFolderPath(null, "Drawings")).toBe("Drawings");
   });
 });

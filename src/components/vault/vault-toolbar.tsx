@@ -5,18 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   Breadcrumb,
-  BreadcrumbEllipsis,
   BreadcrumbItem,
   BreadcrumbLink,
   BreadcrumbList,
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
 import {
   Select,
   SelectContent,
@@ -32,8 +25,8 @@ import {
   FolderDown,
   Trash2,
   Search,
-  LogOut,
   ArrowLeft,
+  ChevronLeft,
   Vault as VaultIcon,
 } from "lucide-react";
 import type { VaultBrowserState } from "@/hooks/use-vault-browser";
@@ -74,108 +67,98 @@ export function VaultToolbar({ vault }: VaultToolbarProps) {
   const canDelete = can(PERMISSIONS.FILE_DELETE);
   const flatMeta = vault.viewMode !== "folder" ? FLAT_VIEW_META[vault.viewMode] : null;
   const isFlat = flatMeta !== null;
+  const selected = vault.selectedFiles.size;
 
   return (
     <div className="space-y-4">
-      {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          {isFlat && flatMeta ? (
-            <>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-7 px-2 -ml-2 text-muted-foreground hover:text-foreground"
-                  onClick={vault.exitFlatView}
-                >
-                  <ArrowLeft className="w-4 h-4 mr-1" />
-                  Back to vault
-                </Button>
-              </div>
-              <h1 className="text-xl sm:text-2xl font-bold mt-1">{flatMeta.title}</h1>
-              <p className="text-xs sm:text-sm text-muted-foreground mt-0.5">
-                {flatMeta.description}
-              </p>
-            </>
-          ) : (
-            <VaultBreadcrumbs vault={vault} />
-          )}
-        </div>
-        <div className="flex gap-2 flex-wrap">
-          {vault.selectedFiles.size > 0 && (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={vault.handleBulkDownload}
-                disabled={vault.bulkDownloading}
-              >
-                <Download className="w-4 h-4 sm:mr-1" />
-                <span className="hidden sm:inline">
-                  {vault.bulkDownloading ? "Zipping..." : `Download (${vault.selectedFiles.size})`}
-                </span>
+      {/* Header: where you are on a line of its own, then the title row. The
+          title and the actions never share a line with the trail, so a long
+          folder name wraps under its own heading instead of squeezing the
+          trail and pushing the buttons onto a second row. */}
+      <div>
+        {isFlat ? (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="-ml-2 mb-1 h-7 px-2 text-muted-foreground hover:text-foreground"
+            onClick={vault.exitFlatView}
+          >
+            <ArrowLeft className="mr-1 size-4" />
+            Back to vault
+          </Button>
+        ) : (
+          <VaultTrail vault={vault} />
+        )}
+
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1">
+            {isFlat && flatMeta ? (
+              <>
+                <h1 className="text-xl font-bold break-words sm:text-2xl">{flatMeta.title}</h1>
+                <p className="mt-0.5 text-xs text-muted-foreground sm:text-sm">
+                  {flatMeta.description}
+                </p>
+              </>
+            ) : (
+              <VaultTitle vault={vault} />
+            )}
+          </div>
+
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {selected > 0 && (
+              <>
+                <ToolbarAction
+                  label={vault.bulkDownloading ? "Preparing..." : `Download (${selected})`}
+                  icon={Download}
+                  onClick={vault.handleBulkDownload}
+                  disabled={vault.bulkDownloading}
+                />
+                {canDelete && (
+                  <ToolbarAction
+                    label={`Delete (${selected})`}
+                    icon={Trash2}
+                    variant="destructive"
+                    onClick={() => vault.setShowBulkDeleteConfirm(true)}
+                  />
+                )}
+              </>
+            )}
+            {/* Folder-scoped actions (download folder, create folder, upload)
+                don't make sense in flat views — there's no single source/dest
+                folder — so we hide them. Exiting the flat view brings them
+                back. The folder-download button is also hidden at the vault
+                root to discourage "download everything" misclicks. */}
+            {!isFlat && vault.canDownloadFolder && (
+              <ToolbarAction
+                label={vault.folderDownloading ? "Preparing..." : "Download folder"}
+                hint="Download this folder and everything inside it as a ZIP"
+                icon={FolderDown}
+                onClick={vault.handleFolderDownload}
+                disabled={vault.folderDownloading}
+              />
+            )}
+            {!isFlat && canCreateFolder && (
+              <ToolbarAction
+                label="New folder"
+                icon={FolderPlus}
+                onClick={() => vault.setShowCreateFolder(true)}
+              />
+            )}
+            {!isFlat && canDelete && (
+              <ToolbarAction
+                label="Trash"
+                hint="Files that have been deleted but can still be restored"
+                icon={Trash2}
+                onClick={() => vault.enterFlatView("trash")}
+              />
+            )}
+            {!isFlat && canUpload && (
+              <Button size="sm" onClick={() => vault.setShowUpload(true)}>
+                <Upload className="size-4 sm:mr-1" />
+                <span className="hidden sm:inline">Upload</span>
               </Button>
-              {canDelete && (
-                <Button
-                  variant="destructive"
-                  size="sm"
-                  onClick={() => vault.setShowBulkDeleteConfirm(true)}
-                >
-                  <Trash2 className="w-4 h-4 sm:mr-1" />
-                  <span className="hidden sm:inline">Delete ({vault.selectedFiles.size})</span>
-                </Button>
-              )}
-            </>
-          )}
-          {/* Folder-scoped actions (download folder, create folder, upload)
-              don't make sense in flat views — there's no single source/dest
-              folder — so we hide them. Exiting the flat view brings them
-              back. The folder-download button is also hidden at the vault
-              root to discourage "download everything" misclicks. */}
-          {!isFlat && vault.canDownloadFolder && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={vault.handleFolderDownload}
-              disabled={vault.folderDownloading}
-              title="Download this folder and everything inside it as a ZIP"
-            >
-              <FolderDown className="w-4 h-4 sm:mr-2" />
-              <span className="hidden sm:inline">
-                {vault.folderDownloading ? "Preparing..." : "Download folder"}
-              </span>
-            </Button>
-          )}
-          {!isFlat && canCreateFolder && (
-            <Button variant="outline" size="sm" onClick={() => vault.setShowCreateFolder(true)}>
-              <FolderPlus className="w-4 h-4 sm:mr-2" />
-              <span className="hidden sm:inline">New Folder</span>
-            </Button>
-          )}
-          {!isFlat && canDelete && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => vault.enterFlatView("trash")}
-              title="Files that have been deleted but can still be restored"
-            >
-              <Trash2 className="w-4 h-4 sm:mr-2" />
-              <span className="hidden sm:inline">Trash</span>
-            </Button>
-          )}
-          {!isFlat && canUpload && (
-            <Button size="sm" onClick={() => vault.setShowUpload(true)}>
-              <Upload className="w-4 h-4 sm:mr-2" />
-              <span className="hidden sm:inline">Upload</span>
-            </Button>
-          )}
-          {isFlat && (
-            <Button variant="outline" size="sm" onClick={vault.exitFlatView}>
-              <LogOut className="w-4 h-4 sm:mr-2" />
-              <span className="hidden sm:inline">Exit view</span>
-            </Button>
-          )}
+            )}
+          </div>
         </div>
       </div>
 
@@ -188,7 +171,7 @@ export function VaultToolbar({ vault }: VaultToolbarProps) {
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
               type="search"
-              placeholder="Search files by name or part number..."
+              placeholder="Search name or part number"
               value={vault.searchQuery}
               onChange={(e) => vault.setSearchQuery(e.target.value)}
               className="pl-9 h-9"
@@ -221,30 +204,82 @@ export function VaultToolbar({ vault }: VaultToolbarProps) {
 }
 
 /**
- * The vault's page heading *is* its breadcrumb trail.
+ * A secondary toolbar action: a round icon button, like a Mac toolbar, until
+ * the panel is wide enough (xl) for its label too. The label is always the
+ * accessible name, and the tooltip when only the icon shows.
+ */
+function ToolbarAction({
+  label,
+  hint,
+  icon: Icon,
+  onClick,
+  disabled,
+  variant = "outline",
+  className,
+}: {
+  label: string;
+  hint?: string;
+  icon: React.ComponentType<{ className?: string }>;
+  onClick: () => void;
+  disabled?: boolean;
+  variant?: "outline" | "destructive";
+  className?: string;
+}) {
+  return (
+    <>
+      <Button
+        variant={variant}
+        size="icon-sm"
+        className={cn("xl:hidden", className)}
+        onClick={onClick}
+        disabled={disabled}
+        aria-label={label}
+        title={hint ?? label}
+      >
+        <Icon className="size-4" />
+      </Button>
+      <Button
+        variant={variant}
+        size="sm"
+        className={cn("hidden xl:inline-flex", className)}
+        onClick={onClick}
+        disabled={disabled}
+        title={hint}
+      >
+        <Icon className="mr-1 size-4" />
+        {label}
+      </Button>
+    </>
+  );
+}
+
+/**
+ * Where the current folder sits: the folders above it, on a small line over
+ * the title, the way Finder's path bar and an iOS large title do it. The
+ * current folder is not repeated here — it is the `<h1>` below.
  *
- * The trail always has the same shape: the vault, then whatever is collapsed,
- * then the folder above the current one, then the current folder as the
- * `<h1>`. At the root there is a single crumb, "Vault", with the vault's own
- * mark (the icon the sidebar uses). Below the root the word goes and the icon
- * carries it, so the folder names get the width. Everything between the vault
- * and the parent folds into a "…" menu, one click from any level. A separate
- * static title above the trail would only repeat what the last crumb says.
+ * Every folder above the current one is shown, however deep: in a PDM tree
+ * the levels in between are often what tells two similar folders apart, so
+ * none of them hide behind a menu. A long trail wraps onto a second line
+ * rather than cutting names short.
  *
  * Ancestor crumbs are real links to the folder's URL, so they open in a new
  * tab and take keyboard focus; a plain click navigates in place, through the
  * unsaved-edits check. Resting the pointer on one starts that folder's
- * listing ahead of the click.
+ * listing ahead of the click. Each crumb is also a drop target for files.
+ *
+ * On a phone the trail gives way to an iOS back button. It is a button, not
+ * a link: the trail's links stay the one set of links to these folders.
  */
-function VaultBreadcrumbs({ vault }: VaultToolbarProps) {
+function VaultTrail({ vault }: VaultToolbarProps) {
   const items = vault.breadcrumbs;
-  const root = items[0];
-  const current = items[items.length - 1];
-  const parent = items.length > 2 ? items[items.length - 2] : null;
-  // Everything between the root and the parent. Empty until the trail is four
-  // deep; then the levels in between fold into the menu.
-  const collapsed = items.slice(1, -2);
   const hover = useHoverIntent(vault.prefetchFolder);
+  if (items.length <= 1) return null;
+
+  const root = items[0];
+  // Every folder between the vault and the current one, in order.
+  const ancestors = items.slice(1, -1);
+  const up = items[items.length - 2];
 
   const hrefFor = (entry: BreadcrumbEntry) =>
     vaultHref({ viewMode: "folder", folderId: entry.id, fileId: null }, root.id);
@@ -267,107 +302,76 @@ function VaultBreadcrumbs({ vault }: VaultToolbarProps) {
     onPointerEnter: () => hover.begin(entry.id),
     onPointerLeave: hover.cancel,
   });
-  const separator = <BreadcrumbSeparator className="shrink-0 [&>svg]:size-5" />;
-
-  if (items.length <= 1) {
-    return (
-      <Breadcrumb className="min-w-0">
-        <BreadcrumbList className="flex-nowrap gap-1.5 overflow-hidden text-xl sm:text-2xl">
-          <BreadcrumbItem className="min-w-0">
-            <h1
-              aria-current="page"
-              className="flex min-w-0 items-center gap-2 font-bold text-foreground"
-            >
-              <VaultIcon className="size-5 shrink-0 sm:size-6" aria-hidden="true" />
-              <span className="truncate">{current.name}</span>
-            </h1>
-          </BreadcrumbItem>
-        </BreadcrumbList>
-      </Breadcrumb>
-    );
-  }
+  const separator = <BreadcrumbSeparator className="shrink-0" />;
 
   return (
-    <Breadcrumb className="min-w-0">
-      <BreadcrumbList className="flex-nowrap gap-1.5 overflow-hidden text-xl sm:text-2xl">
-        {/* The vault itself, as its icon alone; named for the tooltip and
-            assistive tech. */}
-        <BreadcrumbItem {...dropTarget(root)}>
-          <BreadcrumbLink
-            href={hrefFor(root)}
-            onClick={navigateOnClick(0)}
-            aria-label={VAULT_ROOT_NAME}
-            title={VAULT_ROOT_NAME}
-            className="flex items-center text-muted-foreground"
-            {...prefetchOn(root)}
-          >
-            <VaultIcon className="size-5 sm:size-6" aria-hidden="true" />
-          </BreadcrumbLink>
-        </BreadcrumbItem>
+    <div className="mb-1">
+      <button
+        type="button"
+        onClick={() => vault.navigateToBreadcrumb(items.length - 2)}
+        aria-label={`Back to ${up.name}`}
+        className="-ml-1.5 flex max-w-full items-center text-sm text-primary sm:hidden"
+      >
+        <ChevronLeft className="size-5 shrink-0" aria-hidden="true" />
+        <span className="truncate">{up.name}</span>
+      </button>
+      <Breadcrumb className="hidden min-w-0 sm:block">
+        <BreadcrumbList className="gap-x-1 gap-y-0.5 text-sm">
+          <BreadcrumbItem {...dropTarget(root)}>
+            <BreadcrumbLink
+              href={hrefFor(root)}
+              onClick={navigateOnClick(0)}
+              aria-label={VAULT_ROOT_NAME}
+              className="flex items-center gap-1.5 text-muted-foreground"
+              {...prefetchOn(root)}
+            >
+              <VaultIcon className="size-4 shrink-0" aria-hidden="true" />
+              <span aria-hidden="true">{VAULT_ROOT_NAME}</span>
+            </BreadcrumbLink>
+          </BreadcrumbItem>
 
-        {collapsed.length > 0 && (
-          <>
-            {separator}
-            <BreadcrumbItem className="shrink-0">
-              <DropdownMenu>
-                <DropdownMenuTrigger
-                  render={
-                    <button
-                      type="button"
-                      aria-label={`${collapsed.length} more ${collapsed.length === 1 ? "folder" : "folders"}`}
-                      title="Folders in between"
-                      className="flex items-center rounded text-muted-foreground transition-colors hover:text-foreground"
-                    >
-                      <BreadcrumbEllipsis className="size-6 [&>svg]:size-5" />
-                    </button>
-                  }
-                />
-                <DropdownMenuContent align="start">
-                  {collapsed.map((entry, i) => (
-                    <DropdownMenuItem
-                      key={entry.id}
-                      onClick={() => vault.navigateToBreadcrumb(i + 1)}
-                      {...prefetchOn(entry)}
-                    >
-                      <FolderOpen className="text-info" aria-hidden="true" />
-                      <span className="truncate">{entry.name}</span>
-                    </DropdownMenuItem>
-                  ))}
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </BreadcrumbItem>
-          </>
-        )}
+          {ancestors.map((entry, i) => (
+            <React.Fragment key={entry.id}>
+              {separator}
+              <BreadcrumbItem {...dropTarget(entry)}>
+                <BreadcrumbLink
+                  href={hrefFor(entry)}
+                  onClick={navigateOnClick(i + 1)}
+                  className="break-words text-muted-foreground"
+                  {...prefetchOn(entry)}
+                >
+                  {entry.name}
+                </BreadcrumbLink>
+              </BreadcrumbItem>
+            </React.Fragment>
+          ))}
+          {separator}
+        </BreadcrumbList>
+      </Breadcrumb>
+    </div>
+  );
+}
 
-        {parent && (
-          <>
-            {separator}
-            <BreadcrumbItem {...dropTarget(parent)}>
-              <BreadcrumbLink
-                href={hrefFor(parent)}
-                onClick={navigateOnClick(items.length - 2)}
-                className="block max-w-24 truncate font-normal text-muted-foreground sm:max-w-40"
-                title={parent.name}
-                {...prefetchOn(parent)}
-              >
-                {parent.name}
-              </BreadcrumbLink>
-            </BreadcrumbItem>
-          </>
-        )}
-
-        {separator}
-        <BreadcrumbItem className="min-w-0">
-          <h1
-            aria-current="page"
-            className="flex min-w-0 items-center gap-2 font-bold text-foreground"
-            title={current.name}
-          >
-            <FolderOpen className="size-5 shrink-0 text-info" aria-hidden="true" />
-            <span className="truncate">{current.name}</span>
-          </h1>
-        </BreadcrumbItem>
-      </BreadcrumbList>
-    </Breadcrumb>
+/**
+ * The current folder's name as the page's `<h1>`: the vault's own mark at
+ * the root, a folder below it. It wraps rather than truncating — it is the
+ * one name on the page that must always be read whole.
+ */
+function VaultTitle({ vault }: VaultToolbarProps) {
+  const items = vault.breadcrumbs;
+  const current = items[items.length - 1];
+  const atRoot = items.length <= 1;
+  const Icon = atRoot ? VaultIcon : FolderOpen;
+  return (
+    <h1
+      aria-current="page"
+      className="flex min-w-0 items-start gap-2 text-xl font-bold text-foreground sm:text-2xl"
+    >
+      <Icon
+        className={cn("mt-1 size-5 shrink-0 sm:size-6", !atRoot && "text-info")}
+        aria-hidden="true"
+      />
+      <span className="min-w-0 break-words">{current.name}</span>
+    </h1>
   );
 }

@@ -1,10 +1,11 @@
 "use client";
 
-import React, { useRef, useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FormattedDate } from "@/components/ui/formatted-date";
+import { SectionLabel } from "@/components/ui/section-label";
 import {
   Table,
   TableBody,
@@ -34,6 +35,8 @@ import {
   ImagePlus,
   Loader2,
   ArrowUp,
+  ArrowDown,
+  ChevronsUpDown,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -43,11 +46,39 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import type { VaultBrowserState } from "@/hooks/use-vault-browser";
+import type { VaultSortKey } from "@/hooks/vault/use-vault-filter";
 import { useHoverIntent } from "@/hooks/use-hover-intent";
-import type { FileItem } from "./vault-types";
-import { folderSummary, formatFileSize } from "./vault-types";
+import { useMediaQuery } from "@/hooks/use-media-query";
+import { cn } from "@/lib/utils";
+import type { FileItem, FolderItem } from "./vault-types";
+import { folderSummary, formatFileSize, shortFolderPath } from "./vault-types";
 import { FolderAccessDialog } from "./folder-access-dialog";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { VaultListSkeleton } from "./vault-list-skeleton";
+
+/*
+ * Scanning the vault is reading names, so no name is ever cut short: names
+ * wrap instead. On a desktop the table is fixed-layout, so the Name column
+ * takes whatever width the others leave and the table never scrolls sideways.
+ * As the panel narrows, Part # (below lg) and then Size and Modified (below
+ * xl) leave their columns and move into the grey line under the name, so the
+ * information stays on screen instead of being pushed off it.
+ */
+const COL = {
+  partNumber: "hidden lg:table-cell",
+  sizeAndDate: "hidden xl:table-cell",
+} as const;
+
+/**
+ * How many columns are showing, for the rows that span the table. A span
+ * wider than the visible columns makes the browser invent empty ones, which
+ * squeezes every real column to the left. Same breakpoints as `COL`.
+ */
+function useVisibleColumns(): number {
+  const lg = useMediaQuery("(min-width: 64rem)");
+  const xl = useMediaQuery("(min-width: 80rem)");
+  return 6 + (lg ? 1 : 0) + (xl ? 2 : 0);
+}
 
 // Supabase's joined `folder:folders(...)` embed is typed loosely and may
 // arrive as either a single object or a single-element array depending on
@@ -69,7 +100,16 @@ interface VaultFileListProps {
   userId: string;
 }
 
-function FileThumb({ file, onRefresh }: { file: FileItem; onRefresh: () => void }) {
+/** A file's icon or thumbnail. `size` is the box: 8 in the table, 10 in the phone list. */
+function FileThumb({
+  file,
+  onRefresh,
+  size,
+}: {
+  file: FileItem;
+  onRefresh: () => void;
+  size: "sm" | "md";
+}) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
   // Set true when the <img> for an existing thumbnailUrl fails to load.
@@ -77,6 +117,8 @@ function FileThumb({ file, onRefresh }: { file: FileItem; onRefresh: () => void 
   // affordance — so a stuck/corrupt thumbnailKey isn't a dead end from
   // the list view either.
   const [imageBroken, setImageBroken] = useState(false);
+  const box = size === "sm" ? "size-8" : "size-10";
+  const icon = size === "sm" ? "size-6" : "size-7";
 
   async function handleUpload(e: React.ChangeEvent<HTMLInputElement>) {
     const img = e.target.files?.[0];
@@ -106,17 +148,14 @@ function FileThumb({ file, onRefresh }: { file: FileItem; onRefresh: () => void 
 
   if (file.thumbnailUrl && !imageBroken) {
     return (
-      <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-fill shrink-0">
+      <div className={cn("relative shrink-0 overflow-hidden rounded-md bg-fill", box)}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={file.thumbnailUrl}
           alt=""
-          className="w-full h-full object-cover"
+          className="h-full w-full object-cover"
           onError={() => setImageBroken(true)}
         />
-        {file.isCheckedOut && (
-          <Lock className="w-3 h-3 text-destructive absolute -top-0.5 -right-0.5" />
-        )}
       </div>
     );
   }
@@ -126,15 +165,14 @@ function FileThumb({ file, onRefresh }: { file: FileItem; onRefresh: () => void 
   // the extra round-trip failure.
   const canUpload = !file.isFrozen;
   return (
-    <div className="group relative shrink-0 w-12 h-12 flex items-center justify-center">
+    <div className={cn("group relative flex shrink-0 items-center justify-center", box)}>
       {file.category === "PART" || file.category === "ASSEMBLY" || file.category === "MODEL_3D" ? (
-        <FileIcon className="w-7 h-7 text-warning" />
+        <FileIcon className={cn(icon, "text-warning")} />
       ) : file.category === "DRAWING" || file.category === "DRAWING_2D" ? (
-        <FileText className="w-7 h-7 text-success" />
+        <FileText className={cn(icon, "text-success")} />
       ) : (
-        <FileText className="w-7 h-7 text-muted-foreground" />
+        <FileText className={cn(icon, "text-muted-foreground")} />
       )}
-      {file.isCheckedOut && <Lock className="w-3 h-3 text-destructive absolute top-0 right-0" />}
       {canUpload && (
         <>
           <button
@@ -146,12 +184,12 @@ function FileThumb({ file, onRefresh }: { file: FileItem; onRefresh: () => void 
               inputRef.current?.click();
             }}
             disabled={uploading}
-            className="absolute inset-0 rounded bg-black/50 text-white opacity-0 group-hover:opacity-100 focus:opacity-100 transition-opacity flex items-center justify-center"
+            className="absolute inset-0 flex items-center justify-center rounded-md bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
           >
             {uploading ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
+              <Loader2 className="size-4 animate-spin" />
             ) : (
-              <ImagePlus className="w-4 h-4" />
+              <ImagePlus className="size-4" />
             )}
           </button>
           <input
@@ -168,21 +206,64 @@ function FileThumb({ file, onRefresh }: { file: FileItem; onRefresh: () => void 
   );
 }
 
+/** A folder's icon, with a lock when its access is restricted. */
+function FolderGlyph({
+  active,
+  restricted,
+  up,
+  size,
+}: {
+  active: boolean;
+  restricted?: boolean;
+  up?: boolean;
+  size: "sm" | "md";
+}) {
+  return (
+    <div
+      className={cn(
+        "relative flex shrink-0 items-center justify-center",
+        size === "sm" ? "size-8" : "size-10"
+      )}
+    >
+      <FolderOpen
+        className={cn(size === "sm" ? "size-6" : "size-7", active ? "text-primary" : "text-info")}
+      />
+      {restricted && (
+        <Lock className="absolute right-0 bottom-0 size-3 text-warning" aria-label="Restricted" />
+      )}
+      {up && <ArrowUp className="absolute right-0 bottom-0 size-3 text-muted-foreground" />}
+    </div>
+  );
+}
+
+/**
+ * Who holds a checked-out file, as a tinted label rather than red text in
+ * brackets: blue when it is you (you can check it in), amber when it is
+ * someone else (you have to wait).
+ */
+function CheckoutBadge({ file, userId }: { file: FileItem; userId: string }) {
+  if (!file.isCheckedOut) return null;
+  const mine = file.checkedOutById === userId;
+  return (
+    <Badge variant={mine ? "info" : "warning"}>
+      <Lock aria-hidden="true" />
+      {mine ? "Checked out by you" : `Checked out by ${file.checkedOutBy?.fullName ?? "someone"}`}
+    </Badge>
+  );
+}
+
 function ApprovalBadges({ file }: { file: FileItem }) {
   return (
     <>
       {file.approvalStatus === "PENDING" && (
-        <Badge variant="secondary" className="text-3xs px-1.5 py-0 bg-warning/10 text-warning">
-          <Clock className="w-2.5 h-2.5 mr-0.5" />
+        <Badge variant="warning">
+          <Clock aria-hidden="true" />
           Pending
         </Badge>
       )}
       {file.approvalStatus === "REJECTED" && (
-        <Badge
-          variant="secondary"
-          className="text-3xs px-1.5 py-0 bg-destructive/10 text-destructive"
-        >
-          <XCircle className="w-2.5 h-2.5 mr-0.5" />
+        <Badge variant="error">
+          <XCircle aria-hidden="true" />
           Rejected
         </Badge>
       )}
@@ -190,14 +271,40 @@ function ApprovalBadges({ file }: { file: FileItem }) {
   );
 }
 
+/** "in …/Release/Mechanical": the folder a file lives in, shown in the flat views. */
+function FolderLink({
+  folder,
+  vault,
+}: {
+  folder: { id: string; name: string; path: string };
+  vault: VaultBrowserState;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={(e) => {
+        e.stopPropagation();
+        vault.navigateToFolder({ id: folder.id, name: folder.name });
+      }}
+      className="mt-1 block max-w-full text-left text-xs font-normal break-words text-muted-foreground hover:text-foreground hover:underline"
+      title={folder.path}
+    >
+      in {shortFolderPath(folder.path, folder.name)}
+    </button>
+  );
+}
+
 function FileContextMenu({
   file,
   vault,
   userId,
+  touch,
 }: {
   file: FileItem;
   vault: VaultBrowserState;
   userId: string;
+  /** A 44px target for a finger, in the phone list. */
+  touch?: boolean;
 }) {
   return (
     <DropdownMenu>
@@ -206,11 +313,11 @@ function FileContextMenu({
           <Button
             variant="ghost"
             size="sm"
-            className="h-7 w-7 p-0"
+            className={cn("shrink-0 p-0", touch ? "size-11" : "size-8")}
             aria-label={`Actions for ${file.name}`}
             onClick={(e) => e.stopPropagation()}
           >
-            <MoreHorizontal className="w-4 h-4" />
+            <MoreHorizontal className="size-4" />
           </Button>
         }
       />
@@ -221,7 +328,7 @@ function FileContextMenu({
             vault.selectFile(file.id);
           }}
         >
-          <Eye className="w-4 h-4 mr-2" />
+          <Eye className="mr-2 size-4" />
           Details
         </DropdownMenuItem>
         <DropdownMenuItem
@@ -230,7 +337,7 @@ function FileContextMenu({
             vault.handleDownload(file.id);
           }}
         >
-          <Download className="w-4 h-4 mr-2" />
+          <Download className="mr-2 size-4" />
           Download
         </DropdownMenuItem>
         <DropdownMenuSeparator />
@@ -241,7 +348,7 @@ function FileContextMenu({
               vault.handleCheckout(file.id);
             }}
           >
-            <LogOut className="w-4 h-4 mr-2" />
+            <LogOut className="mr-2 size-4" />
             Check Out
           </DropdownMenuItem>
         )}
@@ -252,7 +359,7 @@ function FileContextMenu({
               vault.setCheckInFileId(file.id);
             }}
           >
-            <LogIn className="w-4 h-4 mr-2" />
+            <LogIn className="mr-2 size-4" />
             Check In
           </DropdownMenuItem>
         )}
@@ -262,7 +369,7 @@ function FileContextMenu({
             vault.openTransitionDialog(file.id, file.name, file.lifecycleId ?? null);
           }}
         >
-          <ArrowRightLeft className="w-4 h-4 mr-2" />
+          <ArrowRightLeft className="mr-2 size-4" />
           Change State
         </DropdownMenuItem>
         <DropdownMenuSeparator />
@@ -273,7 +380,7 @@ function FileContextMenu({
             vault.setNewName(file.name);
           }}
         >
-          <Pencil className="w-4 h-4 mr-2" />
+          <Pencil className="mr-2 size-4" />
           Rename
         </DropdownMenuItem>
         <DropdownMenuItem
@@ -282,7 +389,7 @@ function FileContextMenu({
             vault.openMoveDialog(file.id, file.name);
           }}
         >
-          <FolderInput className="w-4 h-4 mr-2" />
+          <FolderInput className="mr-2 size-4" />
           Move
         </DropdownMenuItem>
         <DropdownMenuItem
@@ -292,7 +399,7 @@ function FileContextMenu({
             vault.setDeleteTarget({ id: file.id, name: file.name, type: "file" });
           }}
         >
-          <Trash2 className="w-4 h-4 mr-2" />
+          <Trash2 className="mr-2 size-4" />
           Delete
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -304,10 +411,12 @@ function FolderContextMenu({
   folder,
   vault,
   onManageAccess,
+  touch,
 }: {
   folder: { id: string; name: string };
   vault: VaultBrowserState;
   onManageAccess: (folder: { id: string; name: string }) => void;
+  touch?: boolean;
 }) {
   return (
     <DropdownMenu>
@@ -316,11 +425,11 @@ function FolderContextMenu({
           <Button
             variant="ghost"
             size="sm"
-            className="h-8 w-8 p-0 shrink-0"
+            className={cn("shrink-0 p-0", touch ? "size-11" : "size-8")}
             aria-label={`Actions for ${folder.name}`}
             onClick={(e) => e.stopPropagation()}
           >
-            <MoreHorizontal className="w-4 h-4" />
+            <MoreHorizontal className="size-4" />
           </Button>
         }
       />
@@ -332,7 +441,7 @@ function FolderContextMenu({
             vault.setNewName(folder.name);
           }}
         >
-          <Pencil className="w-4 h-4 mr-2" />
+          <Pencil className="mr-2 size-4" />
           Rename
         </DropdownMenuItem>
         <DropdownMenuItem
@@ -341,7 +450,7 @@ function FolderContextMenu({
             onManageAccess(folder);
           }}
         >
-          <Shield className="w-4 h-4 mr-2" />
+          <Shield className="mr-2 size-4" />
           Manage access
         </DropdownMenuItem>
         <DropdownMenuSeparator />
@@ -352,7 +461,7 @@ function FolderContextMenu({
             vault.setDeleteTarget({ id: folder.id, name: folder.name, type: "folder" });
           }}
         >
-          <Trash2 className="w-4 h-4 mr-2" />
+          <Trash2 className="mr-2 size-4" />
           Delete
         </DropdownMenuItem>
       </DropdownMenuContent>
@@ -360,10 +469,67 @@ function FolderContextMenu({
   );
 }
 
+/** A column header that sorts the list: ascending, descending, then back to the default. */
+function SortHead({
+  label,
+  sortKey,
+  vault,
+  className,
+}: {
+  label: string;
+  sortKey: VaultSortKey;
+  vault: VaultBrowserState;
+  className?: string;
+}) {
+  const active = vault.sort?.key === sortKey ? vault.sort.dir : null;
+  const Icon = active === "asc" ? ArrowUp : active === "desc" ? ArrowDown : ChevronsUpDown;
+  return (
+    <TableHead
+      className={className}
+      aria-sort={active === "asc" ? "ascending" : active === "desc" ? "descending" : undefined}
+    >
+      <button
+        type="button"
+        onClick={() => vault.toggleSort?.(sortKey)}
+        className={cn(
+          "-ml-1 inline-flex items-center gap-1 rounded-md px-1 py-0.5 transition-colors hover:bg-fill",
+          active ? "text-foreground" : "text-muted-foreground"
+        )}
+      >
+        {label}
+        <Icon className={cn("size-3.5", !active && "opacity-50")} aria-hidden="true" />
+      </button>
+    </TableHead>
+  );
+}
+
+/** The grey line under a name: items that wrap whole, never mid-word. */
+function MetaLine({ className, children }: { className?: string; children: React.ReactNode }) {
+  return (
+    <div
+      className={cn(
+        "mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-normal text-muted-foreground [&>*]:whitespace-nowrap",
+        className
+      )}
+    >
+      {children}
+    </div>
+  );
+}
+
 export function VaultFileList({ vault, userId }: VaultFileListProps) {
-  const { folders, filteredFiles, loading, selectedFile, selectedFiles, dragFileId, dropTargetId } =
-    vault;
+  const { filteredFiles, loading, selectedFile, selectedFiles, dragFileId, dropTargetId } = vault;
   const [accessFolder, setAccessFolder] = useState<{ id: string; name: string } | null>(null);
+  const columns = useVisibleColumns();
+
+  // Folders follow the Name sort; the other columns describe files only, so
+  // folders keep their order above the files.
+  const folders = useMemo<FolderItem[]>(() => {
+    if (vault.sort?.key !== "name") return vault.folders;
+    const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+    const sign = vault.sort.dir === "asc" ? 1 : -1;
+    return [...vault.folders].sort((a, b) => sign * collator.compare(a.name, b.name));
+  }, [vault.folders, vault.sort]);
 
   // A folder's listing starts when the pointer rests on its row, so the click
   // that opens it renders from a request already in flight.
@@ -373,10 +539,16 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
     onPointerLeave: hover.cancel,
     onPointerDown: () => hover.now(folderId),
   });
+  const dropOn = (folderId: string) => ({
+    onDragOver: (e: React.DragEvent) => vault.handleDragOver(e, folderId),
+    onDragLeave: vault.handleDragLeave,
+    onDrop: (e: React.DragEvent) => vault.handleDrop(e, folderId),
+  });
 
   const isFlat = vault.viewMode !== "folder";
   // When inside a subfolder, expose the parent as a ".." row so users can
-  // navigate up and drag files out by dropping onto it.
+  // navigate up and drag files out by dropping onto it. On a phone the
+  // toolbar's "‹ Parent" link does this job, so the row is desktop-only.
   const parentFolder =
     !isFlat && vault.breadcrumbs.length > 1
       ? vault.breadcrumbs[vault.breadcrumbs.length - 2]
@@ -404,315 +576,327 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
   // folder navigations, keep the previous rows and fade them via the opacity
   // transition below so navigation feels continuous instead of flashing.
   const isInitialLoad = loading && folders.length === 0 && filteredFiles.length === 0;
+  const isEmpty = folders.length === 0 && filteredFiles.length === 0;
+
+  // Phone list row: one recipe for folders and files, so the two read as one list.
+  const phoneRow = (active: boolean) =>
+    cn(
+      "flex cursor-pointer items-center gap-3 rounded-lg py-2 pr-1 pl-2.5 transition-colors",
+      active ? "bg-primary-tint" : "hover:bg-fill active:bg-fill"
+    );
 
   return (
     <div className="flex gap-4">
       <div
-        className={`flex-1 min-w-0 transition-opacity duration-150 ${loading && !isInitialLoad ? "opacity-60" : "opacity-100"}`}
+        className={`min-w-0 flex-1 transition-opacity duration-150 ${loading && !isInitialLoad ? "opacity-60" : "opacity-100"}`}
       >
-        {/* Mobile card view */}
-        <div className="md:hidden space-y-1">
-          {isInitialLoad ? (
-            <p className="text-center py-8 text-muted-foreground text-sm">Loading...</p>
-          ) : !parentFolder && folders.length === 0 && filteredFiles.length === 0 ? (
-            <p className="text-center py-8 text-muted-foreground text-sm">{emptyMessage}</p>
-          ) : (
-            <>
-              {parentFolder && (
-                <div
-                  className={`flex items-center p-3 rounded-lg cursor-pointer transition-colors ${dropTargetId === parentFolder.id ? "bg-primary-tint" : "bg-fill hover:bg-fill-hover"}`}
-                  onClick={() => vault.navigateToBreadcrumb(vault.breadcrumbs.length - 2)}
-                  {...prefetchOn(parentFolder.id)}
-                  onDragOver={(e) => vault.handleDragOver(e, parentFolder.id)}
-                  onDragLeave={vault.handleDragLeave}
-                  onDrop={(e) => vault.handleDrop(e, parentFolder.id)}
-                >
-                  <div className="relative shrink-0 w-12 h-12 flex items-center justify-center">
-                    <FolderOpen
-                      className={`w-8 h-8 ${dropTargetId === parentFolder.id ? "text-primary" : "text-info"}`}
-                    />
-                    <ArrowUp className="w-3 h-3 absolute bottom-1 right-1 text-muted-foreground" />
-                  </div>
-                  <div className="ml-3 min-w-0">
-                    <p className="text-sm font-medium text-muted-foreground">..</p>
-                    <p className="text-xs text-muted-foreground truncate">{parentFolder.name}</p>
-                  </div>
-                </div>
-              )}
-              {parentFolder && folders.length === 0 && filteredFiles.length === 0 && (
-                <p className="text-center py-6 text-muted-foreground text-sm">{emptyMessage}</p>
-              )}
-              {folders.map((folder) => (
-                <div
-                  key={folder.id}
-                  className={`flex items-center justify-between p-3 rounded-lg cursor-pointer transition-colors ${dropTargetId === folder.id ? "bg-primary-tint" : "bg-fill hover:bg-fill-hover"}`}
-                  onClick={() => vault.navigateToFolder(folder)}
-                  {...prefetchOn(folder.id)}
-                  onDragOver={(e) => vault.handleDragOver(e, folder.id)}
-                  onDragLeave={vault.handleDragLeave}
-                  onDrop={(e) => vault.handleDrop(e, folder.id)}
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="relative shrink-0 w-12 h-12 flex items-center justify-center">
-                      <FolderOpen
-                        className={`w-8 h-8 ${dropTargetId === folder.id ? "text-primary" : "text-info"}`}
-                      />
-                      {folder.isRestricted && (
-                        <Lock className="w-3 h-3 text-warning absolute bottom-1 right-1" />
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium truncate">{folder.name}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {folderSummary(folder._count)}
-                      </p>
-                    </div>
-                  </div>
-                  <FolderContextMenu
-                    folder={folder}
-                    vault={vault}
-                    onManageAccess={setAccessFolder}
-                  />
-                </div>
-              ))}
-              {filteredFiles.map((file) => {
-                const folderRef = isFlat ? getFolderRef(file) : null;
-                return (
-                  <div
-                    key={file.id}
-                    className={`flex items-center justify-between p-3 rounded-lg cursor-pointer ${selectedFile === file.id ? "bg-primary-tint" : "hover:bg-accent"} ${dragFileId === file.id ? "opacity-50" : ""}`}
-                    onClick={() => vault.selectFile(file.id)}
-                    draggable
-                    onDragStart={(e) => vault.handleDragStart(e, file.id)}
-                    onDragEnd={vault.handleDragEnd}
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <FileThumb file={file} onRefresh={vault.refresh} />
-                      <div className="min-w-0">
-                        <p className="text-sm font-medium truncate">{file.name}</p>
-                        {folderRef && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              vault.navigateToFolder({ id: folderRef.id, name: folderRef.name });
-                            }}
-                            className="text-2xs text-muted-foreground hover:text-foreground hover:underline truncate block max-w-full text-left"
-                            title={folderRef.path}
-                          >
-                            in {folderRef.path || folderRef.name}
-                          </button>
-                        )}
-                        <div className="flex items-center gap-2 mt-0.5">
-                          <StatusBadge
-                            status={file.lifecycleState}
-                            kind="lifecycle"
-                            className="text-3xs px-1.5 py-0"
-                          />
-                          <ApprovalBadges file={file} />
-                          <span className="text-2xs text-muted-foreground font-mono">
-                            Rev {file.revision}.{file.currentVersion}
-                          </span>
-                          {file.partNumber && (
-                            <span className="text-2xs text-muted-foreground">
-                              {file.partNumber}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                    <FileContextMenu file={file} vault={vault} userId={userId} />
-                  </div>
-                );
-              })}
-            </>
-          )}
-        </div>
-
-        {/* Desktop table view */}
-        <div className="hidden md:block rounded-card bg-card shadow-soft">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-8">
-                  {filteredFiles.length > 0 && (
-                    <Checkbox
-                      checked={
-                        selectedFiles.size === filteredFiles.length && filteredFiles.length > 0
-                      }
-                      onCheckedChange={vault.toggleSelectAll}
-                    />
-                  )}
-                </TableHead>
-                <TableHead className="w-14"></TableHead>
-                <TableHead>Name</TableHead>
-                <TableHead>Part #</TableHead>
-                <TableHead>Rev</TableHead>
-                <TableHead>State</TableHead>
-                <TableHead>Size</TableHead>
-                <TableHead>Modified</TableHead>
-                <TableHead className="w-10"></TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {isInitialLoad ? (
-                <TableRow>
-                  <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
-                    Loading...
-                  </TableCell>
-                </TableRow>
-              ) : folders.length === 0 && filteredFiles.length === 0 && !parentFolder ? (
-                <TableRow>
-                  <TableCell colSpan={9} className="text-center py-8 text-muted-foreground">
-                    {emptyMessageDesktop}
-                  </TableCell>
-                </TableRow>
+        {/* First load: the list's own shape, not a line of text. Later
+            navigations keep the old rows and fade them instead. */}
+        {isInitialLoad ? (
+          <VaultListSkeleton />
+        ) : (
+          <>
+            {/* Phone: one grouped list, folders then files, in the iOS manner. */}
+            <div className="space-y-5 md:hidden">
+              {isEmpty ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">{emptyMessage}</p>
               ) : (
                 <>
-                  {parentFolder && (
-                    <TableRow
-                      className={`cursor-pointer hover:bg-info/10 dark:hover:bg-info/20 bg-muted/30 ${dropTargetId === parentFolder.id ? "ring-2 ring-primary ring-inset bg-primary/10" : ""}`}
-                      onClick={() => vault.navigateToBreadcrumb(vault.breadcrumbs.length - 2)}
-                      {...prefetchOn(parentFolder.id)}
-                      onDragOver={(e) => vault.handleDragOver(e, parentFolder.id)}
-                      onDragLeave={vault.handleDragLeave}
-                      onDrop={(e) => vault.handleDrop(e, parentFolder.id)}
-                    >
-                      <TableCell />
-                      <TableCell>
-                        <div className="relative w-12 h-12 flex items-center justify-center">
-                          <FolderOpen
-                            className={`w-8 h-8 ${dropTargetId === parentFolder.id ? "text-primary" : "text-info"}`}
-                          />
-                          <ArrowUp className="w-3 h-3 absolute bottom-1 right-1 text-muted-foreground" />
-                        </div>
-                      </TableCell>
-                      <TableCell className="font-medium text-muted-foreground">
-                        <div className="flex items-center gap-2">
-                          ..
-                          <span className="text-xs font-normal">{parentFolder.name}</span>
-                        </div>
-                      </TableCell>
-                      <TableCell colSpan={6} />
-                    </TableRow>
+                  {folders.length > 0 && (
+                    <section>
+                      {filteredFiles.length > 0 && (
+                        <SectionLabel className="mb-1.5 px-1">Folders</SectionLabel>
+                      )}
+                      <div className="rounded-card bg-card p-1 shadow-soft">
+                        {folders.map((folder) => (
+                          <div
+                            key={folder.id}
+                            className={phoneRow(dropTargetId === folder.id)}
+                            onClick={() => vault.navigateToFolder(folder)}
+                            {...prefetchOn(folder.id)}
+                            {...dropOn(folder.id)}
+                          >
+                            <FolderGlyph
+                              size="md"
+                              active={dropTargetId === folder.id}
+                              restricted={folder.isRestricted}
+                            />
+                            <div className="min-w-0 flex-1">
+                              <p className="text-sm font-medium break-words">{folder.name}</p>
+                              <p className="text-xs text-muted-foreground">
+                                {folderSummary(folder._count)}
+                              </p>
+                            </div>
+                            <FolderContextMenu
+                              folder={folder}
+                              vault={vault}
+                              onManageAccess={setAccessFolder}
+                              touch
+                            />
+                          </div>
+                        ))}
+                      </div>
+                    </section>
                   )}
-                  {parentFolder && folders.length === 0 && filteredFiles.length === 0 && (
+                  {filteredFiles.length > 0 && (
+                    <section>
+                      {folders.length > 0 && (
+                        <SectionLabel className="mb-1.5 px-1">Files</SectionLabel>
+                      )}
+                      <div className="rounded-card bg-card p-1 shadow-soft">
+                        {filteredFiles.map((file) => {
+                          const folderRef = isFlat ? getFolderRef(file) : null;
+                          const latestVersion = file.versions[0];
+                          return (
+                            <div
+                              key={file.id}
+                              className={cn(
+                                phoneRow(selectedFile === file.id),
+                                dragFileId === file.id && "opacity-50"
+                              )}
+                              onClick={() => vault.selectFile(file.id)}
+                              draggable
+                              onDragStart={(e) => vault.handleDragStart(e, file.id)}
+                              onDragEnd={vault.handleDragEnd}
+                            >
+                              <FileThumb file={file} onRefresh={vault.refresh} size="md" />
+                              <div className="min-w-0 flex-1">
+                                <p className="text-sm font-medium break-words">{file.name}</p>
+                                <MetaLine>
+                                  <StatusBadge status={file.lifecycleState} kind="lifecycle" />
+                                  <ApprovalBadges file={file} />
+                                  <span className="font-mono">
+                                    Rev {file.revision}.{file.currentVersion}
+                                  </span>
+                                  {file.partNumber && <span>{file.partNumber}</span>}
+                                  {latestVersion && (
+                                    <span>{formatFileSize(latestVersion.fileSize)}</span>
+                                  )}
+                                  <FormattedDate date={file.updatedAt} variant="date" />
+                                </MetaLine>
+                                {file.isCheckedOut && (
+                                  <MetaLine>
+                                    <CheckoutBadge file={file} userId={userId} />
+                                  </MetaLine>
+                                )}
+                                {folderRef && <FolderLink folder={folderRef} vault={vault} />}
+                              </div>
+                              <FileContextMenu file={file} vault={vault} userId={userId} touch />
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  )}
+                </>
+              )}
+            </div>
+
+            {/* Desktop table. Fixed layout: Name takes the remaining width and
+            wraps, so the table never scrolls sideways. */}
+            <div className="hidden rounded-card bg-card shadow-soft md:block">
+              <Table className="table-fixed">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-10">
+                      {filteredFiles.length > 0 && (
+                        <Checkbox
+                          checked={
+                            selectedFiles.size === filteredFiles.length && filteredFiles.length > 0
+                          }
+                          onCheckedChange={vault.toggleSelectAll}
+                        />
+                      )}
+                    </TableHead>
+                    <TableHead className="w-12">
+                      <span className="sr-only">Type</span>
+                    </TableHead>
+                    <SortHead label="Name" sortKey="name" vault={vault} />
+                    <SortHead
+                      label="Part #"
+                      sortKey="partNumber"
+                      vault={vault}
+                      className={cn("w-36", COL.partNumber)}
+                    />
+                    <TableHead className="w-16">Rev</TableHead>
+                    <TableHead className="w-32">State</TableHead>
+                    <TableHead className={cn("w-24", COL.sizeAndDate)}>Size</TableHead>
+                    <SortHead
+                      label="Modified"
+                      sortKey="updatedAt"
+                      vault={vault}
+                      className={cn("w-32", COL.sizeAndDate)}
+                    />
+                    <TableHead className="w-12">
+                      <span className="sr-only">Actions</span>
+                    </TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {isEmpty && !parentFolder ? (
                     <TableRow>
-                      <TableCell colSpan={9} className="text-center py-6 text-muted-foreground">
+                      <TableCell
+                        colSpan={columns}
+                        className="py-8 text-center text-muted-foreground"
+                      >
                         {emptyMessageDesktop}
                       </TableCell>
                     </TableRow>
-                  )}
-                  {folders.map((folder) => (
-                    <TableRow
-                      key={folder.id}
-                      className={`cursor-pointer hover:bg-info/10 dark:hover:bg-info/20 bg-muted/30 ${dropTargetId === folder.id ? "ring-2 ring-primary ring-inset bg-primary/10" : ""}`}
-                      onClick={() => vault.navigateToFolder(folder)}
-                      {...prefetchOn(folder.id)}
-                      onDragOver={(e) => vault.handleDragOver(e, folder.id)}
-                      onDragLeave={vault.handleDragLeave}
-                      onDrop={(e) => vault.handleDrop(e, folder.id)}
-                    >
-                      <TableCell />
-                      <TableCell>
-                        <div className="relative w-12 h-12 flex items-center justify-center">
-                          <FolderOpen
-                            className={`w-8 h-8 ${dropTargetId === folder.id ? "text-primary" : "text-info"}`}
-                          />
-                          {folder.isRestricted && (
-                            <Lock className="w-3 h-3 text-warning absolute bottom-1 right-1" />
+                  ) : (
+                    <>
+                      {parentFolder && (
+                        <TableRow
+                          className={cn(
+                            "cursor-pointer",
+                            dropTargetId === parentFolder.id &&
+                              "bg-primary-tint ring-2 ring-primary ring-inset"
                           )}
-                        </div>
-                      </TableCell>
-                      <TableCell className="font-medium">
-                        <div className="flex items-center gap-2">
-                          {folder.name}
-                          <span className="text-xs text-muted-foreground font-normal">
-                            {folderSummary(folder._count)}
-                          </span>
-                        </div>
-                      </TableCell>
-                      <TableCell colSpan={5} />
-                      <TableCell>
-                        <FolderContextMenu
-                          folder={folder}
-                          vault={vault}
-                          onManageAccess={setAccessFolder}
-                        />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                  {filteredFiles.map((file) => {
-                    const latestVersion = file.versions[0];
-                    const folderRef = isFlat ? getFolderRef(file) : null;
-                    return (
-                      <TableRow
-                        key={file.id}
-                        className={`cursor-pointer hover:bg-muted/50 ${selectedFile === file.id ? "bg-primary/5" : ""} ${dragFileId === file.id ? "opacity-50" : ""}`}
-                        onClick={() => vault.selectFile(file.id)}
-                        draggable
-                        onDragStart={(e) => vault.handleDragStart(e, file.id)}
-                        onDragEnd={vault.handleDragEnd}
-                      >
-                        <TableCell onClick={(e) => e.stopPropagation()}>
-                          <Checkbox
-                            checked={selectedFiles.has(file.id)}
-                            onCheckedChange={() => vault.toggleFileSelect(file.id)}
-                          />
-                        </TableCell>
-                        <TableCell>
-                          <FileThumb file={file} onRefresh={vault.refresh} />
-                        </TableCell>
-                        <TableCell className="font-medium">
-                          <div>
-                            {file.name}
-                            {file.isCheckedOut && (
-                              <span className="text-2xs text-destructive ml-1.5">
-                                ({file.checkedOutBy?.fullName})
-                              </span>
+                          onClick={() => vault.navigateToBreadcrumb(vault.breadcrumbs.length - 2)}
+                          {...prefetchOn(parentFolder.id)}
+                          {...dropOn(parentFolder.id)}
+                        >
+                          <TableCell />
+                          <TableCell>
+                            <FolderGlyph size="sm" up active={dropTargetId === parentFolder.id} />
+                          </TableCell>
+                          <TableCell
+                            colSpan={columns - 2}
+                            className="whitespace-normal text-muted-foreground"
+                          >
+                            <span className="font-medium">..</span>
+                            <span className="ml-2 text-xs break-words">{parentFolder.name}</span>
+                          </TableCell>
+                        </TableRow>
+                      )}
+                      {parentFolder && isEmpty && (
+                        <TableRow>
+                          <TableCell
+                            colSpan={columns}
+                            className="py-6 text-center text-muted-foreground"
+                          >
+                            {emptyMessageDesktop}
+                          </TableCell>
+                        </TableRow>
+                      )}
+                      {folders.map((folder) => (
+                        <TableRow
+                          key={folder.id}
+                          className={cn(
+                            "cursor-pointer",
+                            dropTargetId === folder.id &&
+                              "bg-primary-tint ring-2 ring-primary ring-inset"
+                          )}
+                          onClick={() => vault.navigateToFolder(folder)}
+                          {...prefetchOn(folder.id)}
+                          {...dropOn(folder.id)}
+                        >
+                          <TableCell />
+                          <TableCell>
+                            <FolderGlyph
+                              size="sm"
+                              active={dropTargetId === folder.id}
+                              restricted={folder.isRestricted}
+                            />
+                          </TableCell>
+                          <TableCell className="whitespace-normal">
+                            <div className="font-medium break-words">{folder.name}</div>
+                            <div className="text-xs text-muted-foreground">
+                              {folderSummary(folder._count)}
+                            </div>
+                          </TableCell>
+                          <TableCell className={COL.partNumber} />
+                          <TableCell />
+                          <TableCell />
+                          <TableCell className={COL.sizeAndDate} />
+                          <TableCell className={COL.sizeAndDate} />
+                          <TableCell>
+                            <FolderContextMenu
+                              folder={folder}
+                              vault={vault}
+                              onManageAccess={setAccessFolder}
+                            />
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                      {filteredFiles.map((file) => {
+                        const latestVersion = file.versions[0];
+                        const folderRef = isFlat ? getFolderRef(file) : null;
+                        return (
+                          <TableRow
+                            key={file.id}
+                            className={cn(
+                              "cursor-pointer",
+                              selectedFile === file.id && "bg-primary-tint",
+                              dragFileId === file.id && "opacity-50"
                             )}
-                          </div>
-                          {folderRef && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                vault.navigateToFolder({ id: folderRef.id, name: folderRef.name });
-                              }}
-                              className="text-2xs text-muted-foreground hover:text-foreground hover:underline font-normal truncate block max-w-full text-left mt-0.5"
-                              title={folderRef.path}
+                            onClick={() => vault.selectFile(file.id)}
+                            draggable
+                            onDragStart={(e) => vault.handleDragStart(e, file.id)}
+                            onDragEnd={vault.handleDragEnd}
+                          >
+                            <TableCell onClick={(e) => e.stopPropagation()}>
+                              <Checkbox
+                                checked={selectedFiles.has(file.id)}
+                                onCheckedChange={() => vault.toggleFileSelect(file.id)}
+                              />
+                            </TableCell>
+                            <TableCell>
+                              <FileThumb file={file} onRefresh={vault.refresh} size="sm" />
+                            </TableCell>
+                            <TableCell className="whitespace-normal">
+                              <div className="font-medium break-words">{file.name}</div>
+                              {/* Shown when the panel is too narrow for their columns. */}
+                              <MetaLine className="xl:hidden">
+                                {file.partNumber && (
+                                  <span className="lg:hidden">{file.partNumber}</span>
+                                )}
+                                {latestVersion && (
+                                  <span>{formatFileSize(latestVersion.fileSize)}</span>
+                                )}
+                                <FormattedDate date={file.updatedAt} variant="date" />
+                              </MetaLine>
+                              {file.isCheckedOut && (
+                                <MetaLine>
+                                  <CheckoutBadge file={file} userId={userId} />
+                                </MetaLine>
+                              )}
+                              {folderRef && <FolderLink folder={folderRef} vault={vault} />}
+                            </TableCell>
+                            <TableCell
+                              className={cn("whitespace-normal break-words", COL.partNumber)}
                             >
-                              in {folderRef.path || folderRef.name}
-                            </button>
-                          )}
-                        </TableCell>
-                        <TableCell className="text-sm">{file.partNumber || "—"}</TableCell>
-                        <TableCell className="font-mono text-xs">
-                          {file.revision}.{file.currentVersion}
-                        </TableCell>
-                        <TableCell>
-                          <div className="flex items-center gap-1.5">
-                            <StatusBadge status={file.lifecycleState} kind="lifecycle" />
-                            <ApprovalBadges file={file} />
-                          </div>
-                        </TableCell>
-                        <TableCell className="text-sm">
-                          {latestVersion ? formatFileSize(latestVersion.fileSize) : "—"}
-                        </TableCell>
-                        <TableCell className="text-xs text-muted-foreground">
-                          <FormattedDate date={file.updatedAt} variant="date" />
-                        </TableCell>
-                        <TableCell>
-                          <FileContextMenu file={file} vault={vault} userId={userId} />
-                        </TableCell>
-                      </TableRow>
-                    );
-                  })}
-                </>
-              )}
-            </TableBody>
-          </Table>
-        </div>
+                              {file.partNumber || "—"}
+                            </TableCell>
+                            <TableCell className="font-mono text-xs">
+                              {file.revision}.{file.currentVersion}
+                            </TableCell>
+                            <TableCell className="whitespace-normal">
+                              <div className="flex flex-wrap items-center gap-1">
+                                <StatusBadge status={file.lifecycleState} kind="lifecycle" />
+                                <ApprovalBadges file={file} />
+                              </div>
+                            </TableCell>
+                            <TableCell className={COL.sizeAndDate}>
+                              {latestVersion ? formatFileSize(latestVersion.fileSize) : "—"}
+                            </TableCell>
+                            <TableCell
+                              className={cn("text-xs text-muted-foreground", COL.sizeAndDate)}
+                            >
+                              <FormattedDate date={file.updatedAt} variant="date" />
+                            </TableCell>
+                            <TableCell>
+                              <FileContextMenu file={file} vault={vault} userId={userId} />
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </>
+                  )}
+                </TableBody>
+              </Table>
+            </div>
+          </>
+        )}
       </div>
 
       <FolderAccessDialog

@@ -3,6 +3,7 @@
 import { useState, useCallback } from "react";
 import { toast } from "sonner";
 import { fetchJson, errorMessage } from "@/lib/api-client";
+import type { FileItem } from "@/components/vault/vault-types";
 
 interface UseBulkActionsOptions {
   selectedFiles: Set<string>;
@@ -17,6 +18,10 @@ interface UseBulkActionsOptions {
   rootFolderId: string;
   /** Drops a row locally and returns the rollback for a failed delete. */
   removeFile: (fileId: string) => () => void;
+  /** The listing on screen, for the size of a selection before it is zipped. */
+  files: FileItem[];
+  /** The current folder's name, for the folder-download confirmation. */
+  currentFolderName: string;
 }
 
 // A heads-up, not a limit: the server refuses anything over its cap at
@@ -47,6 +52,19 @@ interface PrepareResponse {
 interface FolderPrepareResponse extends PrepareResponse {
   rootName: string;
 }
+
+/**
+ * A zip download the user has asked for and not yet confirmed. Nothing has
+ * been sent to the server: the confirmation comes first, and only says what
+ * the page already knows.
+ */
+export type PendingDownload =
+  | { kind: "folder"; name: string }
+  | {
+      kind: "files";
+      fileIds: string[];
+      /** Formatted size of the listed versions. */ size: string;
+    };
 
 /**
  * Hand a zip to the browser's download manager.
@@ -82,9 +100,10 @@ function submitZipForm(action: string, fields: [name: string, value: string][]) 
  * so partial failures are visible (the audit found this was previously
  * a silent for-loop with no error reporting).
  *
- * Zip download is two steps. `prepare` checks the selection and answers with
- * its size, or with a reason it cannot be zipped, so the user sees that as a
- * toast. Then a form POST of the same selection streams the archive from the
+ * Zip download is three steps. The user confirms it first, before anything is
+ * sent. Then `prepare` checks the selection and answers with its size, or with
+ * a reason it cannot be zipped, so the user sees that as a toast. Then a form
+ * POST of the same selection streams the archive from the
  * server, which checks access again as the bytes go out — the browser never
  * holds the archive in memory. The previous client-zip implementation OOMed on
  * selections of any non-trivial size.
@@ -97,22 +116,41 @@ export function useBulkActions({
   currentFolderId,
   rootFolderId,
   removeFile,
+  files,
+  currentFolderName,
 }: UseBulkActionsOptions) {
   const [showBulkDeleteConfirm, setShowBulkDeleteConfirm] = useState(false);
   const [bulkDownloading, setBulkDownloading] = useState(false);
   const [folderDownloading, setFolderDownloading] = useState(false);
   const canDownloadFolder = currentFolderId !== rootFolderId;
 
+  // A download the user has asked for, waiting for them to confirm it. The
+  // confirmation comes before anything is prepared, so a misclick costs
+  // nothing: no request, no "Preparing…" toast to wait out.
+  const [pendingDownload, setPendingDownload] = useState<PendingDownload | null>(null);
+
   const handleBulkDownload = useCallback(async () => {
     if (selectedFiles.size === 0) return;
 
-    // Single file: skip the zip overhead entirely.
+    // Single file: skip the zip overhead entirely, like the row's Download.
     if (selectedFiles.size === 1) {
       await downloadSingle([...selectedFiles][0]);
       return;
     }
 
     const fileIds = [...selectedFiles];
+    const bytes = files
+      .filter((f) => selectedFiles.has(f.id))
+      .reduce((sum, f) => sum + (f.versions[0]?.fileSize ?? 0), 0);
+    setPendingDownload({ kind: "files", fileIds, size: formatBytes(bytes) });
+  }, [selectedFiles, downloadSingle, files]);
+
+  const handleFolderDownload = useCallback(() => {
+    if (!canDownloadFolder) return;
+    setPendingDownload({ kind: "folder", name: currentFolderName });
+  }, [canDownloadFolder, currentFolderName]);
+
+  const downloadFiles = useCallback(async (fileIds: string[]) => {
     setBulkDownloading(true);
     const toastId = toast.loading(`Preparing ${fileIds.length} files for download...`);
     try {
@@ -143,10 +181,9 @@ export function useBulkActions({
     } finally {
       setBulkDownloading(false);
     }
-  }, [selectedFiles, downloadSingle]);
+  }, []);
 
-  const handleFolderDownload = useCallback(async () => {
-    if (!canDownloadFolder) return;
+  const downloadFolder = useCallback(async () => {
     setFolderDownloading(true);
     const toastId = toast.loading("Preparing folder for download...");
     try {
@@ -170,7 +207,18 @@ export function useBulkActions({
     } finally {
       setFolderDownloading(false);
     }
-  }, [canDownloadFolder, currentFolderId]);
+  }, [currentFolderId]);
+
+  /** The user said yes: now prepare the zip and hand it to the browser. */
+  const confirmDownload = useCallback(async () => {
+    const pending = pendingDownload;
+    if (!pending) return;
+    setPendingDownload(null);
+    if (pending.kind === "folder") await downloadFolder();
+    else await downloadFiles(pending.fileIds);
+  }, [pendingDownload, downloadFolder, downloadFiles]);
+
+  const cancelDownload = useCallback(() => setPendingDownload(null), []);
 
   const handleBulkDelete = useCallback(async () => {
     const ids = [...selectedFiles];
@@ -208,5 +256,8 @@ export function useBulkActions({
     canDownloadFolder,
     folderDownloading,
     handleFolderDownload,
+    pendingDownload,
+    confirmDownload,
+    cancelDownload,
   };
 }

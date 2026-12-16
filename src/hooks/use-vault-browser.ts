@@ -112,6 +112,8 @@ export function useVaultBrowser({
     currentFolderId: navigation.currentFolderId,
     rootFolderId,
     removeFile: contents.removeFile,
+    files: contents.files,
+    currentFolderName: navigation.breadcrumbs[navigation.breadcrumbs.length - 1]?.name ?? "",
   });
 
   // Drag-and-drop file moves
@@ -157,6 +159,8 @@ export function useVaultBrowser({
     setFilterState: filter.setFilterState,
     filteredFiles: filter.filteredFiles,
     lifecycleStates: filter.lifecycleStates,
+    sort: filter.sort,
+    toggleSort: filter.toggleSort,
 
     // Selection
     selectedFiles: selection.selectedFiles,
@@ -204,6 +208,9 @@ export function useVaultBrowser({
     canDownloadFolder: bulkActions.canDownloadFolder,
     folderDownloading: bulkActions.folderDownloading,
     handleFolderDownload: bulkActions.handleFolderDownload,
+    pendingDownload: bulkActions.pendingDownload,
+    confirmDownload: bulkActions.confirmDownload,
+    cancelDownload: bulkActions.cancelDownload,
 
     // Drag-and-drop
     dragFileId: dnd.dragFileId,

@@ -276,7 +276,16 @@ describe("VaultFileList — per-file actions", () => {
         }),
       ],
     });
-    expect(table().getByText("(Bob Smith)")).toBeInTheDocument();
+    expect(table().getByText("Checked out by Bob Smith")).toBeInTheDocument();
+  });
+
+  it("tells you when the file is checked out to you", () => {
+    renderList({
+      filteredFiles: [
+        makeFile({ isCheckedOut: true, checkedOutById: ME, checkedOutBy: { fullName: "Me" } }),
+      ],
+    });
+    expect(table().getByText("Checked out by you")).toBeInTheDocument();
   });
 
   it("wires Check Out, Download and Delete to the vault", async () => {
@@ -363,7 +372,8 @@ describe("VaultFileList — thumbnails", () => {
 describe("VaultFileList — empty and loading states", () => {
   it("shows a loading placeholder only on the very first load", () => {
     renderList({ loading: true, folders: [], filteredFiles: [] });
-    expect(table().getByText("Loading...")).toBeInTheDocument();
+    expect(screen.getByLabelText("Loading files")).toHaveAttribute("aria-busy", "true");
+    expect(screen.queryByText(/empty folder/i)).not.toBeInTheDocument();
   });
 
   /**
@@ -372,7 +382,7 @@ describe("VaultFileList — empty and loading states", () => {
    */
   it("keeps the existing rows visible while refreshing", () => {
     renderList({ loading: true, filteredFiles: [makeFile({ name: "bracket.sldprt" })] });
-    expect(table().queryByText("Loading...")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Loading files")).not.toBeInTheDocument();
     expect(table().getByText("bracket.sldprt")).toBeInTheDocument();
   });
 
@@ -519,6 +529,19 @@ describe("VaultFileList — navigation", () => {
     expect(vault.selectFile).not.toHaveBeenCalled();
   });
 
+  it("keeps the end of a deep folder path, where the file actually is", () => {
+    renderList({
+      viewMode: "checkouts",
+      filteredFiles: [
+        makeFile({
+          folder: { id: "d6", name: "Mechanical", path: "/Programs/FEMTO/Release/Mechanical" },
+        }),
+      ],
+    });
+    const label = table().getByText("in …/Release/Mechanical");
+    expect(label).toHaveAttribute("title", "/Programs/FEMTO/Release/Mechanical");
+  });
+
   it("does not show a parent-folder label in the folder view", () => {
     renderList({
       viewMode: "folder",
@@ -560,5 +583,37 @@ describe("VaultFileList — row content", () => {
     renderList({ filteredFiles: [makeFile({ approvalStatus: null })] });
     expect(table().queryByText(/^pending$/i)).not.toBeInTheDocument();
     expect(table().queryByText(/^rejected$/i)).not.toBeInTheDocument();
+  });
+});
+
+// ── Sorting ─────────────────────────────────────────────────────────────────
+
+describe("VaultFileList — sorting", () => {
+  it("sorts by a column when its header is clicked", async () => {
+    const user = userEvent.setup();
+    const vault = renderList({ toggleSort: vi.fn(), sort: null });
+    await user.click(table().getByRole("button", { name: /part #/i }));
+    expect(vault.toggleSort).toHaveBeenCalledWith("partNumber");
+  });
+
+  it("marks the sorted column for assistive tech", () => {
+    renderList({ sort: { key: "updatedAt", dir: "desc" } });
+    expect(table().getByRole("columnheader", { name: /modified/i })).toHaveAttribute(
+      "aria-sort",
+      "descending"
+    );
+  });
+
+  it("orders folders by name when the list is sorted by name", () => {
+    renderList({
+      sort: { key: "name", dir: "desc" },
+      folders: [
+        { id: "a", name: "Alpha", _count: contents() },
+        { id: "b", name: "Bravo", _count: contents() },
+      ],
+    });
+    const names = dataRows().map((r) => r.textContent);
+    expect(names[0]).toContain("Bravo");
+    expect(names[1]).toContain("Alpha");
   });
 });

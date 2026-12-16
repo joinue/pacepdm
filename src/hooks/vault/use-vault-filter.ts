@@ -1,10 +1,51 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useCallback } from "react";
 import type { FileItem } from "@/components/vault/vault-types";
 
+/** The columns the file list can be sorted by. */
+export type VaultSortKey = "name" | "partNumber" | "updatedAt";
+export type VaultSort = { key: VaultSortKey; dir: "asc" | "desc" } | null;
+
+// Natural order, so "Bracket 2" sorts before "Bracket 10" and part numbers
+// with differing digit counts still line up.
+const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+
+function compareFiles(a: FileItem, b: FileItem, key: VaultSortKey): number {
+  if (key === "updatedAt") return a.updatedAt.localeCompare(b.updatedAt);
+  if (key === "partNumber") {
+    // A file with no part number sorts after every file that has one,
+    // whichever way the column is sorted; see `sortFiles`.
+    return collator.compare(a.partNumber ?? "", b.partNumber ?? "");
+  }
+  return collator.compare(a.name, b.name);
+}
+
 /**
- * Client-side search and lifecycle-state filter for the file list.
+ * Sort a listing for display. `null` keeps the server's order, which the flat
+ * views rely on ("oldest first" for checkouts). Files without a part number
+ * stay at the bottom when sorting by part number, in either direction.
+ */
+export function sortFiles(files: FileItem[], sort: VaultSort): FileItem[] {
+  if (!sort) return files;
+  const sign = sort.dir === "asc" ? 1 : -1;
+  return [...files].sort((a, b) => {
+    if (sort.key === "partNumber" && !a.partNumber !== !b.partNumber) {
+      return a.partNumber ? -1 : 1;
+    }
+    return sign * compareFiles(a, b, sort.key);
+  });
+}
+
+/** Header click: ascending, then descending, then back to the server's order. */
+export function nextSort(current: VaultSort, key: VaultSortKey): VaultSort {
+  if (!current || current.key !== key) return { key, dir: key === "updatedAt" ? "desc" : "asc" };
+  const first = key === "updatedAt" ? "desc" : "asc";
+  return current.dir === first ? { key, dir: first === "asc" ? "desc" : "asc" } : null;
+}
+
+/**
+ * Client-side search, lifecycle-state filter and column sort for the file list.
  *
  * Memoizes both the filtered file list and the unique-states list so
  * downstream components don't re-render on unrelated changes.
@@ -12,9 +53,10 @@ import type { FileItem } from "@/components/vault/vault-types";
 export function useVaultFilter(files: FileItem[]) {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterState, setFilterState] = useState<string>("all");
+  const [sort, setSort] = useState<VaultSort>(null);
 
   const filteredFiles = useMemo(() => {
-    return files.filter((f) => {
+    const matching = files.filter((f) => {
       if (searchQuery) {
         const q = searchQuery.toLowerCase();
         if (!f.name.toLowerCase().includes(q) && !(f.partNumber || "").toLowerCase().includes(q)) {
@@ -24,9 +66,12 @@ export function useVaultFilter(files: FileItem[]) {
       if (filterState !== "all" && f.lifecycleState !== filterState) return false;
       return true;
     });
-  }, [files, searchQuery, filterState]);
+    return sortFiles(matching, sort);
+  }, [files, searchQuery, filterState, sort]);
 
   const lifecycleStates = useMemo(() => [...new Set(files.map((f) => f.lifecycleState))], [files]);
+
+  const toggleSort = useCallback((key: VaultSortKey) => setSort((s) => nextSort(s, key)), []);
 
   return {
     searchQuery,
@@ -35,5 +80,7 @@ export function useVaultFilter(files: FileItem[]) {
     setFilterState,
     filteredFiles,
     lifecycleStates,
+    sort,
+    toggleSort,
   };
 }

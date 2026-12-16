@@ -5,10 +5,9 @@ import { VaultToolbar } from "./vault-toolbar";
 import type { VaultBrowserState } from "@/hooks/use-vault-browser";
 
 /**
- * The vault's heading is its breadcrumb trail, and the trail has one shape:
- * the vault, the folders in between folded into a menu, the parent, then the
- * current folder as the heading. What is tested here is that shape, that the
- * folded levels stay reachable, and that ancestor crumbs are real links.
+ * The vault's heading is the current folder, with every folder above it on a
+ * trail over the title. What is tested here is that shape, that no level is
+ * hidden, and that ancestor crumbs are real links.
  */
 
 vi.mock("@/hooks/use-permissions", () => ({
@@ -84,25 +83,22 @@ describe("VaultBreadcrumbs — shape of the trail", () => {
     expect(screen.queryByRole("button", { name: /more folder/ })).not.toBeInTheDocument();
   });
 
-  it("folds the levels between the vault and the parent into a menu", async () => {
+  it("shows every folder above the current one, however deep", async () => {
     const user = userEvent.setup();
     const vault = renderToolbar({
       breadcrumbs: [ROOT, crumb("A"), crumb("B"), crumb("C"), crumb("D")],
       currentFolderId: "D",
     });
 
-    // Vault, "…", parent, current. The folded levels are not on the trail.
-    expect(screen.getByRole("link", { name: "Vault" })).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "C" })).toBeInTheDocument();
+    // Vault, A, B, C on the trail; D is the heading. Nothing folds away.
+    for (const name of ["Vault", "A", "B", "C"]) {
+      expect(screen.getByRole("link", { name })).toBeInTheDocument();
+    }
     expect(screen.getByRole("heading", { level: 1, name: "D" })).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "A" })).not.toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: "B" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "D" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /more folder/ })).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "2 more folders" }));
-    const items = await screen.findAllByRole("menuitem");
-    expect(items.map((i) => i.textContent)).toEqual(["A", "B"]);
-
-    await user.click(items[1]);
+    await user.click(screen.getByRole("link", { name: "B" }));
     // B is the third crumb: index 2.
     expect(vault.navigateToBreadcrumb).toHaveBeenCalledWith(2);
   });

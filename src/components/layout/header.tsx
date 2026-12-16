@@ -28,13 +28,15 @@ import {
   Menu,
   PanelLeft,
   Bell,
+  ChevronLeft,
   ChevronRight,
   CheckCheck,
+  Moon,
 } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
 import { GlobalSearch } from "@/components/layout/global-search";
-import { ThemeSwitch } from "@/components/layout/theme-switch";
+import { ThemeKnob, ThemeSwitch, useThemeToggle } from "@/components/layout/theme-switch";
 
 const breadcrumbLabels: Record<string, string> = {
   vault: "Vault",
@@ -168,6 +170,11 @@ export function Header({
     };
   });
 
+  // On a phone the trail gives way to an iOS back link to the level above;
+  // the page's own large title already says where you are.
+  const up = crumbs.length > 1 ? crumbs[crumbs.length - 2] : null;
+  const theme = useThemeToggle();
+
   const [notifOpen, setNotifOpen] = useState(false);
 
   // Refresh notifications when popover opens
@@ -239,16 +246,35 @@ export function Header({
         >
           <PanelLeft className="w-4 h-4" />
         </Button>
+        {/* Back link (phone) */}
+        {up && (
+          <Link
+            href={up.href}
+            className="sm:hidden flex min-w-0 items-center text-sm text-primary"
+            aria-label={`Back to ${up.label}`}
+          >
+            <ChevronLeft className="size-5 shrink-0 -ml-1" aria-hidden="true" />
+            <span className="truncate">{up.label}</span>
+          </Link>
+        )}
         {/* Breadcrumbs */}
-        <nav className="flex items-center gap-1 text-sm text-muted-foreground min-w-0 overflow-hidden">
+        <nav className="hidden sm:flex items-center gap-1 text-sm text-muted-foreground min-w-0 overflow-hidden">
           <Link href="/" className="hover:text-foreground transition-colors shrink-0">
             {user.tenantName}
           </Link>
           {crumbs.map((crumb, i) => (
-            <span key={crumb.href} className="flex items-center gap-1 shrink-0">
-              <ChevronRight className="w-3 h-3 opacity-50" />
+            <span
+              key={crumb.href}
+              className={`flex items-center gap-1 ${i === crumbs.length - 1 ? "min-w-0" : "shrink-0"}`}
+            >
+              <ChevronRight className="w-3 h-3 opacity-50 shrink-0" />
               {i === crumbs.length - 1 ? (
-                <span className="text-foreground font-semibold tracking-tight">{crumb.label}</span>
+                <span
+                  className="truncate text-foreground font-semibold tracking-tight"
+                  title={crumb.label}
+                >
+                  {crumb.label}
+                </span>
               ) : (
                 <Link href={crumb.href} className="hover:text-foreground transition-colors">
                   {crumb.label}
@@ -258,7 +284,7 @@ export function Header({
           ))}
         </nav>
       </div>
-      <div className="flex items-center gap-1.5">
+      <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
         {/* Global Search */}
         <GlobalSearch />
         {/* Notifications Popover */}
@@ -389,7 +415,8 @@ export function Header({
           </PopoverContent>
         </Popover>
 
-        <ThemeSwitch className="mx-1" />
+        {/* On a phone the switch moves into the account menu below. */}
+        <ThemeSwitch className="mx-1 hidden sm:inline-flex" />
 
         <DropdownMenu>
           <DropdownMenuTrigger
@@ -431,6 +458,16 @@ export function Header({
                 Admin
               </DropdownMenuItem>
             )}
+            <DropdownMenuItem
+              className="sm:hidden"
+              closeOnClick={false}
+              onClick={theme.toggle}
+              aria-label={`Dark mode, ${theme.dark ? "on" : "off"}`}
+            >
+              <Moon className="w-4 h-4 mr-2" />
+              Dark mode
+              <ThemeKnob dark={theme.dark} mounted={theme.mounted} decorative className="ml-auto" />
+            </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleSignOut}>
               <LogOut className="w-4 h-4 mr-2" />

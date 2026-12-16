@@ -111,6 +111,35 @@ export function VaultDialogs({ vault }: VaultDialogsProps) {
         </AlertDialogContent>
       </AlertDialog>
 
+      {/* Download Confirm. Asked before anything is prepared, so it says
+          what the page already knows; the size the server counts follows in
+          the toast once the user has said yes. */}
+      <AlertDialog
+        open={!!vault.pendingDownload}
+        onOpenChange={(open) => !open && vault.cancelDownload()}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {vault.pendingDownload?.kind === "folder"
+                ? `Download \u201c${vault.pendingDownload.name}\u201d?`
+                : `Download ${vault.pendingDownload?.fileIds.length} files?`}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {vault.pendingDownload?.kind === "folder"
+                ? "This folder and everything inside it, as one ZIP. A large folder can take a few minutes to prepare."
+                : `${vault.pendingDownload?.fileIds.length} files, ${vault.pendingDownload?.size}, as one ZIP.`}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void vault.confirmDownload()}>
+              Download
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
       {/* Transition Dialog */}
       <Dialog
         open={!!vault.transitionTarget}

@@ -73,6 +73,19 @@ export function formatFileSize(bytes: number): string {
   return (bytes / 1048576).toFixed(1) + " MB";
 }
 
+/**
+ * A folder path short enough for the line under a file's name, keeping its
+ * end: the last two folders, which say where the file actually is. The start
+ * of a path is the part every file in a project shares, so it is the part to
+ * drop. "Programs/FEMTO/Release/Mechanical" reads "…/Release/Mechanical".
+ */
+export function shortFolderPath(path: string | null | undefined, fallback: string): string {
+  const parts = (path ?? "").split("/").filter(Boolean);
+  if (parts.length === 0) return fallback;
+  if (parts.length <= 2) return parts.join("/");
+  return "…/" + parts.slice(-2).join("/");
+}
+
 function plural(n: number, noun: string): string {
   return `${n} ${noun}${n === 1 ? "" : "s"}`;
 }

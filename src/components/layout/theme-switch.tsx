@@ -10,6 +10,16 @@ import { cn } from "@/lib/utils";
  * between the two themes (View Transitions, where the browser has them).
  */
 export function ThemeSwitch({ className }: { className?: string }) {
+  const { dark, mounted, toggle } = useThemeToggle();
+
+  return <ThemeKnob dark={dark} mounted={mounted} onClick={toggle} className={className} />;
+}
+
+/**
+ * The theme and the one way to flip it, for the switch in the top bar and
+ * the "Dark mode" row in the account menu on a phone.
+ */
+export function useThemeToggle() {
   const { resolvedTheme, setTheme } = useTheme();
   const mounted = useHasMounted();
   const dark = mounted && resolvedTheme === "dark";
@@ -30,14 +40,39 @@ export function ThemeSwitch({ className }: { className?: string }) {
     else document.startViewTransition(apply);
   }
 
+  return { dark, mounted, toggle };
+}
+
+/**
+ * The switch itself. `decorative` draws it without a control of its own, for
+ * a menu row that is already the switch.
+ */
+export function ThemeKnob({
+  dark,
+  mounted,
+  onClick,
+  className,
+  decorative,
+}: {
+  dark: boolean;
+  mounted: boolean;
+  onClick?: () => void;
+  className?: string;
+  decorative?: boolean;
+}) {
+  const Tag = decorative ? "span" : "button";
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={dark}
-      aria-label="Dark mode"
-      title={dark ? "Switch to light mode" : "Switch to dark mode"}
-      onClick={toggle}
+    <Tag
+      {...(decorative
+        ? { "aria-hidden": true }
+        : {
+            type: "button" as const,
+            role: "switch",
+            "aria-checked": dark,
+            "aria-label": "Dark mode",
+            title: dark ? "Switch to light mode" : "Switch to dark mode",
+            onClick,
+          })}
       className={cn(
         "relative inline-flex h-5 w-8.5 shrink-0 cursor-pointer items-center rounded-full p-0.5 transition-colors duration-260 ease-out outline-none focus-visible:ring-4 focus-visible:ring-focus-ring",
         dark ? "bg-primary" : "bg-fill-hover",
@@ -54,6 +89,6 @@ export function ThemeSwitch({ className }: { className?: string }) {
       >
         {dark ? <Moon className="size-2.5" /> : <Sun className="size-2.5" />}
       </span>
-    </button>
+    </Tag>
   );
 }
