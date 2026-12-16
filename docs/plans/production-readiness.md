@@ -1,6 +1,6 @@
 # Production readiness — fixes from the 2026-12-14 audit
 
-**Started:** 2026-12-14 · **Status:** in progress. Done: items 3, 4, 5, 6, 7, 9, 11, 12 and 13, most of 1 and 10, and five of the nine splits in 8. Item 2 waits on a Supabase access token. Item 14 (end-to-end tests) passes against the live app; the nightly run waits on its four repository secrets (see the end)
+**Started:** 2026-12-14 · **Status:** in progress. Done: items 3, 4, 5, 6, 7, 9, 11, 12, 13 and 14, most of 1 and 10, and five of the nine splits in 8. Item 2 waits on a Supabase access token (see the end)
 
 <!-- plan-metrics
 client-pages: 5
@@ -665,7 +665,7 @@ it is cursor-paged with append-on-scroll, which `useFetch` does not model.
 
 ## Priority 4: added after the audit
 
-### 14. End-to-end tests against production (passing; the nightly run needs its secrets)
+### 14. End-to-end tests against production (done 2026-12-15; runs nightly)
 
 This was an open question, not an audit finding. The owner answered it on
 2026-12-15: run them against production.
@@ -727,10 +727,13 @@ with a 500 ("Jest worker encountered 2 child process exceptions"). If a local
 run hangs on the file panel's "Loading...", restart the dev server before
 reading anything into it.
 
-**Waiting on the owner:** add the four repository secrets
-(`E2E_BASE_URL`, `E2E_SUPABASE_PROJECT`, `E2E_EMAIL`, `E2E_PASSWORD`), which
-switches the nightly run on, then start the workflow by hand once to see it
-pass in CI. It has only run from a Windows machine so far.
+**On GitHub, the same day: 11 pass, 1 skipped.** The four repository secrets
+are set, so the nightly run is on. Its first run failed before any test, at
+"Install the browser": `ubuntu-latest` is now Ubuntu 26.04, and Playwright
+1.59 predates it and has no browser build or package list for it. Upgraded to
+1.66, which passed here first and then in the job. The workflow now also runs
+when it is itself changed, and a failed install repeats its last lines as an
+annotation, because reading a job's log needs a GitHub login.
 
 **Things to know:**
 
@@ -750,15 +753,13 @@ pass in CI. It has only run from a Windows machine so far.
 Several agents share this working tree. Stage explicit paths and never
 `git add -A`.
 
-1. **Item 14**: the owner adds the four repository secrets; then start the
-   E2E workflow by hand and fix whatever differs on the CI runner.
-2. **Item 2**, once the owner has created an access token: prove the
+1. **Item 2**, once the owner has created an access token: prove the
    generator, measure, then go domain by domain. Rebasing over in-flight work
    is the main risk, so coordinate.
-3. **Item 8**, the four files left. Three need sub-components designed, and
+2. **Item 8**, the four files left. Three need sub-components designed, and
    the BOM items route goes with its conversion to the wrapper.
-4. **Item 10**, profile and the four admin pages, when one is next touched.
-5. **Item 1's deferred half**, only if `npm run probe:outcomes` starts
+3. **Item 10**, profile and the four admin pages, when one is next touched.
+4. **Item 1's deferred half**, only if `npm run probe:outcomes` starts
    reporting approvals that did not apply.
 
 ## Open questions for the owner
