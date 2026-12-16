@@ -1,5 +1,6 @@
 "use client";
 
+import { BOM_STATUS_LABELS } from "@/lib/status-flows";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -130,7 +131,7 @@ export function EcoItemsTab({
                         <>
                           <span>BOM</span>
                           <span>&middot;</span>
-                          <span>{item.bom.status}</span>
+                          <span>{BOM_STATUS_LABELS[item.bom.status] ?? item.bom.status}</span>
                           <span>&middot;</span>
                           {/* Same from → to shape as a part. The revision is
                               recorded here; creating it is a separate act on

@@ -7,6 +7,7 @@
  * token and picks which of these to render.
  */
 
+import { BOM_STATUS_LABELS } from "@/lib/status-flows";
 import { Button } from "@/components/ui/button";
 import { Download } from "lucide-react";
 import type { BomContent } from "./share-types";
@@ -56,7 +57,7 @@ export function BomContentView({ content, token }: { content: BomContent; token:
           <h1 className="text-xl font-semibold tracking-tight truncate">{content.bomName}</h1>
           <p className="text-xs text-muted-foreground mt-0.5">
             {content.revision && <>Rev {content.revision}</>}
-            {content.status && <> &middot; {content.status}</>}
+            {content.status && <> &middot; {BOM_STATUS_LABELS[content.status] ?? content.status}</>}
             &middot; {content.items.length} item{content.items.length === 1 ? "" : "s"}
           </p>
         </div>

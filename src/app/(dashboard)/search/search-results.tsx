@@ -9,6 +9,7 @@
  * these with what came back.
  */
 
+import { PRIORITY_LABELS } from "@/lib/status-flows";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -202,7 +203,7 @@ export function ECOResults({
                 variant={STATUS_TONES.priority[eco.priority] || "muted"}
                 className="text-3xs px-1.5 py-0"
               >
-                {eco.priority}
+                {PRIORITY_LABELS[eco.priority] ?? eco.priority}
               </Badge>
               {eco.createdBy && (
                 <>

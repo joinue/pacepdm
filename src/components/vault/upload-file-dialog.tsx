@@ -32,6 +32,7 @@ import { toast } from "sonner";
 import { useTenantUser } from "@/components/providers/tenant-provider";
 import { errorMessage, fetchJson, isAbortError } from "@/lib/api-client";
 import { useFetch } from "@/hooks/use-fetch";
+import { fileRoleLabel } from "@/lib/file-roles";
 import { readDroppedFiles, type DroppedFile } from "@/lib/dropped-files";
 import {
   duplicateOf,
@@ -670,19 +671,7 @@ export function UploadFileDialog({
                       <Label>File Role</Label>
                       <Select value={fileRole} onValueChange={(v) => setFileRole(v ?? "DRAWING")}>
                         <SelectTrigger>
-                          <SelectValue>
-                            {(v) =>
-                              (
-                                ({
-                                  DRAWING: "Drawing",
-                                  MODEL_3D: "3D Model",
-                                  SPEC_SHEET: "Spec Sheet",
-                                  DATASHEET: "Datasheet",
-                                  OTHER: "Other",
-                                }) as Record<string, string>
-                              )[v as string] ?? ""
-                            }
-                          </SelectValue>
+                          <SelectValue>{(v) => fileRoleLabel(v as string)}</SelectValue>
                         </SelectTrigger>
                         <SelectContent>
                           <SelectItem value="DRAWING">Drawing</SelectItem>

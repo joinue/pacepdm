@@ -1,5 +1,6 @@
 "use client";
 
+import { APPROVAL_STATUS_LABELS } from "@/lib/status-flows";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -111,7 +112,7 @@ export function EcoApprovalTab({ approval, loading }: EcoApprovalTabProps) {
                 <div
                   key={i}
                   className={`h-2 flex-1 rounded-full transition-colors ${stepBarColor(d.status)}`}
-                  title={`Step ${d.step?.stepOrder}: ${d.group.name} — ${d.status}`}
+                  title={`Step ${d.step?.stepOrder}: ${d.group.name} — ${APPROVAL_STATUS_LABELS[d.status] ?? d.status}`}
                 />
               ))}
             </div>

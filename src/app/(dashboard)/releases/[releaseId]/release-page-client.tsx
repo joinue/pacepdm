@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusBadge } from "@/components/ui/status-badge";
 import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -185,7 +186,7 @@ export function ReleasePageClient({ release }: { release: ReleaseRow }) {
                       </td>
                       <td className="px-3 py-2 font-mono text-xs">{b.bomRevision ?? "—"}</td>
                       <td className="px-3 py-2">
-                        {b.bomStatus && <Badge variant="secondary">{b.bomStatus}</Badge>}
+                        <StatusBadge status={b.bomStatus} kind="bom" />
                       </td>
                       <td className="px-3 py-2 text-right">{b.itemCount}</td>
                       <td className="px-3 py-2 text-right font-mono text-xs">

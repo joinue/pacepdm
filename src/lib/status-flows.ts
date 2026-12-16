@@ -123,6 +123,21 @@ export function ecoAwaitsApproval(status: string): boolean {
   return (ECO_STATUSES_AWAITING_APPROVAL as readonly string[]).includes(status);
 }
 
+/** What an ECO does to one of its items (`eco_items.changeType`). */
+export const ECO_ITEM_CHANGE_LABELS: Record<string, string> = {
+  ADD: "Add",
+  MODIFY: "Modify",
+  REMOVE: "Remove",
+};
+
+/** ECO priority. */
+export const PRIORITY_LABELS: Record<string, string> = {
+  LOW: "Low",
+  MEDIUM: "Medium",
+  HIGH: "High",
+  CRITICAL: "Critical",
+};
+
 // ─── Approval ─────────────────────────────────────────────────────────────
 export const APPROVAL_STATUS_LABELS: Record<string, string> = {
   PENDING: "Pending",

@@ -235,15 +235,18 @@ dialog writes the number to the file afterwards through
 "Initial State" stays, with help text that says what it is for, and the
 `file.upload` audit row now carries `initialState` whenever it is not WIP.
 
-### Q8. Raw status values in messages — observed
+### ~~Q8. Raw status values in messages — observed~~ Done 2026-12-16
 
-ECO toasts read "Status changed to IN REVIEW" (`src/app/(dashboard)/ecos/ecos-view.tsx`
-near line 352). The part sheet's where-used prints `RELEASED`, `IMPLEMENTED`
-and `DRAWING`.
+The ECO toast uses `ECO_STATUS_LABELS`. The shared where-used section renders
+BOM and ECO statuses through `StatusBadge` and dropped its own colour maps, so
+an Implemented ECO is now purple there as it is everywhere else. File roles
+have one map, `src/lib/file-roles.ts` (`fileRoleLabel`), used by the part
+sheet, the file panel, the upload dialog and the supplier's part page.
 
-- **Build:** use `ECO_STATUS_LABELS`, `BOM_STATUS_LABELS`, `StatusBadge` and a
-  label for file roles.
-- **Done when:** no status or role appears in capitals with underscores.
+Found by grepping for a status or role printed as stored, and fixed the same
+way: the BOM picker and items tab on an ECO, the approval step tooltip, ECO
+priority on the search page, the release page's BOM status, and the BOM status
+on the two public share pages.
 
 ---
 

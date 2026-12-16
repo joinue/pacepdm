@@ -1,5 +1,6 @@
 "use client";
 
+import { BOM_STATUS_LABELS } from "@/lib/status-flows";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -364,7 +365,8 @@ export function AddEcoItemDialog({ open, onOpenChange, ecoId, onAdded }: AddEcoI
                       <div className="flex-1 min-w-0">
                         <p className="text-sm font-medium truncate">{selectedBom.name}</p>
                         <p className="text-xs text-muted-foreground">
-                          Rev {selectedBom.revision} &middot; {selectedBom.status}
+                          Rev {selectedBom.revision} &middot;{" "}
+                          {BOM_STATUS_LABELS[selectedBom.status] ?? selectedBom.status}
                         </p>
                       </div>
                       <Button
@@ -399,7 +401,7 @@ export function AddEcoItemDialog({ open, onOpenChange, ecoId, onAdded }: AddEcoI
                           <div className="min-w-0 flex-1">
                             <p className="truncate">{b.name}</p>
                             <p className="text-xs text-muted-foreground">
-                              Rev {b.revision} &middot; {b.status}
+                              Rev {b.revision} &middot; {BOM_STATUS_LABELS[b.status] ?? b.status}
                             </p>
                           </div>
                         </button>

@@ -16,31 +16,15 @@
 // category is empty — the parent can decide whether to show an
 // empty-state message or just drop the section.
 
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { fileRoleLabel } from "@/lib/file-roles";
+import { ECO_ITEM_CHANGE_LABELS } from "@/lib/status-flows";
 import { Package, FileText, GitBranch, ClipboardList, ArrowUpRight, Star } from "lucide-react";
 import type { WhereUsedBom, WhereUsedPart, WhereUsedFile, WhereUsedEco } from "@/lib/where-used";
 
-type EcoStatusVariant = "muted" | "info" | "warning" | "success" | "error" | "purple";
-
-// Local ECO status → badge variant map. Duplicated across the codebase
-// in a few places (parts page, search page, file detail panel) —
-// consolidating that is out of scope for this change.
-const ECO_STATUS_VARIANTS: Record<string, EcoStatusVariant> = {
-  DRAFT: "muted",
-  SUBMITTED: "info",
-  IN_REVIEW: "warning",
-  APPROVED: "success",
-  REJECTED: "error",
-  IMPLEMENTED: "success",
-  CLOSED: "muted",
-};
-
-const BOM_STATUS_VARIANTS: Record<string, EcoStatusVariant> = {
-  DRAFT: "muted",
-  ACTIVE: "success",
-  RELEASED: "success",
-  OBSOLETE: "error",
-};
+// Status text and colour come from StatusBadge, and roles from
+// lib/file-roles.ts. This file used to keep its own maps and print the stored
+// values, so a part sheet read RELEASED, IMPLEMENTED and DRAWING.
 
 export interface WhereUsedSectionProps {
   /** Header shown above the first non-empty sub-section. Hidden when every list is empty. */
@@ -222,12 +206,7 @@ function BomRow({
       <span className="text-3xs text-muted-foreground shrink-0 font-mono">
         Rev {bom.bomRevision}
       </span>
-      <Badge
-        variant={BOM_STATUS_VARIANTS[bom.bomStatus] || "muted"}
-        className="text-4xs px-1 py-0 shrink-0"
-      >
-        {bom.bomStatus}
-      </Badge>
+      <StatusBadge status={bom.bomStatus} kind="bom" className="text-4xs px-1 py-0 shrink-0" />
     </RowShell>
   );
 }
@@ -247,7 +226,9 @@ function PartRow({
       <span className="font-mono shrink-0">{part.partNumber}</span>
       <span className="truncate text-muted-foreground flex-1">{part.name}</span>
       {part.isPrimary && <Star className="w-2.5 h-2.5 text-warning shrink-0" />}
-      {part.role && <span className="text-3xs text-muted-foreground shrink-0">{part.role}</span>}
+      {part.role && (
+        <span className="text-3xs text-muted-foreground shrink-0">{fileRoleLabel(part.role)}</span>
+      )}
       {showDepth && typeof part.depth === "number" && part.depth > 0 && (
         <span className="text-3xs text-muted-foreground/70 shrink-0">L{part.depth}</span>
       )}
@@ -262,7 +243,9 @@ function FileRow({ file, onClick }: { file: WhereUsedFile; onClick?: (fileId: st
       <FileText className="w-3 h-3 text-muted-foreground shrink-0" />
       <span className="truncate flex-1">{file.name}</span>
       {file.isPrimary && <Star className="w-2.5 h-2.5 text-warning shrink-0" />}
-      {file.role && <span className="text-3xs text-muted-foreground shrink-0">{file.role}</span>}
+      {file.role && (
+        <span className="text-3xs text-muted-foreground shrink-0">{fileRoleLabel(file.role)}</span>
+      )}
       <span className="text-3xs text-muted-foreground shrink-0 font-mono">Rev {file.revision}</span>
     </RowShell>
   );
@@ -274,19 +257,16 @@ function EcoRow({ eco, onClick }: { eco: WhereUsedEco; onClick?: (ecoId: string)
       <span className="font-mono shrink-0">{eco.ecoNumber}</span>
       <span className="truncate text-muted-foreground flex-1">{eco.title}</span>
       {eco.changeType && (
-        <span className="text-3xs text-muted-foreground shrink-0">{eco.changeType}</span>
+        <span className="text-3xs text-muted-foreground shrink-0">
+          {ECO_ITEM_CHANGE_LABELS[eco.changeType] ?? eco.changeType}
+        </span>
       )}
       {eco.fromRevision && eco.toRevision && (
         <span className="text-3xs font-mono text-muted-foreground shrink-0">
           {eco.fromRevision} → {eco.toRevision}
         </span>
       )}
-      <Badge
-        variant={ECO_STATUS_VARIANTS[eco.status] || "muted"}
-        className="text-4xs px-1 py-0 shrink-0"
-      >
-        {eco.status}
-      </Badge>
+      <StatusBadge status={eco.status} kind="eco" className="text-4xs px-1 py-0 shrink-0" />
     </RowShell>
   );
 }

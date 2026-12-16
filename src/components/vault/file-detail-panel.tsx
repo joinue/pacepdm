@@ -55,6 +55,7 @@ import { toast } from "sonner";
 import { fetchJson, errorMessage, isAbortError } from "@/lib/api-client";
 import { downloadVaultFile } from "@/lib/file-download";
 import { isReleasedState } from "@/lib/lifecycle-states";
+import { fileRoleLabel } from "@/lib/file-roles";
 import { useRealtimeTable } from "@/hooks/use-realtime-table";
 import { useRealtimeEchoGuard } from "@/hooks/use-realtime-echo-guard";
 import { WhereUsedSection } from "@/components/where-used-section";
@@ -991,17 +992,7 @@ export function FileDetailPanel({
                     onValueChange={(v) => setLinkPartRole(v ?? "DRAWING")}
                   >
                     <SelectTrigger className="h-7 text-xs">
-                      <SelectValue>
-                        {(v: string) =>
-                          ({
-                            DRAWING: "Drawing",
-                            MODEL_3D: "3D Model",
-                            SPEC_SHEET: "Spec Sheet",
-                            DATASHEET: "Datasheet",
-                            OTHER: "Other",
-                          })[v] ?? v
-                        }
-                      </SelectValue>
+                      <SelectValue>{(v: string) => fileRoleLabel(v)}</SelectValue>
                     </SelectTrigger>
                     <SelectContent>
                       <SelectItem value="DRAWING">Drawing</SelectItem>
@@ -1067,7 +1058,9 @@ export function FileDetailPanel({
                         {lp.part.partNumber}
                       </Link>
                       <span className="truncate text-muted-foreground flex-1">{lp.part.name}</span>
-                      <span className="text-3xs text-muted-foreground shrink-0">{lp.role}</span>
+                      <span className="text-3xs text-muted-foreground shrink-0">
+                        {fileRoleLabel(lp.role)}
+                      </span>
                       {!editDisabled && (
                         <button
                           onClick={() => handleUnlinkPart(lp.part.id)}

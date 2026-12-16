@@ -96,13 +96,8 @@ export const CATEGORIES = [
   { value: "SUB_ASSEMBLY", label: "Sub-Assembly" },
 ] as const;
 
-export const FILE_ROLE_LABELS: Record<string, string> = {
-  DRAWING: "Drawing",
-  MODEL_3D: "3D Model",
-  SPEC_SHEET: "Spec Sheet",
-  DATASHEET: "Datasheet",
-  OTHER: "Other",
-};
+// Shared with the vault and the supplier's part page: src/lib/file-roles.ts.
+export { FILE_ROLE_LABELS } from "@/lib/file-roles";
 
 export const categoryVariants: Record<string, "info" | "success" | "muted" | "warning" | "purple"> =
   {

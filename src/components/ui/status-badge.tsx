@@ -1,6 +1,11 @@
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { BOM_STATUS_LABELS, ECO_STATUS_LABELS, APPROVAL_STATUS_LABELS } from "@/lib/status-flows";
+import {
+  BOM_STATUS_LABELS,
+  ECO_STATUS_LABELS,
+  APPROVAL_STATUS_LABELS,
+  PRIORITY_LABELS,
+} from "@/lib/status-flows";
 
 /**
  * The one place that decides what a status looks like.
@@ -84,7 +89,7 @@ const LABELS: Record<string, Record<string, string>> = {
   bom: BOM_STATUS_LABELS,
   eco: ECO_STATUS_LABELS,
   approval: APPROVAL_STATUS_LABELS,
-  priority: { LOW: "Low", MEDIUM: "Medium", HIGH: "High", CRITICAL: "Critical" },
+  priority: PRIORITY_LABELS,
   // Tenant-configurable, so there is no fixed label set — the raw state is the
   // label, which is what `categoryLabel`'s fallback already does.
   lifecycle: {},

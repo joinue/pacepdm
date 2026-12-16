@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Separator } from "@/components/ui/separator";
 import { WhereUsedSection } from "@/components/where-used-section";
+import { fileRoleLabel } from "@/lib/file-roles";
 import type { PartWhereUsed } from "@/lib/where-used";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Plus, X, FileText, Building2, Loader2, Link as LinkIcon, Download } from "lucide-react";
@@ -274,7 +275,7 @@ function LinkedFilesSection({
                 >
                   {f.name}
                 </button>
-                <span className="text-3xs text-muted-foreground">{pf.role}</span>
+                <span className="text-3xs text-muted-foreground">{fileRoleLabel(pf.role)}</span>
                 <button
                   onClick={() => onUnlinkFile(f.id)}
                   className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive"

@@ -29,6 +29,7 @@ import { PERMISSIONS } from "@/lib/permissions";
 
 import type { ECO, ECOItem, ApprovalData } from "./types";
 import { VALID_TRANSITIONS, DELETABLE_STATUSES, approvalStatusConfig } from "./constants";
+import { ECO_STATUS_LABELS } from "@/lib/status-flows";
 import { CreateEcoDialog } from "./components/create-eco-dialog";
 import { AddEcoItemDialog } from "./components/add-eco-item-dialog";
 import { EcoList } from "./components/eco-list";
@@ -369,7 +370,7 @@ export function EcosView() {
         toast.success("Submitted for approval — workflow started");
         setDetailTab("approval");
       } else {
-        toast.success(`Status changed to ${newStatus.replace("_", " ")}`);
+        toast.success(`Status changed to ${ECO_STATUS_LABELS[newStatus] ?? newStatus}`);
       }
       setBlocked(null);
       await refreshEcos();

@@ -7,6 +7,8 @@
  * token and picks which of these to render.
  */
 
+import { fileRoleLabel } from "@/lib/file-roles";
+import { BOM_STATUS_LABELS } from "@/lib/status-flows";
 import { buttonVariants } from "@/components/ui/button";
 import { Download, AlertTriangle, FileText, Layers } from "lucide-react";
 import type { PartContent } from "./share-types";
@@ -18,14 +20,6 @@ import type { PartContent } from "./share-types";
 // March shows the revision that is current in August. The closing line
 // says so, because a recipient who thinks they are looking at a frozen
 // document will not come back to re-check it.
-
-const FILE_ROLE_LABELS: Record<string, string> = {
-  DRAWING: "Drawing",
-  MODEL_3D: "3D model",
-  SPEC_SHEET: "Spec sheet",
-  DATASHEET: "Datasheet",
-  OTHER: "Other",
-};
 
 export function PartContentView({ content, token }: { content: PartContent; token: string }) {
   const specs: Array<[string, string]> = [
@@ -145,7 +139,7 @@ export function PartContentView({ content, token }: { content: PartContent; toke
                       )}
                     </td>
                     <td className="px-3 py-2 text-xs text-muted-foreground">
-                      {FILE_ROLE_LABELS[f.role] ?? f.role}
+                      {fileRoleLabel(f.role)}
                     </td>
                     <td className="px-3 py-2 font-mono text-xs">{f.revision || "—"}</td>
                     {content.allowDownload && (
@@ -191,7 +185,9 @@ export function PartContentView({ content, token }: { content: PartContent; toke
                   <tr key={b.bomId} className="border-t">
                     <td className="px-3 py-2">{b.name}</td>
                     <td className="px-3 py-2 font-mono text-xs">{b.revision ?? "—"}</td>
-                    <td className="px-3 py-2 text-xs text-muted-foreground">{b.status}</td>
+                    <td className="px-3 py-2 text-xs text-muted-foreground">
+                      {b.status ? (BOM_STATUS_LABELS[b.status] ?? b.status) : ""}
+                    </td>
                   </tr>
                 ))}
               </tbody>
