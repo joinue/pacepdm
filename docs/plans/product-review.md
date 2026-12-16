@@ -209,17 +209,18 @@ carries no absolute app link, which suggests the variable is unset; links are
 `https` either way now, but notification emails need the variable to build a
 link at all.
 
-### Q6. "Check Out" is offered on a released file, then refused — observed
+### ~~Q6. "Check Out" is offered on a released file, then refused — observed~~ Done 2026-12-16
 
-The row menu and the panel menu both offer Check Out on a Released file. The
-click is refused with "Cannot check out a frozen/released file. Revise it
-first." The row briefly shows "Checked out by you" first (read in code:
-`src/components/vault/vault-file-list.tsx` near 344–354).
+On a frozen file the row menu and the panel menu no longer offer Check Out,
+Rename or Move, and a Released file is not offered Delete: the server refuses
+each of those. A Released file is offered "Start a revision…", which opens the
+Change State dialog (C3 gives the reopen its confirmation and reason). With
+Check Out gone from the menu, the optimistic "Checked out by you" badge cannot
+appear on a frozen row.
 
-- **Build:** on a frozen file, do not offer Check Out. Offer the reopen action
-  instead (C3 owns its behaviour), and do not apply the optimistic badge.
-- **Done when:** a Released file's menus never offer an action that will be
-  refused.
+`src/lib/lifecycle-states.ts` is new: `isReleasedState`, `isObsoleteState`,
+`isReopenTransition`. Use it for every new reader of the state named
+"Released" (see "Already tracked elsewhere").
 
 ### Q7. The upload dialog asks for a part number twice — observed
 

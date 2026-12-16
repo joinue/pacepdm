@@ -21,6 +21,7 @@ import {
   Download,
   LogIn,
   LogOut,
+  GitBranch,
   Eye,
   File as FileIcon,
   FileText,
@@ -50,6 +51,7 @@ import type { VaultSortKey } from "@/hooks/vault/use-vault-filter";
 import { useHoverIntent } from "@/hooks/use-hover-intent";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
+import { isReleasedState } from "@/lib/lifecycle-states";
 import type { FileItem, FolderItem } from "./vault-types";
 import { folderSummary, formatFileSize, shortFolderPath } from "./vault-types";
 import { FolderAccessDialog } from "./folder-access-dialog";
@@ -341,7 +343,12 @@ function FileContextMenu({
           Download
         </DropdownMenuItem>
         <DropdownMenuSeparator />
-        {!file.isCheckedOut && (
+        {/* A frozen file (Released, Obsolete) cannot be checked out, renamed
+            or moved, and a Released one cannot be deleted: the server refuses
+            each. The menu used to offer them all, and Check Out even showed
+            "Checked out by you" for a moment before the refusal. A released
+            file is offered the way to change it instead. */}
+        {!file.isCheckedOut && !file.isFrozen && (
           <DropdownMenuItem
             onClick={(e) => {
               e.stopPropagation();
@@ -350,6 +357,17 @@ function FileContextMenu({
           >
             <LogOut className="mr-2 size-4" />
             Check Out
+          </DropdownMenuItem>
+        )}
+        {!file.isCheckedOut && isReleasedState(file.lifecycleState) && (
+          <DropdownMenuItem
+            onClick={(e) => {
+              e.stopPropagation();
+              vault.openTransitionDialog(file.id, file.name, file.lifecycleId ?? null);
+            }}
+          >
+            <GitBranch className="mr-2 size-4" />
+            Start a revision…
           </DropdownMenuItem>
         )}
         {file.isCheckedOut && file.checkedOutById === userId && (
@@ -372,36 +390,42 @@ function FileContextMenu({
           <ArrowRightLeft className="mr-2 size-4" />
           Change State
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem
-          onClick={(e) => {
-            e.stopPropagation();
-            vault.setRenameTarget({ id: file.id, name: file.name, type: "file" });
-            vault.setNewName(file.name);
-          }}
-        >
-          <Pencil className="mr-2 size-4" />
-          Rename
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          onClick={(e) => {
-            e.stopPropagation();
-            vault.openMoveDialog(file.id, file.name);
-          }}
-        >
-          <FolderInput className="mr-2 size-4" />
-          Move
-        </DropdownMenuItem>
-        <DropdownMenuItem
-          className="text-destructive"
-          onClick={(e) => {
-            e.stopPropagation();
-            vault.setDeleteTarget({ id: file.id, name: file.name, type: "file" });
-          }}
-        >
-          <Trash2 className="mr-2 size-4" />
-          Delete
-        </DropdownMenuItem>
+        {!(file.isFrozen && isReleasedState(file.lifecycleState)) && <DropdownMenuSeparator />}
+        {!file.isFrozen && (
+          <DropdownMenuItem
+            onClick={(e) => {
+              e.stopPropagation();
+              vault.setRenameTarget({ id: file.id, name: file.name, type: "file" });
+              vault.setNewName(file.name);
+            }}
+          >
+            <Pencil className="mr-2 size-4" />
+            Rename
+          </DropdownMenuItem>
+        )}
+        {!file.isFrozen && (
+          <DropdownMenuItem
+            onClick={(e) => {
+              e.stopPropagation();
+              vault.openMoveDialog(file.id, file.name);
+            }}
+          >
+            <FolderInput className="mr-2 size-4" />
+            Move
+          </DropdownMenuItem>
+        )}
+        {!isReleasedState(file.lifecycleState) && (
+          <DropdownMenuItem
+            className="text-destructive"
+            onClick={(e) => {
+              e.stopPropagation();
+              vault.setDeleteTarget({ id: file.id, name: file.name, type: "file" });
+            }}
+          >
+            <Trash2 className="mr-2 size-4" />
+            Delete
+          </DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

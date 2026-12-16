@@ -46,6 +46,7 @@ import {
   Plus,
   Search,
   LockOpen,
+  GitBranch,
 } from "lucide-react";
 import { useRef } from "react";
 import Link from "next/link";
@@ -53,6 +54,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { fetchJson, errorMessage, isAbortError } from "@/lib/api-client";
 import { downloadVaultFile } from "@/lib/file-download";
+import { isReleasedState } from "@/lib/lifecycle-states";
 import { useRealtimeTable } from "@/hooks/use-realtime-table";
 import { useRealtimeEchoGuard } from "@/hooks/use-realtime-echo-guard";
 import { WhereUsedSection } from "@/components/where-used-section";
@@ -805,7 +807,14 @@ export function FileDetailPanel({
     );
   }
 
-  const showCheckOut = !file.isCheckedOut;
+  // A frozen file (Released, Obsolete) cannot be checked out or renamed, and a
+  // Released one cannot be deleted: the server refuses each, so the menu does
+  // not offer them. A released file is offered the way to change it instead.
+  const isReleased = isReleasedState(file.lifecycleState);
+  const showCheckOut = !file.isCheckedOut && !file.isFrozen;
+  const showStartRevision = !file.isCheckedOut && isReleased && !!onChangeState;
+  const showRename = !!onRename && !file.isFrozen;
+  const showDelete = !!onDelete && !isReleased;
   const showCheckIn = file.isCheckedOut && file.checkedOutById === userId && !!onCheckIn;
   // True when the file is checked out by a different user — disables editing
   // for properties, rename, change state, and linked parts (admins bypass).
@@ -834,13 +843,19 @@ export function FileDetailPanel({
           <LinkIcon className="w-4 h-4 mr-2" />
           Share link
         </DropdownMenuItem>
-        {(showCheckOut || showCheckIn || onChangeState || onRename || onDelete) && (
+        {(showCheckOut || showCheckIn || onChangeState || showRename || showDelete) && (
           <DropdownMenuSeparator />
         )}
         {showCheckOut && (
           <DropdownMenuItem onClick={handleCheckout}>
             <LogOut className="w-4 h-4 mr-2" />
             Check Out
+          </DropdownMenuItem>
+        )}
+        {showStartRevision && (
+          <DropdownMenuItem onClick={onChangeState} disabled={lockedByOther}>
+            <GitBranch className="w-4 h-4 mr-2" />
+            Start a revision…
           </DropdownMenuItem>
         )}
         {showCheckIn && (
@@ -861,16 +876,16 @@ export function FileDetailPanel({
             Change State
           </DropdownMenuItem>
         )}
-        {(showCheckOut || showCheckIn || onChangeState) && (onRename || onDelete) && (
+        {(showCheckOut || showCheckIn || onChangeState) && (showRename || showDelete) && (
           <DropdownMenuSeparator />
         )}
-        {onRename && (
+        {showRename && (
           <DropdownMenuItem onClick={onRename} disabled={lockedByOther}>
             <Pencil className="w-4 h-4 mr-2" />
             Rename
           </DropdownMenuItem>
         )}
-        {onDelete && (
+        {showDelete && (
           <DropdownMenuItem onClick={onDelete} className="text-destructive">
             <Trash2 className="w-4 h-4 mr-2" />
             Delete

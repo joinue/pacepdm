@@ -267,6 +267,40 @@ describe("VaultFileList — per-file actions", () => {
     expect(items).not.toContain("Check Out");
   });
 
+  /**
+   * A Released file is frozen: the server refuses a check-out, a rename, a
+   * move and a delete. The menu used to offer all four, and Check Out showed
+   * "Checked out by you" on the row until the refusal came back.
+   */
+  it("offers a released file the way to change it, and nothing the server refuses", async () => {
+    const user = userEvent.setup();
+    const vault = renderList({
+      filteredFiles: [makeFile({ id: "f7", isFrozen: true, lifecycleState: "Released" })],
+    });
+    const items = await openMenu(user, dataRows()[0]);
+    expect(items).not.toContain("Check Out");
+    expect(items).not.toContain("Rename");
+    expect(items).not.toContain("Move");
+    expect(items).not.toContain("Delete");
+    expect(items).toContain("Start a revision…");
+    expect(items).toContain("Change State");
+
+    await user.click(screen.getByRole("menuitem", { name: /start a revision/i }));
+    expect(vault.openTransitionDialog).toHaveBeenCalledWith("f7", "bracket.sldprt", "lc-1");
+    expect(vault.handleCheckout).not.toHaveBeenCalled();
+  });
+
+  /** Obsolete is frozen too, but it is the one frozen state that can be deleted. */
+  it("offers an obsolete file Delete and no check-out or revision", async () => {
+    const user = userEvent.setup();
+    renderList({ filteredFiles: [makeFile({ isFrozen: true, lifecycleState: "Obsolete" })] });
+    const items = await openMenu(user, dataRows()[0]);
+    expect(items).not.toContain("Check Out");
+    expect(items).not.toContain("Start a revision…");
+    expect(items).not.toContain("Rename");
+    expect(items).toContain("Delete");
+  });
+
   it("names who holds a checked-out file", () => {
     renderList({
       filteredFiles: [
