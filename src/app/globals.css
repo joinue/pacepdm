@@ -86,7 +86,7 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* ─── Light mode: Apple-style neutrals, Pace purple as the one accent ───
+/* ─── Light mode: Apple-style neutrals, PDM blue as the one accent ───
    The same palette as the Pace Management Portal, so the two read as one
    product. The work sits on a rounded panel inset into a grey frame (the
    sidebar and top bar), like macOS Mail; cards float on soft two-layer
@@ -103,9 +103,9 @@
   /* A sheet or drawer that floats over the frame: 94% opaque, so the page
      behind does not smear through it. */
   --sheet: color-mix(in srgb, #ffffff 94%, transparent);
-  --primary: #7b2d8e;
+  --primary: oklch(0.45 0.18 260);
   --primary-foreground: #ffffff;
-  --primary-tint: #f3e8f7;
+  --primary-tint: oklch(0.95 0.03 260);
   --secondary: #ebebf0;
   --secondary-foreground: #1d1d1f;
   --muted: #ebebf0;
@@ -123,20 +123,20 @@
   --neutral: #8e8e93;
   --border: #e5e5ea;
   --input: #d1d1d6;
-  --ring: #7b2d8e;
+  --ring: oklch(0.45 0.18 260);
   /* Fills stand in for outlines: a control is told apart by tone. Translucent,
      so the same fill reads on a white card and on the grey panel. */
   --fill: rgb(118 118 128 / 0.12);
   --fill-hover: rgb(118 118 128 / 0.18);
   --field: rgb(118 118 128 / 0.1);
   --field-hover: rgb(118 118 128 / 0.14);
-  --focus-ring: rgb(123 45 142 / 0.22);
+  --focus-ring: oklch(0.45 0.18 260 / 0.22);
   --thumb: #ffffff;
   /* The scrollbar thumb, at rest and under the pointer. Translucent like the
      fills, so one value reads on a card, the panel and the frame. */
   --scrollbar: rgb(118 118 128 / 0.32);
   --scrollbar-hover: rgb(118 118 128 / 0.55);
-  --chart-1: #7b2d8e;
+  --chart-1: oklch(0.45 0.18 260);
   --chart-2: #16a34a;
   --chart-3: #d97706;
   --chart-4: #3a7bd5;
@@ -144,12 +144,12 @@
   --radius: 0.75rem;
   --sidebar: #e8e8ed;
   --sidebar-foreground: #1d1d1f;
-  --sidebar-primary: #7b2d8e;
+  --sidebar-primary: oklch(0.45 0.18 260);
   --sidebar-primary-foreground: #ffffff;
   --sidebar-accent: #ffffff;
-  --sidebar-accent-foreground: #7b2d8e;
+  --sidebar-accent-foreground: oklch(0.45 0.18 260);
   --sidebar-border: transparent;
-  --sidebar-ring: #7b2d8e;
+  --sidebar-ring: oklch(0.45 0.18 260);
   /* Two-layer shadows: a tight contact shadow plus a wide soft one. This is
      what lets a card float without an outline. */
   --ios-shadow:
@@ -176,9 +176,9 @@
   --popover: #2c2c2e;
   --popover-foreground: #f5f5f7;
   --sheet: color-mix(in srgb, #1c1c1e 94%, transparent);
-  --primary: #a45bc4;
-  --primary-foreground: #ffffff;
-  --primary-tint: #2e1d38;
+  --primary: oklch(0.68 0.18 260);
+  --primary-foreground: oklch(0.13 0.01 260);
+  --primary-tint: oklch(0.27 0.06 260);
   --secondary: #2c2c2e;
   --secondary-foreground: #f5f5f7;
   --muted: #2c2c2e;
@@ -193,28 +193,28 @@
   --neutral: #98989d;
   --border: #2e2e32;
   --input: #3a3a3c;
-  --ring: #a45bc4;
+  --ring: oklch(0.68 0.18 260);
   --fill: rgb(118 118 128 / 0.24);
   --fill-hover: rgb(118 118 128 / 0.32);
   --field: rgb(118 118 128 / 0.2);
   --field-hover: rgb(118 118 128 / 0.26);
-  --focus-ring: rgb(164 91 196 / 0.35);
+  --focus-ring: oklch(0.68 0.18 260 / 0.35);
   --thumb: #636366;
   --scrollbar: rgb(142 142 147 / 0.38);
   --scrollbar-hover: rgb(142 142 147 / 0.62);
-  --chart-1: #a45bc4;
+  --chart-1: oklch(0.68 0.18 260);
   --chart-2: #35b96b;
   --chart-3: #d98a2b;
   --chart-4: #3e82dc;
   --chart-5: #e05561;
   --sidebar: #08080a;
   --sidebar-foreground: #f5f5f7;
-  --sidebar-primary: #a45bc4;
-  --sidebar-primary-foreground: #ffffff;
+  --sidebar-primary: oklch(0.68 0.18 260);
+  --sidebar-primary-foreground: oklch(0.13 0.01 260);
   --sidebar-accent: #2c2c30;
-  --sidebar-accent-foreground: #c48bdc;
+  --sidebar-accent-foreground: oklch(0.78 0.12 260);
   --sidebar-border: transparent;
-  --sidebar-ring: #a45bc4;
+  --sidebar-ring: oklch(0.68 0.18 260);
   --ios-shadow:
     0 0 0 0.5px rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.5), 0 4px 14px rgb(0 0 0 / 0.35);
   --ios-shadow-hover:

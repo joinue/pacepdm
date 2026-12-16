@@ -136,7 +136,7 @@
     box-shadow: 0 0 0 4px var(--focus-ring);
   }
 
-  /* Checkboxes and radios: rounded, filled purple with a white mark, and a
+  /* Checkboxes and radios: rounded, filled with the accent colour, and a
      small spring when ticked. Selectors stay flat so no stronger rule can
      out-rank :checked and leave a ticked box looking empty. */
   input[type="checkbox"],
@@ -278,7 +278,7 @@ input[type="search"]::-webkit-search-cancel-button:hover {
 /* ─── Native dropdowns ───
    Closed: the iOS up/down chevron instead of the Windows arrow. Open: where
    the browser allows it (current Chrome and Edge), the list itself becomes an
-   iOS-style menu that pops from the field with a purple tick on the current
+   iOS-style menu that pops from the field with an accent-coloured tick on the current
    choice. Older browsers keep the system list. The Select primitive is a
    Base UI popup and is styled in select.tsx. */
 select:not([multiple], [size]) {

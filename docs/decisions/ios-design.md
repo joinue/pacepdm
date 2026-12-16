@@ -5,9 +5,9 @@
 
 ## The choice
 
-PACE PDM uses the same iOS-inspired desktop design as the Pace Management Portal, so the two read as one product. It is tuned for a desktop screen first: a polished Mac app, not a bouncy phone app.
+PACE PDM uses the same iOS-inspired desktop design as the Pace Management Portal, so the two read as one product (with its own accent colour). It is tuned for a desktop screen first: a polished Mac app, not a bouncy phone app.
 
-- **Palette.** Apple neutrals (frame `#E8E8ED`, panel `#F6F6F9`, text `#1D1D1F`, greys `#E5E5EA` / `#D1D1D6` / `#8E8E93` / `#6E6E73`) with Pace purple (`#7B2D8E`, `#A45BC4` in dark) as the one accent. The status colours match the portal's.
+- **Palette.** Apple neutrals (frame `#E8E8ED`, panel `#F6F6F9`, text `#1D1D1F`, greys `#E5E5EA` / `#D1D1D6` / `#8E8E93` / `#6E6E73`) with one accent. The accent is PDM's own blue (`oklch(0.45 0.18 260)`, lifted in dark), not the Portal's purple: the owner kept the blue on 2026-12-15. The app icon stays Pace purple. The status colours match the Portal's.
 - **The frame.** The sidebar and top bar are one continuous grey surface (`bg-frame`). The work sits in a single rounded panel inset into it (`bg-panel`), like macOS Mail. The panel is the scroll container, so its own corners clip what scrolls under them. The sidebar docks from 1024px and becomes a frosted drawer below that; below 640px the panel runs edge to edge.
 - **Few lines.** Things are separated by spacing, background tone and shadow, not borders: no rules under card headers, between list rows, between sidebar sections, or around dialog headers and footers. `Separator` draws nothing and only keeps its place. Cards float on a two-layer shadow (`shadow-soft`).
 - **No one-sided colour stripes.** Where a colour means something, tint the whole box (`bg-warning/10`, `bg-primary-tint`). Where a badge already says it, drop the colour.
