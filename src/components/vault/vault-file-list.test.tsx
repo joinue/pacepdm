@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { VaultFileList } from "./vault-file-list";
 import type { FileItem } from "./vault-types";
 import type { VaultBrowserState } from "@/hooks/use-vault-browser";
+import { HOVER_INTENT_MS } from "@/hooks/use-hover-intent";
 
 /**
  * The list itself owns no selection state — `useVaultBrowser` does. What this
@@ -541,16 +542,24 @@ describe("VaultFileList — navigation", () => {
     await waitFor(() => expect(vault.prefetchFolder).toHaveBeenCalledWith("d9"));
   });
 
-  it("does not start a listing for a row the pointer only passed over", async () => {
-    const user = userEvent.setup();
-    const folder = { id: "d9", name: "Drawings", _count: { files: 4, children: 1 } };
-    const vault = renderList({ folders: [folder] });
+  it("does not start a listing for a row the pointer only passed over", () => {
+    // Fake timers and synchronous events: with real ones, a busy machine can
+    // stretch the gap between enter and leave past the rest period, and the
+    // prefetch fires for real.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const folder = { id: "d9", name: "Drawings", _count: { files: 4, children: 1 } };
+      const vault = renderList({ folders: [folder] });
 
-    const cell = table().getByText("Drawings");
-    await user.hover(cell);
-    await user.unhover(cell);
-    await new Promise((resolve) => setTimeout(resolve, 150));
-    expect(vault.prefetchFolder).not.toHaveBeenCalled();
+      const cell = table().getByText("Drawings");
+      fireEvent.pointerEnter(cell);
+      act(() => vi.advanceTimersByTime(HOVER_INTENT_MS - 1));
+      fireEvent.pointerLeave(cell);
+      act(() => vi.advanceTimersByTime(HOVER_INTENT_MS * 2));
+      expect(vault.prefetchFolder).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("starts the parent's listing when the pointer rests on the parent row", async () => {
