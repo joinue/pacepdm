@@ -4,6 +4,8 @@ import {
   buildReleaseZipStream,
   createReleaseFromEco,
   getReleaseById,
+  loadReleaseBomLines,
+  publicReleaseManifest,
   type ReleaseRow,
 } from "./releases";
 import { createFakeSupabase } from "./__mocks__/fake-supabase";
@@ -172,5 +174,112 @@ describe("the reason for the change travels with the release", () => {
 
     expect(read?.manifest.change?.description).toBe("As it read on the day.");
     expect(read?.note).toBe("kept");
+  });
+});
+
+/**
+ * What leaves the workspace with a release. The stored manifest holds each
+ * BOM's cost total and every file's storage key, and described a BOM as a
+ * name and a count. A share link and the ZIP are sent to suppliers.
+ */
+describe("a release as a recipient sees it", () => {
+  const bom = {
+    snapshotId: "snap-1",
+    bomId: "bom-1",
+    bomName: "Gear/box",
+    bomRevision: "B",
+    bomStatus: "RELEASED",
+    itemCount: 2,
+    flatTotalCost: 1234.5,
+  };
+  const withBom: ReleaseRow = {
+    ...release([releaseFile("f1", "DWG-001.pdf")]),
+    manifest: { parts: [], files: [releaseFile("f1", "DWG-001.pdf")], boms: [bom] },
+  };
+  const snapshot = {
+    id: "snap-1",
+    tenantId: "tenant-1",
+    items: [
+      {
+        id: "i2",
+        itemNumber: "2",
+        partNumber: "typed-by-hand",
+        name: "Cover",
+        quantity: 1,
+        unit: "ea",
+        unitCost: 40,
+        sortOrder: 2,
+        part: null,
+      },
+      {
+        id: "i1",
+        itemNumber: "1",
+        partNumber: null,
+        name: "stale name",
+        quantity: 4,
+        unit: "ea",
+        unitCost: 3.2,
+        sortOrder: 1,
+        part: { id: "p1", partNumber: "PN-1", name: "Housing", revision: "B" },
+      },
+    ],
+  };
+
+  it("reads each BOM's lines from the baseline frozen with the release, in order", async () => {
+    const fake = createFakeSupabase({ bom_snapshots: [snapshot] });
+    const lines = await loadReleaseBomLines(fake.client as never, "tenant-1", withBom);
+    expect(lines.get("snap-1")).toEqual([
+      {
+        itemNumber: "1",
+        partNumber: "PN-1",
+        name: "Housing",
+        revision: "B",
+        quantity: 4,
+        unit: "ea",
+      },
+      {
+        itemNumber: "2",
+        partNumber: "typed-by-hand",
+        name: "Cover",
+        revision: null,
+        quantity: 1,
+        unit: "ea",
+      },
+    ]);
+  });
+
+  it("does not read another workspace's baseline", async () => {
+    const fake = createFakeSupabase({ bom_snapshots: [{ ...snapshot, tenantId: "tenant-2" }] });
+    const lines = await loadReleaseBomLines(fake.client as never, "tenant-1", withBom);
+    expect(lines.size).toBe(0);
+  });
+
+  it("carries no cost and no storage key", async () => {
+    const fake = createFakeSupabase({ bom_snapshots: [snapshot] });
+    const lines = await loadReleaseBomLines(fake.client as never, "tenant-1", withBom);
+    const text = JSON.stringify(publicReleaseManifest(withBom, lines));
+    expect(text).not.toContain("1234.5");
+    expect(text).not.toContain("unitCost");
+    expect(text).not.toContain("storageKey");
+    expect(text).not.toContain("tenant-1/f1");
+  });
+
+  it("puts each BOM's lines in the ZIP as a CSV, and no cost in its manifest", async () => {
+    const fake = createFakeSupabase({ bom_snapshots: [snapshot] });
+    const bomLines = await loadReleaseBomLines(fake.client as never, "tenant-1", withBom);
+    vault.blobs.set("tenant-1/f1", strToU8("pdf"));
+    const files = await unzip(buildReleaseZipStream(withBom, vault.client, { bomLines }));
+
+    // A slash in the BOM's name cannot make a folder in the archive.
+    const csv = files["BOM Gear_box Rev B.csv"];
+    expect(csv.split("\r\n")).toEqual([
+      "Item,Part number,Name,Revision,Quantity,Unit",
+      "1,PN-1,Housing,B,4,ea",
+      "2,typed-by-hand,Cover,,1,ea",
+    ]);
+    expect(JSON.parse(files["manifest.json"]).boms).toEqual([
+      { bomName: "Gear/box", bomRevision: "B", itemCount: 2 },
+    ]);
+    expect(files["manifest.json"]).not.toContain("1234.5");
   });
 });

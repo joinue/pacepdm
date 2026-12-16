@@ -25,7 +25,9 @@ export interface FileContent {
   canPreview: boolean;
   previewType?: PreviewKind;
   fileType?: string;
+  /** A signed link for the preview, good for five minutes. */
   url?: string;
+  /** The file route's path: signed, and logged, when Download is clicked. */
   downloadUrl?: string;
   allowDownload: boolean;
   /** Revision and version shown — the released one unless the link opted into WIP. */
@@ -44,24 +46,34 @@ export interface FileContent {
 }
 
 // Mirrors /api/public/share/[token]/content GET response (BOM branch).
+// A BOM link is live: it shows the released revision in effect, and follows
+// the BOM when a newer one is released (lib/shared-bom.ts).
 export interface BomContent {
   kind: "bom";
   bomName: string;
   revision: string | null;
-  status: string | null;
   items: Array<{
     itemNumber: string | null;
     partNumber: string | null;
     name: string | null;
+    /** The part's revision: as released for a released BOM. */
+    revision: string | null;
     quantity: number | null;
     unit: string | null;
     material: string | null;
     vendor: string | null;
   }>;
   allowDownload: boolean;
+  /** Not a released revision. Must be stamped PRELIMINARY wherever it renders. */
+  isPreliminary?: boolean;
+  /** Released-only link, and nothing of this BOM is released: nothing to show. */
+  notReleased?: boolean;
+  /** The BOM was made Obsolete with nothing replacing it: nothing to show. */
+  withdrawn?: boolean;
 }
 
 // Mirrors /api/public/share/[token]/content GET response (release branch).
+// Never the stored manifest: no storage keys, and no cost.
 export interface ReleaseContent {
   kind: "release";
   releaseName: string;
@@ -85,15 +97,23 @@ export interface ReleaseContent {
       fileType: string;
       version: number;
       revision: string;
+      /** The file route's path for saving it. Only when downloads are allowed. */
+      downloadUrl?: string;
     }>;
     boms: Array<{
       snapshotId: string;
-      bomId: string;
       bomName: string;
       bomRevision: string | null;
-      bomStatus: string | null;
       itemCount: number;
-      flatTotalCost: number;
+      /** The BOM's lines as released. Empty when the baseline is gone. */
+      lines: Array<{
+        itemNumber: string;
+        partNumber: string | null;
+        name: string;
+        revision: string | null;
+        quantity: number;
+        unit: string;
+      }>;
     }>;
   };
   allowDownload: boolean;
@@ -115,6 +135,8 @@ export interface PartContent {
   weight: number | null;
   weightUnit: string | null;
   files: Array<{
+    /** Names the document to the file route. Valid only on this link. */
+    fileId: string;
     fileName: string;
     fileType: string;
     role: string;
@@ -122,7 +144,11 @@ export interface PartContent {
     revision: string;
     version: number;
     isPreliminary: boolean;
-    url?: string;
+    /** How the browser can draw it, when it can. */
+    previewType?: PreviewKind;
+    /** The file route's path for drawing it in the page. Only with `previewType`. */
+    viewUrl?: string;
+    /** The file route's path for saving it. Only when downloads are allowed. */
     downloadUrl?: string;
   }>;
   boms: Array<{

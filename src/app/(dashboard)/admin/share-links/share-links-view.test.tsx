@@ -1,0 +1,141 @@
+import { describe, it, expect, vi, beforeEach } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+
+/**
+ * The workspace's list of share links. What matters: a link names what it
+ * points at and who made it, revoking takes it off the list at once and puts
+ * it back if the server refuses, and the view asks for exactly the URL the
+ * page preloads.
+ */
+
+const api = vi.hoisted(() => ({ fetchJson: vi.fn() }));
+vi.mock("@/lib/api-client", () => ({
+  fetchJson: api.fetchJson,
+  errorMessage: (e: unknown) => (e instanceof Error ? e.message : String(e)),
+  ApiError: class extends Error {},
+}));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock("@/components/ui/formatted-date", () => ({
+  FormattedDate: ({ date }: { date: string }) => <time>{date.slice(0, 10)}</time>,
+}));
+
+import { ShareLinksView } from "./share-links-view";
+import { initialShareLinkRequests } from "./initial-requests";
+import { toast } from "sonner";
+
+const link = (over: Record<string, unknown>) => ({
+  url: `https://app.test/share/${over.id}`,
+  resourceType: "file",
+  resourceName: "bracket.pdf",
+  resourceHref: "/vault?fileId=file-1",
+  label: null,
+  createdAt: "2026-12-01T00:00:00.000Z",
+  createdByName: "Grace Hopper",
+  expiresAt: null,
+  revokedAt: null,
+  status: "active",
+  accessCount: 0,
+  lastAccessedAt: null,
+  allowDownload: true,
+  hasPassword: false,
+  includeWip: false,
+  ...over,
+});
+
+const rows = () => screen.queryAllByTestId("share-link-row");
+
+beforeEach(() => {
+  vi.clearAllMocks();
+});
+
+describe("ShareLinksView", () => {
+  it("fetches on mount exactly what the page preloads", async () => {
+    api.fetchJson.mockResolvedValue({ links: [], nextBefore: null });
+    render(<ShareLinksView />);
+    await screen.findByText("No active share links");
+    expect(api.fetchJson.mock.calls.map(([url]) => String(url))).toEqual(
+      initialShareLinkRequests()
+    );
+  });
+
+  it("names what a link points at, who made it, and whether it was opened", async () => {
+    api.fetchJson.mockResolvedValue({
+      links: [link({ id: "l-1", accessCount: 2, lastAccessedAt: "2026-12-05T00:00:00.000Z" })],
+      nextBefore: null,
+    });
+    render(<ShareLinksView />);
+    const row = (await screen.findAllByTestId("share-link-row"))[0];
+    expect(within(row).getByRole("link", { name: "bracket.pdf" })).toHaveAttribute(
+      "href",
+      "/vault?fileId=file-1"
+    );
+    expect(within(row).getByText("Grace Hopper")).toBeInTheDocument();
+    expect(within(row).getByText(/2 times/)).toBeInTheDocument();
+  });
+
+  it("says so when the record a link pointed at is gone", async () => {
+    api.fetchJson.mockResolvedValue({
+      links: [link({ id: "l-1", resourceName: null, resourceHref: null })],
+      nextBefore: null,
+    });
+    render(<ShareLinksView />);
+    expect(await screen.findByText("No longer in the workspace")).toBeInTheDocument();
+  });
+
+  it("takes a revoked link off the list at once", async () => {
+    const user = userEvent.setup();
+    api.fetchJson.mockResolvedValueOnce({
+      links: [link({ id: "l-1" }), link({ id: "l-2", resourceName: "frame.pdf" })],
+      nextBefore: null,
+    });
+    let finish: () => void = () => {};
+    api.fetchJson.mockImplementationOnce(() => new Promise<void>((r) => (finish = () => r())));
+    render(<ShareLinksView />);
+    await waitFor(() => expect(rows()).toHaveLength(2));
+
+    await user.click(within(rows()[0]).getByRole("button", { name: "Revoke link" }));
+    // Gone before the server has answered.
+    expect(rows()).toHaveLength(1);
+    expect(api.fetchJson).toHaveBeenLastCalledWith("/api/share-tokens/l-1", { method: "DELETE" });
+    finish();
+    await waitFor(() => expect(toast.success).toHaveBeenCalled());
+  });
+
+  it("puts the link back, in its place, when the server refuses", async () => {
+    const user = userEvent.setup();
+    api.fetchJson.mockResolvedValueOnce({
+      links: [link({ id: "l-1" }), link({ id: "l-2", resourceName: "frame.pdf" })],
+      nextBefore: null,
+    });
+    api.fetchJson.mockRejectedValueOnce(new Error("You do not have permission to do that."));
+    render(<ShareLinksView />);
+    await waitFor(() => expect(rows()).toHaveLength(2));
+
+    await user.click(within(rows()[0]).getByRole("button", { name: "Revoke link" }));
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith("You do not have permission to do that.")
+    );
+    expect(rows()).toHaveLength(2);
+    expect(within(rows()[0]).getByText("bracket.pdf")).toBeInTheDocument();
+  });
+
+  it("lists the expired and revoked links on their own, with nothing to copy", async () => {
+    const user = userEvent.setup();
+    api.fetchJson.mockResolvedValueOnce({ links: [], nextBefore: null });
+    api.fetchJson.mockResolvedValueOnce({
+      links: [link({ id: "old", status: "expired", expiresAt: "2020-01-01T00:00:00.000Z" })],
+      nextBefore: null,
+    });
+    render(<ShareLinksView />);
+    await screen.findByText("No active share links");
+
+    await user.click(screen.getByRole("tab", { name: "Expired or revoked" }));
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    expect(api.fetchJson).toHaveBeenLastCalledWith(
+      "/api/share-tokens/all?state=ended",
+      expect.anything()
+    );
+    expect(within(rows()[0]).queryByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
+  });
+});

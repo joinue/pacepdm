@@ -1,0 +1,163 @@
+import { requestOrigin } from "@/lib/app-url";
+import { publicEnv } from "@/lib/env";
+import { selectAllIn } from "@/lib/paged-query";
+import type { ScopedDb } from "@/lib/tenant-db";
+import type { ShareResourceType, ShareTokenRow } from "@/lib/share-tokens";
+import { shareLinkStatus, type ShareLinkStatus } from "@/lib/share-link-status";
+
+/**
+ * Share links as the people who manage them see them: who made each one,
+ * what it points at by name, and whether it still works.
+ */
+
+/**
+ * Absolute base URL for a share link. Prefers NEXT_PUBLIC_APP_URL; falls back
+ * to the request origin so preview deployments and localhost both produce
+ * working links. Never `http` for a real host: see lib/app-url.ts.
+ */
+export function shareLinkBase(request: Request): string {
+  const explicit = publicEnv.appUrl;
+  if (explicit) return explicit.replace(/\/$/, "");
+  return requestOrigin(request);
+}
+
+/** A link as it is listed. Never carries the password hash. */
+export interface ListedShareLink {
+  id: string;
+  url: string;
+  resourceType: ShareResourceType;
+  resourceId: string;
+  /** Null when the record is gone. */
+  resourceName: string | null;
+  /** Where the record opens in the app; null when it is gone or has no page. */
+  resourceHref: string | null;
+  label: string | null;
+  createdAt: string;
+  /** Null when the person has left the workspace. */
+  createdByName: string | null;
+  expiresAt: string | null;
+  revokedAt: string | null;
+  status: ShareLinkStatus;
+  accessCount: number;
+  lastAccessedAt: string | null;
+  allowDownload: boolean;
+  hasPassword: boolean;
+  includeWip: boolean;
+}
+
+/** id → full name, for the people who made these links. */
+export async function shareLinkCreators(
+  db: ScopedDb,
+  rows: Pick<ShareTokenRow, "createdById">[]
+): Promise<Map<string, string | null>> {
+  const ids = [...new Set(rows.map((r) => r.createdById).filter((v): v is string => !!v))];
+  const names = new Map<string, string | null>();
+  if (ids.length === 0) return names;
+  const users = await selectAllIn<{ id: string; fullName: string | null }>(ids, (chunk, from, to) =>
+    db.from("tenant_users").select("id, fullName").in("id", chunk).order("id").range(from, to)
+  );
+  for (const u of users) names.set(u.id, u.fullName ?? null);
+  return names;
+}
+
+interface Named {
+  name: string;
+  href: string | null;
+}
+
+/** `${type}:${id}` → what the link points at. A missing key means it is gone. */
+async function resourceNames(db: ScopedDb, rows: ShareTokenRow[]): Promise<Map<string, Named>> {
+  const idsOf = (type: ShareResourceType) => [
+    ...new Set(rows.filter((r) => r.resourceType === type).map((r) => r.resourceId)),
+  ];
+  const named = new Map<string, Named>();
+
+  const [files, boms, parts, releases] = await Promise.all([
+    selectAllIn<{ id: string; name: string; deletedAt: string | null }>(
+      idsOf("file"),
+      (chunk, from, to) =>
+        db.from("files").select("id, name, deletedAt").in("id", chunk).order("id").range(from, to)
+    ),
+    selectAllIn<{ id: string; name: string; revision: string | null; deletedAt: string | null }>(
+      idsOf("bom"),
+      (chunk, from, to) =>
+        db
+          .from("boms")
+          .select("id, name, revision, deletedAt")
+          .in("id", chunk)
+          .order("id")
+          .range(from, to)
+    ),
+    selectAllIn<{ id: string; partNumber: string; name: string; deletedAt: string | null }>(
+      idsOf("part"),
+      (chunk, from, to) =>
+        db
+          .from("parts")
+          .select("id, partNumber, name, deletedAt")
+          .in("id", chunk)
+          .order("id")
+          .range(from, to)
+    ),
+    selectAllIn<{ id: string; name: string }>(idsOf("release"), (chunk, from, to) =>
+      db.from("releases").select("id, name").in("id", chunk).order("id").range(from, to)
+    ),
+  ]);
+
+  // A deleted record keeps its name in the list and loses its link.
+  for (const f of files) {
+    named.set(`file:${f.id}`, {
+      name: f.name,
+      href: f.deletedAt ? null : `/vault?fileId=${f.id}`,
+    });
+  }
+  for (const b of boms) {
+    named.set(`bom:${b.id}`, {
+      name: b.revision ? `${b.name} (Rev ${b.revision})` : b.name,
+      href: b.deletedAt ? null : `/boms/${b.id}`,
+    });
+  }
+  for (const p of parts) {
+    named.set(`part:${p.id}`, {
+      name: `${p.partNumber} ${p.name}`.trim(),
+      href: p.deletedAt ? null : `/parts?partId=${p.id}`,
+    });
+  }
+  for (const r of releases) {
+    named.set(`release:${r.id}`, { name: r.name, href: `/releases/${r.id}` });
+  }
+  return named;
+}
+
+/** Rows as they are listed, with creators and (when asked) what each points at. */
+export async function listShareLinks(
+  db: ScopedDb,
+  rows: ShareTokenRow[],
+  options: { base: string; withResources?: boolean; nowMs?: number }
+): Promise<ListedShareLink[]> {
+  const [creators, named] = await Promise.all([
+    shareLinkCreators(db, rows),
+    options.withResources ? resourceNames(db, rows) : Promise.resolve(new Map<string, Named>()),
+  ]);
+  return rows.map((row) => {
+    const resource = named.get(`${row.resourceType}:${row.resourceId}`);
+    return {
+      id: row.id,
+      url: `${options.base}/share/${row.token}`,
+      resourceType: row.resourceType,
+      resourceId: row.resourceId,
+      resourceName: resource?.name ?? null,
+      resourceHref: resource?.href ?? null,
+      label: row.label,
+      createdAt: row.createdAt,
+      createdByName: row.createdById ? (creators.get(row.createdById) ?? null) : null,
+      expiresAt: row.expiresAt,
+      revokedAt: row.revokedAt,
+      status: shareLinkStatus(row, options.nowMs),
+      accessCount: row.accessCount,
+      lastAccessedAt: row.lastAccessedAt,
+      allowDownload: row.allowDownload,
+      hasPassword: !!row.passwordHash,
+      includeWip: row.includeWip,
+    };
+  });
+}

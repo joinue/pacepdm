@@ -12,9 +12,20 @@ import {
 } from "@/lib/share-tokens";
 import { isObsoleteState } from "@/lib/lifecycle-states";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
-import { getReleaseById, type ReleaseManifest } from "@/lib/releases";
+import {
+  getReleaseById,
+  loadReleaseBomLines,
+  publicReleaseManifest,
+  type PublicReleaseManifest,
+} from "@/lib/releases";
 import { buildPartPackage, type PartPackageBom } from "@/lib/part-package";
-import { selectAll } from "@/lib/paged-query";
+import { sharedDocumentPath } from "@/lib/share-document";
+import {
+  loadSharedBomLineage,
+  loadSharedBomLines,
+  pickSharedBom,
+  type SharedBomLine,
+} from "@/lib/shared-bom";
 // The same table the signed-in preview route reads, so the two cannot drift.
 import {
   isSolidWorks,
@@ -31,10 +42,9 @@ interface FileContent {
   fileType?: string;
   url?: string; // Signed storage URL for the preview, ~5 min expiry
   /**
-   * Signed with the file's name as an attachment, so it saves as `Bracket.pdf`
-   * rather than as its storage key. Kept apart from `url` because an
-   * attachment disposition would stop the preview rendering inline. Only
-   * issued when the link allows downloads.
+   * The file route's path (`/api/public/share/<token>/file?download=1`),
+   * which signs the file when it is clicked and records the download then.
+   * Only present when the link allows downloads.
    */
   downloadUrl?: string;
   allowDownload: boolean;
@@ -65,18 +75,16 @@ interface FileContent {
 interface BomContent {
   kind: "bom";
   bomName: string;
+  /** The revision shown: the released one in effect, unless the link opted into WIP. */
   revision: string | null;
-  status: string | null;
-  items: Array<{
-    itemNumber: string | null;
-    partNumber: string | null;
-    name: string | null;
-    quantity: number | null;
-    unit: string | null;
-    material: string | null;
-    vendor: string | null;
-  }>;
+  items: SharedBomLine[];
   allowDownload: boolean;
+  /** Not a released revision. Only ever true when the link opted into WIP. */
+  isPreliminary?: boolean;
+  /** Released-only link, and no revision of this BOM is released. Nothing is shown. */
+  notReleased?: boolean;
+  /** The BOM was made Obsolete and nothing replaced it. Nothing is shown. */
+  withdrawn?: boolean;
 }
 
 interface PartContent {
@@ -92,6 +100,8 @@ interface PartContent {
   weight: number | null;
   weightUnit: string | null;
   files: Array<{
+    /** Names the document to the file route. Valid only on this link. */
+    fileId: string;
     fileName: string;
     fileType: string;
     role: string;
@@ -100,9 +110,11 @@ interface PartContent {
     version: number;
     /** Not released. Only present when the link opted into WIP. */
     isPreliminary: boolean;
-    /** Signed storage URL, ~5 min expiry. Absent if signing failed. */
-    url?: string;
-    /** As `url`, but saves under the file's name. Only when downloads are allowed. */
+    /** How the browser can draw it, when it can. */
+    previewType?: PreviewKind;
+    /** The file route's path for drawing it in the page. Only with `previewType`. */
+    viewUrl?: string;
+    /** The file route's path for saving it. Only when downloads are allowed. */
     downloadUrl?: string;
   }>;
   boms: PartPackageBom[];
@@ -117,7 +129,10 @@ interface ReleaseContent {
   ecoNumber: string;
   releasedAt: string;
   note: string | null;
-  manifest: ReleaseManifest;
+  /** Never the stored manifest: that holds storage keys and BOM cost. */
+  manifest: Omit<PublicReleaseManifest, "files"> & {
+    files: Array<PublicReleaseManifest["files"][number] & { downloadUrl?: string }>;
+  };
   allowDownload: boolean;
 }
 
@@ -170,6 +185,10 @@ async function fileContent(
   // served, with nothing to tell the supplier it had been withdrawn: its
   // `releasedVersion` still names the version that was once released.
   if (isObsoleteState(file.lifecycleState)) {
+    // The guest did open the link, so it counts as a view. It used to count
+    // as none, and a sender watching for "has the supplier looked yet" was
+    // told nobody had.
+    void bumpAccessCount(row.id);
     logAccess("view-content", { success: false, failureReason: "withdrawn" });
     const payload: FileContent = {
       kind: "file",
@@ -185,7 +204,9 @@ async function fileContent(
   const picked = pickSharedFileVersion(file, row.includeWip);
   if (!picked) {
     // Released-only link, nothing released. Not a 404: the link is fine and
-    // will start working once the file is released.
+    // will start working once the file is released. Counted as a view, for
+    // the reason above.
+    void bumpAccessCount(row.id);
     logAccess("view-content", { success: false, failureReason: "not_released" });
     const payload: FileContent = {
       kind: "file",
@@ -252,14 +273,12 @@ async function fileContent(
     payload.url = signed.signedUrl;
   }
 
+  // Not a signed link: the file route signs when Download is clicked, and
+  // that is when "Downloaded" is recorded. A link signed here was dead five
+  // minutes into reading the drawing, and was logged as a download by every
+  // page view.
   if (row.allowDownload) {
-    // Saved under the file's name; a preliminary copy says so in the name,
-    // because once it is on a vendor's desktop the name is all that is left.
-    const name = picked.isPreliminary ? `PRELIMINARY-${file.name}` : file.name;
-    const { data: download } = await db.storage
-      .from("vault")
-      .createSignedUrl(version.storageKey, 300, { download: name });
-    if (download) payload.downloadUrl = download.signedUrl;
+    payload.downloadUrl = sharedDocumentPath(row.token, { download: true });
   }
 
   void bumpAccessCount(row.id);
@@ -267,9 +286,7 @@ async function fileContent(
   // When downloads are off the guest still receives a preview URL, and for a
   // PDF, image or STEP file that is the file itself. "View only" hides the
   // button; it cannot stop a determined guest saving what their browser was
-  // sent, and the share dialog says as much. `download` is logged only when
-  // a download URL was actually issued.
-  if (payload.downloadUrl) logAccess("download");
+  // sent, and the share dialog says as much.
   return NextResponse.json(payload, { headers: NO_INDEX });
 }
 
@@ -336,13 +353,26 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
     if (!release) {
       return NextResponse.json({ error: "not_found" }, { status: 404, headers: NO_INDEX });
     }
+    const manifest = publicReleaseManifest(
+      release,
+      await loadReleaseBomLines(db, row.tenantId, release)
+    );
     const payload: ReleaseContent = {
       kind: "release",
       releaseName: release.name,
       ecoNumber: release.ecoNumber,
       releasedAt: release.releasedAt,
       note: release.note,
-      manifest: release.manifest,
+      manifest: {
+        ...manifest,
+        // Each file can be saved on its own, signed when it is clicked.
+        files: manifest.files.map((f) => ({
+          ...f,
+          ...(row.allowDownload
+            ? { downloadUrl: sharedDocumentPath(row.token, { fileId: f.fileId, download: true }) }
+            : {}),
+        })),
+      },
       allowDownload: row.allowDownload,
     };
     void bumpAccessCount(row.id);
@@ -369,34 +399,31 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
       return NextResponse.json({ error: "not_found" }, { status: 404, headers: NO_INDEX });
     }
 
-    // Each released file gets its own short-lived signed URL so the
-    // viewer can preview and (when permitted) save individual documents
-    // without pulling the whole zip.
-    const files = await Promise.all(
-      pkg.files.map(async (f) => {
-        const { data: signed } = await db.storage
-          .from("vault")
-          .createSignedUrl(f.storageKey, 300);
-        const { data: download } = row.allowDownload
-          ? await db.storage
-              .from("vault")
-              .createSignedUrl(f.storageKey, 300, { download: f.fileName })
-          : { data: null };
-        return {
-          fileName: f.fileName,
-          fileType: f.fileType,
-          role: f.role,
-          isPrimary: f.isPrimary,
-          revision: f.revision,
-          version: f.version,
-          // The guest is told a document is preliminary. They are not told
-          // which internal lifecycle state it sits in.
-          isPreliminary: f.isPreliminary,
-          url: signed?.signedUrl,
-          downloadUrl: download?.signedUrl,
-        };
-      })
-    );
+    // No signed links here: each document is signed by the file route when
+    // it is opened or saved, so a page read for an hour still works and the
+    // activity log says which document was taken.
+    const files = pkg.files.map((f) => {
+      const ext = storedExtension({ fileType: f.fileType, name: f.fileName });
+      const previewType = isSolidWorks(ext) ? null : previewKindFor(ext);
+      return {
+        fileId: f.fileId,
+        fileName: f.fileName,
+        fileType: f.fileType,
+        role: f.role,
+        isPrimary: f.isPrimary,
+        revision: f.revision,
+        version: f.version,
+        // The guest is told a document is preliminary. They are not told
+        // which internal lifecycle state it sits in.
+        isPreliminary: f.isPreliminary,
+        ...(previewType
+          ? { previewType, viewUrl: sharedDocumentPath(row.token, { fileId: f.fileId }) }
+          : {}),
+        ...(row.allowDownload
+          ? { downloadUrl: sharedDocumentPath(row.token, { fileId: f.fileId, download: true }) }
+          : {}),
+      };
+    });
 
     // `filesWithheld` is deliberately not forwarded — a supplier has no
     // business learning that unreleased drawings exist. It is reported
@@ -431,54 +458,51 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
     return NextResponse.json(payload, { headers: NO_INDEX });
   }
 
-  // BOM branch: return a flat list of items for the public table.
-  const { data: bom } = await db
-    .from("boms")
-    .select("id, name, revision, status")
-    .eq("id", row.resourceId)
-    .eq("tenantId", row.tenantId)
-    .is("deletedAt", null)
-    .single();
-  if (!bom) {
+  // BOM branch. A BOM link is live, like a file link: it shows the released
+  // revision in effect and follows the BOM when a newer one is released
+  // (lib/shared-bom.ts, docs/decisions/supplier-access.md).
+  const lineage = await loadSharedBomLineage(db, row.tenantId, row.resourceId);
+  const linked = lineage.find((r) => r.id === row.resourceId);
+  if (!linked) {
     return NextResponse.json({ error: "not_found" }, { status: 404, headers: NO_INDEX });
   }
+  const logBom = (extra: { success?: boolean; failureReason?: "not_released" | "withdrawn" } = {}) =>
+    logShareAccess({
+      tenantId: row.tenantId,
+      tokenId: row.id,
+      resourceType: row.resourceType,
+      resourceId: row.resourceId,
+      action: "view-content",
+      ipAddress,
+      userAgent,
+      ...extra,
+    });
 
-  // Paged (src/lib/paged-query.ts): PostgREST stops at 1,000 rows with no error.
-  const items = await selectAll((from, to) =>
-    db
-      .from("bom_items")
-      .select("id, itemNumber, partNumber, name, quantity, unit, material, vendor, sortOrder")
-      .eq("bomId", bom.id)
-      .order("sortOrder")
-      .order("id")
-      .range(from, to)
-  );
+  const pick = pickSharedBom(lineage, row.includeWip);
+  if (pick.kind !== "show") {
+    // Not a 404: the link is fine. It never says what state the BOM is in.
+    void bumpAccessCount(row.id);
+    logBom({ success: false, failureReason: pick.kind });
+    const payload: BomContent = {
+      kind: "bom",
+      bomName: linked.name,
+      revision: null,
+      items: [],
+      allowDownload: row.allowDownload,
+      ...(pick.kind === "withdrawn" ? { withdrawn: true } : { notReleased: true }),
+    };
+    return NextResponse.json(payload, { headers: NO_INDEX });
+  }
 
   const payload: BomContent = {
     kind: "bom",
-    bomName: bom.name as string,
-    revision: (bom.revision as string | null) ?? null,
-    status: (bom.status as string | null) ?? null,
-    items: items.map((i) => ({
-      itemNumber: (i.itemNumber as string | null) ?? null,
-      partNumber: (i.partNumber as string | null) ?? null,
-      name: (i.name as string | null) ?? null,
-      quantity: (i.quantity as number | null) ?? null,
-      unit: (i.unit as string | null) ?? null,
-      material: (i.material as string | null) ?? null,
-      vendor: (i.vendor as string | null) ?? null,
-    })),
+    bomName: pick.bom.name,
+    revision: pick.bom.revision ?? null,
+    items: await loadSharedBomLines(db, row.tenantId, pick.bom),
     allowDownload: row.allowDownload,
+    isPreliminary: pick.isPreliminary,
   };
   void bumpAccessCount(row.id);
-  logShareAccess({
-    tenantId: row.tenantId,
-    tokenId: row.id,
-    resourceType: row.resourceType,
-    resourceId: row.resourceId,
-    action: "view-content",
-    ipAddress,
-    userAgent,
-  });
+  logBom();
   return NextResponse.json(payload, { headers: NO_INDEX });
 });

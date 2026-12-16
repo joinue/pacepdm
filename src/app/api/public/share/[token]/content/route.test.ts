@@ -17,7 +17,11 @@ import { NextRequest } from "next/server";
  * run for real so the gate is under test rather than stubbed open.
  */
 
-const { tableResults, signedUrls, mockFrom, mockStorage } = vi.hoisted(() => {
+const { tableResults, signedUrls, mockFrom, mockStorage, inserts, rpcCalls } = vi.hoisted(() => {
+  /** Every row written, by table: the access log is how a view is recorded. */
+  const inserts: { table: string; row: Record<string, unknown> }[] = [];
+  /** Every database function called: `share_token_record_access` counts a view. */
+  const rpcCalls: string[] = [];
   type QueryResult = { data: unknown; error: unknown };
   type Handler = QueryResult | ((filters: Record<string, unknown>) => QueryResult);
 
@@ -49,7 +53,10 @@ const { tableResults, signedUrls, mockFrom, mockStorage } = vi.hoisted(() => {
     }
     chain.single = () => resolvable();
     chain.maybeSingle = () => resolvable();
-    chain.insert = () => Promise.resolve({ data: null, error: null });
+    chain.insert = (row: unknown) => {
+      inserts.push({ table, row: row as Record<string, unknown> });
+      return Promise.resolve({ data: null, error: null });
+    };
     chain.update = () => {
       const u: Record<string, (...a: unknown[]) => unknown> = {};
       for (const m of ["eq", "select"] as const) u[m] = () => u;
@@ -86,24 +93,39 @@ const { tableResults, signedUrls, mockFrom, mockStorage } = vi.hoisted(() => {
     }),
   };
 
-  return { tableResults, signedUrls, mockFrom: (t: string) => makeChain(t), mockStorage };
+  return {
+    tableResults,
+    signedUrls,
+    mockFrom: (t: string) => makeChain(t),
+    mockStorage,
+    inserts,
+    rpcCalls,
+  };
 });
 
-const { releaseResult, packageResult } = vi.hoisted(() => ({
+const { releaseResult, packageResult, releaseBomLines } = vi.hoisted(() => ({
   releaseResult: { current: null as unknown },
   packageResult: { current: null as unknown },
+  releaseBomLines: { current: new Map<string, unknown[]>() },
 }));
 
 vi.mock("@/lib/db", () => ({
   getServiceClient: () => ({
     from: mockFrom,
     storage: mockStorage,
-    rpc: () => Promise.resolve({ data: null, error: null }),
+    rpc: (fn: string) => {
+      rpcCalls.push(fn);
+      return Promise.resolve({ data: null, error: null });
+    },
   }),
 }));
 
-vi.mock("@/lib/releases", () => ({
+vi.mock("@/lib/releases", async (importOriginal) => ({
+  // The real shaping of what a recipient is shown; only the reads are stubbed.
+  publicReleaseManifest: (await importOriginal<typeof import("@/lib/releases")>())
+    .publicReleaseManifest,
   getReleaseById: vi.fn(async () => releaseResult.current),
+  loadReleaseBomLines: vi.fn(async () => releaseBomLines.current),
 }));
 
 vi.mock("@/lib/part-package", () => ({
@@ -126,6 +148,18 @@ function makeRequest(opts: { cookie?: string; ip?: string } = {}): NextRequest {
 }
 
 const params = Promise.resolve({ token: TOKEN });
+
+/** The file route: where a document is signed, when it is clicked. */
+const FILE_ROUTE = `/api/public/share/${TOKEN}/file`;
+
+/** What the access log recorded, as "action" or "action:failureReason". */
+async function logged(): Promise<string[]> {
+  // logShareAccess is fire-and-forget: let it reach its insert.
+  await new Promise((r) => setTimeout(r, 0));
+  return inserts
+    .filter((i) => i.table === "share_token_access")
+    .map((i) => (i.row.failureReason ? `${i.row.action}:${i.row.failureReason}` : `${i.row.action}`));
+}
 
 const baseToken = {
   id: "tok-1",
@@ -176,6 +210,9 @@ beforeEach(() => {
   signedUrls.downloadNames.length = 0;
   releaseResult.current = null;
   packageResult.current = null;
+  releaseBomLines.current = new Map();
+  inserts.length = 0;
+  rpcCalls.length = 0;
   process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key";
   // One storage key per version, so a test can tell which version was signed.
   tableResults["file_versions"] = (filters) => ({
@@ -366,22 +403,30 @@ describe("file shares", () => {
     const body = await (await GET(makeRequest(), { params })).json();
     expect(body).toMatchObject({
       canPreview: false,
-      downloadUrl: "https://storage.test/signed",
+      downloadUrl: `${FILE_ROUTE}?download=1`,
     });
-    expect(signedUrls.downloadNames).toEqual(["archive.zip"]);
+    // Nothing is signed for a download until it is clicked.
+    expect(signedUrls.calls).toEqual([]);
   });
 
   /**
-   * A signed URL without `download` makes the browser name the file after its
-   * storage key — `1726…-drawing.pdf` — whatever the `download` attribute on
-   * the link says, because that attribute is ignored across origins.
+   * The page used to be handed a signed download link when it loaded. It was
+   * dead five minutes later, and every page view was logged as a download.
+   * The link is now the file route, which signs and logs at the click.
    */
-  it("signs a separate download URL under the file's name, keeping the preview inline", async () => {
+  it("links Download to the file route, and signs only the preview", async () => {
     givenToken({ allowDownload: true });
     givenFile(pdfFile);
     const body = await (await GET(makeRequest(), { params })).json();
-    expect(body).toMatchObject({ url: expect.any(String), downloadUrl: expect.any(String) });
-    expect(signedUrls.downloadNames).toEqual([undefined, "drawing.pdf"]);
+    expect(body).toMatchObject({ url: expect.any(String), downloadUrl: `${FILE_ROUTE}?download=1` });
+    expect(signedUrls.downloadNames).toEqual([undefined]);
+  });
+
+  it("does not record a download for a page view", async () => {
+    givenToken({ allowDownload: true });
+    givenFile(pdfFile);
+    await GET(makeRequest(), { params });
+    expect(await logged()).toEqual(["view-content"]);
   });
 
   it("issues no download URL for a previewable file when downloads are off", async () => {
@@ -451,6 +496,18 @@ describe("file share versions", () => {
     expect(signedUrls.calls).toHaveLength(0);
   });
 
+  /**
+   * Opening a link to a file with nothing released counted as no view at
+   * all, so a sender waiting for the supplier to look was told nobody had.
+   */
+  it("counts the view when there is nothing released to show", async () => {
+    givenToken();
+    givenFile(neverReleased);
+    await GET(makeRequest(), { params });
+    expect(rpcCalls).toContain("share_token_record_access");
+    expect(await logged()).toEqual(["view-content:not_released"]);
+  });
+
   it("never tells the guest what lifecycle state the file is in", async () => {
     givenToken();
     givenFile(neverReleased);
@@ -466,19 +523,11 @@ describe("file share versions", () => {
     expect(body).toMatchObject({ version: 5, revision: "C", isPreliminary: true });
   });
 
-  it("prefixes a preliminary download's filename, as the part zip does", async () => {
-    givenToken({ includeWip: true });
-    givenFile(reopened);
-    await GET(makeRequest(), { params });
-    expect(signedUrls.downloadNames).toEqual([undefined, "PRELIMINARY-drawing.pdf"]);
-  });
-
   it("does not stamp a WIP link preliminary while its file is released", async () => {
     givenToken({ includeWip: true });
     givenFile(pdfFile);
     const body = await (await GET(makeRequest(), { params })).json();
     expect(body.isPreliminary).toBe(false);
-    expect(signedUrls.downloadNames).toEqual([undefined, "drawing.pdf"]);
   });
 
   it("treats a file Released now as released at its current version before migration 074", async () => {
@@ -522,8 +571,8 @@ describe("file share versions", () => {
       thumbnailKey: "vault/thumbs/bracket.png",
     });
     const body = await (await GET(makeRequest(), { params })).json();
-    expect(body.downloadUrl).toBeDefined();
-    expect(signedUrls.downloadNames).toEqual([undefined, "bracket.sldprt"]);
+    expect(body.downloadUrl).toBe(`${FILE_ROUTE}?download=1`);
+    expect(signedUrls.downloadNames).toEqual([undefined]);
   });
 });
 
@@ -622,33 +671,50 @@ describe("bom shares", () => {
     expect((await GET(makeRequest(), { params })).status).toBe(404);
   });
 
-  it("returns the flattened item list", async () => {
-    tableResults["boms"] = {
-      data: { id: "bom-1", name: "Gearbox", revision: "B", status: "RELEASED" },
-      error: null,
+  const line = {
+    id: "line-1",
+    itemNumber: "1",
+    partNumber: "PN-1",
+    name: "Housing",
+    quantity: 2,
+    unit: "ea",
+    material: "AL6061",
+    vendor: "Acme",
+    sortOrder: 1,
+    part: null,
+  };
+
+  /** One BOM row per revision; the walk asks by id, then for a successor. */
+  function givenRevisions(rows: Record<string, unknown>[]) {
+    const full: Record<string, unknown>[] = rows.map((r) => ({ name: "Gearbox", previousRevisionId: null, supersededById: null, ...r }));
+    tableResults["boms"] = (filters) => {
+      if (filters.tenantId !== "tenant-1") return { data: null, error: null };
+      if (filters.previousRevisionId !== undefined) {
+        return {
+          data: full.filter((r) => r.previousRevisionId === filters.previousRevisionId),
+          error: null,
+        };
+      }
+      return { data: full.find((r) => r.id === filters.id) ?? null, error: null };
     };
-    tableResults["bom_items"] = {
-      data: [
-        {
-          itemNumber: "1",
-          partNumber: "PN-1",
-          name: "Housing",
-          quantity: 2,
-          unit: "ea",
-          material: "AL6061",
-          vendor: "Acme",
-          sortOrder: 1,
-        },
-      ],
-      error: null,
-    };
+  }
+
+  it("returns the released revision's lines", async () => {
+    givenRevisions([{ id: "bom-1", revision: "B", status: "RELEASED" }]);
+    tableResults["bom_items"] = { data: [line], error: null };
     const body = await (await GET(makeRequest(), { params })).json();
-    expect(body).toMatchObject({ kind: "bom", bomName: "Gearbox", revision: "B" });
+    expect(body).toMatchObject({
+      kind: "bom",
+      bomName: "Gearbox",
+      revision: "B",
+      isPreliminary: false,
+    });
     expect(body.items).toEqual([
       {
         itemNumber: "1",
         partNumber: "PN-1",
         name: "Housing",
+        revision: null,
         quantity: 2,
         unit: "ea",
         material: "AL6061",
@@ -658,25 +724,91 @@ describe("bom shares", () => {
   });
 
   it("returns an empty item list rather than failing on a bom with no items", async () => {
-    tableResults["boms"] = { data: { id: "bom-1", name: "Empty" }, error: null };
+    givenRevisions([{ id: "bom-1", revision: "A", status: "RELEASED" }]);
     tableResults["bom_items"] = { data: null, error: null };
     const body = await (await GET(makeRequest(), { params })).json();
     expect(body.items).toEqual([]);
-    expect(body.revision).toBeNull();
+    expect(body.revision).toBe("A");
   });
 
   /**
-   * `sortOrder` drives the query's ordering but is not part of the public
-   * contract — it is an internal column and does not belong in the payload.
+   * A link to a Draft used to show the draft, with nothing to mark it. A
+   * released-only link now shows nothing until a revision is released, and
+   * does not say what state the BOM is in.
    */
-  it("does not leak the internal sort column to the viewer", async () => {
-    tableResults["boms"] = { data: { id: "bom-1", name: "Gearbox" }, error: null };
+  it("shows nothing of a BOM that has not been released", async () => {
+    givenRevisions([{ id: "bom-1", revision: "A", status: "DRAFT" }]);
+    tableResults["bom_items"] = { data: [line], error: null };
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(body).toMatchObject({ kind: "bom", notReleased: true, items: [], revision: null });
+    expect(JSON.stringify(body)).not.toContain("DRAFT");
+    // The guest did open the link: it counts, and the log says why it was empty.
+    expect(rpcCalls).toContain("share_token_record_access");
+    expect(await logged()).toEqual(["view-content:not_released"]);
+  });
+
+  it("shows a draft, marked preliminary, on a link that includes work in progress", async () => {
+    givenToken({ resourceType: "bom", resourceId: "bom-1", includeWip: true });
+    givenRevisions([{ id: "bom-1", revision: "A", status: "DRAFT" }]);
+    tableResults["bom_items"] = { data: [line], error: null };
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(body).toMatchObject({ revision: "A", isPreliminary: true });
+    expect(body.items).toHaveLength(1);
+  });
+
+  /**
+   * The link was made for Rev A. Rev B was released and replaced it; the
+   * link went on showing Rev A, with nothing to say it was superseded.
+   */
+  it("follows the BOM to the revision that replaced the one the link was made for", async () => {
+    givenRevisions([
+      { id: "bom-1", revision: "A", status: "OBSOLETE", supersededById: "bom-2" },
+      { id: "bom-2", revision: "B", status: "RELEASED", previousRevisionId: "bom-1" },
+    ]);
+    tableResults["bom_items"] = (filters) => ({
+      data: filters.bomId === "bom-2" ? [line] : [],
+      error: null,
+    });
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(body).toMatchObject({ revision: "B", isPreliminary: false });
+    expect(body.items).toHaveLength(1);
+  });
+
+  it("names each part at the revision the BOM was released with", async () => {
+    givenRevisions([{ id: "bom-1", revision: "A", status: "RELEASED" }]);
+    // The part has moved on to Rev C since; the BOM was released with Rev B.
     tableResults["bom_items"] = {
-      data: [{ itemNumber: "1", partNumber: "PN-1", sortOrder: 7 }],
+      data: [{ ...line, part: { partNumber: "PN-1", name: "Housing", revision: "C" } }],
+      error: null,
+    };
+    tableResults["bom_snapshots"] = {
+      data: [{ items: [{ id: "line-1", part: { revision: "B" } }] }],
+      error: null,
+    };
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(body.items[0].revision).toBe("B");
+  });
+
+  it("withdraws a BOM made obsolete with nothing replacing it", async () => {
+    givenRevisions([{ id: "bom-1", revision: "A", status: "OBSOLETE" }]);
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(body).toMatchObject({ withdrawn: true, items: [] });
+  });
+
+  /**
+   * Neither the internal sort column nor a cost belongs in what a supplier
+   * is sent.
+   */
+  it("does not send the sort column or any cost to the viewer", async () => {
+    givenRevisions([{ id: "bom-1", revision: "A", status: "RELEASED" }]);
+    tableResults["bom_items"] = {
+      data: [{ ...line, sortOrder: 7, unitCost: 12.5 }],
       error: null,
     };
     const body = await (await GET(makeRequest(), { params })).json();
     expect(body.items[0]).not.toHaveProperty("sortOrder");
+    expect(body.items[0]).not.toHaveProperty("unitCost");
+    expect(body).not.toHaveProperty("status");
   });
 });
 
@@ -692,14 +824,41 @@ describe("release shares", () => {
     expect((await GET(makeRequest(), { params })).status).toBe(404);
   });
 
-  it("returns the release manifest", async () => {
-    releaseResult.current = {
-      name: "R2026.02",
-      ecoNumber: "ECO-0042",
-      releasedAt: "2026-02-01T00:00:00.000Z",
-      note: "First article",
-      manifest: { files: [{ name: "drawing.pdf" }] },
-    };
+  const release = {
+    name: "R2026.02",
+    ecoNumber: "ECO-0042",
+    releasedAt: "2026-02-01T00:00:00.000Z",
+    note: "First article",
+    manifest: {
+      parts: [],
+      files: [
+        {
+          fileId: "file-9",
+          fileName: "drawing.pdf",
+          fileType: "pdf",
+          versionId: "ver-9",
+          version: 2,
+          revision: "B",
+          storageKey: "vault/tenant-1/file-9/v2",
+          lifecycleState: "Released",
+        },
+      ],
+      boms: [
+        {
+          snapshotId: "snap-1",
+          bomId: "bom-1",
+          bomName: "Gearbox",
+          bomRevision: "B",
+          bomStatus: "RELEASED",
+          itemCount: 1,
+          flatTotalCost: 1234.5,
+        },
+      ],
+    },
+  };
+
+  it("returns the release, its files and its BOMs", async () => {
+    releaseResult.current = release;
     const body = await (await GET(makeRequest(), { params })).json();
     expect(body).toMatchObject({
       kind: "release",
@@ -708,6 +867,42 @@ describe("release shares", () => {
       note: "First article",
     });
     expect(body.manifest.files).toHaveLength(1);
+    expect(body.manifest.files[0].downloadUrl).toBe(`${FILE_ROUTE}?id=file-9&download=1`);
+  });
+
+  /**
+   * The stored manifest was sent whole: a supplier saw the BOM's cost total,
+   * and every file's storage key was in the page's data.
+   */
+  it("sends no cost and no storage key", async () => {
+    releaseResult.current = release;
+    const text = JSON.stringify(await (await GET(makeRequest(), { params })).json());
+    expect(text).not.toContain("1234.5");
+    expect(text).not.toContain("flatTotalCost");
+    expect(text).not.toContain("vault/tenant-1");
+    expect(text).not.toContain("storageKey");
+  });
+
+  it("sends each BOM with the lines it was released with", async () => {
+    releaseResult.current = release;
+    releaseBomLines.current = new Map([
+      [
+        "snap-1",
+        [{ itemNumber: "1", partNumber: "PN-1", name: "Housing", revision: "B", quantity: 2, unit: "ea" }],
+      ],
+    ]);
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(body.manifest.boms[0]).toMatchObject({ bomName: "Gearbox", itemCount: 1 });
+    expect(body.manifest.boms[0].lines).toEqual([
+      { itemNumber: "1", partNumber: "PN-1", name: "Housing", revision: "B", quantity: 2, unit: "ea" },
+    ]);
+  });
+
+  it("offers no per-file download on a view-only link", async () => {
+    givenToken({ resourceType: "release", resourceId: "rel-1", allowDownload: false });
+    releaseResult.current = release;
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(body.manifest.files[0].downloadUrl).toBeUndefined();
   });
 });
 
@@ -727,6 +922,7 @@ describe("part shares", () => {
     weightUnit: "kg",
     files: [
       {
+        fileId: "file-a",
         storageKey: "vault/a.pdf",
         fileName: "a.pdf",
         fileType: "pdf",
@@ -751,7 +947,7 @@ describe("part shares", () => {
     expect((await GET(makeRequest(), { params })).status).toBe(404);
   });
 
-  it("returns part metadata with a signed URL per file", async () => {
+  it("returns part metadata, and signs nothing until a document is opened", async () => {
     packageResult.current = pkg;
     const body = await (await GET(makeRequest(), { params })).json();
     expect(body).toMatchObject({
@@ -763,16 +959,27 @@ describe("part shares", () => {
     expect(body.files[0]).toMatchObject({
       fileName: "a.pdf",
       isPrimary: true,
-      url: "https://storage.test/signed",
+      previewType: "pdf",
+      viewUrl: `${FILE_ROUTE}?id=file-a`,
     });
+    expect(signedUrls.calls).toEqual([]);
   });
 
-  it("gives each file a download URL under its own name when downloads are allowed", async () => {
+  it("links each file's download to the file route when downloads are allowed", async () => {
     packageResult.current = pkg;
     givenToken({ resourceType: "part", resourceId: "part-1", allowDownload: true });
     const body = await (await GET(makeRequest(), { params })).json();
-    expect(body.files[0].downloadUrl).toBe("https://storage.test/signed");
-    expect(signedUrls.downloadNames).toContain("a.pdf");
+    expect(body.files[0].downloadUrl).toBe(`${FILE_ROUTE}?id=file-a&download=1`);
+  });
+
+  it("offers no view path for a document the browser cannot draw", async () => {
+    packageResult.current = {
+      ...pkg,
+      files: [{ ...pkg.files[0], fileName: "a.sldprt", fileType: "sldprt" }],
+    };
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(body.files[0].viewUrl).toBeUndefined();
+    expect(body.files[0].previewType).toBeUndefined();
   });
 
   it("gives no download URLs when downloads are off", async () => {
@@ -780,7 +987,6 @@ describe("part shares", () => {
     givenToken({ resourceType: "part", resourceId: "part-1", allowDownload: false });
     const body = await (await GET(makeRequest(), { params })).json();
     expect(body.files[0].downloadUrl).toBeUndefined();
-    expect(signedUrls.downloadNames.filter(Boolean)).toHaveLength(0);
   });
 
   /**
@@ -788,7 +994,7 @@ describe("part shares", () => {
    * viewer gets a short-lived signed URL instead; the key itself must not
    * appear anywhere in the payload.
    */
-  it("hands over a signed URL, never the raw storage key", async () => {
+  it("never hands over the raw storage key", async () => {
     packageResult.current = pkg;
     const body = await (await GET(makeRequest(), { params })).json();
     expect(JSON.stringify(body)).not.toContain("vault/a.pdf");
@@ -828,16 +1034,6 @@ describe("part shares", () => {
       "part-1",
       { includeWip: true }
     );
-  });
-
-  it("omits the url for a file storage declined to sign", async () => {
-    packageResult.current = pkg;
-    signedUrls.result = { data: null, error: { message: "gone" } };
-    const body = await (await GET(makeRequest(), { params })).json();
-    expect(body.files[0].url).toBeUndefined();
-    // The rest of the package still renders — one missing document should not
-    // blank the whole page for the supplier.
-    expect(body.partNumber).toBe("PN-1042");
   });
 });
 

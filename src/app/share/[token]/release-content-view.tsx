@@ -104,6 +104,7 @@ export function ReleaseContentView({ content, token }: { content: ReleaseContent
                   <th className="text-left px-3 py-2 font-medium">Type</th>
                   <th className="text-left px-3 py-2 font-medium">Rev</th>
                   <th className="text-left px-3 py-2 font-medium">Version</th>
+                  {content.allowDownload && <th className="px-3 py-2 font-medium sr-only">Get</th>}
                 </tr>
               </thead>
               <tbody>
@@ -117,49 +118,86 @@ export function ReleaseContentView({ content, token }: { content: ReleaseContent
                     <td className="px-3 py-2 font-mono text-xs text-muted-foreground">
                       v{f.version}
                     </td>
+                    {content.allowDownload && (
+                      <td className="px-3 py-2 text-right">
+                        {f.downloadUrl && (
+                          <a
+                            href={f.downloadUrl}
+                            className="text-xs underline underline-offset-2 hover:text-foreground text-muted-foreground"
+                          >
+                            Download
+                          </a>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
             </table>
             <div className="text-2xs text-muted-foreground px-3 py-2 bg-fill">
               {content.allowDownload
-                ? "Use the Download ZIP button above to get all files in one archive."
+                ? "Download ZIP, above, gets every file in one archive."
                 : "The sender hasn't enabled downloads on this link."}
             </div>
           </div>
         )}
       </section>
 
-      {/* BOMs */}
+      {/* BOMs: each with the lines it was released with. A release used to
+          show a BOM as one row, a name and a count, with a cost total that a
+          supplier has no business seeing. */}
       {manifest.boms.length > 0 && (
         <section className="space-y-2">
           <h2 className="text-sm font-semibold text-muted-foreground flex items-center gap-1.5">
             <Layers className="w-4 h-4" /> BOMs
           </h2>
-          <div className="rounded-card bg-card shadow-soft overflow-hidden">
-            <table className="w-full text-sm">
-              <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
-                <tr>
-                  <th className="text-left px-3 py-2 font-medium">Name</th>
-                  <th className="text-left px-3 py-2 font-medium">Rev</th>
-                  <th className="text-right px-3 py-2 font-medium">Items</th>
-                  <th className="text-right px-3 py-2 font-medium">Total</th>
-                </tr>
-              </thead>
-              <tbody>
-                {manifest.boms.map((b) => (
-                  <tr key={b.snapshotId} className="border-t">
-                    <td className="px-3 py-2">{b.bomName}</td>
-                    <td className="px-3 py-2 font-mono text-xs">{b.bomRevision ?? "—"}</td>
-                    <td className="px-3 py-2 text-right">{b.itemCount}</td>
-                    <td className="px-3 py-2 text-right font-mono text-xs">
-                      ${b.flatTotalCost.toFixed(2)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          {manifest.boms.map((b) => (
+            <details
+              key={b.snapshotId}
+              className="rounded-card bg-card shadow-soft overflow-hidden"
+              open={manifest.boms.length === 1}
+            >
+              <summary className="flex cursor-pointer flex-wrap items-baseline gap-x-3 gap-y-1 px-3 py-2 text-sm">
+                <span className="font-medium">{b.bomName}</span>
+                {b.bomRevision && <span className="font-mono text-xs">Rev {b.bomRevision}</span>}
+                <span className="text-xs text-muted-foreground">
+                  {b.itemCount} line{b.itemCount === 1 ? "" : "s"}
+                </span>
+              </summary>
+              {b.lines.length === 0 ? (
+                <p className="bg-fill px-3 py-2 text-xs text-muted-foreground">
+                  The lines of this BOM are not in this release.
+                </p>
+              ) : (
+                <div className="overflow-auto">
+                  <table className="w-full text-sm">
+                    <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
+                      <tr>
+                        <th className="text-left px-3 py-2 font-medium">Item</th>
+                        <th className="text-left px-3 py-2 font-medium">Part #</th>
+                        <th className="text-left px-3 py-2 font-medium">Name</th>
+                        <th className="text-left px-3 py-2 font-medium">Rev</th>
+                        <th className="text-right px-3 py-2 font-medium">Qty</th>
+                        <th className="text-left px-3 py-2 font-medium">Unit</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {b.lines.map((line, index) => (
+                        <tr key={index} className="border-t">
+                          <td className="px-3 py-2 font-mono text-xs">{line.itemNumber}</td>
+                          <td className="px-3 py-2 font-mono text-xs">{line.partNumber ?? ""}</td>
+                          <td className="px-3 py-2">{line.name}</td>
+                          <td className="px-3 py-2 font-mono text-xs">{line.revision ?? ""}</td>
+                          <td className="px-3 py-2 text-right">{line.quantity}</td>
+                          <td className="px-3 py-2">{line.unit}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </details>
+          ))}
         </section>
       )}
 

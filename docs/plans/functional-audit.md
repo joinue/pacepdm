@@ -1183,28 +1183,53 @@ before fixing.
 
 **Share links**
 
-- Download links on an open share page are signed for 300 seconds and never
+- ~~Download links on an open share page are signed for 300 seconds and never
   refreshed, so Download after reading a drawing may fail
   (`src/app/api/public/share/[token]/content/route.ts`,
-  `src/app/share/[token]/share-viewer-client.tsx`).
-- Opening a link to a never-released file counts as zero views, and the
-  activity panel shows the raw key `not_released`.
-- "Downloaded" is logged when the share page loads, not when the button is
-  clicked. Per-file downloads on a part link are not logged.
-- Expired links stay under "Active share links". A link row shows no creator
+  `src/app/share/[token]/share-viewer-client.tsx`).~~ **Fixed 2026-12-16.**
+  Download is a link to `GET /api/public/share/[token]/file`, which signs the
+  file when it is clicked. The preview is still signed at page load, and used
+  at once.
+- ~~Opening a link to a never-released file counts as zero views, and the
+  activity panel shows the raw key `not_released`.~~ **Fixed 2026-12-16.** It
+  counts as a view, on file and BOM links, and the log keeps the reason. The
+  activity panel already read "nothing released yet" for it.
+- ~~"Downloaded" is logged when the share page loads, not when the button is
+  clicked. Per-file downloads on a part link are not logged.~~ **Fixed
+  2026-12-16.** It is logged by the file route at the click, against the file,
+  on file, part and release links. A refused download on a view-only link is
+  logged too.
+- ~~Expired links stay under "Active share links". A link row shows no creator
   and no created date. There is no workspace-wide list of links
-  (`functional-audit.md` Stage 4 lists share-link admin).
-- A BOM link is live, can be made for a Draft, has no explanation in the
+  (`functional-audit.md` Stage 4 lists share-link admin).~~ **Fixed
+  2026-12-16.** The dialog lists expired links apart, and every row says who
+  made it and when. Admin, Share links lists every link in the workspace with
+  what it points at, who made it, how often it was opened, and Revoke (`GET
+/api/share-tokens/all`, Manage settings).
+- ~~A BOM link is live, can be made for a Draft, has no explanation in the
   dialog, and keeps pointing at a revision after it is superseded.
   `supplier-access.md` says a share is either live or frozen; decide which a
-  BOM link is before changing it.
-- A release package carries BOM header rows without lines, and shows the BOM's
-  cost total to the recipient. Check that against
-  [`../decisions/erp-ownership.md`](../decisions/erp-ownership.md).
-- A "view only" part link shows file names with nothing to open.
+  BOM link is before changing it.~~ **Fixed 2026-12-16.** Decided: a BOM link
+  is live, as a file link is. It shows the released revision in effect and
+  follows the BOM when a newer one is released; a link to an unreleased BOM
+  says "not released yet" unless it opted into work in progress, which is
+  stamped PRELIMINARY. The dialog says so. Recorded in `supplier-access.md`.
+- ~~A release package carries BOM header rows without lines, and shows the
+  BOM's cost total to the recipient. Check that against
+  [`../decisions/erp-ownership.md`](../decisions/erp-ownership.md).~~ **Fixed
+  2026-12-16.** A recipient is sent no cost and no storage keys
+  (`publicReleaseManifest`), and each BOM comes with the lines it was released
+  with, on the page and as a CSV in the ZIP. `erp-ownership.md` rule 4 is about
+  ERP sync; the rule for recipients is now in `supplier-access.md`.
+- A "view only" part link shows file names with nothing to open. **Moved to
+  [`file-viewing.md`](file-viewing.md), Stage 4**, which gives part and
+  release links a viewer. The route it needs exists: the file route serves a
+  document inline, signed at the click, and each row of the payload carries
+  `viewUrl` and `previewType`.
 - The public file page showed "PDF preview failed to load." in a headless
-  browser during the review. Check in a real browser before treating it as a
-  bug.
+  browser during the review. **Moved to [`file-viewing.md`](file-viewing.md),
+  Stage 2**, which replaces how a PDF is drawn; check it in a real browser
+  there.
 
 **ECOs and parts**
 

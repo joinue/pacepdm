@@ -65,6 +65,7 @@ vi.mock("@/lib/releases", () => ({
         },
       })
   ),
+  loadReleaseBomLines: vi.fn(async () => new Map()),
   releaseZipFilename: vi.fn(() => "R2026.02.zip"),
 }));
 

@@ -1,7 +1,7 @@
 # Supplier access: shares resolve at view time, and release released work by default
 
 **Status:** active
-**Applies to:** `share_tokens`, `files.releasedVersion`, `src/lib/released-version.ts`, `src/lib/part-package.ts`, `src/lib/releases.ts`, `/api/public/share/*`
+**Applies to:** `share_tokens`, `files.releasedVersion`, `src/lib/released-version.ts`, `src/lib/part-package.ts`, `src/lib/shared-bom.ts`, `src/lib/share-document.ts`, `src/lib/releases.ts`, `/api/public/share/*`
 
 ## The rule
 
@@ -19,7 +19,9 @@ behave like a part share. The opposite choices are the whole point.
 A part share contains **released versions only** unless the link explicitly
 opts in, and anything it lets through beyond that is stamped PRELIMINARY on
 every surface that renders it. A single-file share follows the same rule — see
-[File shares show the released version](#file-shares-show-the-released-version). See
+[File shares show the released version](#file-shares-show-the-released-version) —
+and so does a BOM share: see
+[A BOM share is live](#a-bom-share-is-live-and-shows-the-released-revision). See
 [Why there is a WIP opt-in anyway](#why-there-is-a-wip-opt-in-anyway-and-what-it-must-always-carry).
 
 ## Why a part share resolves at view time
@@ -209,11 +211,101 @@ reissue it as released-only.
 The PRELIMINARY contract below applies to file links too: banner and badge in
 the viewer, and a `PRELIMINARY-` prefix on the downloaded filename.
 
+## A BOM share is live, and shows the released revision
+
+A BOM link used to show the one row it was made for, in whatever state that
+row was in. A link made for a Draft showed the draft with nothing to mark it.
+A link made for Rev A went on showing Rev A after Rev B replaced it, and the
+dialog explained none of it.
+
+Decided 2026-12-16: **a BOM link behaves as a file link does.** Each revision
+of a BOM is its own row, so a BOM's revisions are to it what versions are to a
+file, and the same two rules apply (`pickSharedBom` in
+[`shared-bom.ts`](../../src/lib/shared-bom.ts)):
+
+| Link           | Shows                                                                                   |
+| -------------- | --------------------------------------------------------------------------------------- |
+| Released-only  | The released revision that has not been superseded. Nothing at all if none is released. |
+| Opted into WIP | The newest revision, stamped PRELIMINARY unless it _is_ that released one.              |
+
+- **It follows the BOM.** The link is resolved on every request by walking the
+  lineage from the row it was made for (`bom-lineage.ts`, shared with the
+  revision history panel). When Rev B is released, a link made for Rev A shows
+  Rev B. The page says so in the sentence the file and part pages use.
+- **A link to an unreleased BOM says "not released yet"**, not 404, and does
+  not say what state the BOM is in. The public payload carries no status.
+- **A BOM made Obsolete with nothing replacing it is withdrawn**, on either
+  kind of link, as an Obsolete file is.
+- **Each line names its part at the revision the BOM was released with**, read
+  from the baseline taken at release, not the part's revision today
+  ([`bom-as-released.ts`](../../src/lib/bom-as-released.ts) says why). A
+  preliminary BOM shows the parts as they are now.
+- **The dialog explains all of this before the link is made**, and offers the
+  same work-in-progress opt-in.
+
+The frozen alternative already exists: to send exactly what one change order
+shipped, share its release. That is why a BOM link was not made a frozen
+pointer to one revision: it would have been a second, weaker release share.
+
+## Cost never reaches a recipient
+
+No share page and no ZIP carries a cost. A release's stored manifest holds
+each BOM's cost total (the internal release page shows it); it was sent to the
+share page whole, so a supplier read what the sender pays. `publicReleaseManifest`
+in [`releases.ts`](../../src/lib/releases.ts) is what a recipient is sent
+instead: no cost, no storage keys, and each BOM with the lines it was released
+with (a release used to show a BOM as a name and a line count). The ZIP's
+`manifest.json` drops the cost too and gains one CSV of lines per BOM, for the
+internal download as well: a ZIP is made to be sent on.
+
+A new field on a shared payload is a decision about what a supplier sees. Do
+not spread a stored row into one.
+
+## A document is signed when it is clicked
+
+The share page used to be sent a signed storage link for every document the
+moment it loaded. Those links last five minutes, so Download after reading a
+drawing failed; and "Downloaded" was written to the link's activity for every
+page view, so the log could not say whether anyone had taken the file.
+
+`GET /api/public/share/[token]/file` signs one document at the click, for one
+minute, and answers with a redirect to it:
+
+- `?download=1` saves it under its name with the revision in it
+  (`bracket_RevB.pdf`, native CAD names untouched: see
+  [`download-name.ts`](../../src/lib/download-name.ts)), `PRELIMINARY-` first
+  when it is not released. It needs a link that allows downloads, and it is
+  what writes "Downloaded", against the file.
+- Without it the file is served inline for a viewer, and only when the browser
+  can draw the type. Otherwise "inline" would hand over a native CAD file on a
+  view-only link.
+- `?id=` names a document on a part or release link.
+
+What may be fetched is decided by `resolveSharedDocument` in
+[`share-document.ts`](../../src/lib/share-document.ts) from the rules the page
+is built with: `pickSharedFileVersion`, `buildPartPackage`, the release's
+manifest. A document that is not on the page cannot be fetched through the
+route. The preview on a file link is still a link signed at page load: it is
+used at once.
+
+**An opened link counts as a view even when there was nothing to show.** A
+link to a file or BOM with nothing released logged a failed view and left the
+count at zero, so a sender waiting for a supplier to look was told nobody had.
+
+## Finding a link again
+
+The share dialog lists a record's links with who made each and when, and
+lists expired ones apart from those that still work (`shareLinkStatus` in
+[`share-link-status.ts`](../../src/lib/share-link-status.ts)). Admin → Share
+links lists every link in the workspace, with what it points at, who made it,
+how often it was opened, and Revoke. That page takes "Manage settings", not
+"Create share links": each row carries the public URL, across every folder.
+
 ## "View only" is not copy protection
 
-`allowDownload: false` withholds the download URL. It cannot withhold the
-preview, and for a PDF, image or STEP file the preview URL _is_ the file, for
-the five minutes it is signed for. The share dialog says so when the box is
+`allowDownload: false` withholds the download, and the file route refuses one.
+It cannot withhold the preview, and for a PDF, image or STEP file the preview
+URL _is_ the file, for as long as it is signed. The share dialog says so when the box is
 unticked. Do not describe "view only" to customers as preventing copying.
 
 ## Password-gated links

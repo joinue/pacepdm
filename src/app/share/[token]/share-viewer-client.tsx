@@ -203,7 +203,7 @@ export function ShareViewerClient({ token }: { token: string }) {
       {header}
       <main className="flex-1 max-w-5xl w-full mx-auto p-6">
         {content?.kind === "file" && <FileContentView content={content} />}
-        {content?.kind === "bom" && <BomContentView content={content} token={token} />}
+        {content?.kind === "bom" && <BomContentView content={content} />}
         {content?.kind === "release" && <ReleaseContentView content={content} token={token} />}
         {content?.kind === "part" && <PartContentView content={content} token={token} />}
       </main>

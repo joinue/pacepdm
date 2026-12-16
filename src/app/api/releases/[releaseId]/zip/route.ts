@@ -1,7 +1,12 @@
 import { withTenant, notFound } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { z, nonEmptyString } from "@/lib/validation";
-import { getReleaseById, buildReleaseZipStream, releaseZipFilename } from "@/lib/releases";
+import {
+  getReleaseById,
+  buildReleaseZipStream,
+  loadReleaseBomLines,
+  releaseZipFilename,
+} from "@/lib/releases";
 
 /**
  * GET /api/releases/[releaseId]/zip
@@ -29,7 +34,12 @@ export const GET = withTenant(
     );
     if (!release) throw notFound("Release not found");
 
-    return new Response(buildReleaseZipStream(release, db), {
+    const bomLines = await loadReleaseBomLines(
+      db.unscoped("loadReleaseBomLines takes a raw client and scopes by the tenantId passed in"),
+      tenantUser.tenantId,
+      release
+    );
+    return new Response(buildReleaseZipStream(release, db, { bomLines }), {
       headers: {
         "Content-Type": "application/zip",
         "Content-Disposition": `attachment; filename="${releaseZipFilename(release)}"`,

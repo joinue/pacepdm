@@ -90,9 +90,10 @@ export function FileContentView({ content }: { content: FileContent }) {
           )}
         </div>
         {content.allowDownload && content.downloadUrl && (
+          // No `download` attribute: the server names the copy, with its
+          // revision, and the link is signed when it is clicked.
           <a
             href={content.downloadUrl}
-            download={content.fileName}
             className={buttonVariants({ variant: "outline", size: "sm" })}
           >
             <Download className="w-4 h-4 mr-1.5" /> Download

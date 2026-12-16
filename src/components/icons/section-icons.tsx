@@ -247,6 +247,15 @@ export const MetadataIcon = draw(
   </>
 );
 
+/** Two chain links: a link handed to someone outside. */
+export const ShareLinksIcon = draw(
+  "ShareLinks",
+  <>
+    <path d="M10 14a4 4 0 0 0 5.7 0l3.3-3.3a4 4 0 0 0-5.7-5.7l-1 1" />
+    <path d="M14 10a4 4 0 0 0-5.7 0L5 13.3a4 4 0 0 0 5.7 5.7l1-1" />
+  </>
+);
+
 /** The board's empty columns, before anything is on them. */
 export const BoardSetupIcon = draw(
   "BoardSetup",

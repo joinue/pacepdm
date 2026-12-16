@@ -124,7 +124,7 @@ export function PartContentView({ content, token }: { content: PartContent; toke
               </thead>
               <tbody>
                 {content.files.map((f) => (
-                  <tr key={f.fileName} className="border-t">
+                  <tr key={f.fileId} className="border-t">
                     <td className="px-3 py-2">
                       <span className="truncate">{f.fileName}</span>
                       {f.isPrimary && (
@@ -147,7 +147,6 @@ export function PartContentView({ content, token }: { content: PartContent; toke
                         {f.downloadUrl ? (
                           <a
                             href={f.downloadUrl}
-                            download={f.fileName}
                             className="text-xs underline underline-offset-2 hover:text-foreground text-muted-foreground"
                           >
                             Download

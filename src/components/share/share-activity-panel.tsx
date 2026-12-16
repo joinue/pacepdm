@@ -51,6 +51,7 @@ const FAILURE_LABELS: Record<string, string> = {
   expired: "link expired",
   not_released: "nothing released yet",
   withdrawn: "document withdrawn",
+  not_allowed: "downloads are off for this link",
 };
 
 // Short browser label parsed from the leading bytes of a User-Agent

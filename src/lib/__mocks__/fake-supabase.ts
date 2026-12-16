@@ -59,6 +59,7 @@ function ilikePattern(pattern: string): RegExp {
  *   a.eq.1,b.ilike."%x%"            any of these
  *   and(a.eq.1,b.lt.2)              all of these, as one term
  *   id.in.(x,y)   details->>name.ilike."%bracket%"
+ *   revokedAt.not.is.null           a term, negated
  */
 function orPredicate(expression: string): (row: Row) => boolean {
   /** Split on top-level commas: not inside quotes or parentheses. */
@@ -100,6 +101,12 @@ function orPredicate(expression: string): (row: Row) => boolean {
       const all = split(text.slice(4, -1)).map(term);
       return (row) => all.every((test) => test(row));
     }
+    // `column.not.is.null`: the same term, negated.
+    const negated = /^(.+?)\.not\.((?:eq|neq|lt|lte|gt|gte|ilike|in|is)\.[\s\S]*)$/.exec(text);
+    if (negated) {
+      const positive = term(`${negated[1]}.${negated[2]}`);
+      return (row) => !positive(row);
+    }
     const match = /^(.+?)\.(eq|neq|lt|lte|gt|gte|ilike|in|is)\.([\s\S]*)$/.exec(text);
     if (!match) throw new Error(`fake-supabase: cannot read the or() term "${text}"`);
     const [, column, operator, raw] = match;
@@ -117,6 +124,8 @@ function orPredicate(expression: string): (row: Row) => boolean {
       const left = String(read(row, column) ?? "");
       if (operator === "eq") return left === value;
       if (operator === "neq") return left !== value;
+      // As in SQL: nothing is before or after a null.
+      if ((read(row, column) ?? null) === null) return false;
       if (operator === "lt") return left < value;
       if (operator === "lte") return left <= value;
       if (operator === "gt") return left > value;

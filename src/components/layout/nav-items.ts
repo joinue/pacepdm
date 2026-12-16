@@ -25,6 +25,7 @@ import {
   ReleasesIcon,
   RolesIcon,
   SettingsIcon,
+  ShareLinksIcon,
   SsoIcon,
   UpdatesIcon,
   UsersIcon,
@@ -220,6 +221,14 @@ export const adminItems: AdminNavItem[] = [
     icon: MetadataIcon,
     permission: PERMISSIONS.ADMIN_METADATA,
     description: "Define the custom properties files carry.",
+  },
+  {
+    name: "Share links",
+    href: "/admin/share-links",
+    section: "Workspace",
+    icon: ShareLinksIcon,
+    permission: PERMISSIONS.ADMIN_SETTINGS,
+    description: "Every link sent outside the workspace: who made it, who opened it, and revoke.",
   },
   // The board's settings, not the board: that is "Projects", in the sidebar,
   // for everyone who can see it. Named for what it is so nobody takes this

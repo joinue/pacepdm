@@ -1,5 +1,3 @@
-import { requestOrigin } from "@/lib/app-url";
-import { publicEnv } from "@/lib/env";
 import { NextResponse } from "next/server";
 import { withTenant, notFound, badRequest } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
@@ -11,6 +9,7 @@ import {
   type ShareResourceType,
 } from "@/lib/share-tokens";
 import { loadFile } from "@/lib/folder-access-guards";
+import { listShareLinks, shareLinkBase } from "@/lib/share-links";
 
 /**
  * Share links. Converted to `withTenant` when part shares landed — the
@@ -52,10 +51,11 @@ const CreateSchema = z.object({
     .optional()
     .transform((v) => (v && v.length > 0 ? v : null)),
   /**
-   * Part and file shares. Include work in progress, stamped PRELIMINARY in
-   * the viewer and prefixed in downloads. Defaults false — a caller that does
-   * not mention it gets released-only. For a file that means the version the
-   * file was last released at (migration 074), not its latest check-in.
+   * Part, file and BOM shares. Include work in progress, stamped PRELIMINARY
+   * in the viewer and prefixed in downloads. Defaults false — a caller that
+   * does not mention it gets released-only. For a file that means the version
+   * the file was last released at (migration 074), not its latest check-in;
+   * for a BOM, the released revision in effect (lib/shared-bom.ts).
    */
   includeWip: z.boolean().optional().default(false),
 });
@@ -65,27 +65,15 @@ const ListSchema = z.object({
   resourceId: z.string().min(1),
 });
 
-/**
- * Absolute base URL for constructed share URLs. Prefers
- * NEXT_PUBLIC_APP_URL; falls back to the request origin so preview
- * deployments and localhost both produce working links. Never `http` for a
- * real host, from either source: see lib/app-url.ts.
- */
-function baseUrlFrom(request: Request): string {
-  const explicit = publicEnv.appUrl;
-  if (explicit) return explicit.replace(/\/$/, "");
-  return requestOrigin(request);
-}
-
 export const POST = withTenant(
   { permission: PERMISSIONS.SHARE_CREATE, body: CreateSchema },
   async ({ db, tenantUser, body, request }) => {
-    // Only parts and files have a released/unreleased distinction to opt
-    // out of. Accepting the flag elsewhere would store a value nothing
-    // reads, which later reads as "this link was allowed to include WIP"
-    // when it never could.
-    if (body.includeWip && body.resourceType !== "part" && body.resourceType !== "file") {
-      throw badRequest("includeWip applies to part and file shares only");
+    // A release is history: it has no unreleased side to opt into.
+    // Accepting the flag there would store a value nothing reads, which
+    // later reads as "this link was allowed to include WIP" when it never
+    // could.
+    if (body.includeWip && body.resourceType === "release") {
+      throw badRequest("A release link has no work in progress to include");
     }
 
     // Verify the target exists and is visible to *this* caller. Holding
@@ -160,7 +148,10 @@ export const POST = withTenant(
     return NextResponse.json({
       ...safe,
       hasPassword: !!created.passwordHash,
-      url: `${baseUrlFrom(request)}/share/${created.token}`,
+      // The dialog lists the new link at once, beside those it fetched.
+      createdByName: tenantUser.fullName,
+      status: "active" as const,
+      url: `${shareLinkBase(request)}/share/${created.token}`,
     });
   }
 );
@@ -170,18 +161,17 @@ export const GET = withTenant(
   // one, so it takes the same permission. Without this, any tenant member
   // could enumerate active share URLs by guessing resource ids.
   { permission: PERMISSIONS.SHARE_CREATE, query: ListSchema },
-  async ({ tenantUser, query, request }) => {
+  async ({ db, tenantUser, query, request }) => {
     const rows = await listShareTokensForResource(
       tenantUser.tenantId,
       query.resourceType as ShareResourceType,
       query.resourceId
     );
 
-    const base = baseUrlFrom(request);
-    return rows.map(({ passwordHash, ...row }) => ({
-      ...row,
-      hasPassword: !!passwordHash,
-      url: `${base}/share/${row.token}`,
-    }));
+    // Who made each link and whether it still works travel with the row: the
+    // dialog listed an expired link as active, and named nobody.
+    const listed = await listShareLinks(db, rows, { base: shareLinkBase(request) });
+    // `token` stays for the callers that already read it.
+    return listed.map((link, i) => ({ ...link, token: rows[i].token }));
   }
 );

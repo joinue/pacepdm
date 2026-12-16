@@ -17,7 +17,8 @@
 
 import { v4 as uuid } from "uuid";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { captureBomSnapshot } from "@/lib/bom-snapshot";
+import { captureBomSnapshot, type BomSnapshotItem } from "@/lib/bom-snapshot";
+import { toCsv } from "@/lib/csv";
 import { selectAll, selectAllIn } from "@/lib/paged-query";
 import { releaseChangeFromEco, releaseNote, type ReleaseChange } from "@/lib/release-change";
 
@@ -83,6 +84,128 @@ export interface ReleaseRow {
   releasedById: string | null;
   note: string | null;
   manifest: ReleaseManifest;
+}
+
+// ─── What a recipient is shown ────────────────────────────────────────────
+
+/** One line of a BOM as it was released. No cost, by design: see below. */
+export interface ReleaseBomLine {
+  itemNumber: string;
+  partNumber: string | null;
+  name: string;
+  /** The part's revision when the release was captured. */
+  revision: string | null;
+  quantity: number;
+  unit: string;
+}
+
+/**
+ * A release as someone outside the workspace sees it, on a share link and in
+ * the ZIP.
+ *
+ * The stored manifest was sent to the share page whole. That put each BOM's
+ * cost total in front of a supplier, and every file's storage key in the
+ * page's data. It also showed a BOM as one header row: how many lines, and
+ * not one of them.
+ *
+ * So: no cost and no storage keys, and each BOM carries its lines, read from
+ * the baseline frozen with the release.
+ */
+export interface PublicReleaseManifest {
+  parts: ReleasePart[];
+  files: Array<Pick<ReleaseFile, "fileId" | "fileName" | "fileType" | "version" | "revision">>;
+  boms: Array<{
+    snapshotId: string;
+    bomName: string;
+    bomRevision: string | null;
+    itemCount: number;
+    lines: ReleaseBomLine[];
+  }>;
+  change?: ReleaseChange;
+}
+
+/** snapshotId → the lines of that BOM as released. */
+export type ReleaseBomLines = Map<string, ReleaseBomLine[]>;
+
+/**
+ * The lines of every BOM in a release, from the baselines its manifest
+ * names. A baseline that has since been deleted simply has no lines here;
+ * the manifest still names the BOM.
+ */
+export async function loadReleaseBomLines(
+  db: SupabaseClient,
+  tenantId: string,
+  release: ReleaseRow
+): Promise<ReleaseBomLines> {
+  const ids = release.manifest.boms.map((b) => b.snapshotId).filter(Boolean);
+  const lines: ReleaseBomLines = new Map();
+  if (ids.length === 0) return lines;
+  const rows = await selectAllIn<{ id: string; items: BomSnapshotItem[] | null }>(
+    ids,
+    (chunk, from, to) =>
+      db
+        .from("bom_snapshots")
+        .select("id, items")
+        .eq("tenantId", tenantId)
+        .in("id", chunk)
+        .order("id")
+        .range(from, to)
+  );
+  for (const row of rows) {
+    const items = [...(row.items ?? [])].sort((a, b) => a.sortOrder - b.sortOrder);
+    lines.set(
+      row.id,
+      items.map((item) => ({
+        itemNumber: item.itemNumber,
+        partNumber: item.part?.partNumber ?? item.partNumber,
+        name: item.part?.name ?? item.name,
+        revision: item.part?.revision ?? null,
+        quantity: item.quantity,
+        unit: item.unit,
+      }))
+    );
+  }
+  return lines;
+}
+
+export function publicReleaseManifest(
+  release: ReleaseRow,
+  bomLines: ReleaseBomLines
+): PublicReleaseManifest {
+  const { manifest } = release;
+  return {
+    parts: manifest.parts,
+    files: manifest.files.map((f) => ({
+      fileId: f.fileId,
+      fileName: f.fileName,
+      fileType: f.fileType,
+      version: f.version,
+      revision: f.revision,
+    })),
+    boms: manifest.boms.map((b) => ({
+      snapshotId: b.snapshotId,
+      bomName: b.bomName,
+      bomRevision: b.bomRevision,
+      itemCount: b.itemCount,
+      lines: bomLines.get(b.snapshotId) ?? [],
+    })),
+    ...(manifest.change ? { change: manifest.change } : {}),
+  };
+}
+
+/** A BOM's lines as a CSV entry for the ZIP. */
+function bomLinesCsv(lines: ReleaseBomLine[]): string {
+  return toCsv(
+    ["Item", "Part number", "Name", "Revision", "Quantity", "Unit"],
+    lines.map((l) => [
+      l.itemNumber,
+      l.partNumber ?? "",
+      l.name,
+      l.revision ?? "",
+      l.quantity,
+      l.unit,
+    ])
+  );
 }
 
 // ─── Core builder ─────────────────────────────────────────────────────────
@@ -438,9 +561,14 @@ import {
  */
 export function buildReleaseZipStream(
   release: ReleaseRow,
-  db: StorageSource
+  db: StorageSource,
+  options: {
+    /** From `loadReleaseBomLines`. Each BOM with lines gets a CSV of them. */
+    bomLines?: ReleaseBomLines;
+  } = {}
 ): ReadableStream<Uint8Array> {
   const manifest = release.manifest;
+  const bomLines = options.bomLines ?? new Map<string, ReleaseBomLine[]>();
 
   // The archive's own entries are reserved, so a release file that happens
   // to be called manifest.json is the one that gets renamed.
@@ -497,7 +625,13 @@ export function buildReleaseZipStream(
               version: f.version,
               revision: f.revision,
             })),
-            boms: manifest.boms,
+            // No cost: a ZIP is made to be sent on. The lines are in the
+            // CSV beside this file.
+            boms: manifest.boms.map((b) => ({
+              bomName: b.bomName,
+              bomRevision: b.bomRevision,
+              itemCount: b.itemCount,
+            })),
             ...(missing.length > 0
               ? { unavailable: missing.map((m) => fileByEntry.get(m.entry)?.fileName) }
               : {}),
@@ -506,8 +640,20 @@ export function buildReleaseZipStream(
           2
         ),
       },
+      // A release used to carry a BOM as a name and a count. The structure
+      // that was released goes with it now, one CSV per BOM.
+      ...manifest.boms
+        .filter((b) => (bomLines.get(b.snapshotId)?.length ?? 0) > 0)
+        .map((b) => ({
+          entryName: `BOM ${safeEntryName(b.bomName)}${b.bomRevision ? ` Rev ${safeEntryName(b.bomRevision)}` : ""}.csv`,
+          text: bomLinesCsv(bomLines.get(b.snapshotId) ?? []),
+        })),
     ],
   });
+}
+
+function safeEntryName(raw: string): string {
+  return raw.replace(/[\\/:*?"<>|]/g, "_").trim() || "BOM";
 }
 
 /**

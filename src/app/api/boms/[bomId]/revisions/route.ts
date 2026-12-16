@@ -2,6 +2,7 @@ import { withTenant, notFound } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { z, uuid } from "@/lib/validation";
 import { selectAllIn } from "@/lib/paged-query";
+import { walkBomLineage } from "@/lib/bom-lineage";
 
 /**
  * GET /api/boms/[bomId]/revisions
@@ -22,13 +23,6 @@ import { selectAllIn } from "@/lib/paged-query";
  */
 
 const ParamsSchema = z.object({ bomId: uuid });
-
-/**
- * Chains are short — a BOM at revision Z has 25 ancestors — but a corrupt
- * `previousRevisionId` cycle would otherwise spin forever against the
- * database. Bounded well above any real revision count.
- */
-const MAX_CHAIN = 200;
 
 interface ChainRow {
   id: string;
@@ -57,54 +51,33 @@ export const GET = withTenant(
     if (!startRow) throw notFound("BOM not found");
 
     const start = startRow as unknown as ChainRow;
-    const seen = new Set<string>([start.id]);
 
-    // Walk back to the root. `seen` guards the cycle case rather than
-    // relying on MAX_CHAIN alone, so a two-row loop terminates immediately
-    // instead of after 200 round trips.
-    const ancestors: ChainRow[] = [];
-    let cursor: string | null = start.previousRevisionId;
-    for (let i = 0; cursor && i < MAX_CHAIN; i++) {
-      if (seen.has(cursor)) break;
-      seen.add(cursor);
-      const { data } = await db
-        .from("boms")
-        .select(SELECT)
-        .eq("id", cursor)
-        .is("deletedAt", null)
-        .maybeSingle();
-      if (!data) break; // deleted ancestor — the chain simply starts later
-      const row = data as unknown as ChainRow;
-      ancestors.push(row);
-      cursor = row.previousRevisionId;
-    }
-
-    // Walk forward. The successor is whichever live BOM points back at this
-    // one; `revise` refuses to start a second open revision from the same
-    // source, so in practice there is at most one. If data ever does branch,
-    // take the oldest so the result is deterministic rather than arbitrary.
-    const descendants: ChainRow[] = [];
-    let head: string | null = start.id;
-    for (let i = 0; head && i < MAX_CHAIN; i++) {
-      const { data } = await db
-        .from("boms")
-        .select(SELECT)
-        .eq("previousRevisionId", head)
-        .is("deletedAt", null)
-        .order("createdAt", { ascending: true })
-        .limit(1);
-      const next = (data ?? [])[0] as unknown as ChainRow | undefined;
-      if (!next || seen.has(next.id)) break;
-      seen.add(next.id);
-      descendants.push(next);
-      head = next.id;
-    }
-
-    // Order comes from the walk itself, not from `createdAt`. Timestamps tie
-    // — a bulk import writes many rows in the same millisecond — and a tie
-    // would order two revisions arbitrarily, which is the one thing a
-    // revision history must never do. The links are the ordering.
-    const chain = [...ancestors.reverse(), start, ...descendants];
+    // The walk, its cycle guard and its ordering live in lib/bom-lineage.ts,
+    // shared with BOM share links.
+    const chain = await walkBomLineage<ChainRow>(
+      {
+        byId: async (id) => {
+          const { data } = await db
+            .from("boms")
+            .select(SELECT)
+            .eq("id", id)
+            .is("deletedAt", null)
+            .maybeSingle();
+          return (data as unknown as ChainRow | null) ?? null;
+        },
+        successorOf: async (id) => {
+          const { data } = await db
+            .from("boms")
+            .select(SELECT)
+            .eq("previousRevisionId", id)
+            .is("deletedAt", null)
+            .order("createdAt", { ascending: true })
+            .limit(1);
+          return ((data ?? [])[0] as unknown as ChainRow | undefined) ?? null;
+        },
+      },
+      start
+    );
 
     // The ECO that governed each step, where there was one. A BOM's first
     // release often has no change order behind it, so this is frequently

@@ -27,6 +27,7 @@ import {
 } from "@/components/icons";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { useFetch } from "@/hooks/use-fetch";
+import { shareLinkStatus } from "@/lib/share-link-status";
 import { ShareActivityPanel } from "./share-activity-panel";
 
 interface ShareLink {
@@ -34,6 +35,8 @@ interface ShareLink {
   token: string;
   url: string;
   createdAt: string;
+  /** Null when the person has left the workspace, or on an older response. */
+  createdByName?: string | null;
   expiresAt: string | null;
   revokedAt: string | null;
   allowDownload: boolean;
@@ -117,8 +120,8 @@ export function ShareDialog({
       const data = await fetchJson<ShareLink[]>(
         `/api/share-tokens?resourceType=${resourceType}&resourceId=${encodeURIComponent(resourceId)}`
       );
-      // Hide revoked so the list shows only actionable links. The revoked
-      // rows still exist in the DB for audit — we just don't surface them.
+      // Revoked links are gone from the list; the rows stay in the database
+      // for the audit trail. Expired ones are listed apart, below.
       setLinks(data.filter((l) => !l.revokedAt));
     } catch (err) {
       toast.error(errorMessage(err));
@@ -151,9 +154,14 @@ export function ShareDialog({
       : null
   );
 
-  // Parts and files are the two kinds with a released/unreleased line to
-  // draw. Everything else is either history (a release) or a table (a BOM).
-  const hasReleaseState = resourceType === "part" || resourceType === "file";
+  // Parts, files and BOMs have a released/unreleased line to draw. A release
+  // is history: everything in it was released.
+  const hasReleaseState = resourceType !== "release";
+
+  // An expired link sat under "Active share links": a sender reading the
+  // list could believe a supplier still had access.
+  const activeLinks = links.filter((l) => shareLinkStatus(l) === "active");
+  const expiredLinks = links.filter((l) => shareLinkStatus(l) === "expired");
 
   async function handleCreate() {
     setCreating(true);
@@ -211,6 +219,95 @@ export function ShareDialog({
     }
   }
 
+  function renderLink(link: ShareLink, active: boolean) {
+    const isExpanded = expandedId === link.id;
+    return (
+      <li key={link.id} className="rounded-lg bg-fill">
+        <div className="flex items-center gap-2 px-3 py-2">
+          <div className="flex-1 min-w-0 overflow-hidden">
+            <div className="flex items-center gap-2">
+              <code
+                className={`text-xs truncate block min-w-0 ${active ? "" : "text-muted-foreground line-through"}`}
+              >
+                {link.url}
+              </code>
+              {link.hasPassword && <Lock className="w-3 h-3 text-muted-foreground shrink-0" />}
+            </div>
+            <div className="text-2xs text-muted-foreground flex flex-wrap gap-x-3 mt-0.5">
+              {link.label && <span className="truncate max-w-45">{link.label}</span>}
+              <button
+                type="button"
+                onClick={() => setExpandedId(isExpanded ? null : link.id)}
+                className="inline-flex items-center gap-0.5 hover:text-foreground transition-colors"
+                title="View access activity"
+              >
+                {isExpanded ? (
+                  <ChevronDown className="w-3 h-3" />
+                ) : (
+                  <ChevronRight className="w-3 h-3" />
+                )}
+                {link.accessCount} view{link.accessCount === 1 ? "" : "s"}
+              </button>
+              <span>
+                {link.expiresAt ? (
+                  <>
+                    {active ? "Expires" : "Expired"}{" "}
+                    <FormattedDate date={link.expiresAt} variant="date" />
+                  </>
+                ) : (
+                  "No expiry"
+                )}
+              </span>
+              <span>{link.allowDownload ? "Download allowed" : "View only"}</span>
+              {link.includeWip && (
+                <span className="font-medium text-foreground">Includes work in progress</span>
+              )}
+              {/* Who to ask about a link, and how old it is. */}
+              <span data-testid="share-link-created">
+                Created <FormattedDate date={link.createdAt} variant="date" />
+                {link.createdByName ? ` by ${link.createdByName}` : ""}
+              </span>
+            </div>
+          </div>
+          {active && (
+            <>
+              <Button
+                size="icon"
+                variant="ghost"
+                onClick={() => handleCopy(link.url)}
+                title="Copy link"
+              >
+                <Copy className="w-4 h-4" />
+              </Button>
+              <Button
+                size="icon"
+                variant="ghost"
+                onClick={() => window.open(link.url, "_blank", "noopener,noreferrer")}
+                title="Open in new tab"
+              >
+                <ExternalLink className="w-4 h-4" />
+              </Button>
+            </>
+          )}
+          <Button
+            size="icon"
+            variant="ghost"
+            onClick={() => handleRevoke(link.id)}
+            title={active ? "Revoke link" : "Remove from this list"}
+            className="text-destructive hover:text-destructive/80"
+          >
+            <Trash2 className="w-4 h-4" />
+          </Button>
+        </div>
+        {isExpanded && (
+          <div className="px-3 pb-2">
+            <ShareActivityPanel tokenId={link.id} />
+          </div>
+        )}
+      </li>
+    );
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-2xl">
@@ -236,6 +333,19 @@ export function ShareDialog({
                 documents for this part, and the link follows future revisions.
                 {!includeWip &&
                   " A document under revision stays in the package at its last released version."}
+              </p>
+            ) : resourceType === "bom" ? (
+              <p className="text-muted-foreground">
+                Recipients see the{" "}
+                <strong className="font-medium text-foreground">
+                  {includeWip ? "newest" : "released"}
+                </strong>{" "}
+                revision of this BOM, and the link follows it when a newer revision is{" "}
+                {includeWip ? "started" : "released"}.
+                {!includeWip &&
+                  " A revision still in work stays hidden until it is released. If no revision has been released, recipients are told it isn't available yet."}{" "}
+                Cost is never shown. To send exactly what one change order shipped, share its
+                release instead.
               </p>
             ) : (
               <p className="text-muted-foreground">
@@ -307,93 +417,23 @@ export function ShareDialog({
           <Label className="text-xs font-semibold text-muted-foreground">Active share links</Label>
           {loading ? (
             <div className="text-sm text-muted-foreground py-4 text-center">Loading…</div>
-          ) : links.length === 0 ? (
+          ) : activeLinks.length === 0 ? (
             <div className="text-sm text-muted-foreground py-4 text-center bg-fill rounded-lg">
               No active share links yet.
             </div>
           ) : (
-            <ul className="space-y-2">
-              {links.map((link) => {
-                const isExpanded = expandedId === link.id;
-                return (
-                  <li key={link.id} className="rounded-lg bg-fill">
-                    <div className="flex items-center gap-2 px-3 py-2">
-                      <div className="flex-1 min-w-0 overflow-hidden">
-                        <div className="flex items-center gap-2">
-                          <code className="text-xs truncate block min-w-0">{link.url}</code>
-                          {link.hasPassword && (
-                            <Lock className="w-3 h-3 text-muted-foreground shrink-0" />
-                          )}
-                        </div>
-                        <div className="text-2xs text-muted-foreground flex flex-wrap gap-x-3 mt-0.5">
-                          {link.label && <span className="truncate max-w-45">{link.label}</span>}
-                          <button
-                            type="button"
-                            onClick={() => setExpandedId(isExpanded ? null : link.id)}
-                            className="inline-flex items-center gap-0.5 hover:text-foreground transition-colors"
-                            title="View access activity"
-                          >
-                            {isExpanded ? (
-                              <ChevronDown className="w-3 h-3" />
-                            ) : (
-                              <ChevronRight className="w-3 h-3" />
-                            )}
-                            {link.accessCount} view{link.accessCount === 1 ? "" : "s"}
-                          </button>
-                          <span>
-                            {link.expiresAt ? (
-                              <>
-                                Expires <FormattedDate date={link.expiresAt} variant="date" />
-                              </>
-                            ) : (
-                              "No expiry"
-                            )}
-                          </span>
-                          <span>{link.allowDownload ? "Download allowed" : "View only"}</span>
-                          {link.includeWip && (
-                            <span className="font-medium text-foreground">
-                              Includes work in progress
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => handleCopy(link.url)}
-                        title="Copy link"
-                      >
-                        <Copy className="w-4 h-4" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => window.open(link.url, "_blank", "noopener,noreferrer")}
-                        title="Open in new tab"
-                      >
-                        <ExternalLink className="w-4 h-4" />
-                      </Button>
-                      <Button
-                        size="icon"
-                        variant="ghost"
-                        onClick={() => handleRevoke(link.id)}
-                        title="Revoke link"
-                        className="text-destructive hover:text-destructive/80"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
-                    </div>
-                    {isExpanded && (
-                      <div className="px-3 pb-2">
-                        <ShareActivityPanel tokenId={link.id} />
-                      </div>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
+            <ul className="space-y-2">{activeLinks.map((link) => renderLink(link, true))}</ul>
           )}
         </div>
+
+        {expiredLinks.length > 0 && (
+          <div className="mt-3 space-y-2">
+            <Label className="text-xs font-semibold text-muted-foreground">
+              Expired, no longer open to anyone
+            </Label>
+            <ul className="space-y-2">{expiredLinks.map((link) => renderLink(link, false))}</ul>
+          </div>
+        )}
 
         <Separator className="my-3" />
 
@@ -460,7 +500,7 @@ export function ShareDialog({
                   {resourceType === "file"
                     ? "the file"
                     : resourceType === "bom"
-                      ? "the BOM as CSV"
+                      ? "the BOM as a CSV"
                       : resourceType === "part"
                         ? "the documents as a ZIP"
                         : "the release as a ZIP"}

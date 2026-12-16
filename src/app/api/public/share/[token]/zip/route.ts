@@ -11,6 +11,7 @@ import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   getReleaseById,
   buildReleaseZipStream,
+  loadReleaseBomLines,
   releaseZipFilename,
 } from "@/lib/releases";
 import { buildPartPackage, buildPartZipStream, partZipFilename } from "@/lib/part-package";
@@ -81,7 +82,8 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
     if (!release) {
       return NextResponse.json({ error: "Release not found" }, { status: 404, headers: NO_INDEX });
     }
-    stream = buildReleaseZipStream(release, db);
+    const bomLines = await loadReleaseBomLines(db, row.tenantId, release);
+    stream = buildReleaseZipStream(release, db, { bomLines });
     filename = releaseZipFilename(release);
   }
 
