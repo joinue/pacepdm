@@ -62,6 +62,8 @@ import { RecordHistory } from "@/components/history/record-history";
 import { revisionAndVersion } from "@/lib/revision-label";
 import { useRealtimeTable } from "@/hooks/use-realtime-table";
 import { FileLifecycleBar } from "./file-lifecycle-bar";
+import { ECO_REASON_LABELS } from "@/lib/status-flows";
+import { startOf } from "@/lib/release-change";
 import type { FileLifecycle, FileTransitionOption } from "@/lib/file-lifecycle";
 import { useRealtimeEchoGuard } from "@/hooks/use-realtime-echo-guard";
 import { WhereUsedSection } from "@/components/where-used-section";
@@ -588,7 +590,14 @@ export function FileDetailPanel({
       createdAt: string;
       ecoId: string | null;
       uploadedBy: { fullName: string };
-      eco: { id: string; ecoNumber: string; title: string; status: string } | null;
+      eco: {
+        id: string;
+        ecoNumber: string;
+        title: string;
+        status: string;
+        reason?: string | null;
+        description?: string | null;
+      } | null;
     }[]
   >([]);
 
@@ -1493,6 +1502,18 @@ export function FileDetailPanel({
                     <ClipboardList className="w-3 h-3" />
                     Released by {v.eco.ecoNumber} &mdash; {v.eco.title}
                   </Link>
+                )}
+                {/* Why, beside what: the ECO's reason and the start of its
+                    description, without opening the ECO. */}
+                {v.eco && (v.eco.reason || v.eco.description) && (
+                  <p className="text-xs text-muted-foreground" data-testid="version-reason">
+                    {[
+                      v.eco.reason ? (ECO_REASON_LABELS[v.eco.reason] ?? v.eco.reason) : null,
+                      v.eco.description ? startOf(v.eco.description) : null,
+                    ]
+                      .filter(Boolean)
+                      .join(": ")}
+                  </p>
                 )}
                 {v.comment && (
                   <p className="text-muted-foreground italic">&ldquo;{v.comment}&rdquo;</p>

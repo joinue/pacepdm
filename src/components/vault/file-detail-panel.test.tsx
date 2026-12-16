@@ -273,6 +273,37 @@ describe("FileDetailPanel — record links", () => {
     const link = await screen.findByRole("link", { name: /released by ECO-0007/i });
     expect(link).toHaveAttribute("href", "/ecos/eco-7");
   });
+
+  /** The version row said which ECO released it, and not why. */
+  it("says why the ECO made the change, beside the version it released", async () => {
+    const user = userEvent.setup();
+    server.revisions = [
+      {
+        id: "v1",
+        version: 1,
+        revision: "R2",
+        fileSize: 10,
+        comment: null,
+        createdAt: "2026-09-01T00:00:00Z",
+        ecoId: "eco-7",
+        uploadedBy: { fullName: "Dana" },
+        eco: {
+          id: "eco-7",
+          ecoNumber: "ECO-0007",
+          title: "Thicker wall",
+          status: "IMPLEMENTED",
+          reason: "DEFECT_FIX",
+          description: "Wall cracked\nat 2 mm in the drop test.",
+        },
+      },
+    ];
+    await renderPanel();
+    await user.click(screen.getByRole("tab", { name: "Versions" }));
+
+    expect(await screen.findByTestId("version-reason")).toHaveTextContent(
+      "Defect / Failure Fix: Wall cracked at 2 mm in the drop test."
+    );
+  });
 });
 
 describe("FileDetailPanel — linking a part", () => {

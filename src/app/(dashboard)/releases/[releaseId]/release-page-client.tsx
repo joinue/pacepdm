@@ -5,12 +5,12 @@ import { useState } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { Card, CardContent } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { Download, Link as LinkIcon, Package, FileText, Layers, ExternalLink } from "lucide-react";
 import { ShareDialog } from "@/components/share/share-dialog";
 import type { ReleaseRow } from "@/lib/releases";
+import { ReleaseReason } from "@/components/releases/release-reason";
 
 export function ReleasePageClient({ release }: { release: ReleaseRow }) {
   const [shareOpen, setShareOpen] = useState(false);
@@ -60,11 +60,7 @@ export function ReleasePageClient({ release }: { release: ReleaseRow }) {
           </div>
         </div>
 
-        {release.note && (
-          <Card>
-            <CardContent className="text-sm">{release.note}</CardContent>
-          </Card>
-        )}
+        <ReleaseReason change={manifest.change} note={release.note} />
 
         {/* ── Parts ──────────────────────────────────────────────── */}
         <section className="space-y-2">

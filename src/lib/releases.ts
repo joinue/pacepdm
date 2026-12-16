@@ -19,6 +19,7 @@ import { v4 as uuid } from "uuid";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { captureBomSnapshot } from "@/lib/bom-snapshot";
 import { selectAll, selectAllIn } from "@/lib/paged-query";
+import { releaseChangeFromEco, releaseNote, type ReleaseChange } from "@/lib/release-change";
 
 // ─── Manifest shapes ──────────────────────────────────────────────────────
 
@@ -64,6 +65,12 @@ export interface ReleaseManifest {
   parts: ReleasePart[];
   files: ReleaseFile[];
   boms: ReleaseBomSnapshot[];
+  /**
+   * Why: the ECO's title, reason category and description, captured with the
+   * release (lib/release-change.ts). Absent on a release captured before
+   * 2026-12-16; the read helpers below fill it from the ECO for those.
+   */
+  change?: ReleaseChange;
 }
 
 export interface ReleaseRow {
@@ -104,7 +111,7 @@ export async function createReleaseFromEco(args: CreateReleaseArgs): Promise<Rel
   //           defensive tenant check.
   const { data: eco } = await db
     .from("ecos")
-    .select("id, tenantId, ecoNumber, title, deletedAt")
+    .select("id, tenantId, ecoNumber, title, reason, description, deletedAt")
     .eq("id", ecoId)
     .single();
   if (!eco || eco.tenantId !== tenantId || eco.deletedAt) {
@@ -303,7 +310,10 @@ export async function createReleaseFromEco(args: CreateReleaseArgs): Promise<Rel
   // ── Step 6: write the release row. Unique index on ecoId enforces
   //           at-most-one-release-per-ECO; a retry returns null gracefully.
   const id = uuid();
-  const manifest: ReleaseManifest = { parts, files, boms };
+  // Why the change was made leaves the ECO with the release: in the manifest
+  // for the page, the shared page and the ZIP, and as the release's note.
+  const change = releaseChangeFromEco(eco);
+  const manifest: ReleaseManifest = { parts, files, boms, change };
   const name = `${eco.ecoNumber as string} release`;
 
   const { data: inserted, error: insertErr } = await db
@@ -316,7 +326,7 @@ export async function createReleaseFromEco(args: CreateReleaseArgs): Promise<Rel
       name,
       releasedAt: new Date().toISOString(),
       releasedById: userId,
-      note: null,
+      note: releaseNote(change),
       manifest,
     })
     .select()
@@ -349,7 +359,34 @@ export async function getReleaseById(
     .eq("id", releaseId)
     .eq("tenantId", tenantId)
     .maybeSingle();
-  return (data as ReleaseRow | null) ?? null;
+  return withChange(db, (data as ReleaseRow | null) ?? null);
+}
+
+/**
+ * A release captured before the reason travelled with it has no `change` in
+ * its manifest and an empty note. Both are filled here from its ECO, so an
+ * older release reads like a new one on the page, the shared page and in the
+ * ZIP. A release that carries its own is returned untouched: what was
+ * captured is the record, and the ECO is not consulted again.
+ */
+async function withChange(
+  db: SupabaseClient,
+  release: ReleaseRow | null
+): Promise<ReleaseRow | null> {
+  if (!release || release.manifest?.change) return release;
+  const { data: eco } = await db
+    .from("ecos")
+    .select("title, reason, description")
+    .eq("id", release.ecoId)
+    .eq("tenantId", release.tenantId)
+    .maybeSingle();
+  if (!eco) return release;
+  const change = releaseChangeFromEco(eco);
+  return {
+    ...release,
+    note: release.note ?? releaseNote(change),
+    manifest: { ...release.manifest, change },
+  };
 }
 
 export async function getReleaseForEco(
@@ -363,7 +400,7 @@ export async function getReleaseForEco(
     .eq("ecoId", ecoId)
     .eq("tenantId", tenantId)
     .maybeSingle();
-  return (data as ReleaseRow | null) ?? null;
+  return withChange(db, (data as ReleaseRow | null) ?? null);
 }
 
 // ─── Zip streaming ────────────────────────────────────────────────────────
@@ -442,6 +479,17 @@ export function buildReleaseZipStream(
             releaseName: release.name,
             ecoNumber: release.ecoNumber,
             releasedAt: release.releasedAt,
+            // Why the change was made, so the package explains itself to
+            // someone who cannot open the ECO.
+            ...(manifest.change
+              ? {
+                  change: {
+                    title: manifest.change.title,
+                    reason: manifest.change.reasonLabel,
+                    description: manifest.change.description,
+                  },
+                }
+              : {}),
             parts: manifest.parts,
             files: manifest.files.map((f) => ({
               fileName: f.fileName,

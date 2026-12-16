@@ -4,6 +4,8 @@
  * Shared by the share viewer and the content views it renders.
  */
 
+import type { ReleaseChange } from "@/lib/release-change";
+
 // Mirrors /api/public/share/[token] GET response.
 export interface ResolvedMetadata {
   status: "ok" | "revoked" | "expired" | "not_found";
@@ -66,6 +68,8 @@ export interface ReleaseContent {
   releasedAt: string;
   note: string | null;
   manifest: {
+    /** Why the change was made, from the ECO (lib/release-change.ts). */
+    change?: ReleaseChange;
     parts: Array<{
       partId: string;
       partNumber: string;

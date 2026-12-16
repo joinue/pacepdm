@@ -9,6 +9,7 @@
 // The same ECO status renders here, in global search, and in search results;
 // three copies of the map is how they drift apart.
 import { STATUS_TONES } from "@/components/ui/status-badge";
+import { ECO_REASON_LABELS } from "@/lib/status-flows";
 
 export const statusVariants = STATUS_TONES.eco;
 export const priorityVariants = STATUS_TONES.priority;
@@ -55,15 +56,9 @@ export const VALID_TRANSITIONS: Record<
   CLOSED: [],
 };
 
-export const reasonLabels: Record<string, string> = {
-  DESIGN_IMPROVEMENT: "Design Improvement",
-  COST_REDUCTION: "Cost Reduction",
-  DEFECT_FIX: "Defect / Failure Fix",
-  REGULATORY: "Regulatory / Compliance",
-  MANUFACTURING: "Manufacturing Improvement",
-  CUSTOMER_REQUEST: "Customer Request",
-  OTHER: "Other",
-};
+// One definition, in lib/status-flows.ts: the release that carries an ECO's
+// reason out of the ECO names it with the same words.
+export const reasonLabels = ECO_REASON_LABELS;
 
 export const changeTypeLabelsEco: Record<string, string> = {
   DOCUMENT_ONLY: "Document Only",

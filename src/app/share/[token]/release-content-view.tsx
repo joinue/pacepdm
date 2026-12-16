@@ -10,6 +10,7 @@
 import { buttonVariants } from "@/components/ui/button";
 import { Download, Package, FileText, Layers } from "lucide-react";
 import type { ReleaseContent } from "./share-types";
+import { ReleaseReason } from "@/components/releases/release-reason";
 
 // ─── Release view ─────────────────────────────────────────────────────────
 
@@ -44,9 +45,7 @@ export function ReleaseContentView({ content, token }: { content: ReleaseContent
         )}
       </div>
 
-      {content.note && (
-        <div className="rounded-card bg-card shadow-soft p-4 text-sm">{content.note}</div>
-      )}
+      <ReleaseReason change={manifest.change} note={content.note} />
 
       {/* Parts */}
       <section className="space-y-2">

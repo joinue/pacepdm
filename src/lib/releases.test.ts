@@ -1,6 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { unzipSync, strFromU8, strToU8 } from "fflate";
-import { buildReleaseZipStream, type ReleaseRow } from "./releases";
+import {
+  buildReleaseZipStream,
+  createReleaseFromEco,
+  getReleaseById,
+  type ReleaseRow,
+} from "./releases";
+import { createFakeSupabase } from "./__mocks__/fake-supabase";
 import { createFakeVault, readAll, type FakeVault } from "./__mocks__/fake-vault";
 
 /**
@@ -90,5 +96,81 @@ describe("buildReleaseZipStream", () => {
     );
     expect(files["f1-manifest.json"]).toBe("user data");
     expect(JSON.parse(files["manifest.json"]).releaseId).toBe("rel-1");
+  });
+});
+
+/**
+ * Only the ECO's title used to leave the ECO, and a release's note was always
+ * empty: someone holding the package could not read why the change was made.
+ */
+describe("the reason for the change travels with the release", () => {
+  const eco = {
+    id: "eco-1",
+    tenantId: "tenant-1",
+    ecoNumber: "ECO-0042",
+    title: "Bracket hole 6.5 to 7.0 mm",
+    reason: "DEFECT_FIX",
+    description: "The bolt is M7 and would not pass.",
+    deletedAt: null,
+  };
+  const change = {
+    title: "Bracket hole 6.5 to 7.0 mm",
+    reason: "DEFECT_FIX",
+    reasonLabel: "Defect / Failure Fix",
+    description: "The bolt is M7 and would not pass.",
+  };
+
+  it("captures it when the release is made, and fills the note from it", async () => {
+    const fake = createFakeSupabase({ ecos: [eco], eco_items: [], releases: [] });
+
+    const made = await createReleaseFromEco({
+      db: fake.client as never,
+      tenantId: "tenant-1",
+      ecoId: "eco-1",
+      userId: "user-1",
+    });
+
+    expect(made?.manifest.change).toEqual(change);
+    expect(made?.note).toBe("Defect / Failure Fix: The bolt is M7 and would not pass.");
+    expect(fake.tables.releases).toHaveLength(1);
+  });
+
+  it("puts it in the ZIP's manifest, in words", async () => {
+    const withChange = { ...release([]), manifest: { parts: [], files: [], boms: [], change } };
+    const files = await unzip(buildReleaseZipStream(withChange, vault.client));
+
+    expect(JSON.parse(files["manifest.json"]).change).toEqual({
+      title: "Bracket hole 6.5 to 7.0 mm",
+      reason: "Defect / Failure Fix",
+      description: "The bolt is M7 and would not pass.",
+    });
+  });
+
+  it("fills it from the ECO for a release captured before it was recorded", async () => {
+    const fake = createFakeSupabase({ ecos: [eco], releases: [{ ...release([]) }] });
+
+    const read = await getReleaseById(fake.client as never, "tenant-1", "rel-1");
+
+    expect(read?.manifest.change).toEqual(change);
+    expect(read?.note).toBe("Defect / Failure Fix: The bolt is M7 and would not pass.");
+  });
+
+  it("leaves what a release captured alone, whatever the ECO says now", async () => {
+    const captured = { ...change, description: "As it read on the day." };
+    const fake = createFakeSupabase({
+      ecos: [{ ...eco, description: "Edited afterwards." }],
+      releases: [
+        {
+          ...release([]),
+          note: "kept",
+          manifest: { parts: [], files: [], boms: [], change: captured },
+        },
+      ],
+    });
+
+    const read = await getReleaseById(fake.client as never, "tenant-1", "rel-1");
+
+    expect(read?.manifest.change?.description).toBe("As it read on the day.");
+    expect(read?.note).toBe("kept");
   });
 });

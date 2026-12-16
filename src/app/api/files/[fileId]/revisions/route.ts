@@ -39,7 +39,7 @@ export const GET = withTenant({ params: ParamsSchema }, async ({ db, tenantUser,
         createdAt,
         ecoId,
         uploadedBy:tenant_users!file_versions_uploadedById_fkey(fullName),
-        eco:ecos!file_versions_ecoId_fkey(id, ecoNumber, title, status)
+        eco:ecos!file_versions_ecoId_fkey(id, ecoNumber, title, status, reason, description)
       `
       )
       .eq("fileId", params.fileId)

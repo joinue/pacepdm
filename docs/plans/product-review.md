@@ -1,6 +1,6 @@
 # Product review — what a first-time team hits, and what to fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R and C done, and H1 to H3; H4 is next
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H and C done; V1 (the revision model, an owner decision) is next
 
 <!-- plan-metrics
 released-version-readers: 13
@@ -478,18 +478,26 @@ and BOMs are named (`recordsForActivity` in `src/lib/audit-log.ts`).
 - Rows about settings, roles and people are left as they were. They have no
   record page, and their names are not everyone's to read.
 
-### H4. The reason for a change travels with the release — read in code
+### ~~H4. The reason for a change travels with the release — read in code~~ Done 2026-12-16
 
-Only the ECO's title leaves the ECO. The reason category and description stay
-inside it; the Release page, its ZIP manifest and the shared release page carry
-neither, and a Release's notes field is always empty (`src/lib/releases.ts`,
-near 307–319).
+A release now carries why it was made. When an ECO releases its changes, the
+ECO's title, reason category and description are captured into the release's
+manifest (`src/lib/release-change.ts`) and the release's note is filled from
+them ("Defect / Failure Fix: …"). The Release page and the page a shared
+release link opens both show "Why this change was made"; the ZIP's
+`manifest.json` has a `change` entry; and the file panel's Versions tab says
+the reason and the start of the description under "Released by ECO-…".
 
-- **Build:** the version row and the Release page show the ECO's reason category
-  and the start of its description. The manifest carries them. Fill the
-  Release's notes from the ECO.
-- **Done when:** someone holding only a release package can read why the change
-  was made.
+- **No migration.** The manifest is jsonb and `releases.note` already existed.
+- **Releases made before this are filled at read time** from their ECO
+  (`withChange` in `src/lib/releases.ts`), so they read like new ones. A
+  release that captured its own is never re-read from the ECO: what was
+  captured is the record. Checked on the review workspace's ECO-0011 release.
+- **The shared page shows the ECO's description to whoever holds the link.**
+  That is what the item asks for; an ECO description is now something a
+  supplier can read, so it should be written as one.
+- The reason labels moved to `ECO_REASON_LABELS` in `status-flows.ts`, one
+  definition for the ECO form and the release.
 
 ---
 

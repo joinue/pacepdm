@@ -123,6 +123,17 @@ export function ecoAwaitsApproval(status: string): boolean {
   return (ECO_STATUSES_AWAITING_APPROVAL as readonly string[]).includes(status);
 }
 
+/** Why an ECO was raised (`ecos.reason`). */
+export const ECO_REASON_LABELS: Record<string, string> = {
+  DESIGN_IMPROVEMENT: "Design Improvement",
+  COST_REDUCTION: "Cost Reduction",
+  DEFECT_FIX: "Defect / Failure Fix",
+  REGULATORY: "Regulatory / Compliance",
+  MANUFACTURING: "Manufacturing Improvement",
+  CUSTOMER_REQUEST: "Customer Request",
+  OTHER: "Other",
+};
+
 /** What an ECO does to one of its items (`eco_items.changeType`). */
 export const ECO_ITEM_CHANGE_LABELS: Record<string, string> = {
   ADD: "Add",
