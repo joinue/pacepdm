@@ -256,9 +256,12 @@ export function FolderAccessDialog({
             meta row); on sm+ it spreads across one line with the trash button
             pinned to the right. */}
           <div className="space-y-2 max-h-64 overflow-y-auto -mx-1 px-1">
+            {/* An empty list renders nothing: the banner above already covers
+                the "no direct rules" state, so a second message here would be
+                redundant. */}
             {loading ? (
               <p className="text-sm text-muted-foreground text-center py-4">Loading…</p>
-            ) : rows.length === 0 ? null : ( // need for a redundant message here. // Banner above already covers the "no direct rules" state — no
+            ) : rows.length === 0 ? null : (
               rows.map((row) => (
                 <div key={row.id} className="flex items-start gap-2 p-2.5 bg-fill rounded-lg">
                   <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">

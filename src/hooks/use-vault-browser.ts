@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useMemo } from "react";
 import { useVaultNavigation } from "@/hooks/vault/use-vault-navigation";
 import { useVaultContents } from "@/hooks/vault/use-vault-contents";
 import { useVaultSelection } from "@/hooks/vault/use-vault-selection";
@@ -57,7 +57,14 @@ export function useVaultBrowser({
 
   // Multi-select for bulk actions; selections that aren't visible are
   // pruned automatically (e.g., when the view changes or filters narrow).
-  const selection = useVaultSelection(filter.filteredFiles.map((f) => f.id));
+  // Memoised because the selection hook keys its own memos on this array:
+  // a fresh `.map()` every render gave `selectedFiles` a new identity every
+  // render, which invalidated every callback downstream that depends on it.
+  const filteredFileIds = useMemo(
+    () => filter.filteredFiles.map((f) => f.id),
+    [filter.filteredFiles]
+  );
+  const selection = useVaultSelection(filteredFileIds);
 
   // Realtime on `files`/`folders` replays this tab's own writes back to it.
   // Marking each local mutation lets the realtime handler skip the echo, so

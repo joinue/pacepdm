@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import {
+  canAdminFolder,
   canEditFolder,
   canViewFolder,
   getFolderAccessScope,
@@ -91,6 +92,38 @@ export async function loadFile(
   if (level === "edit" && !canEditFolder(scope, file.folderId)) throw forbidden();
 
   return file;
+}
+
+/**
+ * `loadFile`'s counterpart for folders: load by id through the scoped client
+ * and gate by the folder's own ACL in one call.
+ *
+ * Same denial semantics as everything else here — an unknown id, another
+ * tenant's folder, and a folder the caller may not view are all the same 404,
+ * so probing ids learns nothing. `notFoundMessage` exists because the create
+ * route gates on the *parent* and should say so.
+ *
+ * `admin` is the level for managing the folder's own ACL rows; files have no
+ * equivalent, which is why `loadFile` has only two.
+ */
+export async function loadFolder(
+  db: ScopedDb,
+  tenantUser: TenantUserForAccess,
+  folderId: string,
+  level: "view" | "edit" | "admin",
+  options: { select?: string; notFoundMessage?: string } = {}
+) {
+  const { select = "*", notFoundMessage = "Folder not found" } = options;
+  const { data: folder } = await db.from("folders").select(select).eq("id", folderId).maybeSingle();
+
+  if (!folder) throw notFound(notFoundMessage);
+
+  const scope = await getFolderAccessScope(tenantUser);
+  if (!canViewFolder(scope, folderId)) throw notFound(notFoundMessage);
+  if (level === "edit" && !canEditFolder(scope, folderId)) throw forbidden();
+  if (level === "admin" && !canAdminFolder(scope, folderId)) throw forbidden();
+
+  return folder;
 }
 
 /**

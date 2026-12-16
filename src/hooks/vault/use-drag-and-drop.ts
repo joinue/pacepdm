@@ -39,7 +39,13 @@ export function useDragAndDrop({ files, refresh, removeFile }: UseDragAndDropOpt
     setDropTargetId(folderId);
   }, []);
 
-  const handleDragLeave = useCallback(() => {
+  // `dragleave` also fires when the cursor moves from a drop target onto one
+  // of its own children (the icon, the name). Clearing on every one of those
+  // made the highlight flicker off and back on across each child boundary,
+  // with a render for each. Only clear when the cursor has actually left.
+  const handleDragLeave = useCallback((e: React.DragEvent) => {
+    const next = e.relatedTarget;
+    if (next instanceof Node && e.currentTarget.contains(next)) return;
     setDropTargetId(null);
   }, []);
 

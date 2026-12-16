@@ -1,126 +1,182 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
+import { withTenant, conflict } from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { v4 as uuid } from "uuid";
-import { z, parseBody, nonEmptyString } from "@/lib/validation";
+import { z, nonEmptyString } from "@/lib/validation";
 import {
   getFolderAccessScope,
-  canViewFolder,
-  canEditFolder,
   filterViewable,
   isRestrictedFolder,
+  isMissingFunctionError,
+  type FolderAccessScope,
 } from "@/lib/folder-access";
+import { loadFolder } from "@/lib/folder-access-guards";
+import type { ScopedDb } from "@/lib/tenant-db";
+
+const ListQuerySchema = z.object({
+  /** The folder to list. Omit for the top level. */
+  parentId: z.string().optional(),
+});
 
 const CreateFolderSchema = z.object({
   name: nonEmptyString,
   parentId: z.string().nullable().optional(),
 });
 
-export async function GET(request: NextRequest) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const { searchParams } = new URL(request.url);
-    const parentId = searchParams.get("parentId");
-
-    const db = getServiceClient();
-
-    let query = db.from("folders").select("*").eq("tenantId", tenantUser.tenantId).order("name");
-
-    if (parentId) {
-      query = query.eq("parentId", parentId);
-    } else {
-      query = query.is("parentId", null);
-    }
-
-    const { data: folders } = await query;
-
-    // Filter the raw list by the user's folder access scope. This is the
-    // single place directory listings get gated — file-level and search
-    // gating go through the same resolver elsewhere. Folders the user can't
-    // view are silently omitted (no "locked" placeholder) so existence isn't
-    // leaked via name.
-    const scope = await getFolderAccessScope(tenantUser);
-    const visibleFolders = filterViewable(scope, folders || [], (f) => f.id);
-
-    // Get counts for each folder
-    const foldersWithCounts = await Promise.all(
-      visibleFolders.map(async (folder) => {
-        const [{ count: childCount }, { count: fileCount }] = await Promise.all([
-          db.from("folders").select("*", { count: "exact", head: true }).eq("parentId", folder.id),
-          db
-            .from("files")
-            .select("*", { count: "exact", head: true })
-            .eq("folderId", folder.id)
-            .is("deletedAt", null),
-        ]);
-        return {
-          ...folder,
-          isRestricted: isRestrictedFolder(scope, folder.id) || folder.isRestricted === true,
-          _count: { children: childCount || 0, files: fileCount || 0 },
-        };
-      })
-    );
-
-    return NextResponse.json(foldersWithCounts);
-  } catch (err) {
-    console.error("Failed to fetch folders:", err);
-    const message = err instanceof Error ? err.message : "Failed to fetch folders";
-    return NextResponse.json({ error: message }, { status: 500 });
-  }
+/**
+ * What a listing says about each folder. `files` and `children` are what is
+ * directly inside; `totalFiles` and `totalChildren` are everything beneath.
+ * The UI leads with the total, because "0 files" beside "2 folders" was true
+ * of the first level and false of the folder.
+ */
+export interface FolderCounts {
+  files: number;
+  children: number;
+  totalFiles: number;
+  totalChildren: number;
 }
 
-export async function POST(request: NextRequest) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
+const NO_CONTENTS: FolderCounts = { files: 0, children: 0, totalFiles: 0, totalChildren: 0 };
 
-    if (!hasPermission(permissions, PERMISSIONS.FOLDER_CREATE)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+type SummaryRow = {
+  id: string;
+  directFiles: number;
+  totalFiles: number;
+  directFolders: number;
+  totalFolders: number;
+};
 
-    const parsed = await parseBody(request, CreateFolderSchema);
-    if (!parsed.ok) return parsed.response;
-    const { name, parentId } = parsed.data;
+/**
+ * Counts for every folder in a listing in one round-trip, via
+ * `folder_child_summaries` (migration 070). The walk is pruned to the folders
+ * the caller may view, so a hidden subfolder's files do not surface as a
+ * number on its visible parent.
+ *
+ * Until the migration is applied the function does not exist; the listing
+ * then falls back to the direct-contents counts it used to show, and says so
+ * in the server log, rather than taking the vault down.
+ */
+async function loadFolderCounts(
+  db: ScopedDb,
+  parentId: string | null,
+  scope: FolderAccessScope,
+  folderIds: string[]
+): Promise<Map<string, FolderCounts>> {
+  const visibleIds =
+    scope.bypass || !scope.restrictedAny
+      ? null
+      : [...scope.allowed].filter((id) => !scope.denied.has(id));
 
-    const db = getServiceClient();
+  const { data, error } = await db.rpc("folder_child_summaries", {
+    p_tenant_id: db.tenantId,
+    p_parent_id: parentId,
+    p_visible_ids: visibleIds,
+  });
+
+  if (error) {
+    if (!isMissingFunctionError(error)) throw new Error(error.message);
+    console.warn(
+      "[folders] folder_child_summaries RPC missing — counting direct contents only. Apply migration 070."
+    );
+    return loadDirectCounts(db, folderIds);
+  }
+
+  const counts = new Map<string, FolderCounts>();
+  for (const row of (data ?? []) as SummaryRow[]) {
+    counts.set(row.id, {
+      files: row.directFiles,
+      children: row.directFolders,
+      totalFiles: row.totalFiles,
+      totalChildren: row.totalFolders,
+    });
+  }
+  return counts;
+}
+
+/** Pre-migration fallback: direct contents only, two head-count queries per folder. */
+async function loadDirectCounts(
+  db: ScopedDb,
+  folderIds: string[]
+): Promise<Map<string, FolderCounts>> {
+  const counts = new Map<string, FolderCounts>();
+  await Promise.all(
+    folderIds.map(async (id) => {
+      const [{ count: children }, { count: files }] = await Promise.all([
+        db.from("folders").select("*", { count: "exact", head: true }).eq("parentId", id),
+        db
+          .from("files")
+          .select("*", { count: "exact", head: true })
+          .eq("folderId", id)
+          .is("deletedAt", null),
+      ]);
+      counts.set(id, {
+        files: files ?? 0,
+        children: children ?? 0,
+        totalFiles: files ?? 0,
+        totalChildren: children ?? 0,
+      });
+    })
+  );
+  return counts;
+}
+
+export const GET = withTenant({ query: ListQuerySchema }, async ({ db, tenantUser, query }) => {
+  const parentId = query.parentId || null;
+
+  const listing = db.from("folders").select("*").order("name");
+  const { data: folders, error } = await (parentId
+    ? listing.eq("parentId", parentId)
+    : listing.is("parentId", null));
+  if (error) throw new Error(error.message);
+
+  // Filter the raw list by the user's folder access scope. This is the
+  // single place directory listings get gated — file-level and search
+  // gating go through the same resolver elsewhere. Folders the user can't
+  // view are silently omitted (no "locked" placeholder) so existence isn't
+  // leaked via name.
+  const scope = await getFolderAccessScope(tenantUser);
+  const visible = filterViewable(scope, folders ?? [], (f: { id: string }) => f.id);
+  if (visible.length === 0) return [];
+
+  const counts = await loadFolderCounts(
+    db,
+    parentId,
+    scope,
+    visible.map((f: { id: string }) => f.id)
+  );
+
+  return visible.map((folder: { id: string; isRestricted?: boolean }) => ({
+    ...folder,
+    isRestricted: isRestrictedFolder(scope, folder.id) || folder.isRestricted === true,
+    _count: counts.get(folder.id) ?? NO_CONTENTS,
+  }));
+});
+
+export const POST = withTenant(
+  { permission: PERMISSIONS.FOLDER_CREATE, body: CreateFolderSchema },
+  async ({ db, tenantUser, body }) => {
+    const { name } = body;
+    const parentId = body.parentId || null;
     const now = new Date().toISOString();
 
     let parentPath = "/";
     if (parentId) {
-      const { data: parent } = await db
-        .from("folders")
-        .select("path, tenantId")
-        .eq("id", parentId)
-        .single();
-      if (!parent || parent.tenantId !== tenantUser.tenantId) {
-        return NextResponse.json({ error: "Parent folder not found" }, { status: 404 });
-      }
-      // Creating a subfolder counts as "edit" on the parent. If the user
-      // can't see the parent at all (404 semantics), return 404 rather
-      // than 403 to avoid leaking its existence.
-      const scope = await getFolderAccessScope(tenantUser);
-      if (!canViewFolder(scope, parentId)) {
-        return NextResponse.json({ error: "Parent folder not found" }, { status: 404 });
-      }
-      if (!canEditFolder(scope, parentId)) {
-        return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-      }
+      // Creating a subfolder counts as "edit" on the parent. A parent the
+      // caller cannot see is a 404, not a 403, so its existence isn't leaked.
+      const parent = await loadFolder(db, tenantUser, parentId, "edit", {
+        select: "path",
+        notFoundMessage: "Parent folder not found",
+      });
       parentPath = parent.path === "/" ? "/" : parent.path + "/";
     }
-
-    const path = parentPath + name;
 
     const { data: folder, error } = await db
       .from("folders")
       .insert({
         id: uuid(),
-        tenantId: tenantUser.tenantId,
         name,
-        parentId: parentId || null,
-        path,
+        parentId,
+        path: parentPath + name,
         createdAt: now,
         updatedAt: now,
       })
@@ -128,13 +184,8 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (error) {
-      if (error.code === "23505") {
-        return NextResponse.json(
-          { error: "A folder with this name already exists here" },
-          { status: 409 }
-        );
-      }
-      throw error;
+      if (error.code === "23505") throw conflict("A folder with this name already exists here");
+      throw new Error(error.message);
     }
 
     await logAudit({
@@ -146,10 +197,6 @@ export async function POST(request: NextRequest) {
       details: { name: folder.name, path: folder.path },
     });
 
-    return NextResponse.json(folder);
-  } catch (err) {
-    console.error("Failed to create folder:", err);
-    const message = err instanceof Error ? err.message : "Failed to create folder";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return folder;
   }
-}
+);

@@ -45,7 +45,7 @@ import {
 import type { VaultBrowserState } from "@/hooks/use-vault-browser";
 import { useHoverIntent } from "@/hooks/use-hover-intent";
 import type { FileItem } from "./vault-types";
-import { formatFileSize } from "./vault-types";
+import { folderSummary, formatFileSize } from "./vault-types";
 import { FolderAccessDialog } from "./folder-access-dialog";
 import { StatusBadge } from "@/components/ui/status-badge";
 
@@ -464,8 +464,7 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
                     <div className="min-w-0">
                       <p className="text-sm font-medium truncate">{folder.name}</p>
                       <p className="text-xs text-muted-foreground">
-                        {folder._count.files} files
-                        {folder._count.children > 0 ? `, ${folder._count.children} folders` : ""}
+                        {folderSummary(folder._count)}
                       </p>
                     </div>
                   </div>
@@ -629,10 +628,7 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
                         <div className="flex items-center gap-2">
                           {folder.name}
                           <span className="text-xs text-muted-foreground font-normal">
-                            {folder._count.files} files
-                            {folder._count.children > 0
-                              ? `, ${folder._count.children} folders`
-                              : ""}
+                            {folderSummary(folder._count)}
                           </span>
                         </div>
                       </TableCell>

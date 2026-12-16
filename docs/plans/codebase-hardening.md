@@ -4,8 +4,8 @@
 
 <!-- plan-metrics
 routes-total: 147
-routes-wrapped: 92
-unwrapped-route: 267
+routes-wrapped: 95
+unwrapped-route: 247
 raw-fetch: 30
 generic-error-toast: 4
 swallowed-error: 6
@@ -144,11 +144,19 @@ them.** There is no second copy of the BOM of record anywhere. An untested
 restore is not a backup. Nothing in this repo can do it; it is a Supabase
 console task.
 
+**6. Paste migration 070** (`folder_child_summaries` and `folder_ancestors`),
+then `npm run probe:schema` to confirm both RPCs are exposed. Until it is
+applied the folder listing logs a warning and falls back to the old
+direct-contents counts, and deep-link breadcrumbs walk one query per level —
+the vault keeps working, it just keeps saying "0 files" about folders organised
+into subfolders. If `PGRST202` persists after pasting, see item 1: it is the
+schema cache.
+
 ---
 
 ## The work queue
 
-### 1. Finish the route wrapper — 56 routes
+### 1. Finish the route wrapper — 52 routes
 
 > 70 → 66 → 68 of 110. The count went _up_ because the supplier-access work
 > added three new routes (`GET /api/releases`, `/api/parts/[partId]/zip`,
@@ -165,7 +173,17 @@ Makes tenant isolation correct by construction rather than by review. Note the r
 node scripts/lint-conventions.mjs --list unwrapped-route
 ```
 
-Remaining by domain: `files` 16, `parts` 7, `boms` 6, `lifecycle` 5, `workflows` 4, `folders` 4, `admin` 4, `public` 3, `approval-groups` 3, `ecos` 2, then singles. Run the `--list` command above rather than trusting this line; it drifts.
+Remaining by domain: `files` 16, `parts` 7, `boms` 6, `lifecycle` 5, `workflows` 4, `admin` 4, `public` 3, `approval-groups` 3, `ecos` 2, then singles. Run the `--list` command above rather than trusting this line; it drifts.
+
+**`folders` is done (2026-12-15)** — all five files, converted while fixing the
+listing's contents counts (a folder organised into subfolders read "0 files").
+The domain gained `loadFolder` (below), two SQL helpers in migration 070 that
+replace a two-queries-per-folder count and a one-query-per-level ancestor
+walk, and route tests for every handler. Until 070 is pasted, both routes fall
+back to the old queries and log a warning naming it. One thing learned on the
+way: the tree helpers had to walk `parentId`, because `folders.path` is stale
+for every descendant of a renamed folder — see
+[Product gaps](#product-gaps-found-along-the-way).
 
 **Finish `ecos` next.** `ecos/[ecoId]/implement`, the only caller of
 `implement_eco`, and `ecos/[ecoId]/items` moved to `withTenant` with AUD-003
@@ -186,7 +204,7 @@ export const GET = withTenant({ params: ParamsSchema }, async ({ db, params }) =
 });
 ```
 
-For file routes use **`loadFile(db, tenantUser, fileId, "view" | "edit")`** — it applies the tenant filter, the soft-delete exclusion, and the folder ACL check in one call. That is the preamble 19 file routes each used to write by hand.
+For file routes use **`loadFile(db, tenantUser, fileId, "view" | "edit")`** — it applies the tenant filter, the soft-delete exclusion, and the folder ACL check in one call. That is the preamble 19 file routes each used to write by hand. **`loadFolder`** is the same thing for folders, with a third level, `"admin"`, for managing a folder's own ACL rows.
 
 Things that will trip you up:
 
@@ -316,6 +334,16 @@ Not refactors — real missing behaviour, worth their own tickets.
 **~~Settled 2026-08-06: prompt, do not enforce.~~ Built 2026-08-06.** Selecting a SolidWorks file in the upload dialog now shows a non-blocking notice that it will not preview in 3D and that a STEP export alongside it fixes that. Enforcing — refusing check-in without a STEP — was rejected because the friction lands mid-task, and the first person in a hurry attaches a stale STEP, which is worse than none since it looks current. See [`../decisions/retention-and-formats.md`](../decisions/retention-and-formats.md).
 
 The decision is on the selected file's extension only, not on whether a sibling export already exists: the dialog takes one file at a time and holds no folder listing. So uploading the STEP second shows the notice on the first file. That is the right way round to be wrong — a redundant nudge is ignorable, a missing one leaves a file nobody can open.
+
+**Folder rename leaves descendant paths stale.** `PUT /api/folders/[folderId]`
+rewrites the renamed folder's own `path` and nothing below it, so every folder
+under a renamed parent carries the old name in its `path` — and that column is
+what search, global search, the trash, and the flat-view "in Projects/Gearbox"
+label display. Nothing that _walks_ the tree relies on it any more (the counts
+and breadcrumb helpers in migration 070 use `parentId`, which is also why they
+could not use it). Two ways out: rewrite descendants in the rename route plus a
+one-off backfill, or stop storing `path` and derive it at read time. Decide
+before the tree is deep enough for either to hurt.
 
 ---
 

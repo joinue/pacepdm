@@ -39,7 +39,13 @@ function file(id: string, overrides: Partial<FileItem> = {}): FileItem {
 }
 
 function folder(id: string, name = id): FolderItem {
-  return { id, name, parentId: "root", path: `/${name}`, _count: { children: 0, files: 0 } };
+  return {
+    id,
+    name,
+    parentId: "root",
+    path: `/${name}`,
+    _count: { children: 0, files: 0, totalFiles: 0, totalChildren: 0 },
+  };
 }
 
 /** Mounts the hook in folder mode with a known folder + file listing. */

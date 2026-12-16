@@ -4,7 +4,19 @@ export interface FolderItem {
   parentId: string | null;
   path: string;
   isRestricted?: boolean;
-  _count: { children: number; files: number };
+  _count: FolderCounts;
+}
+
+/**
+ * What the listing knows about a folder's contents. `files` and `children`
+ * are directly inside it; `totalFiles` and `totalChildren` are everything
+ * beneath it, however deep.
+ */
+export interface FolderCounts {
+  files: number;
+  children: number;
+  totalFiles: number;
+  totalChildren: number;
 }
 
 export interface FileItem {
@@ -59,6 +71,27 @@ export function formatFileSize(bytes: number): string {
   if (bytes < 1024) return bytes + " B";
   if (bytes < 1048576) return (bytes / 1024).toFixed(1) + " KB";
   return (bytes / 1048576).toFixed(1) + " MB";
+}
+
+function plural(n: number, noun: string): string {
+  return `${n} ${noun}${n === 1 ? "" : "s"}`;
+}
+
+/**
+ * The one-line summary under a folder's name: "12 files, 2 folders".
+ *
+ * Files are counted all the way down, because that is what the reader means
+ * by "how much is in here". Folders are the ones directly inside, because
+ * that is what opening it will show. A folder whose files all sit one level
+ * down used to read "0 files, 2 folders", which was true of the first level
+ * and false of the folder — so zero is never spelled out beside something
+ * non-zero, and nothing at all is "Empty".
+ */
+export function folderSummary(count: FolderCounts): string {
+  const parts: string[] = [];
+  if (count.totalFiles > 0) parts.push(plural(count.totalFiles, "file"));
+  if (count.children > 0) parts.push(plural(count.children, "folder"));
+  return parts.length > 0 ? parts.join(", ") : "Empty";
 }
 
 /**

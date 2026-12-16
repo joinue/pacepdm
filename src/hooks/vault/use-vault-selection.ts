@@ -31,11 +31,15 @@ export function useVaultSelection(filteredFileIds: string[]) {
     });
   }, []);
 
+  // Compared against the *pruned* selection, not the raw one. The raw set can
+  // still hold ids from a folder the user has since left, so after selecting
+  // three files there and opening a folder with three different files, the
+  // raw size matched the visible count and "select all" cleared instead.
   const toggleSelectAll = useCallback(() => {
-    setSelectedFiles((prev) =>
-      prev.size === filteredFileIds.length ? new Set() : new Set(filteredFileIds)
+    setSelectedFiles(
+      effectiveSelected.size === filteredFileIds.length ? new Set() : new Set(filteredFileIds)
     );
-  }, [filteredFileIds]);
+  }, [effectiveSelected, filteredFileIds]);
 
   return {
     selectedFiles: effectiveSelected,

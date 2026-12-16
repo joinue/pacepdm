@@ -27,6 +27,17 @@ vi.mock("./folder-access-dialog", () => ({
 
 const ME = "user-me";
 
+/**
+ * A folder's contents summary. The totals default to the direct counts, which
+ * is what a folder with no subfolders reports; tests about nesting set them
+ * apart explicitly.
+ */
+function contents(direct: { files?: number; children?: number } = {}) {
+  const files = direct.files ?? 0;
+  const children = direct.children ?? 0;
+  return { files, children, totalFiles: files, totalChildren: children };
+}
+
 function makeFile(overrides: Partial<FileItem> = {}): FileItem {
   return {
     id: "file-1",
@@ -206,7 +217,7 @@ describe("VaultFileList — selection", () => {
   it("hides the header box when there are no files", () => {
     renderList({
       filteredFiles: [],
-      folders: [{ id: "d1", name: "Drawings", _count: { files: 0, children: 0 } }],
+      folders: [{ id: "d1", name: "Drawings", _count: contents() }],
     });
     expect(table().queryAllByRole("checkbox")).toHaveLength(0);
   });
@@ -418,7 +429,7 @@ describe("VaultFileList — navigation", () => {
 
   it("opens a folder when its row is clicked", async () => {
     const user = userEvent.setup();
-    const folder = { id: "d9", name: "Drawings", _count: { files: 4, children: 1 } };
+    const folder = { id: "d9", name: "Drawings", _count: contents({ files: 4, children: 1 }) };
     const vault = renderList({ folders: [folder] });
     await user.click(table().getByText("Drawings"));
     expect(vault.navigateToFolder).toHaveBeenCalledWith(folder);
@@ -458,13 +469,37 @@ describe("VaultFileList — navigation", () => {
   });
 
   it("summarises a folder's contents", () => {
-    renderList({ folders: [{ id: "d9", name: "Drawings", _count: { files: 4, children: 2 } }] });
+    renderList({
+      folders: [{ id: "d9", name: "Drawings", _count: contents({ files: 4, children: 2 }) }],
+    });
     expect(table().getByText("4 files, 2 folders")).toBeInTheDocument();
   });
 
   it("omits the subfolder count when there are none", () => {
-    renderList({ folders: [{ id: "d9", name: "Drawings", _count: { files: 4, children: 0 } }] });
+    renderList({ folders: [{ id: "d9", name: "Drawings", _count: contents({ files: 4 }) }] });
     expect(table().getByText("4 files")).toBeInTheDocument();
+  });
+
+  /**
+   * The count that used to be shown was the first level only, so a folder
+   * organised into subfolders read "0 files" however much it held.
+   */
+  it("counts the files beneath a folder, not just the ones directly inside", () => {
+    renderList({
+      folders: [
+        {
+          id: "d9",
+          name: "Drawings",
+          _count: { files: 0, children: 2, totalFiles: 12, totalChildren: 3 },
+        },
+      ],
+    });
+    expect(table().getByText("12 files, 2 folders")).toBeInTheDocument();
+  });
+
+  it("says a folder with nothing beneath it is empty", () => {
+    renderList({ folders: [{ id: "d9", name: "Drawings", _count: contents() }] });
+    expect(table().getByText("Empty")).toBeInTheDocument();
   });
 
   /**

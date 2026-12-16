@@ -206,7 +206,13 @@ export function closedScope(bypass: boolean): FolderAccessScope {
   };
 }
 
-function isMissingFunctionError(err: unknown): boolean {
+/**
+ * True for the PostgREST/Postgres errors that mean "this function is not
+ * installed". Exported so routes that call other hand-applied SQL functions
+ * can degrade the same way the scope resolver does, rather than each
+ * inventing its own check.
+ */
+export function isMissingFunctionError(err: unknown): boolean {
   if (!err || typeof err !== "object") return false;
   const e = err as { code?: string; message?: string };
   if (e.code === "PGRST202" || e.code === "42883") return true;

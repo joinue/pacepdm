@@ -1,93 +1,79 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
+import { withTenant, badRequest, conflict } from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
-import { z, parseBody, nonEmptyString } from "@/lib/validation";
-import { requireFolderAccess } from "@/lib/folder-access-guards";
+import { z, nonEmptyString, uuid } from "@/lib/validation";
+import { loadFolder } from "@/lib/folder-access-guards";
+import { isMissingFunctionError } from "@/lib/folder-access";
 import { getFolderAncestors } from "@/lib/folder-ancestors";
+import { VAULT_ROOT_NAME } from "@/components/vault/vault-location";
 
+const ParamsSchema = z.object({ folderId: uuid });
 const RenameFolderSchema = z.object({ name: nonEmptyString });
 
-// Get folder with ancestor chain (for deep-linking breadcrumbs)
-export async function GET(
-  _request: NextRequest,
-  { params }: { params: Promise<{ folderId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const { folderId } = await params;
-    const db = getServiceClient();
+type AncestorRow = { id: string; name: string; parentId: string | null; depth: number };
 
-    // Tenant-filtered at every step of the walk; a folder outside the tenant
-    // is simply not found. The vault page uses the same walk to render a deep
-    // link's trail with the page.
-    const trail = await getFolderAncestors(db, tenantUser.tenantId, folderId);
-    if (!trail) {
-      return NextResponse.json({ error: "Folder not found" }, { status: 404 });
-    }
+/**
+ * GET — the folder with its ancestor chain, for breadcrumb hydration on a
+ * deep link. `folder_ancestors` (migration 070) walks up the tree in one
+ * query. Until that migration is applied the function does not exist, and
+ * this falls back to `getFolderAncestors`, the per-level walk the vault page
+ * itself uses, rather than failing every deep link.
+ */
+export const GET = withTenant({ params: ParamsSchema }, async ({ db, tenantUser, params }) => {
+  const folder = await loadFolder(db, tenantUser, params.folderId, "view", {
+    select: "id, name, parentId, path",
+  });
 
-    const access = await requireFolderAccess(tenantUser, folderId, "view");
-    if (!access.ok) return access.response;
-
-    return NextResponse.json({ ...trail.folder, ancestors: trail.ancestors });
-  } catch (err) {
-    console.error("Failed to fetch folder:", err);
-    const message = err instanceof Error ? err.message : "Failed to fetch folder";
-    return NextResponse.json({ error: message }, { status: 500 });
+  const { data: chain, error } = await db.rpc("folder_ancestors", {
+    p_tenant_id: db.tenantId,
+    p_folder_id: params.folderId,
+  });
+  if (error) {
+    if (!isMissingFunctionError(error)) throw new Error(error.message);
+    console.warn(
+      "[folders] folder_ancestors RPC missing — walking per level. Apply migration 070."
+    );
+    const trail = await getFolderAncestors(
+      db.unscoped("getFolderAncestors filters every step by the tenantId passed in"),
+      db.tenantId,
+      params.folderId
+    );
+    return { ...folder, ancestors: trail?.ancestors ?? [] };
   }
-}
 
-// Rename folder
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: Promise<{ folderId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    const { folderId } = await params;
+  // Root first, the folder itself last. The root shows as "Vault": it is the
+  // vault, not a folder inside it.
+  const ancestors = ((chain ?? []) as AncestorRow[]).map((row) => ({
+    id: row.id,
+    name: row.parentId ? row.name : VAULT_ROOT_NAME,
+  }));
 
-    if (!hasPermission(permissions, PERMISSIONS.FOLDER_EDIT)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+  return { ...folder, ancestors };
+});
 
-    const parsed = await parseBody(request, RenameFolderSchema);
-    if (!parsed.ok) return parsed.response;
-    const { name } = parsed.data;
+export const PUT = withTenant(
+  { permission: PERMISSIONS.FOLDER_EDIT, params: ParamsSchema, body: RenameFolderSchema },
+  async ({ db, tenantUser, params, body }) => {
+    const folder = await loadFolder(db, tenantUser, params.folderId, "edit");
+    if (!folder.parentId) throw badRequest("Cannot rename root folder");
 
-    const db = getServiceClient();
-
-    const { data: folder } = await db.from("folders").select("*").eq("id", folderId).single();
-    if (!folder || folder.tenantId !== tenantUser.tenantId) {
-      return NextResponse.json({ error: "Folder not found" }, { status: 404 });
-    }
-
-    const access = await requireFolderAccess(tenantUser, folderId, "edit");
-    if (!access.ok) return access.response;
-
-    if (!folder.parentId) {
-      return NextResponse.json({ error: "Cannot rename root folder" }, { status: 400 });
-    }
-
-    // Build new path
+    // Rewrites this folder's own path only. Descendants keep the old name in
+    // theirs — a known gap tracked in the hardening plan; nothing that walks
+    // the tree relies on `path` any more, but search and the trash still
+    // display it.
     const parentPath = folder.path.substring(0, folder.path.lastIndexOf(folder.name));
-    const newPath = parentPath + name;
-
     const { error } = await db
       .from("folders")
-      .update({ name, path: newPath, updatedAt: new Date().toISOString() })
-      .eq("id", folderId);
+      .update({
+        name: body.name,
+        path: parentPath + body.name,
+        updatedAt: new Date().toISOString(),
+      })
+      .eq("id", params.folderId);
 
     if (error) {
-      if (error.code === "23505") {
-        return NextResponse.json(
-          { error: "A folder with this name already exists" },
-          { status: 409 }
-        );
-      }
-      throw error;
+      if (error.code === "23505") throw conflict("A folder with this name already exists");
+      throw new Error(error.message);
     }
 
     await logAudit({
@@ -95,46 +81,19 @@ export async function PUT(
       userId: tenantUser.id,
       action: "folder.rename",
       entityType: "folder",
-      entityId: folderId,
-      details: { oldName: folder.name, newName: name },
+      entityId: params.folderId,
+      details: { oldName: folder.name, newName: body.name },
     });
 
-    return NextResponse.json({ success: true });
-  } catch (err) {
-    console.error("Failed to rename folder:", err);
-    const message = err instanceof Error ? err.message : "Failed to rename folder";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return { success: true };
   }
-}
+);
 
-// Delete folder
-export async function DELETE(
-  _request: NextRequest,
-  { params }: { params: Promise<{ folderId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    const { folderId } = await params;
-
-    if (!hasPermission(permissions, PERMISSIONS.FOLDER_DELETE)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-
-    const db = getServiceClient();
-
-    const { data: folder } = await db.from("folders").select("*").eq("id", folderId).single();
-    if (!folder || folder.tenantId !== tenantUser.tenantId) {
-      return NextResponse.json({ error: "Folder not found" }, { status: 404 });
-    }
-
-    const access = await requireFolderAccess(tenantUser, folderId, "edit");
-    if (!access.ok) return access.response;
-
-    if (!folder.parentId) {
-      return NextResponse.json({ error: "Cannot delete root folder" }, { status: 400 });
-    }
+export const DELETE = withTenant(
+  { permission: PERMISSIONS.FOLDER_DELETE, params: ParamsSchema },
+  async ({ db, tenantUser, params }) => {
+    const folder = await loadFolder(db, tenantUser, params.folderId, "edit");
+    if (!folder.parentId) throw badRequest("Cannot delete root folder");
 
     // Check for contents.
     //
@@ -142,37 +101,33 @@ export async function DELETE(
     // `files_folderId_fkey` is ON DELETE RESTRICT, so a trashed file still
     // pins its folder — the folder looked empty to this check, Postgres
     // refused the delete, and (see below) the route reported success anyway.
-    const { count: liveFileCount } = await db
-      .from("files")
-      .select("*", { count: "exact", head: true })
-      .eq("folderId", folderId)
-      .is("deletedAt", null);
-    const { count: allFileCount } = await db
-      .from("files")
-      .select("*", { count: "exact", head: true })
-      .eq("folderId", folderId);
-    const { count: childCount } = await db
-      .from("folders")
-      .select("*", { count: "exact", head: true })
-      .eq("parentId", folderId);
+    const [{ count: liveFileCount }, { count: allFileCount }, { count: childCount }] =
+      await Promise.all([
+        db
+          .from("files")
+          .select("*", { count: "exact", head: true })
+          .eq("folderId", params.folderId)
+          .is("deletedAt", null),
+        db
+          .from("files")
+          .select("*", { count: "exact", head: true })
+          .eq("folderId", params.folderId),
+        db
+          .from("folders")
+          .select("*", { count: "exact", head: true })
+          .eq("parentId", params.folderId),
+      ]);
 
-    if ((liveFileCount && liveFileCount > 0) || (childCount && childCount > 0)) {
-      return NextResponse.json(
-        { error: "Folder is not empty. Move or delete contents first." },
-        { status: 409 }
-      );
+    if ((liveFileCount ?? 0) > 0 || (childCount ?? 0) > 0) {
+      throw conflict("Folder is not empty. Move or delete contents first.");
     }
 
     const trashedCount = (allFileCount ?? 0) - (liveFileCount ?? 0);
     if (trashedCount > 0) {
-      return NextResponse.json(
-        {
-          error:
-            `This folder still holds ${trashedCount} deleted file${trashedCount === 1 ? "" : "s"} ` +
-            `in the trash. Restore or permanently remove ${trashedCount === 1 ? "it" : "them"} ` +
-            `before deleting the folder.`,
-        },
-        { status: 409 }
+      throw conflict(
+        `This folder still holds ${trashedCount} deleted file${trashedCount === 1 ? "" : "s"} ` +
+          `in the trash. Restore or permanently remove ${trashedCount === 1 ? "it" : "them"} ` +
+          `before deleting the folder.`
       );
     }
 
@@ -180,27 +135,18 @@ export async function DELETE(
     // returned success to the caller AND wrote an audit row recording a
     // deletion that never happened — the audit log is what the compliance
     // story rests on, so a false entry in it is worse than the failure.
-    const { error: deleteError } = await db.from("folders").delete().eq("id", folderId);
-    if (deleteError) {
-      return NextResponse.json(
-        { error: `Could not delete folder: ${deleteError.message}` },
-        { status: 409 }
-      );
-    }
+    const { error } = await db.from("folders").delete().eq("id", params.folderId);
+    if (error) throw conflict(`Could not delete folder: ${error.message}`);
 
     await logAudit({
       tenantId: tenantUser.tenantId,
       userId: tenantUser.id,
       action: "folder.delete",
       entityType: "folder",
-      entityId: folderId,
+      entityId: params.folderId,
       details: { name: folder.name, path: folder.path },
     });
 
-    return NextResponse.json({ success: true });
-  } catch (err) {
-    console.error("Failed to delete folder:", err);
-    const message = err instanceof Error ? err.message : "Failed to delete folder";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return { success: true };
   }
-}
+);

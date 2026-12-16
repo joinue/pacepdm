@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { formatFileSize, needsNeutralExport, isNeutralCadFile } from "./vault-types";
+import { folderSummary, formatFileSize, needsNeutralExport, isNeutralCadFile } from "./vault-types";
 
 /**
  * `needsNeutralExport` decides whether the upload dialog nudges someone to
@@ -78,5 +78,36 @@ describe("formatFileSize", () => {
     [5 * 1048576, "5.0 MB"],
   ])("renders %i bytes as %s", (bytes, expected) => {
     expect(formatFileSize(bytes)).toBe(expected);
+  });
+});
+
+/**
+ * The line under a folder's name. It used to read the first level only, so a
+ * folder organised into subfolders said "0 files" however much it held.
+ */
+describe("folderSummary", () => {
+  const summary = (files: number, children: number, totalFiles = files, totalChildren = children) =>
+    folderSummary({ files, children, totalFiles, totalChildren });
+
+  it("leads with every file beneath the folder, not just the first level", () => {
+    expect(summary(0, 2, 12, 3)).toBe("12 files, 2 folders");
+  });
+
+  it("counts subfolders at the first level only — what opening it will show", () => {
+    expect(summary(3, 1, 3, 5)).toBe("3 files, 1 folder");
+  });
+
+  it("never spells out a zero beside something that is not", () => {
+    expect(summary(0, 2)).toBe("2 folders");
+    expect(summary(4, 0)).toBe("4 files");
+  });
+
+  it("says Empty when there is nothing beneath at all", () => {
+    expect(summary(0, 0)).toBe("Empty");
+  });
+
+  it("pluralises", () => {
+    expect(summary(1, 1)).toBe("1 file, 1 folder");
+    expect(summary(2, 2)).toBe("2 files, 2 folders");
   });
 });

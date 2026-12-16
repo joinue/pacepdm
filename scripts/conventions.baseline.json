@@ -142,17 +142,11 @@
     "raw-console": 3,
     "unwrapped-route": 2
   },
-  "src/app/api/folders/[folderId]/access/route.ts": {
-    "raw-console": 3,
-    "unwrapped-route": 6
-  },
   "src/app/api/folders/[folderId]/route.ts": {
-    "raw-console": 3,
-    "unwrapped-route": 8
+    "raw-console": 1
   },
   "src/app/api/folders/route.ts": {
-    "raw-console": 2,
-    "unwrapped-route": 6
+    "raw-console": 1
   },
   "src/app/api/lead-times/[leadTimeId]/route.ts": {
     "raw-console": 2

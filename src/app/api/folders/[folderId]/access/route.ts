@@ -1,16 +1,22 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
+import { withTenant, badRequest, notFound, type TenantUser } from "@/lib/api-route";
+import { PERMISSIONS, hasPermission } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
-import { v4 as uuid } from "uuid";
-import { z, parseBody, nonEmptyString } from "@/lib/validation";
-import { getFolderAccessScope, canAdminFolder, canViewFolder } from "@/lib/folder-access";
+import { v4 as newId } from "uuid";
+import { z, nonEmptyString, uuid } from "@/lib/validation";
+import { loadFolder } from "@/lib/folder-access-guards";
+import type { ScopedDb } from "@/lib/tenant-db";
 
-// CRUD for per-folder ACL rows. Gated two ways:
-//   - Tenant admins (FOLDER_MANAGE_ACCESS or "*") can manage any folder
-//   - Users holding ADMIN level on this folder (via a row on it or an
-//     ancestor) can manage its rows, even without the tenant permission
-// "Can't see it" returns 404 to avoid leaking folder existence.
+/**
+ * CRUD for a folder's own ACL rows.
+ *
+ * Two kinds of caller may manage them: tenant access managers
+ * (FOLDER_MANAGE_ACCESS) for any folder, and anyone holding ADMIN on this
+ * folder — through a row on it or an ancestor — without the tenant
+ * permission. A folder the caller cannot see is a 404 either way, so its
+ * existence is not leaked.
+ */
+
+const ParamsSchema = z.object({ folderId: uuid });
 
 const CreateRowSchema = z.object({
   principalType: z.enum(["USER", "ROLE"]),
@@ -22,195 +28,115 @@ const CreateRowSchema = z.object({
   note: z.string().max(500).nullable().optional(),
 });
 
-async function authorize(folderId: string): Promise<
-  | {
-      ok: true;
-      tenantUser: Awaited<ReturnType<typeof getApiTenantUser>>;
-      db: ReturnType<typeof getServiceClient>;
-    }
-  | { ok: false; response: NextResponse }
-> {
-  const tenantUser = await getApiTenantUser();
-  if (!tenantUser)
-    return { ok: false, response: NextResponse.json({ error: "Unauthorized" }, { status: 401 }) };
+const DeleteQuerySchema = z.object({ rowId: nonEmptyString });
 
-  const db = getServiceClient();
-  const { data: folder } = await db
-    .from("folders")
-    .select("id, tenantId")
-    .eq("id", folderId)
-    .single();
-  if (!folder || folder.tenantId !== tenantUser.tenantId) {
-    return {
-      ok: false,
-      response: NextResponse.json({ error: "Folder not found" }, { status: 404 }),
-    };
-  }
-
-  const scope = await getFolderAccessScope(tenantUser);
-  if (!canViewFolder(scope, folderId)) {
-    return {
-      ok: false,
-      response: NextResponse.json({ error: "Folder not found" }, { status: 404 }),
-    };
-  }
-
-  const perms = Array.isArray(tenantUser.role.permissions)
-    ? (tenantUser.role.permissions as string[])
-    : [];
-  const isTenantManager = hasPermission(perms, PERMISSIONS.FOLDER_MANAGE_ACCESS);
-  const isFolderAdmin = canAdminFolder(scope, folderId);
-  if (!isTenantManager && !isFolderAdmin) {
-    return { ok: false, response: NextResponse.json({ error: "Forbidden" }, { status: 403 }) };
-  }
-
-  return { ok: true, tenantUser, db };
+async function loadManagedFolder(
+  db: ScopedDb,
+  tenantUser: TenantUser,
+  permissions: string[],
+  folderId: string
+) {
+  const isTenantManager = hasPermission(permissions, PERMISSIONS.FOLDER_MANAGE_ACCESS);
+  return loadFolder(db, tenantUser, folderId, isTenantManager ? "view" : "admin", {
+    select: "id",
+  });
 }
 
-export async function GET(
-  _request: NextRequest,
-  { params }: { params: Promise<{ folderId: string }> }
-) {
-  try {
-    const { folderId } = await params;
-    const auth = await authorize(folderId);
-    if (!auth.ok) return auth.response;
+export const GET = withTenant(
+  { params: ParamsSchema },
+  async ({ db, tenantUser, permissions, params }) => {
+    await loadManagedFolder(db, tenantUser, permissions, params.folderId);
 
-    // Return only rows attached directly to this folder. Inherited rows
-    // from ancestors are visible via the UI's "effective access" view,
-    // which the client computes by walking up the tree.
-    const { data } = await auth.db
+    // Only rows attached directly to this folder. Inherited rows from
+    // ancestors are visible via the UI's "effective access" view, which the
+    // client computes by walking up the tree.
+    const { data, error } = await db
       .from("folder_access")
-      .select(
-        `
-        *,
-        grantedBy:tenant_users!folder_access_grantedById_fkey(id, fullName, email)
-      `
-      )
-      .eq("folderId", folderId)
-      .eq("tenantId", auth.tenantUser!.tenantId)
+      .select("*, grantedBy:tenant_users!folder_access_grantedById_fkey(id, fullName, email)")
+      .eq("folderId", params.folderId)
       .order("grantedAt", { ascending: false });
+    if (error) throw new Error(error.message);
 
-    return NextResponse.json(data || []);
-  } catch (err) {
-    console.error("Failed to load folder access:", err);
-    const message = err instanceof Error ? err.message : "Failed to load folder access";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return data ?? [];
   }
-}
+);
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ folderId: string }> }
-) {
-  try {
-    const { folderId } = await params;
-    const auth = await authorize(folderId);
-    if (!auth.ok) return auth.response;
+export const POST = withTenant(
+  { params: ParamsSchema, body: CreateRowSchema },
+  async ({ db, tenantUser, permissions, params, body }) => {
+    await loadManagedFolder(db, tenantUser, permissions, params.folderId);
+    const { principalType, principalId, level, effect, inherited, expiresAt, note } = body;
 
-    const parsed = await parseBody(request, CreateRowSchema);
-    if (!parsed.ok) return parsed.response;
-    const { principalType, principalId, level, effect, inherited, expiresAt, note } = parsed.data;
-
-    // Verify the principal actually exists within this tenant. Prevents
-    // typos, cross-tenant references, and stale role/user IDs from ending
-    // up in the ACL table.
-    if (principalType === "USER") {
-      const { data: u } = await auth.db
-        .from("tenant_users")
-        .select("id, tenantId")
-        .eq("id", principalId)
-        .single();
-      if (!u || u.tenantId !== auth.tenantUser!.tenantId) {
-        return NextResponse.json({ error: "User not found in this tenant" }, { status: 400 });
-      }
-    } else {
-      const { data: r } = await auth.db
-        .from("roles")
-        .select("id, tenantId")
-        .eq("id", principalId)
-        .single();
-      if (!r || r.tenantId !== auth.tenantUser!.tenantId) {
-        return NextResponse.json({ error: "Role not found in this tenant" }, { status: 400 });
-      }
+    // The principal must exist in this tenant. Both tables are tenant-scoped,
+    // so a typo, a stale id, or another tenant's id simply does not resolve.
+    const principalTable = principalType === "USER" ? "tenant_users" : "roles";
+    const { data: principal } = await db
+      .from(principalTable)
+      .select("id")
+      .eq("id", principalId)
+      .maybeSingle();
+    if (!principal) {
+      throw badRequest(
+        principalType === "USER" ? "User not found in this tenant" : "Role not found in this tenant"
+      );
     }
 
-    const { data: row, error } = await auth.db
+    const { data: row, error } = await db
       .from("folder_access")
       .insert({
-        id: uuid(),
-        tenantId: auth.tenantUser!.tenantId,
-        folderId,
+        id: newId(),
+        folderId: params.folderId,
         principalType,
         principalId,
         level,
         effect: effect ?? "ALLOW",
         inherited: inherited ?? true,
-        grantedById: auth.tenantUser!.id,
+        grantedById: tenantUser.id,
         grantedAt: new Date().toISOString(),
         expiresAt: expiresAt ?? null,
         note: note ?? null,
       })
       .select()
       .single();
-
-    if (error) throw error;
+    if (error) throw new Error(error.message);
 
     await logAudit({
-      tenantId: auth.tenantUser!.tenantId,
-      userId: auth.tenantUser!.id,
+      tenantId: tenantUser.tenantId,
+      userId: tenantUser.id,
       action: "folder.access.grant",
       entityType: "folder",
-      entityId: folderId,
+      entityId: params.folderId,
       details: { principalType, principalId, level, effect: effect ?? "ALLOW" },
     });
 
-    return NextResponse.json(row);
-  } catch (err) {
-    console.error("Failed to grant folder access:", err);
-    const message = err instanceof Error ? err.message : "Failed to grant folder access";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return row;
   }
-}
+);
 
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ folderId: string }> }
-) {
-  try {
-    const { folderId } = await params;
-    const auth = await authorize(folderId);
-    if (!auth.ok) return auth.response;
+export const DELETE = withTenant(
+  { params: ParamsSchema, query: DeleteQuerySchema },
+  async ({ db, tenantUser, permissions, params, query }) => {
+    await loadManagedFolder(db, tenantUser, permissions, params.folderId);
 
-    const { searchParams } = new URL(request.url);
-    const rowId = searchParams.get("rowId");
-    if (!rowId) return NextResponse.json({ error: "rowId is required" }, { status: 400 });
-
-    // Row must belong to this folder AND this tenant — the tenantId check
-    // is a defense-in-depth barrier in case the folder check above is
-    // ever weakened.
-    const { data: existing } = await auth.db
+    // The row must belong to this folder as well as this tenant. The scoped
+    // client covers the tenant; the folderId filter covers the rest.
+    const { data: existing } = await db
       .from("folder_access")
-      .select("id, tenantId, folderId, principalType, principalId, level")
-      .eq("id", rowId)
-      .single();
-    if (
-      !existing ||
-      existing.tenantId !== auth.tenantUser!.tenantId ||
-      existing.folderId !== folderId
-    ) {
-      return NextResponse.json({ error: "Access row not found" }, { status: 404 });
-    }
+      .select("id, principalType, principalId, level")
+      .eq("id", query.rowId)
+      .eq("folderId", params.folderId)
+      .maybeSingle();
+    if (!existing) throw notFound("Access row not found");
 
-    const { error } = await auth.db.from("folder_access").delete().eq("id", rowId);
-    if (error) throw error;
+    const { error } = await db.from("folder_access").delete().eq("id", query.rowId);
+    if (error) throw new Error(error.message);
 
     await logAudit({
-      tenantId: auth.tenantUser!.tenantId,
-      userId: auth.tenantUser!.id,
+      tenantId: tenantUser.tenantId,
+      userId: tenantUser.id,
       action: "folder.access.revoke",
       entityType: "folder",
-      entityId: folderId,
+      entityId: params.folderId,
       details: {
         principalType: existing.principalType,
         principalId: existing.principalId,
@@ -218,10 +144,6 @@ export async function DELETE(
       },
     });
 
-    return NextResponse.json({ success: true });
-  } catch (err) {
-    console.error("Failed to revoke folder access:", err);
-    const message = err instanceof Error ? err.message : "Failed to revoke folder access";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return { success: true };
   }
-}
+);

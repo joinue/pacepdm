@@ -128,20 +128,26 @@ vi.mock("@/lib/db", () => ({
     // get_folder_access_scope is called by routes that run through the
     // folder-access resolver. Returning an "open" scope (no restrictions)
     // keeps this mock transparent for tenant-isolation tests, which are
-    // concerned with cross-tenant leaks, not ACL rows.
-    rpc: () =>
-      Promise.resolve({
-        data: {
-          bypass: false,
-          restrictedAny: false,
-          allowed: [],
-          editable: [],
-          admin: [],
-          denied: [],
-          restricted: [],
-        },
-        error: null,
-      }),
+    // concerned with cross-tenant leaks, not ACL rows. The folder-tree
+    // helpers (migration 070) return row sets; an empty one keeps these
+    // tests about tenant guards rather than tree shape.
+    rpc: (fn: string) =>
+      Promise.resolve(
+        fn === "get_folder_access_scope"
+          ? {
+              data: {
+                bypass: false,
+                restrictedAny: false,
+                allowed: [],
+                editable: [],
+                admin: [],
+                denied: [],
+                restricted: [],
+              },
+              error: null,
+            }
+          : { data: [], error: null }
+      ),
   }),
 }));
 
@@ -187,6 +193,11 @@ import { PUT as putFileMetadata } from "@/app/api/files/[fileId]/metadata/route"
 import { GET as listShareTokens } from "@/app/api/share-tokens/route";
 import { GET as listDeletedFiles } from "@/app/api/files/deleted/route";
 import { POST as undeleteFile } from "@/app/api/files/[fileId]/undelete/route";
+import {
+  GET as getFolder,
+  PUT as putFolder,
+  DELETE as deleteFolder,
+} from "@/app/api/folders/[folderId]/route";
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -200,6 +211,7 @@ const TENANT_B = "tenant-b";
 // instead of reaching Postgres as a cast error.
 const ECO_ID = "11111111-1111-4111-8111-111111111111";
 const FILE_ID = "22222222-2222-4222-8222-222222222222";
+const FOLDER_ID = "33333333-3333-4333-8333-333333333333";
 
 const userInTenantA = {
   id: "user-a",
@@ -638,6 +650,58 @@ describe("Multi-tenant isolation (API routes)", () => {
       });
 
       expect(res.status).toBe(404);
+    });
+  });
+
+  // Every folder verb loads the row through `loadFolder` on the scoped client,
+  // so another tenant's folder is never returned. All three previously fetched
+  // by id and compared tenantId in JavaScript.
+  describe("GET/PUT/DELETE /api/folders/[folderId] — SQL-level tenant guard", () => {
+    const foreignFolder = (filters: Record<string, unknown>) =>
+      filters.tenantId === TENANT_B
+        ? {
+            data: {
+              id: FOLDER_ID,
+              tenantId: TENANT_B,
+              name: "Secret",
+              parentId: "root-b",
+              path: "/Secret",
+            },
+            error: null,
+          }
+        : { data: null, error: null };
+
+    const ctx = { params: Promise.resolve({ folderId: FOLDER_ID }) };
+
+    it("GET returns 404 when the folder belongs to another tenant", async () => {
+      supabaseResponses.set("folders", foreignFolder);
+      const res = await getFolder(makeRequest() as never, ctx);
+      expect(res.status).toBe(404);
+    });
+
+    it("PUT returns 404 when renaming another tenant's folder", async () => {
+      supabaseResponses.set("folders", foreignFolder);
+      const req = new NextRequest("http://test.local/api/folders/x", {
+        method: "PUT",
+        body: JSON.stringify({ name: "Renamed" }),
+        headers: { "Content-Type": "application/json" },
+      });
+      const res = await putFolder(req as never, ctx);
+      expect(res.status).toBe(404);
+    });
+
+    it("DELETE returns 404 when deleting another tenant's folder", async () => {
+      supabaseResponses.set("folders", foreignFolder);
+      const req = new NextRequest("http://test.local/api/folders/x", { method: "DELETE" });
+      const res = await deleteFolder(req as never, ctx);
+      expect(res.status).toBe(404);
+    });
+
+    it("rejects a malformed folder id before touching the database", async () => {
+      const res = await getFolder(makeRequest() as never, {
+        params: Promise.resolve({ folderId: "folder-1" }),
+      });
+      expect(res.status).toBe(400);
     });
   });
 });
