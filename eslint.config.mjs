@@ -17,6 +17,11 @@ const eslintConfig = defineConfig([
     // without it a local coverage run makes `npm run lint` fail on vendored
     // report scripts.
     "coverage/**",
+    // pdf.js's own minified scripts, copied in by `postinstall`
+    // (scripts/copy-pdfjs-assets.mjs) and gitignored. On a fresh install,
+    // which is every CI run, they are there, and `npm run lint` failed on
+    // them: vendored code we do not edit.
+    "public/pdfjs/**",
   ]),
 ]);
 
