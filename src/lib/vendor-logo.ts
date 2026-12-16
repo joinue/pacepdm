@@ -254,6 +254,27 @@ export function logoCandidates(html: string, pageUrl: string): LogoCandidate[] {
     .filter((c) => (seen.has(c.url) ? false : (seen.add(c.url), true)));
 }
 
+/** Share of a logo, drawn on white, that must be clearly darker than white. */
+export const MIN_VISIBLE_SHARE = 0.02;
+const CLEARLY_VISIBLE = 190; // grey level, out of 255
+
+/** The image on white, 64px square, as grey levels. */
+async function onWhiteGrey(body: Buffer): Promise<Buffer> {
+  return sharp(body, { density: 300, failOn: "none" })
+    .flatten({ background: "#ffffff" })
+    .resize(64, 64, { fit: "contain", background: "#ffffff" })
+    .greyscale()
+    .raw()
+    .toBuffer();
+}
+
+/** Fraction of grey pixels darker than `CLEARLY_VISIBLE`. */
+export function visibleShare(grey: Uint8Array): number {
+  let dark = 0;
+  for (const g of grey) if (g < CLEARLY_VISIBLE) dark++;
+  return grey.length ? dark / grey.length : 0;
+}
+
 /** An image as a square PNG, or null when it is not an image sharp can read
  * or is too small to look sharp. */
 export async function toLogoPng(body: Buffer): Promise<Buffer | null> {
@@ -263,13 +284,11 @@ export async function toLogoPng(body: Buffer): Promise<Buffer | null> {
     const short = Math.min(meta.width ?? 0, meta.height ?? 0);
     const scalable = meta.format === "svg";
     if (!scalable && short < MIN_LOGO_PX) return null;
-    // A white logo meant for a dark header vanishes on PDM's white page:
-    // drawn on white, it must show something.
-    const onWhite = await sharp(body, { density: 300, failOn: "none" })
-      .flatten({ background: "#ffffff" })
-      .stats();
-    const visible = onWhite.channels.slice(0, 3).some((c) => c.stdev > 6 || c.min < 200);
-    if (!visible) return null;
+    // A white logo meant for a dark header vanishes on PDM's white page.
+    // Drawn on white, enough of it has to be clearly visible: checking for
+    // any dark pixel at all let white logos through on their anti-aliased
+    // edges (Adams Magnetic, Cap Plugs).
+    if (visibleShare(await onWhiteGrey(body)) < MIN_VISIBLE_SHARE) return null;
     return await img
       .resize(LOGO_PX, LOGO_PX, { fit: "contain", background: { r: 0, g: 0, b: 0, alpha: 0 } })
       .png()

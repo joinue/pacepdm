@@ -112,6 +112,22 @@ describe("toLogoPng", () => {
     expect(await toLogoPng(white)).toBeNull();
   });
 
+  it("refuses a pale logo with only a few dark edge pixels", async () => {
+    // A white mark on transparent with a thin grey outline: visible pixels
+    // well under the share a real logo has.
+    const svg = Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="100"><rect x="10" y="10" width="180" height="80" fill="#fafafa" stroke="#999" stroke-width="0.5"/></svg>`
+    );
+    expect(await toLogoPng(svg)).toBeNull();
+  });
+
+  it("keeps a logo of thin dark text", async () => {
+    const svg = Buffer.from(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="80"><text x="10" y="55" font-size="48" font-family="Arial" fill="#123">ACME</text></svg>`
+    );
+    expect(await toLogoPng(svg)).not.toBeNull();
+  });
+
   it("draws a scalable logo at size", async () => {
     const svg = Buffer.from(
       `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"><circle cx="8" cy="8" r="7" fill="red"/></svg>`
