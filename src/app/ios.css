@@ -10,7 +10,7 @@
 
    Element defaults sit in @layer base, so any utility class at a call site
    still wins: a component that leaves room for an icon keeps its padding.
-   Colours are variables only; the hex values live in globals.css. */
+   Colours are variables only; the values live in globals.css. */
 
 @theme {
   --animate-ios-fade-up: ios-page-in 260ms var(--ease-ios) backwards;
@@ -52,10 +52,48 @@
     background: color-mix(in srgb, var(--primary) 20%, transparent);
   }
 
-  /* Thin overlay-style scrollbars, as on a Mac. */
-  * {
-    scrollbar-width: thin;
-    scrollbar-color: rgb(120 120 128 / 0.35) transparent;
+  /* ─── Scrollbars ───
+     A slim rounded thumb with no track and no arrow buttons, as on a Mac.
+     Chrome, Edge and Safari draw it from the ::-webkit-scrollbar parts. The
+     standard properties are for Firefox alone: a browser given both uses the
+     standard ones, which on Windows means a square bar with arrows again.
+     Phones and tablets keep their own overlay bars. ScrollArea draws its own
+     thumb from the same two colours. */
+  @supports not selector(::-webkit-scrollbar) {
+    * {
+      scrollbar-width: thin;
+      scrollbar-color: var(--scrollbar) transparent;
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    ::-webkit-scrollbar {
+      width: 0.625rem;
+      height: 0.625rem;
+    }
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    /* The thumb stops short of each end, so the rounded corner of a panel
+       or card does not slice it. */
+    ::-webkit-scrollbar-track {
+      margin: 0.375rem;
+    }
+    /* The transparent border insets the thumb, so 4px shows in a 10px lane
+       and the whole lane still takes the pointer. */
+    ::-webkit-scrollbar-thumb {
+      min-width: 1.5rem;
+      min-height: 1.5rem;
+      border: 0.1875rem solid transparent;
+      border-radius: 1rem;
+      background-color: var(--scrollbar);
+      background-clip: content-box;
+    }
+    ::-webkit-scrollbar-thumb:hover,
+    ::-webkit-scrollbar-thumb:active {
+      border-width: 0.125rem;
+      background-color: var(--scrollbar-hover);
+    }
   }
 
   /* ─── Native fields ───

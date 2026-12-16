@@ -13,6 +13,7 @@ PACE PDM uses the same iOS-inspired desktop design as the Pace Management Portal
 - **No one-sided colour stripes.** Where a colour means something, tint the whole box (`bg-warning/10`, `bg-primary-tint`). Where a badge already says it, drop the colour.
 - **Sentence-case labels**, not tiny tracked capitals (`SectionLabel`).
 - **Tables are not restyled**: headers, row rules and cell padding stay as they are. The box _around_ a table is a card.
+- **Scrollbars are a slim rounded thumb** with no track and no arrow buttons, on every scrolling box: 4px in a 10px lane, a little wider and darker under the pointer. The colours are the `--scrollbar` and `--scrollbar-hover` tokens. Chrome, Edge and Safari draw it from the `::-webkit-scrollbar` rules in `ios.css`; Firefox gets `scrollbar-width: thin` with the same colour. Do not set `scrollbar-width` or `scrollbar-color` on an element: a Chromium browser given either one ignores the `::-webkit-scrollbar` rules for that element and falls back to the square Windows bar with arrows. To hide a bar, use the `no-scrollbar` utility.
 
 ## Where it lives
 
@@ -21,7 +22,7 @@ This codebase already keeps design in tokens and primitives, so the layer is spr
 | What                                                                                                                                                        | Where                                                           |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
 | Colours, shadows (`shadow-soft`, `shadow-lift`, `shadow-pop`, `shadow-sheet`), radii (`rounded-control`/`card`/`sheet`), curves (`ease-ios`, `ease-spring`) | `src/app/globals.css`                                           |
-| Native fields, the open dropdown list (`appearance: base-select`), checkboxes, page and card motion, reduced motion                                         | `src/app/ios.css` (element defaults sit in `@layer base`)       |
+| Native fields, the open dropdown list (`appearance: base-select`), checkboxes, scrollbars, page and card motion, reduced motion                             | `src/app/ios.css` (element defaults sit in `@layer base`)       |
 | Buttons, fields, select, tabs (segmented, sliding thumb), cards, dialogs, sheets, menus, toasts                                                             | each primitive in `src/components/ui/`                          |
 | Pop-up form behaviour: focus the first field, Enter saves, Esc asks before discarding typing                                                                | `src/components/ui/popup-form.ts`, used by `Dialog` and `Sheet` |
 | Page-wide form behaviour: no native submit reloads, number fields ignore the wheel, start/end pairs                                                         | `src/components/providers/form-qol.tsx`                         |
