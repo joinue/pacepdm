@@ -1,11 +1,13 @@
 # Personal settings — what each person controls about their own account
 
 **Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stage 1
-in progress: the password change (3.1), the settings area (3.2) and name
-editing (3.3) are built; in-app muting (3.4) is not. Reviewed against the code
-on 16 Dec, which found the first version wrong in five places and two of its
-designs unsafe; this version folds in the fixes. Section 6 records what was
-cut and why, so nobody re-proposes it without new information.
+nearly done: the password change (3.1), the settings area (3.2) and name
+editing (3.3) are live. In-app muting (3.4) waits on migration 076 being
+pasted into Supabase; its code is not on `main` until that is confirmed.
+Reviewed against the code on 16 Dec, which found the first version wrong in
+five places and two of its designs unsafe; this version folds in the fixes.
+Section 6 records what was cut and why, so nobody re-proposes it without new
+information.
 
 <!-- plan-metrics
 profile-routes: 5-->
@@ -195,9 +197,13 @@ layout. A route file may only export its handlers, so shared constants live in
 
 ### 3.4 Mute a notification type in the app
 
-- Migration: `tenant_users.preferences jsonb not null default '{}'`,
-  idempotent, test-run on a local cluster first. No RLS change; the table is
-  already deny-all. Confirm with `npm run probe:rls`.
+- **Migration 076 is written and waiting to be pasted**
+  (`supabase/migrations/migration-076-user-preferences.sql`):
+  `tenant_users.preferences jsonb not null default '{}'`. Run twice on a local
+  PostgreSQL 15. No RLS change; the table is already deny-all. **Nothing that
+  reads or writes the column goes to `main` until the column is confirmed
+  live** (`node scripts/schema-probe.mjs`): `notify()` is on the path of
+  every notification, and a select of a missing column fails.
 - `src/lib/user-preferences.ts`: a client-safe Zod schema with defaults merged
   on read, the same pattern as `emailPrefs`. First key:
   `mutedInApp: NotificationType[]`.
