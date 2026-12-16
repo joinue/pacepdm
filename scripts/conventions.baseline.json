@@ -205,10 +205,6 @@
   "src/app/api/public/share/[token]/unlock/route.ts": {
     "raw-console": 1
   },
-  "src/app/api/search/route.ts": {
-    "raw-console": 1,
-    "unwrapped-route": 4
-  },
   "src/app/api/share-tokens/[id]/activity/route.ts": {
     "raw-console": 1,
     "unwrapped-route": 2
@@ -242,9 +238,6 @@
   },
   "src/components/layout/app-shell.tsx": {
     "swallowed-error": 1
-  },
-  "src/components/layout/global-search.tsx": {
-    "raw-fetch": 1
   },
   "src/components/layout/header.tsx": {
     "generic-error-toast": 2,

@@ -1,0 +1,205 @@
+import { describe, it, expect, beforeEach, vi } from "vitest";
+import {
+  MAX_RECENTS,
+  TermCache,
+  buildRows,
+  groupRows,
+  matchPages,
+  matchScore,
+  mergeRecent,
+  readRecents,
+  recentsKey,
+  writeRecents,
+  type RecentRow,
+} from "./palette";
+
+describe("matchScore", () => {
+  it("ranks exact over prefix over word-start over anywhere", () => {
+    expect(matchScore("brk-100", "BRK-100")).toBe(4);
+    expect(matchScore("brk", "BRK-100")).toBe(3);
+    expect(matchScore("plate", "Base plate")).toBe(2);
+    expect(matchScore("late", "Base plate")).toBe(1);
+    expect(matchScore("zzz", "Base plate")).toBe(0);
+  });
+
+  it("takes the best of several fields and skips empty ones", () => {
+    expect(matchScore("p-1", null, "Bracket", "P-1")).toBe(4);
+    expect(matchScore("  ", "anything")).toBe(0);
+  });
+});
+
+describe("buildRows", () => {
+  const data = {
+    files: [
+      {
+        id: "f1",
+        name: "Bracket drawing",
+        partNumber: "P-200",
+        category: "DRAWING",
+        lifecycleState: "WIP",
+        folderId: "fo1",
+        folder: { path: "/Mech" },
+      },
+    ],
+    parts: [
+      {
+        id: "p1",
+        name: "Side bracket",
+        partNumber: "P-200",
+        category: "PART",
+        lifecycleState: "Released",
+      },
+    ],
+    ecos: [{ id: "e1", ecoNumber: "ECO-7", title: "Bracket fix", status: "DRAFT" }],
+    boms: [],
+    folders: [{ id: "fo2", name: "P-200 archive", path: "/Mech/P-200 archive" }],
+  };
+
+  it("leads with the group whose best row matches best", () => {
+    // An exact part number: Parts (exact on partNumber) and Files (also
+    // exact) tie at the top, and the default order breaks the tie.
+    const sections = groupRows(buildRows(data, "P-200")).map((s) => s.section);
+    expect(sections[0]).toBe("Files");
+    expect(sections[1]).toBe("Parts");
+    // A folder name that only the folder starts with puts Folders above
+    // ECOs, which do not match at all.
+    expect(sections.indexOf("Folders")).toBeLessThan(sections.indexOf("ECOs"));
+  });
+
+  it("links each row to where the old palette sent it", () => {
+    const rows = buildRows(data, "bracket");
+    const href = (key: string) => rows.find((r) => r.key === key)?.href;
+    expect(href("file:f1")).toBe("/vault?folderId=fo1&fileId=f1");
+    expect(href("part:p1")).toBe("/parts?partId=p1");
+    expect(href("eco:e1")).toBe("/ecos/e1");
+    expect(href("folder:fo2")).toBe("/vault?folderId=fo2");
+  });
+
+  it("keeps the server's order within a group when scores tie", () => {
+    const rows = buildRows(
+      {
+        ecos: [
+          { id: "a", ecoNumber: "ECO-1", title: "Motor mount", status: "DRAFT" },
+          { id: "b", ecoNumber: "ECO-2", title: "Motor cover", status: "DRAFT" },
+        ],
+      },
+      "motor"
+    );
+    expect(rows.map((r) => r.key)).toEqual(["eco:a", "eco:b"]);
+  });
+
+  it("puts matching pages in with the results", () => {
+    const pages = matchPages("bo", [{ name: "BOMs", href: "/boms" }]);
+    const rows = buildRows(null, "bo", pages);
+    expect(rows[0]).toMatchObject({ section: "Go to", href: "/boms" });
+  });
+});
+
+describe("matchPages", () => {
+  const pages = [
+    { name: "Vault", href: "/vault" },
+    { name: "Audit Log", href: "/audit-log", group: "Admin" },
+    { name: "Approvals", href: "/approvals" },
+  ];
+
+  it("answers from the first letter, on word starts only", () => {
+    expect(matchPages("a", pages).map((p) => p.href)).toEqual(["/audit-log", "/approvals"]);
+    expect(matchPages("log", pages).map((p) => p.href)).toEqual(["/audit-log"]);
+    // Inside a word is not a match: "ul" is in "Vault".
+    expect(matchPages("ul", pages)).toEqual([]);
+  });
+
+  it("returns nothing for an empty term", () => {
+    expect(matchPages("", pages)).toEqual([]);
+  });
+});
+
+describe("recents", () => {
+  const row = (n: number): RecentRow => ({
+    key: `file:${n}`,
+    kind: "file",
+    href: `/vault?fileId=${n}`,
+    title: `File ${n}`,
+  });
+
+  // Unit tests run under node: an in-memory stand-in for the browser's store.
+  beforeEach(() => {
+    const store = new Map<string, string>();
+    vi.stubGlobal("window", {
+      localStorage: {
+        getItem: (k: string) => store.get(k) ?? null,
+        setItem: (k: string, v: string) => void store.set(k, v),
+        removeItem: (k: string) => void store.delete(k),
+      },
+    });
+    return () => vi.unstubAllGlobals();
+  });
+
+  it("puts the latest first, once, and caps the list", () => {
+    let list: RecentRow[] = [];
+    for (let i = 0; i < MAX_RECENTS + 3; i++) list = mergeRecent(list, row(i));
+    list = mergeRecent(list, row(5));
+    expect(list).toHaveLength(MAX_RECENTS);
+    expect(list[0].key).toBe("file:5");
+    expect(list.filter((r) => r.key === "file:5")).toHaveLength(1);
+  });
+
+  it("round-trips through storage per tenant user", () => {
+    writeRecents("tu-1", [row(1)]);
+    expect(readRecents("tu-1")).toEqual([row(1)]);
+    expect(readRecents("tu-2")).toEqual([]);
+  });
+
+  it("drops entries that are corrupt or point off the site", () => {
+    window.localStorage.setItem(
+      recentsKey("tu-1"),
+      JSON.stringify([
+        row(1),
+        { key: "x", href: "https://evil.example", title: "x" },
+        { key: "y", href: "//evil.example", title: "y" },
+        { nope: true },
+      ])
+    );
+    expect(readRecents("tu-1")).toEqual([row(1)]);
+    window.localStorage.setItem(recentsKey("tu-1"), "{not json");
+    expect(readRecents("tu-1")).toEqual([]);
+  });
+
+  it("reports a refused write instead of throwing", () => {
+    vi.stubGlobal("window", {
+      localStorage: {
+        setItem: () => {
+          throw new Error("QuotaExceededError");
+        },
+      },
+    });
+    expect(writeRecents("tu-1", [row(1)])).toBe(false);
+  });
+
+  it("clears storage when written empty", () => {
+    writeRecents("tu-1", [row(1)]);
+    expect(writeRecents("tu-1", [])).toBe(true);
+    expect(window.localStorage.getItem(recentsKey("tu-1"))).toBeNull();
+  });
+});
+
+describe("TermCache", () => {
+  it("expires entries after the TTL", () => {
+    let now = 0;
+    const cache = new TermCache<number>(1000, 10, () => now);
+    cache.set("a", 1);
+    now = 999;
+    expect(cache.get("a")).toBe(1);
+    now = 1001;
+    expect(cache.get("a")).toBeUndefined();
+  });
+
+  it("evicts the oldest entry past its size", () => {
+    const cache = new TermCache<number>(60_000, 2);
+    cache.set("a", 1);
+    cache.set("b", 2);
+    cache.set("c", 3);
+    expect(cache.get("a")).toBeUndefined();
+    expect(cache.get("c")).toBe(3);
+  });
+});

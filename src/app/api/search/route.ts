@@ -1,45 +1,180 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser } from "@/lib/auth";
-import { getFolderAccessScope, filterViewable } from "@/lib/folder-access";
-import { ilikeContains } from "@/lib/validation";
+import { withTenant } from "@/lib/api-route";
+import {
+  getFolderAccessScope,
+  filterViewable,
+  isMissingFunctionError,
+  type FolderAccessScope,
+} from "@/lib/folder-access";
+import type { ScopedDb } from "@/lib/tenant-db";
+import { ilikeContains, z } from "@/lib/validation";
+import { log } from "@/lib/log";
 
-export async function GET(request: NextRequest) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const { searchParams } = new URL(request.url);
-    const query = searchParams.get("q") || "";
-    const category = searchParams.get("category") || "";
-    const state = searchParams.get("state") || "";
-    const type = searchParams.get("type") || "all"; // all, files, ecos, parts, boms, folders
-    // Quoted once for every `.or()` below — an unquoted comma in the term is
-    // read as a filter separator and 500s the whole search.
-    const term = ilikeContains(query);
+/**
+ * Search across files, ECOs, parts, BOMs and folders. Three callers: the full
+ * search page (every bucket, up to 50 rows each), the ⌘K palette (`limit=5`,
+ * since it shows five a group), and the pickers in the BOM, ECO and part
+ * dialogs (`type=files`).
+ *
+ * With a term, the database ranks: `search_ranked` (migration 072) scores
+ * every match (exact code, then exact name, prefix, word start, substring,
+ * description, plus trigram similarity for typos) and returns the best N per
+ * kind in one round trip. Ordering by recency and cutting at N, as the
+ * per-table queries below do, dropped the best match whenever five newer rows
+ * also contained the term.
+ *
+ * Without a term (the search page's filters alone) there is nothing to rank,
+ * and the per-table queries answer, most recently updated first. They are
+ * also the fallback while 072 is not yet pasted.
+ */
+
+const BUCKETS = ["files", "ecos", "parts", "boms", "folders"] as const;
+type Bucket = (typeof BUCKETS)[number];
+
+const SearchQuerySchema = z.object({
+  q: z.string().max(200).optional().default(""),
+  category: z.string().optional().default(""),
+  state: z.string().optional().default(""),
+  type: z
+    .enum(["all", ...BUCKETS])
+    .optional()
+    .default("all"),
+  /** Rows per bucket. The palette asks for what it shows; the page takes the default. */
+  limit: z.coerce.number().int().min(1).max(50).optional().default(50),
+});
+
+/** The most a folder-scoped bucket over-reads when ACLs may filter rows out. */
+const MAX_ROWS = 50;
+
+type Results = Partial<Record<Bucket, unknown[]>>;
+
+interface SearchInput {
+  query: string;
+  category: string;
+  state: string;
+  buckets: Bucket[];
+  limit: number;
+}
+
+interface Caller {
+  db: ScopedDb;
+  scope: FolderAccessScope;
+  /** For logs. */
+  who: { route: string; tenantId: string; userId: string };
+}
+
+export const GET = withTenant(
+  { query: SearchQuerySchema },
+  async ({ db, tenantUser, query: params }) => {
+    const { q, category, state, type, limit } = params;
+    const query = q.trim();
 
     if (!query && !category && !state) {
-      return NextResponse.json({ files: [], ecos: [], parts: [], boms: [] });
+      return { files: [], ecos: [], parts: [], boms: [] };
     }
 
-    const db = getServiceClient();
-    // Resolve once per request — files, folders, and (future) other
-    // folder-scoped entities all share the same scope. Filtering happens
-    // in memory after the raw query because the allowed set can be large
-    // and `.in()` with thousands of IDs degrades quickly; this post-filter
-    // is bounded by the query's `.limit(50)` ceiling. If this becomes the
-    // bottleneck, switch to an RPC that joins inside the DB.
-    const scope = await getFolderAccessScope(tenantUser);
-    const results: {
-      files?: unknown[];
-      ecos?: unknown[];
-      parts?: unknown[];
-      boms?: unknown[];
-      folders?: unknown[];
-    } = {};
+    const input: SearchInput = {
+      query,
+      category,
+      state,
+      buckets: type === "all" ? [...BUCKETS] : [type],
+      limit,
+    };
+    const caller: Caller = {
+      db,
+      scope: await getFolderAccessScope(tenantUser),
+      who: { route: "GET /api/search", tenantId: tenantUser.tenantId, userId: tenantUser.id },
+    };
 
-    // Files search
-    if (type === "all" || type === "files") {
-      let fileQuery = db
+    if (query) {
+      const ranked = await rankedSearch(caller, input);
+      if (ranked) return ranked;
+    }
+    return recentSearch(caller, input);
+  }
+);
+
+/**
+ * The ranked search, or null when the database cannot answer it (072 not yet
+ * pasted, or the call failed), in which case the caller falls back.
+ */
+async function rankedSearch(
+  { db, scope, who }: Caller,
+  { query, category, state, buckets, limit }: SearchInput
+): Promise<Results | null> {
+  // The folders the caller may see, for the function to filter on (NULL is
+  // all). Same derivation as the folder listing's (folders/route.ts).
+  const visible =
+    scope.bypass || !scope.restrictedAny
+      ? null
+      : [...scope.allowed].filter((id) => !scope.denied.has(id));
+
+  const { data, error } = await db.rpc("search_ranked", {
+    p_tenant_id: db.tenantId,
+    p_term: query,
+    p_limit: limit,
+    p_kinds: buckets.length === BUCKETS.length ? null : buckets,
+    p_category: category || null,
+    p_state: state || null,
+    p_visible_folder_ids: visible,
+  });
+
+  if (error) {
+    if (isMissingFunctionError(error)) {
+      log.warn("search_ranked RPC missing — searching by recency. Apply migration 072.", who);
+    } else {
+      log.error("search_ranked failed — searching by recency", error, who);
+    }
+    return null;
+  }
+
+  const results: Results = {};
+  for (const bucket of buckets) results[bucket] = [];
+  // The function returns each kind best-first; the sort is stable, so this
+  // only guards against the rows arriving interleaved.
+  const rows = ((data ?? []) as { kind: Bucket; score: number; data: unknown }[])
+    .map((row, i) => ({ row, i }))
+    .sort((a, b) => b.row.score - a.row.score || a.i - b.i)
+    .map(({ row }) => row);
+  for (const row of rows) results[row.kind]?.push(row.data);
+
+  // The function filtered on `visible` already. Filtered again here so a
+  // mistake in either place cannot leak a hidden file by name.
+  if (results.files) {
+    results.files = filterViewable(
+      scope,
+      results.files as { folderId: string }[],
+      (f) => f.folderId
+    );
+  }
+  if (results.folders) {
+    results.folders = filterViewable(scope, results.folders as { id: string }[], (f) => f.id);
+  }
+  return results;
+}
+
+/**
+ * The per-table search: each bucket filtered by ILIKE and the search page's
+ * filters, most recently updated first. Answers filter-only searches, and
+ * every search while `search_ranked` is unavailable.
+ */
+async function recentSearch(
+  { db, scope, who }: Caller,
+  { query, category, state, buckets, limit }: SearchInput
+): Promise<Results> {
+  // Quoted once for every `.or()` below — an unquoted comma in the term is
+  // read as a filter separator and 500s the whole search.
+  const term = ilikeContains(query);
+
+  // Files and folders are filtered by folder ACLs after the read, in memory
+  // (`.in()` with thousands of IDs degrades quickly). With a small `limit`
+  // the filter could leave a group short or empty while visible rows exist,
+  // so a restricted caller reads more and the result is trimmed after.
+  const restricted = !scope.bypass && scope.restrictedAny;
+  const aclLimit = restricted ? MAX_ROWS : limit;
+
+  const reads: Record<Bucket, () => Promise<unknown[]>> = {
+    async files() {
+      let q = db
         .from("files")
         .select(
           `
@@ -48,115 +183,93 @@ export async function GET(request: NextRequest) {
           checkedOutBy:tenant_users!files_checkedOutById_fkey(fullName)
         `
         )
-        .eq("tenantId", tenantUser.tenantId)
         .is("deletedAt", null)
         .order("updatedAt", { ascending: false })
-        .limit(50);
-
-      if (query) {
-        fileQuery = fileQuery.or(
-          `name.ilike.${term},partNumber.ilike.${term},description.ilike.${term}`
-        );
-      }
-      if (category) {
-        fileQuery = fileQuery.eq("category", category);
-      }
-      if (state) {
-        fileQuery = fileQuery.eq("lifecycleState", state);
-      }
-
-      const { data: files } = await fileQuery;
+        .limit(aclLimit);
+      if (query) q = q.or(`name.ilike.${term},partNumber.ilike.${term},description.ilike.${term}`);
+      if (category) q = q.eq("category", category);
+      if (state) q = q.eq("lifecycleState", state);
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
       // Strip files whose containing folder the user can't view. Silent drop
       // — no "hidden result" placeholder — so a user can't confirm existence
       // of a file by searching for its name or part number.
-      results.files = filterViewable(scope, files || [], (f: { folderId: string }) => f.folderId);
-    }
+      return filterViewable(scope, data ?? [], (f: { folderId: string }) => f.folderId).slice(
+        0,
+        limit
+      );
+    },
 
-    // ECOs search
-    if (type === "all" || type === "ecos") {
-      let ecoQuery = db
+    async ecos() {
+      let q = db
         .from("ecos")
         .select("*, createdBy:tenant_users!ecos_createdById_fkey(fullName)")
-        .eq("tenantId", tenantUser.tenantId)
         .is("deletedAt", null)
         .order("createdAt", { ascending: false })
-        .limit(50);
+        .limit(limit);
+      if (query) q = q.or(`title.ilike.${term},ecoNumber.ilike.${term},description.ilike.${term}`);
+      if (state) q = q.eq("status", state);
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      return data ?? [];
+    },
 
-      if (query) {
-        ecoQuery = ecoQuery.or(
-          `title.ilike.${term},ecoNumber.ilike.${term},description.ilike.${term}`
-        );
-      }
-      if (state) {
-        ecoQuery = ecoQuery.eq("status", state);
-      }
-
-      const { data: ecos } = await ecoQuery;
-      results.ecos = ecos || [];
-    }
-
-    // Parts search
-    if (type === "all" || type === "parts") {
-      let partQuery = db
+    async parts() {
+      let q = db
         .from("parts")
         .select("*")
-        .eq("tenantId", tenantUser.tenantId)
         .is("deletedAt", null)
         .order("updatedAt", { ascending: false })
-        .limit(50);
+        .limit(limit);
+      if (query) q = q.or(`partNumber.ilike.${term},name.ilike.${term},description.ilike.${term}`);
+      if (category) q = q.eq("category", category);
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      return data ?? [];
+    },
 
-      if (query) {
-        partQuery = partQuery.or(
-          `partNumber.ilike.${term},name.ilike.${term},description.ilike.${term}`
-        );
-      }
-      if (category) {
-        partQuery = partQuery.eq("category", category);
-      }
-
-      const { data: parts } = await partQuery;
-      results.parts = parts || [];
-    }
-
-    // BOMs search
-    if (type === "all" || type === "boms") {
-      let bomQuery = db
+    async boms() {
+      let q = db
         .from("boms")
         .select("*")
-        .eq("tenantId", tenantUser.tenantId)
         .is("deletedAt", null)
         .order("updatedAt", { ascending: false })
-        .limit(50);
+        .limit(limit);
+      // Name only: `boms` has no description column. This filtered on one,
+      // every BOM search failed with 42703, and the error was swallowed, so
+      // BOMs never appeared in search at all.
+      if (query) q = q.ilike("name", `%${query.replace(/[\\%_]/g, (c) => `\\${c}`)}%`);
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      return data ?? [];
+    },
 
-      if (query) {
-        bomQuery = bomQuery.or(`name.ilike.${term},description.ilike.${term}`);
-      }
-
-      const { data: boms } = await bomQuery;
-      results.boms = boms || [];
-    }
-
-    // Folders search
-    if (type === "all" || type === "folders") {
-      let folderQuery = db
+    async folders() {
+      let q = db
         .from("folders")
         .select("*")
-        .eq("tenantId", tenantUser.tenantId)
-        .neq("parentId", null) // exclude root folder
+        // The root folder is the vault itself, not a result.
+        .not("parentId", "is", null)
         .order("updatedAt", { ascending: false })
-        .limit(50);
+        .limit(aclLimit);
+      if (query) q = q.or(`name.ilike.${term},path.ilike.${term}`);
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      return filterViewable(scope, data ?? [], (f: { id: string }) => f.id).slice(0, limit);
+    },
+  };
 
-      if (query) {
-        folderQuery = folderQuery.or(`name.ilike.${term},path.ilike.${term}`);
+  // One bucket failing leaves the rest standing: the palette is more use
+  // with four groups than with an error, and the failure is still logged.
+  const settled = await Promise.all(
+    buckets.map(async (bucket) => {
+      try {
+        return [bucket, await reads[bucket]()] as const;
+      } catch (err) {
+        log.error("search bucket failed", err, { ...who, bucket });
+        return [bucket, []] as const;
       }
-
-      const { data: folders } = await folderQuery;
-      results.folders = filterViewable(scope, folders || [], (f: { id: string }) => f.id);
-    }
-
-    return NextResponse.json(results);
-  } catch (err) {
-    console.error("GET /api/search failed:", err);
-    return NextResponse.json({ error: "Search failed" }, { status: 500 });
-  }
+    })
+  );
+  return Object.fromEntries(settled) as Results;
 }

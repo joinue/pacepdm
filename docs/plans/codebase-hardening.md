@@ -4,13 +4,13 @@
 
 <!-- plan-metrics
 routes-total: 149
-routes-wrapped: 97
-unwrapped-route: 247
-raw-fetch: 30
+routes-wrapped: 98
+unwrapped-route: 243
+raw-fetch: 29
 generic-error-toast: 4
 swallowed-error: 6
 token-violations: 6
-component-tests: 32-->
+component-tests: 33-->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them from
 > the codebase and fails the build if this plan has drifted. If it fails, fix the
@@ -184,6 +184,24 @@ walk, and route tests for every handler. 070 turned out to be live already
 database without it. One thing learned on the way: the tree helpers had to walk `parentId`, because `folders.path` is stale
 for every descendant of a renamed folder — see
 [Product gaps](#product-gaps-found-along-the-way).
+
+**`search` is done (2026-12-16)**, converted while rebuilding the ⌘K palette.
+With a term it ranks in the database: `search_ranked` (migration 072, with
+pg_trgm indexes) scores exact code, exact name, prefix, word start, substring
+and description matches, plus trigram similarity for typos, and returns the
+best N per kind in one round trip. 072 was pasted on 2026-12-16; a revision
+(fuzzy candidates capped at 200, an inlinable scorer) was then tested against
+PGlite and awaits a re-paste (it is all CREATE OR REPLACE). On a database
+without it the route falls back to the per-table queries (parallel now, one
+failing bucket logs and comes back empty) and logs a warning naming 072. Two things learned, both
+checked against the live PostgREST schema:
+
+- **BOMs never appeared in search.** The BOM branch filtered on
+  `boms.description`, which does not exist; PostgREST answered 42703 and the
+  old route swallowed it. Both paths now match BOMs on name.
+- `.neq("parentId", null)` on a text column compares against the string
+  `'null'`, which happens to exclude NULL too, so folder search did work. It is
+  `.not("parentId", "is", null)` now because that says what it means.
 
 **Finish `ecos` next.** `ecos/[ecoId]/implement`, the only caller of
 `implement_eco`, and `ecos/[ecoId]/items` moved to `withTenant` with AUD-003

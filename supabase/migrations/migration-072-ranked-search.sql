@@ -29,10 +29,10 @@
 -- ("bracet" and "mountng" find "Mounting bracket"); trigrams do NOT catch two
 -- swapped letters ("brakcet" scores 0.375), and lowering the threshold far
 -- enough to would let in noise. Shorter terms have too few trigrams to
--- compare, so they match by substring only. Running the fuzzy pass only when
--- needed matters for cost: a multi-word term whose first word is common
--- ("bracket 12") is "similar" to every bracket, and scoring all of them took
--- seconds on a 20k-row test table.
+-- compare, so they match by substring only. Cost is why the fuzzy pass runs
+-- only when needed and takes at most 200 candidates: a typo of a common word
+-- is "near" every row holding that word, and scoring 20k of them cost ~700 ms
+-- in testing.
 --
 -- Rows come back as JSON in the shape the route's `.select()` produced
 -- (`to_jsonb` keeps the quoted camelCase column names), with the same
@@ -127,7 +127,13 @@ CREATE INDEX IF NOT EXISTS "folders_path_trgm_idx"
 -- The tier of one text match (see the table at the top). `p_q` is the
 -- lowercased term; `p_esc` is the same with LIKE's wildcards escaped, so a
 -- term holding "%" or "_" matches those characters rather than everything.
--- Built-ins only, hence the empty search_path.
+--
+-- No SET search_path, deliberately: a SET clause stops Postgres inlining a
+-- SQL function, and this one runs once per matching row (inlined, a
+-- 20k-match term ran ~40% faster in testing). It calls built-ins only, which
+-- resolve from pg_catalog first whatever the path, it is IMMUTABLE, and it is
+-- not SECURITY DEFINER. Supabase's linter will still flag
+-- "function_search_path_mutable" for it; that is the reason.
 CREATE OR REPLACE FUNCTION search_match_score(
   p_q     TEXT,
   p_esc   TEXT,
@@ -139,7 +145,6 @@ RETURNS REAL
 LANGUAGE sql
 IMMUTABLE
 PARALLEL SAFE
-SET search_path = ''
 AS $$
   SELECT (
     CASE
@@ -222,16 +227,22 @@ BEGIN
       ORDER BY 2 DESC, b."updatedAt" DESC
       LIMIT v_limit
     ),
+    -- Near misses, capped at 200 candidates BEFORE scoring: a typo of a
+    -- common word is "near" thousands of rows, and ranking all of them
+    -- buys nothing. Without ORDER BY the scan stops at the cap.
     fuzzy_hits AS (
       SELECT b."id",
              (10 * greatest(word_similarity(v_q, b."name"),
                             word_similarity(v_q, coalesce(b."partNumber", ''))))::REAL AS score,
              b."updatedAt"
-      FROM base b
-      WHERE v_fuzzy
-        AND (SELECT count(*) FROM text_hits) < v_limit
-        AND (v_q <% b."name" OR v_q <% b."partNumber")
-        AND NOT coalesce(b."name" ILIKE v_pat OR b."partNumber" ILIKE v_pat OR b."description" ILIKE v_pat, FALSE)
+      FROM (
+        SELECT * FROM base b
+        WHERE v_fuzzy
+          AND (SELECT count(*) FROM text_hits) < v_limit
+          AND (v_q <% b."name" OR v_q <% b."partNumber")
+          AND NOT coalesce(b."name" ILIKE v_pat OR b."partNumber" ILIKE v_pat OR b."description" ILIKE v_pat, FALSE)
+        LIMIT 200
+      ) b
       ORDER BY 2 DESC, b."updatedAt" DESC
       LIMIT v_limit
     ),
@@ -272,15 +283,21 @@ BEGIN
       ORDER BY 2 DESC, b."updatedAt" DESC
       LIMIT v_limit
     ),
+    -- Near misses, capped at 200 candidates BEFORE scoring: a typo of a
+    -- common word is "near" thousands of rows, and ranking all of them
+    -- buys nothing. Without ORDER BY the scan stops at the cap.
     fuzzy_hits AS (
       SELECT b."id",
              (10 * greatest(word_similarity(v_q, b."name"), word_similarity(v_q, b."partNumber")))::REAL AS score,
              b."updatedAt"
-      FROM base b
-      WHERE v_fuzzy
-        AND (SELECT count(*) FROM text_hits) < v_limit
-        AND (v_q <% b."name" OR v_q <% b."partNumber")
-        AND NOT coalesce(b."name" ILIKE v_pat OR b."partNumber" ILIKE v_pat OR b."description" ILIKE v_pat, FALSE)
+      FROM (
+        SELECT * FROM base b
+        WHERE v_fuzzy
+          AND (SELECT count(*) FROM text_hits) < v_limit
+          AND (v_q <% b."name" OR v_q <% b."partNumber")
+          AND NOT coalesce(b."name" ILIKE v_pat OR b."partNumber" ILIKE v_pat OR b."description" ILIKE v_pat, FALSE)
+        LIMIT 200
+      ) b
       ORDER BY 2 DESC, b."updatedAt" DESC
       LIMIT v_limit
     ),
@@ -313,15 +330,21 @@ BEGIN
       ORDER BY 2 DESC, b."createdAt" DESC
       LIMIT v_limit
     ),
+    -- Near misses, capped at 200 candidates BEFORE scoring: a typo of a
+    -- common word is "near" thousands of rows, and ranking all of them
+    -- buys nothing. Without ORDER BY the scan stops at the cap.
     fuzzy_hits AS (
       SELECT b."id",
              (10 * greatest(word_similarity(v_q, b."title"), word_similarity(v_q, b."ecoNumber")))::REAL AS score,
              b."createdAt"
-      FROM base b
-      WHERE v_fuzzy
-        AND (SELECT count(*) FROM text_hits) < v_limit
-        AND (v_q <% b."title" OR v_q <% b."ecoNumber")
-        AND NOT coalesce(b."title" ILIKE v_pat OR b."ecoNumber" ILIKE v_pat OR b."description" ILIKE v_pat, FALSE)
+      FROM (
+        SELECT * FROM base b
+        WHERE v_fuzzy
+          AND (SELECT count(*) FROM text_hits) < v_limit
+          AND (v_q <% b."title" OR v_q <% b."ecoNumber")
+          AND NOT coalesce(b."title" ILIKE v_pat OR b."ecoNumber" ILIKE v_pat OR b."description" ILIKE v_pat, FALSE)
+        LIMIT 200
+      ) b
       ORDER BY 2 DESC, b."createdAt" DESC
       LIMIT v_limit
     ),
@@ -358,13 +381,19 @@ BEGIN
       ORDER BY 2 DESC, b."updatedAt" DESC
       LIMIT v_limit
     ),
+    -- Near misses, capped at 200 candidates BEFORE scoring: a typo of a
+    -- common word is "near" thousands of rows, and ranking all of them
+    -- buys nothing. Without ORDER BY the scan stops at the cap.
     fuzzy_hits AS (
       SELECT b."id", (10 * word_similarity(v_q, b."name"))::REAL AS score, b."updatedAt"
-      FROM base b
-      WHERE v_fuzzy
-        AND (SELECT count(*) FROM text_hits) < v_limit
-        AND v_q <% b."name"
-        AND NOT coalesce(b."name" ILIKE v_pat, FALSE)
+      FROM (
+        SELECT * FROM base b
+        WHERE v_fuzzy
+          AND (SELECT count(*) FROM text_hits) < v_limit
+          AND v_q <% b."name"
+          AND NOT coalesce(b."name" ILIKE v_pat, FALSE)
+        LIMIT 200
+      ) b
       ORDER BY 2 DESC, b."updatedAt" DESC
       LIMIT v_limit
     ),
@@ -398,13 +427,19 @@ BEGIN
       ORDER BY 2 DESC, b."updatedAt" DESC
       LIMIT v_limit
     ),
+    -- Near misses, capped at 200 candidates BEFORE scoring: a typo of a
+    -- common word is "near" thousands of rows, and ranking all of them
+    -- buys nothing. Without ORDER BY the scan stops at the cap.
     fuzzy_hits AS (
       SELECT b."id", (10 * word_similarity(v_q, b."name"))::REAL AS score, b."updatedAt"
-      FROM base b
-      WHERE v_fuzzy
-        AND (SELECT count(*) FROM text_hits) < v_limit
-        AND v_q <% b."name"
-        AND NOT coalesce(b."name" ILIKE v_pat OR b."path" ILIKE v_pat, FALSE)
+      FROM (
+        SELECT * FROM base b
+        WHERE v_fuzzy
+          AND (SELECT count(*) FROM text_hits) < v_limit
+          AND v_q <% b."name"
+          AND NOT coalesce(b."name" ILIKE v_pat OR b."path" ILIKE v_pat, FALSE)
+        LIMIT 200
+      ) b
       ORDER BY 2 DESC, b."updatedAt" DESC
       LIMIT v_limit
     ),
