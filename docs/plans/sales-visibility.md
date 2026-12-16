@@ -26,9 +26,13 @@ and drops its notification type. A new route under `/api/change-log` or
 `/api/lead-times` is covered without doing anything; a route for either
 feature under a different prefix has to be added to that file's list.
 
-**Still to build, found by the product review (2026-12-16):** the composer
-cannot attach a part, file, ECO or release to a post, although the API accepts
-all four. Only a project can be picked. The picker belongs here.
+**A post can name what it is about (2026-12-16).** The composer has a picker
+for a part, file, ECO or release (`src/components/records/`, shared with
+Issues), and the post shows them as links. The route checks each id against
+the workspace, and a file against the author's folder access; it used to store
+them as sent. A file's name is only sent to a reader who can open its folder.
+What a post names is chosen when it is written: editing a post changes its
+words and its project, not these.
 
 Two requests from sales, a week apart, with the same shape underneath: a fact
 engineering knows, that sales needs, and no way to get it without asking

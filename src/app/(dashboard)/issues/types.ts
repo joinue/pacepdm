@@ -1,6 +1,7 @@
 import type { ThreadComment } from "@/components/feed/comment-thread";
 import type { IssueDisplayStatus, IssueTab, LinkState } from "@/lib/issues";
 import type { Person } from "@/lib/joined-person";
+import type { RecordRef } from "@/lib/record-refs";
 
 /** An issue as the list and the routes that change one return it. */
 export interface IssueSummary {
@@ -23,6 +24,8 @@ export interface IssueSummary {
   editedAt: string | null;
   closedAt: string | null;
   linkCount?: number;
+  /** The part, file or release it is about, named as this reader may see them. */
+  about?: RecordRef[];
 }
 
 export interface IssueList {

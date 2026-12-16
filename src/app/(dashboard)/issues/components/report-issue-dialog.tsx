@@ -22,14 +22,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
+import { RecordPicker } from "@/components/records/record-picker";
 import { fetchJson, uploadFile, errorMessage } from "@/lib/api-client";
 import { ATTACHMENT_ACCEPT } from "@/lib/change-log";
 import {
   ATTACHMENTS_PER_ISSUE,
   ISSUE_BODY_MAX,
   ISSUE_CUSTOMER_MAX,
+  ISSUE_RECORD_KINDS,
   ISSUE_TITLE_MAX,
 } from "@/lib/issues";
+import { pickedToIds, type PickedRecord } from "@/lib/record-refs";
 import type { IssueSummary } from "../types";
 
 const NO_SEVERITY = "none";
@@ -59,6 +62,7 @@ export function ReportIssueDialog({
   const [customer, setCustomer] = useState("");
   const [severity, setSeverity] = useState(NO_SEVERITY);
   const [files, setFiles] = useState<File[]>([]);
+  const [about, setAbout] = useState<PickedRecord[]>([]);
   const [saving, setSaving] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   // One key for one report, kept across a retry: if the first answer was
@@ -75,6 +79,7 @@ export function ReportIssueDialog({
     setCustomer("");
     setSeverity(NO_SEVERITY);
     setFiles([]);
+    setAbout([]);
     requestKey.current = null;
   }
 
@@ -107,6 +112,7 @@ export function ReportIssueDialog({
           body: body.trim(),
           customer: customer.trim() || null,
           severity: severity === NO_SEVERITY ? null : severity,
+          ...pickedToIds(ISSUE_RECORD_KINDS, about),
         },
       });
 
@@ -195,6 +201,16 @@ export function ReportIssueDialog({
                   </Select>
                 </div>
               )}
+            </div>
+
+            <div className="space-y-2">
+              <Label>What it is about, if you know</Label>
+              <RecordPicker
+                kinds={ISSUE_RECORD_KINDS}
+                value={about}
+                onChange={setAbout}
+                label="Part, file or release"
+              />
             </div>
 
             <div className="space-y-2">

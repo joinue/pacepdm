@@ -226,6 +226,8 @@ export function IssuesView({
 function IssueRow({ issue, now }: { issue: IssueSummary; now: Date }) {
   const reporter = personName(issue.reporter) ?? "Someone";
   const owner = personName(issue.owner);
+  // The part it is about leads the line: it is what an engineer scans for.
+  const part = issue.about?.find((ref) => ref.kind === "part")?.label ?? null;
 
   return (
     <Link
@@ -240,6 +242,7 @@ function IssueRow({ issue, now }: { issue: IssueSummary; now: Date }) {
           <span className="truncate text-sm font-semibold tracking-tight">{issue.title}</span>
         </p>
         <p className="truncate text-xs text-muted-foreground">
+          {part ? `${part} · ` : ""}
           {issue.customer ? `${issue.customer} · ` : ""}
           Reported by {reporter}
           {" · "}

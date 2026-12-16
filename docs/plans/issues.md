@@ -1,6 +1,6 @@
 # Issues — problems reported to engineering, followed through to the fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** steps 1–4 built and live (report, own, link, close, reopen), in the sidebar; steps 5–7 not started
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** steps 1–5 built and live (report, own, link, close, reopen, and what an issue is about); steps 6–7 not started
 
 <!-- plan-metrics
 issue-routes: 14
@@ -35,11 +35,9 @@ sidebar beside Updates, with a badge for unread issue notifications
 
 **Still to build, in this order:**
 
-1. The record picker and the "about" ids (step 5 below). The columns exist;
-   no route accepts them yet.
-2. Starting a project or ECO from an issue, and the reverse markers (step 6).
-3. The prompts when linked work finishes or stops (step 7).
-4. Two workspace settings with no form yet: the severity list
+1. Starting a project or ECO from an issue, and the reverse markers (step 6).
+2. The prompts when linked work finishes or stops (step 7).
+3. Two workspace settings with no form yet: the severity list
    (`tenants.settings.issueSeverities`, read and enforced already) and showing
    or hiding the customer field (always shown today).
 
@@ -78,19 +76,20 @@ sidebar beside Updates, with a badge for unread issue notifications
 
 ### `issues` (migration 082, RLS on in the same file, deny-all)
 
-| Column                                                 | Notes                                                                                 |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| `id`, `tenantId`, `createdAt`, `updatedAt`, `editedAt` | as everywhere; `editedAt` is shown, as on a post                                      |
-| `number`                                               | integer, unique per tenant, shown as `ISS-0042`                                       |
-| `title`, `body`                                        | what happened, in the reporter's words                                                |
-| `status`                                               | stored: `OPEN`, `ACKNOWLEDGED`, `RESOLVED`, `WONT_FIX` (see Status)                   |
-| `resolution`, `closedAt`                               | set when closing, cleared when reopened. The resolution is what the reporter is told. |
-| `reporterId`, `ownerId`                                | `tenant_users`; no owner until acknowledged                                           |
-| `severity`                                             | optional; values from workspace settings                                              |
-| `customer`                                             | optional free text: who complained, when it was a customer                            |
-| `partId`, `fileId`, `releaseId`, `projectId`           | optional: what the issue is _about_. Not written by any route yet (step 5).           |
-| `clientRequestKey`                                     | idempotent create                                                                     |
-| `deletedAt`                                            | withdrawn, not deleted; audit rows stay                                               |
+| Column                                                 | Notes                                                                                                     |
+| ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------- |
+| `id`, `tenantId`, `createdAt`, `updatedAt`, `editedAt` | as everywhere; `editedAt` is shown, as on a post                                                          |
+| `number`                                               | integer, unique per tenant, shown as `ISS-0042`                                                           |
+| `title`, `body`                                        | what happened, in the reporter's words                                                                    |
+| `status`                                               | stored: `OPEN`, `ACKNOWLEDGED`, `RESOLVED`, `WONT_FIX` (see Status)                                       |
+| `resolution`, `closedAt`                               | set when closing, cleared when reopened. The resolution is what the reporter is told.                     |
+| `reporterId`, `ownerId`                                | `tenant_users`; no owner until acknowledged                                                               |
+| `severity`                                             | optional; values from workspace settings                                                                  |
+| `customer`                                             | optional free text: who complained, when it was a customer                                                |
+| `partId`, `fileId`, `releaseId`                        | optional: what the issue is _about_. Set when reporting, by the reporter while it is open, and in triage. |
+| `projectId`                                            | reserved for "about a project". No route writes it (see Open questions).                                  |
+| `clientRequestKey`                                     | idempotent create                                                                                         |
+| `deletedAt`                                            | withdrawn, not deleted; audit rows stay                                                                   |
 
 `POST /api/issues` numbers and deduplicates the way `src/app/api/ecos/route.ts`
 does: one past the highest number ever issued, a retry when two creates pick
@@ -160,14 +159,14 @@ reason to reopen it.
 An id from the client is resolved through the scoped client before it is
 stored. A foreign key is not a tenant check.
 
-| Id                                     | Resolved with                                                                                                                        | Built  |
-| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------ |
-| a linked `ecoId`                       | a scoped read, not deleted                                                                                                           | yes    |
-| a linked `projectId`                   | `linkableProject` (`src/lib/project-store.ts`): 403 without `project.view`; refused when Projects is switched off                    | yes    |
-| `ownerId`                              | active and holding `issue.manage` (`assertCanOwn`)                                                                                   | yes    |
-| `partId`, `releaseId`                  | a scoped read                                                                                                                        | step 5 |
-| `fileId`                               | `loadFile` (`src/lib/folder-access-guards.ts`), which applies the folder check, so nobody points an issue at a file they cannot open | step 5 |
-| `projectId` as what the issue is about | `linkableProject`                                                                                                                    | step 5 |
+| Id                                     | Resolved with                                                                                                         | Built     |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------- | --------- |
+| a linked `ecoId`                       | a scoped read, not deleted                                                                                            | yes       |
+| a linked `projectId`                   | `linkableProject` (`src/lib/project-store.ts`): 403 without `project.view`; refused when Projects is switched off     | yes       |
+| `ownerId`                              | active and holding `issue.manage` (`assertCanOwn`)                                                                    | yes       |
+| `partId`, `releaseId`                  | a scoped read of a live record (`checkedRecordIds`)                                                                   | yes       |
+| `fileId`                               | a scoped read and the caller's folder access, answered alike so the route cannot be used to ask whether a file exists | yes       |
+| `projectId` as what the issue is about | `linkableProject`                                                                                                     | not built |
 
 **On read**, the same boundaries hold per reader:
 
@@ -175,14 +174,17 @@ stored. A foreign key is not a tenant check.
   `project.view`. Anyone else sees "A project on the board". The link still
   counts toward "In progress". Its audit row carries the project's id and
   never its name, because an issue's history is open to everyone.
-- Step 5: a file's name is sent only to a reader whose folder access covers
-  it. Anyone else sees that a file is attached to the issue's subject, not
-  which.
+- A file's name is sent only to a reader whose folder access covers it.
+  Anyone else sees "A file you do not have access to", and it is not a link.
+  The edit dialogs never send that file's column, so saving something else
+  cannot unlink a file the person could not see (`changedRecordIds`).
+- A record deleted since is left out: the issue then simply does not name it.
 
-**Updates has this gap today.** `POST /api/change-log` stores `partId`,
-`fileId`, `ecoId` and `releaseId` exactly as sent. Nothing renders them yet,
-so nothing leaks. Close it in the same change that gives Updates the record
-picker (step 5).
+**Updates had this gap, and it is closed (step 5).** `POST /api/change-log`
+stored `partId`, `fileId`, `ecoId` and `releaseId` exactly as sent. It now
+checks them the same way, and the feed names them under the same rule. Both
+go through `src/lib/record-refs-server.ts`: `checkedRecordIds` before a
+write, `loadRecordLookup` and `recordRefsOf` for a reader.
 
 ## What an engineer can do with an issue
 
@@ -361,10 +363,12 @@ What Updates and Issues both use now lives outside either route folder:
 - **The composer is not shared.** An issue has a title, a severity and a
   customer. It is a different form.
 
-**Step 5, the record picker** (part, file, release): build it once in
-`src/components/` and use it in both composers. Giving it to Updates closes
-the gap `sales-visibility.md` lists under "Still to build"; do that in the
-same change as the id checks on `POST /api/change-log`, and update that plan.
+- **`src/components/records/`**: `RecordPicker` (one part, file, ECO or
+  release each, found through the app's own search, which already hides files
+  in folders the person cannot open) and `RecordChips` (what is named, as
+  links). The report, edit and details dialogs on an issue use the picker with
+  part, file and release; the Updates composer uses it with all four. The
+  kinds, their columns and their addresses are in `src/lib/record-refs.ts`.
 
 ## Order of work
 
@@ -377,8 +381,10 @@ same change as the id checks on `POST /api/change-log`, and update that plan.
    lifted to `src/components/feed/`.
 4. ~~**Pages.**~~ Built: list, detail, section switch, sidebar and ⌘K
    entries.
-5. **The record picker**, in the issue composer and in Updates, with the
+5. ~~**The record picker**~~, in the issue dialogs and in Updates, with the
    "about" ids on the issue routes and the id checks on the Updates route.
+   Built. An issue's reporter sets them while it is open; whoever manages it
+   sets them afterwards, through triage.
 6. **Start a project or ECO from an issue**, and the reverse markers on the
    project card and the ECO page.
 7. **Finished and stopped prompts**, from the five routes listed above.

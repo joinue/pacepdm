@@ -112,6 +112,14 @@ export const ISSUE_DISPLAY_LABELS: Record<IssueDisplayStatus, string> = {
   WONT_FIX: ISSUE_STATUS_LABELS.WONT_FIX,
 };
 
+// ─── What an issue is about ─────────────────────────────────────────────────
+
+/**
+ * The records an issue can name. An ECO is not one of them: an ECO answers
+ * an issue, and is linked as work.
+ */
+export const ISSUE_RECORD_KINDS = ["part", "file", "release"] as const;
+
 // ─── Attachments ────────────────────────────────────────────────────────────
 
 /** Where an attachment is downloaded from, as it was uploaded. */

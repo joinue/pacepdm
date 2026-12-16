@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { CommentThread } from "@/components/feed/comment-thread";
 import { RecordHistory } from "@/components/history/record-history";
+import { RecordChips } from "@/components/records/record-chips";
 import { FileQuestion, Link2, Loader2, Pencil, RotateCcw, Trash2 } from "@/components/icons";
 import { useTenantUser, useWorkspaceSections } from "@/components/providers/tenant-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -283,6 +284,8 @@ export function IssueView({
           </>
         }
       />
+
+      <RecordChips refs={issue.about} />
 
       {closed && (
         <div role="status" className="space-y-1 rounded-card bg-fill p-4">

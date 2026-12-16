@@ -2,15 +2,25 @@ import { withTenant, badRequest, conflict } from "@/lib/api-route";
 import { logAudit } from "@/lib/audit";
 import { PERMISSIONS } from "@/lib/permissions";
 import { ISSUE_CUSTOMER_MAX, issueSeveritiesOf } from "@/lib/issues";
-import { ISSUE_COLUMNS, loadIssue, takeOn, type IssueRow } from "@/lib/issue-store";
+import {
+  ISSUE_ABOUT_NAMES,
+  ISSUE_COLUMNS,
+  aboutFor,
+  issueAboutFields,
+  loadIssue,
+  takeOn,
+  type IssueRow,
+} from "@/lib/issue-store";
+import { checkedRecordIds } from "@/lib/record-refs-server";
 import { issueIsClosed } from "@/lib/status-flows";
 import { z, optionalString, uuid } from "@/lib/validation";
 
 /**
  * PATCH /api/issues/[issueId]/triage: the fields beside the report.
  *
- * A manager sets who owns an issue, how severe it is and which customer it
- * came from. They do not rewrite what the reporter wrote: that is the
+ * A manager sets who owns an issue, how severe it is, which customer it came
+ * from and which part, file or release it is about. They do not rewrite what
+ * the reporter wrote: that is the
  * reporter's, and after acknowledgement nobody's.
  *
  * Naming an owner on an issue nobody has picked up acknowledges it, the same
@@ -24,6 +34,7 @@ const TriageSchema = z
     ownerId: uuid.optional(),
     severity: optionalString,
     customer: optionalString,
+    ...issueAboutFields,
   })
   .refine((value) => Object.values(value).some((v) => v !== undefined), "Nothing to change");
 
@@ -54,6 +65,16 @@ export const PATCH = withTenant(
       }
       values.customer = customer;
     }
+    // What it is about is beside the report too: the reporter rarely knows
+    // the part number, and whoever picks the issue up does.
+    Object.assign(
+      values,
+      await checkedRecordIds(db, tenantUser, {
+        partId: body.partId,
+        fileId: body.fileId,
+        releaseId: body.releaseId,
+      })
+    );
 
     if (Object.keys(values).length > 0) {
       const { data, error } = await db
@@ -71,7 +92,11 @@ export const PATCH = withTenant(
         action: "issue.triage",
         entityType: "issue",
         entityId: issue.id,
-        details: { number: issue.number, title: issue.title, changed: Object.keys(values) },
+        details: {
+          number: issue.number,
+          title: issue.title,
+          changed: Object.keys(values).map((key) => ISSUE_ABOUT_NAMES[key] ?? key),
+        },
       });
     }
 
@@ -81,6 +106,6 @@ export const PATCH = withTenant(
       issue = await takeOn(db, tenantUser, issue, body.ownerId);
     }
 
-    return issue;
+    return { ...issue, about: (await aboutFor(db, tenantUser, [issue]))(issue) };
   }
 );

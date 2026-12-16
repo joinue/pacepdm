@@ -9,12 +9,17 @@ import {
 } from "@/lib/issues";
 import {
   ISSUE_COLUMNS,
+  ISSUE_ABOUT_NAMES,
   ISSUE_COMMENT_COLUMNS,
   ISSUE_FILE_COLUMNS,
+  aboutFor,
   displayOf,
+  issueAboutFields,
   linksOf,
   loadIssue,
+  type IssueRow,
 } from "@/lib/issue-store";
+import { checkedRecordIds } from "@/lib/record-refs-server";
 import { z, nonEmptyString, optionalString, uuid } from "@/lib/validation";
 
 /**
@@ -39,39 +44,51 @@ const EditSchema = z
       .optional(),
     customer: optionalString,
     severity: optionalString,
+    ...issueAboutFields,
   })
   .refine((value) => Object.values(value).some((v) => v !== undefined), "Nothing to change");
 
 /** GET /api/issues/[issueId]: the issue, its linked work, its thread and its files. */
-export const GET = withTenant({ params: ParamsSchema }, async ({ db, permissions, params }) => {
-  const issue = await loadIssue(db, params.issueId);
+export const GET = withTenant(
+  { params: ParamsSchema },
+  async ({ db, tenantUser, permissions, params }) => {
+    const issue = await loadIssue(db, params.issueId);
 
-  const [links, comments, attachments] = await Promise.all([
-    linksOf(db, permissions, [issue.id]),
-    selectAll<Record<string, unknown>>((from, to) =>
-      db
-        .from("issue_comments")
-        .select(ISSUE_COMMENT_COLUMNS)
-        .eq("issueId", issue.id)
-        .is("deletedAt", null)
-        .order("createdAt")
-        .order("id")
-        .range(from, to)
-    ),
-    selectAll<Record<string, unknown>>((from, to) =>
-      db
-        .from("issue_files")
-        .select(ISSUE_FILE_COLUMNS)
-        .eq("issueId", issue.id)
-        .order("createdAt")
-        .order("id")
-        .range(from, to)
-    ),
-  ]);
-  const linked = links.get(issue.id) ?? [];
+    const [links, about, comments, attachments] = await Promise.all([
+      linksOf(db, permissions, [issue.id]),
+      aboutFor(db, tenantUser, [issue]),
+      selectAll<Record<string, unknown>>((from, to) =>
+        db
+          .from("issue_comments")
+          .select(ISSUE_COMMENT_COLUMNS)
+          .eq("issueId", issue.id)
+          .is("deletedAt", null)
+          .order("createdAt")
+          .order("id")
+          .range(from, to)
+      ),
+      selectAll<Record<string, unknown>>((from, to) =>
+        db
+          .from("issue_files")
+          .select(ISSUE_FILE_COLUMNS)
+          .eq("issueId", issue.id)
+          .order("createdAt")
+          .order("id")
+          .range(from, to)
+      ),
+    ]);
+    const linked = links.get(issue.id) ?? [];
 
-  return { ...issue, display: displayOf(issue, linked), links: linked, comments, attachments };
-});
+    return {
+      ...issue,
+      display: displayOf(issue, linked),
+      about: about(issue),
+      links: linked,
+      comments,
+      attachments,
+    };
+  }
+);
 
 /** What only the reporter may do, and only while nobody has taken the issue on. */
 function assertStillTheirs(
@@ -118,6 +135,14 @@ export const PATCH = withTenant(
       }
       values.severity = severity;
     }
+    Object.assign(
+      values,
+      await checkedRecordIds(db, tenantUser, {
+        partId: body.partId,
+        fileId: body.fileId,
+        releaseId: body.releaseId,
+      })
+    );
 
     const now = new Date().toISOString();
     const { data: updated, error } = await db
@@ -134,10 +159,15 @@ export const PATCH = withTenant(
       action: "issue.edit",
       entityType: "issue",
       entityId: issue.id,
-      details: { number: issue.number, title: issue.title, changed: Object.keys(values) },
+      details: {
+        number: issue.number,
+        title: issue.title,
+        changed: Object.keys(values).map((key) => ISSUE_ABOUT_NAMES[key] ?? key),
+      },
     });
 
-    return updated;
+    const saved = updated as IssueRow;
+    return { ...saved, about: (await aboutFor(db, tenantUser, [saved]))(saved) };
   }
 );
 

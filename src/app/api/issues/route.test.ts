@@ -758,3 +758,138 @@ describe("GET /api/issues/owners", () => {
     expect((await OWNERS(req("GET"), noParams)).status).toBe(403);
   });
 });
+
+describe("what an issue is about", () => {
+  const PART_ID = "f1111111-1111-4111-8111-111111111111";
+  const THEIR_PART_ID = "f2222222-2222-4222-8222-222222222222";
+  const FILE_ID = "f3333333-3333-4333-8333-333333333333";
+  const LOCKED_FILE_ID = "f4444444-4444-4444-8444-444444444444";
+  const RELEASE_ID = "f5555555-5555-4555-8555-555555555555";
+
+  /** Folder ACLs are in use, and this caller may open one folder of the two. */
+  const lockAFolder = () => {
+    state.fake.rpcResults.get_folder_access_scope = {
+      data: { restrictedAny: true, allowed: ["folder-open"] },
+      error: null,
+    };
+  };
+
+  beforeEach(() => {
+    seed({
+      issues: [anIssue()],
+      parts: [
+        { id: PART_ID, tenantId: TENANT, partNumber: "P-100", name: "Bracket", deletedAt: null },
+        {
+          id: THEIR_PART_ID,
+          tenantId: "tenant-OTHER",
+          partNumber: "X-1",
+          name: "Theirs",
+          deletedAt: null,
+        },
+      ],
+      files: [
+        {
+          id: FILE_ID,
+          tenantId: TENANT,
+          name: "bracket.pdf",
+          folderId: "folder-open",
+          deletedAt: null,
+        },
+        {
+          id: LOCKED_FILE_ID,
+          tenantId: TENANT,
+          name: "costing.xlsx",
+          folderId: "folder-locked",
+          deletedAt: null,
+        },
+      ],
+      releases: [{ id: RELEASE_ID, tenantId: TENANT, name: "Bracket Rev B" }],
+    });
+  });
+
+  it("names the part, file and release a report is about", async () => {
+    state.user = sam;
+    const res = await REPORT(
+      req("POST", {
+        title: "Bracket cracks",
+        body: "At the weld.",
+        partId: PART_ID,
+        fileId: FILE_ID,
+        releaseId: RELEASE_ID,
+      }),
+      noParams
+    );
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(issues().at(-1)).toMatchObject({
+      partId: PART_ID,
+      fileId: FILE_ID,
+      releaseId: RELEASE_ID,
+    });
+    expect(body.about).toEqual([
+      { kind: "part", id: PART_ID, label: "P-100 Bracket", href: `/parts?partId=${PART_ID}` },
+      { kind: "file", id: FILE_ID, label: "bracket.pdf", href: `/vault?fileId=${FILE_ID}` },
+      { kind: "release", id: RELEASE_ID, label: "Bracket Rev B", href: `/releases/${RELEASE_ID}` },
+    ]);
+  });
+
+  it("refuses another workspace's part, and a file the reporter cannot open", async () => {
+    state.user = sam;
+    const report = (about: Record<string, string>) =>
+      REPORT(req("POST", { title: "x", body: "y", ...about }), noParams);
+
+    expect((await report({ partId: THEIR_PART_ID })).status).toBe(400);
+
+    lockAFolder();
+    expect((await report({ fileId: LOCKED_FILE_ID })).status).toBe(400);
+    expect((await report({ fileId: FILE_ID })).status).toBe(200);
+    // Only the last one was written.
+    expect(issues()).toHaveLength(2);
+  });
+
+  it("keeps a file's name from a reader who cannot open its folder", async () => {
+    issues()[0].fileId = LOCKED_FILE_ID;
+    const about = async () => (await (await READ(req("GET"), issueParams)).json()).about;
+
+    expect(await about()).toEqual([
+      {
+        kind: "file",
+        id: LOCKED_FILE_ID,
+        label: "costing.xlsx",
+        href: `/vault?fileId=${LOCKED_FILE_ID}`,
+      },
+    ]);
+
+    lockAFolder();
+    // Still told a file is named, and not which.
+    expect(await about()).toEqual([{ kind: "file", id: LOCKED_FILE_ID, label: null, href: null }]);
+  });
+
+  it("lets whoever picks the issue up say which part it is, and take it back", async () => {
+    const res = await TRIAGE(req("PATCH", { partId: PART_ID }), issueParams);
+    expect(res.status).toBe(200);
+    expect((await res.json()).about).toMatchObject([{ kind: "part", label: "P-100 Bracket" }]);
+    expect(issues()[0].partId).toBe(PART_ID);
+    expect(vi.mocked(logAudit).mock.calls[0][0].details).toMatchObject({ changed: ["part"] });
+
+    expect((await TRIAGE(req("PATCH", { partId: THEIR_PART_ID }), issueParams)).status).toBe(400);
+
+    await TRIAGE(req("PATCH", { partId: null }), issueParams);
+    expect(issues()[0].partId).toBeNull();
+  });
+
+  it("lets the reporter set it on their own open report, in the list too", async () => {
+    state.user = sam;
+    expect((await EDIT(req("PATCH", { partId: PART_ID }), issueParams)).status).toBe(200);
+
+    const list = await (await LIST(req("GET", undefined, "?tab=new"), noParams)).json();
+    expect(list.issues[0].about).toMatchObject([{ kind: "part", label: "P-100 Bracket" }]);
+  });
+
+  it("stops naming a part that has since been deleted", async () => {
+    issues()[0].partId = PART_ID;
+    state.fake.rows("parts")[0].deletedAt = "2026-12-10T00:00:00Z";
+    expect((await (await READ(req("GET"), issueParams)).json()).about).toEqual([]);
+  });
+});

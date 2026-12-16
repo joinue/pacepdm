@@ -14,14 +14,17 @@ import {
 } from "@/lib/issues";
 import {
   ISSUE_COLUMNS,
+  aboutFor,
   displayOf,
   highestIssueNumber,
+  issueAboutFields,
   isIssueNumberCollision,
   issueManagers,
   linksOf,
   type IssueRow,
 } from "@/lib/issue-store";
 import { ISSUE_CLOSED_STATUSES } from "@/lib/status-flows";
+import { checkedRecordIds } from "@/lib/record-refs-server";
 import { z, nonEmptyString, optionalString } from "@/lib/validation";
 
 /**
@@ -47,6 +50,7 @@ const NewIssueSchema = z.object({
   body: nonEmptyString.max(ISSUE_BODY_MAX, `Keep it under ${ISSUE_BODY_MAX} characters`),
   customer: optionalString,
   severity: optionalString,
+  ...issueAboutFields,
 });
 
 const NUMBER_ATTEMPTS = 5;
@@ -87,6 +91,7 @@ export const GET = withTenant(
     const fetched = (data ?? []) as unknown as IssueRow[];
     const page = fetched.slice(0, ISSUES_PAGE_SIZE);
 
+    const about = await aboutFor(db, tenantUser, page);
     const links = await linksOf(
       db,
       permissions,
@@ -96,7 +101,12 @@ export const GET = withTenant(
     return {
       issues: page.map((issue) => {
         const linked = links.get(issue.id) ?? [];
-        return { ...issue, display: displayOf(issue, linked), linkCount: linked.length };
+        return {
+          ...issue,
+          display: displayOf(issue, linked),
+          linkCount: linked.length,
+          about: about(issue),
+        };
       }),
       hasMore: fetched.length > ISSUES_PAGE_SIZE,
     };
@@ -128,6 +138,14 @@ export const POST = withTenant(
       });
     }
 
+    // What it is about, checked before anything is written: an id from another
+    // workspace, or a file the reporter cannot open, is refused here.
+    const about = await checkedRecordIds(db, tenantUser, {
+      partId: body.partId,
+      fileId: body.fileId,
+      releaseId: body.releaseId,
+    });
+
     const idempotencyKey = request.headers.get("idempotency-key") || null;
     const existingForKey = async (): Promise<IssueRow | null> => {
       if (!idempotencyKey) return null;
@@ -141,7 +159,12 @@ export const POST = withTenant(
         .maybeSingle();
       return (data as IssueRow | null) ?? null;
     };
-    const shaped = (issue: IssueRow) => ({ ...issue, display: displayOf(issue), linkCount: 0 });
+    const shaped = async (issue: IssueRow) => ({
+      ...issue,
+      display: displayOf(issue),
+      linkCount: 0,
+      about: (await aboutFor(db, tenantUser, [issue]))(issue),
+    });
 
     const replay = await existingForKey();
     if (replay) return shaped(replay);
@@ -161,6 +184,7 @@ export const POST = withTenant(
           status: "OPEN",
           customer,
           severity,
+          ...about,
           reporterId: tenantUser.id,
           clientRequestKey: idempotencyKey,
           createdAt: now,

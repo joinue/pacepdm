@@ -366,3 +366,66 @@ describe("naming a project", () => {
     expect(posts()[0].projectId).toBe(PROJECT_ID);
   });
 });
+
+describe("the record a post is about", () => {
+  const PART_ID = "44444444-4444-4444-8444-444444444444";
+  const THEIR_PART_ID = "55555555-5555-4555-8555-555555555555";
+  const FILE_ID = "66666666-6666-4666-8666-666666666666";
+
+  beforeEach(() => {
+    seed({
+      parts: [
+        { id: PART_ID, tenantId: TENANT, partNumber: "P-100", name: "Bracket", deletedAt: null },
+        {
+          id: THEIR_PART_ID,
+          tenantId: "tenant-OTHER",
+          partNumber: "X-1",
+          name: "Theirs",
+          deletedAt: null,
+        },
+      ],
+      files: [
+        {
+          id: FILE_ID,
+          tenantId: TENANT,
+          name: "costing.xlsx",
+          folderId: "folder-locked",
+          deletedAt: null,
+        },
+      ],
+    });
+  });
+
+  it("names the part in the feed, for everyone", async () => {
+    const res = await POST(
+      req("POST", { body: "Bracket is 2 mm thicker", partId: PART_ID }),
+      noParams
+    );
+    expect(res.status).toBe(200);
+    expect((await res.json()).about).toEqual([
+      { kind: "part", id: PART_ID, label: "P-100 Bracket", href: `/parts?partId=${PART_ID}` },
+    ]);
+
+    state.user = salesperson;
+    const feed = await (await GET(req("GET"), noParams)).json();
+    expect(feed.posts[0].about).toMatchObject([{ kind: "part", label: "P-100 Bracket" }]);
+  });
+
+  it("refuses an id from another workspace, which it used to store as sent", async () => {
+    const res = await POST(req("POST", { body: "x", partId: THEIR_PART_ID }), noParams);
+    expect(res.status).toBe(400);
+    expect(posts()).toHaveLength(0);
+  });
+
+  it("keeps a file's name from a reader who cannot open its folder", async () => {
+    await POST(req("POST", { body: "New costing sheet", fileId: FILE_ID }), noParams);
+
+    state.user = salesperson;
+    state.fake.rpcResults.get_folder_access_scope = {
+      data: { restrictedAny: true, allowed: [] },
+      error: null,
+    };
+    const feed = await (await GET(req("GET"), noParams)).json();
+    expect(feed.posts[0].about).toEqual([{ kind: "file", id: FILE_ID, label: null, href: null }]);
+  });
+});

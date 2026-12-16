@@ -14,6 +14,7 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import { UserAvatar } from "@/components/ui/user-avatar";
+import { RecordPicker } from "@/components/records/record-picker";
 import { useIsMac } from "@/hooks/use-is-mac";
 import { fetchJson, uploadFile, errorMessage } from "@/lib/api-client";
 import {
@@ -24,13 +25,15 @@ import {
   POST_MAX_LENGTH,
   categoryLabel,
 } from "@/lib/change-log";
+import { RECORD_KINDS, pickedToIds, type PickedRecord } from "@/lib/record-refs";
 import { CategoryDot } from "./post-parts";
 import { ProjectPicker } from "./project-picker";
 import type { ProjectRef } from "./types";
 
 /**
- * Write a post: the words, what kind of change it is, the project it is about
- * if it is about one, and up to five files.
+ * Write a post: the words, what kind of change it is, the project and the
+ * part, file, ECO or release it is about if it is about one, and up to five
+ * files.
  *
  * The box is the page's first control and asks one question. Everything
  * optional sits in one row under it, so the shortest post is typing a
@@ -58,6 +61,8 @@ export function Composer({
   // Undefined until the person chooses: until then the feed's filter decides.
   const [pickedProject, setPickedProject] = useState<string | null | undefined>(undefined);
   const [files, setFiles] = useState<File[]>([]);
+  // The part, file, ECO or release the post is about. All optional.
+  const [about, setAbout] = useState<PickedRecord[]>([]);
   const [posting, setPosting] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const isMac = useIsMac();
@@ -87,6 +92,7 @@ export function Composer({
           body: body.trim(),
           category,
           ...(canLink && projectId ? { projectId } : {}),
+          ...pickedToIds(RECORD_KINDS, about),
         },
       });
 
@@ -102,6 +108,7 @@ export function Composer({
 
       setBody("");
       setFiles([]);
+      setAbout([]);
       setCategory(DEFAULT_CATEGORY);
       setPickedProject(undefined);
       toast.success("Posted — everyone has been told");
@@ -196,6 +203,13 @@ export function Composer({
                   onOpen={onNeedProjects}
                 />
               )}
+
+              <RecordPicker
+                kinds={RECORD_KINDS}
+                value={about}
+                onChange={setAbout}
+                label="Part, file, ECO or release"
+              />
 
               <input
                 ref={fileInput}

@@ -25,12 +25,16 @@ import {
 } from "@/lib/issues";
 import { personName, type Person } from "@/lib/joined-person";
 import { issueIsClosed } from "@/lib/status-flows";
+import type { RecordRef } from "@/lib/record-refs";
+import { loadRecordLookup, recordRefsOf } from "@/lib/record-refs-server";
 import type { ScopedDb } from "@/lib/tenant-db";
+import { uuid } from "@/lib/validation";
 import { enabledSections, sectionOffMessage } from "@/lib/workspace-sections";
 
 /** The columns an issue is read with, wherever it is read. */
 export const ISSUE_COLUMNS =
   "id, number, title, body, status, resolution, severity, customer, reporterId, ownerId, " +
+  "partId, fileId, releaseId, " +
   "createdAt, updatedAt, editedAt, closedAt, " +
   "reporter:tenant_users!issues_reporterId_fkey(fullName), " +
   "owner:tenant_users!issues_ownerId_fkey(fullName)";
@@ -53,6 +57,10 @@ export interface IssueRow {
   customer: string | null;
   reporterId: string | null;
   ownerId: string | null;
+  /** What the issue is about. Named for a reader by `aboutFor`. */
+  partId?: string | null;
+  fileId?: string | null;
+  releaseId?: string | null;
   createdAt: string;
   updatedAt: string;
   editedAt: string | null;
@@ -71,6 +79,39 @@ export async function loadIssue(db: ScopedDb, issueId: string): Promise<IssueRow
     .maybeSingle();
   if (!issue) throw notFound("That issue is not here");
   return issue as IssueRow;
+}
+
+// ─── What an issue is about ─────────────────────────────────────────────────
+
+/**
+ * The ids a request may send to say what an issue is about. Left out means
+ * unchanged; null means it names none.
+ */
+export const issueAboutFields = {
+  partId: uuid.nullable().optional(),
+  fileId: uuid.nullable().optional(),
+  releaseId: uuid.nullable().optional(),
+};
+
+/** Those ids as the audit log and the history name them. */
+export const ISSUE_ABOUT_NAMES: Record<string, string> = {
+  partId: "part",
+  fileId: "file",
+  releaseId: "release",
+};
+
+/**
+ * What each of these issues is about, named for this reader: one read per
+ * kind for the whole page. A file in a folder the reader cannot open comes
+ * back unnamed.
+ */
+export async function aboutFor(
+  db: ScopedDb,
+  reader: TenantUser,
+  issues: readonly IssueRow[]
+): Promise<(issue: IssueRow) => RecordRef[]> {
+  const lookup = await loadRecordLookup(db, reader, issues);
+  return (issue) => recordRefsOf(issue, lookup);
 }
 
 // ─── Linked work ────────────────────────────────────────────────────────────

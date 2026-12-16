@@ -1,4 +1,5 @@
 import type { Person } from "@/lib/joined-person";
+import type { RecordRef } from "@/lib/record-refs";
 
 export interface Attachment {
   id: string;
@@ -33,6 +34,8 @@ export interface Post {
   author: Person;
   projectId: string | null;
   project: ProjectRef | null;
+  /** The part, file, ECO or release it is about, named as this reader may see them. */
+  about?: RecordRef[];
   attachments: Attachment[];
   comments: Comment[];
   readBy: { userId: string; reader: Person }[];

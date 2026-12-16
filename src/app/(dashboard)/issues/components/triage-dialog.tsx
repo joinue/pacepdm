@@ -21,9 +21,11 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { RecordPicker } from "@/components/records/record-picker";
 import { useFetch } from "@/hooks/use-fetch";
 import { fetchJson, errorMessage } from "@/lib/api-client";
-import { ISSUE_CUSTOMER_MAX } from "@/lib/issues";
+import { ISSUE_CUSTOMER_MAX, ISSUE_RECORD_KINDS } from "@/lib/issues";
+import { changedRecordIds, refsToPicked, type PickedRecord } from "@/lib/record-refs";
 import { issueUrl } from "../initial-requests";
 import type { IssueSummary } from "../types";
 
@@ -32,8 +34,9 @@ const NO_SEVERITY = "none";
 
 /**
  * The fields beside the report: who owns the issue, how severe it is, which
- * customer it came from. Set by someone who manages issues. They do not
- * rewrite what the reporter wrote.
+ * customer it came from, and which part, file or release it is about (the
+ * reporter rarely knows the part number). Set by someone who manages issues.
+ * They do not rewrite what the reporter wrote.
  */
 export function TriageDialog({
   issue,
@@ -51,6 +54,7 @@ export function TriageDialog({
   const [ownerId, setOwnerId] = useState(issue.ownerId ?? NOBODY);
   const [severity, setSeverity] = useState(issue.severity ?? NO_SEVERITY);
   const [customer, setCustomer] = useState(issue.customer ?? "");
+  const [about, setAbout] = useState<PickedRecord[]>(() => refsToPicked(issue.about));
   const [saving, setSaving] = useState(false);
 
   // The people an issue can be given to, fetched when the dialog is opened
@@ -76,6 +80,7 @@ export function TriageDialog({
     if (nextSeverity !== issue.severity) changes.severity = nextSeverity;
     const nextCustomer = customer.trim() || null;
     if (nextCustomer !== issue.customer) changes.customer = nextCustomer;
+    Object.assign(changes, changedRecordIds(ISSUE_RECORD_KINDS, issue.about, about));
     if (Object.keys(changes).length === 0) {
       onOpenChange(false);
       return;
@@ -151,6 +156,15 @@ export function TriageDialog({
                 value={customer}
                 maxLength={ISSUE_CUSTOMER_MAX}
                 onChange={(e) => setCustomer(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>What it is about</Label>
+              <RecordPicker
+                kinds={ISSUE_RECORD_KINDS}
+                value={about}
+                onChange={setAbout}
+                label="Part, file or release"
               />
             </div>
           </div>

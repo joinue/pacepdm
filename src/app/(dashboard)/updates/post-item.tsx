@@ -50,6 +50,7 @@ import {
 import { cn } from "@/lib/utils";
 import { CommentThread } from "@/components/feed/comment-thread";
 import { PostTime } from "@/components/feed/feed-parts";
+import { RecordChips } from "@/components/records/record-chips";
 import { fileKind, fileSize } from "@/lib/feed-format";
 import { personName } from "@/lib/joined-person";
 import { CategoryMark, PostBody } from "./post-parts";
@@ -322,6 +323,8 @@ export function PostItem({
           ) : (
             <PostBody body={post.body} />
           )}
+
+          <RecordChips refs={post.about} />
 
           {pictures.length > 0 && (
             <>

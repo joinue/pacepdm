@@ -15,8 +15,15 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { RecordPicker } from "@/components/records/record-picker";
 import { fetchJson, errorMessage } from "@/lib/api-client";
-import { ISSUE_BODY_MAX, ISSUE_CUSTOMER_MAX, ISSUE_TITLE_MAX } from "@/lib/issues";
+import {
+  ISSUE_BODY_MAX,
+  ISSUE_CUSTOMER_MAX,
+  ISSUE_RECORD_KINDS,
+  ISSUE_TITLE_MAX,
+} from "@/lib/issues";
+import { changedRecordIds, refsToPicked, type PickedRecord } from "@/lib/record-refs";
 import { issueUrl } from "../initial-requests";
 import type { IssueSummary } from "../types";
 
@@ -38,6 +45,7 @@ export function EditIssueDialog({
   const [title, setTitle] = useState(issue.title);
   const [body, setBody] = useState(issue.body);
   const [customer, setCustomer] = useState(issue.customer ?? "");
+  const [about, setAbout] = useState<PickedRecord[]>(() => refsToPicked(issue.about));
   const [saving, setSaving] = useState(false);
   const overBy = body.length - ISSUE_BODY_MAX;
 
@@ -47,7 +55,12 @@ export function EditIssueDialog({
     try {
       const saved = await fetchJson<IssueSummary>(issueUrl(issue.id), {
         method: "PATCH",
-        body: { title: title.trim(), body: body.trim(), customer: customer.trim() || null },
+        body: {
+          title: title.trim(),
+          body: body.trim(),
+          customer: customer.trim() || null,
+          ...changedRecordIds(ISSUE_RECORD_KINDS, issue.about, about),
+        },
       });
       onSaved(saved);
       onOpenChange(false);
@@ -98,6 +111,15 @@ export function EditIssueDialog({
                 value={customer}
                 maxLength={ISSUE_CUSTOMER_MAX}
                 onChange={(e) => setCustomer(e.target.value)}
+              />
+            </div>
+            <div className="space-y-2">
+              <Label>What it is about</Label>
+              <RecordPicker
+                kinds={ISSUE_RECORD_KINDS}
+                value={about}
+                onChange={setAbout}
+                label="Part, file or release"
               />
             </div>
           </div>

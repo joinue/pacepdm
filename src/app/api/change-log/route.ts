@@ -15,6 +15,12 @@ import {
   isChangeLogCategory,
   postLines,
 } from "@/lib/change-log";
+import {
+  checkedRecordIds,
+  loadRecordLookup,
+  recordRefsOf,
+  type RecordIds,
+} from "@/lib/record-refs-server";
 import { z, nonEmptyString, optionalString, uuid } from "@/lib/validation";
 
 /**
@@ -27,6 +33,11 @@ import { z, nonEmptyString, optionalString, uuid } from "@/lib/validation";
  *
  * A post is a notice. It carries no status, gates nothing, and nothing waits
  * on it — the moment it can hold something up it is a second ECO.
+ *
+ * A post may name the part, file, ECO or release it is about. Each id is
+ * checked against this workspace before it is stored, a file against the
+ * author's folder access too; and a file's name is sent back only to a reader
+ * who can open its folder (lib/record-refs-server.ts).
  *
  * A post may name the project it is about. The post itself stays open to
  * everyone; the project's name is sent only to a reader who holds
@@ -74,6 +85,9 @@ export const GET = withTenant(
 
     const ids = posts.map((post) => post.id);
     if (ids.length === 0) return { posts: [], project: about };
+
+    // The records the posts name, by name, for this reader.
+    const records = await loadRecordLookup(db, tenantUser, posts as RecordIds[]);
 
     // Attachments, read receipts and replies for the page of posts being
     // shown. The whole thread comes with the post: replies are short and few,
@@ -136,6 +150,7 @@ export const GET = withTenant(
           ...post,
           projectId: project?.id ?? null,
           project,
+          about: recordRefsOf(post as RecordIds, records),
           attachments: filesByPost.get(post.id) ?? [],
           comments: commentsByPost.get(post.id) ?? [],
           readBy: seen.map((r) => ({ userId: r.userId, reader: r.reader })),
@@ -160,6 +175,14 @@ export const POST = withTenant(
     const project = body.projectId
       ? await linkableProject(db, tenantUser, permissions, body.projectId)
       : null;
+    // These used to be stored exactly as sent. The columns reference every
+    // workspace's rows, so that took another tenant's id without a word.
+    const named = await checkedRecordIds(db, tenantUser, {
+      partId: body.partId ?? null,
+      fileId: body.fileId ?? null,
+      ecoId: body.ecoId ?? null,
+      releaseId: body.releaseId ?? null,
+    });
 
     const { data: post, error } = await db
       .from("change_log_posts")
@@ -168,10 +191,7 @@ export const POST = withTenant(
         body: body.body.trim(),
         category,
         authorId: tenantUser.id,
-        partId: body.partId ?? null,
-        fileId: body.fileId ?? null,
-        ecoId: body.ecoId ?? null,
-        releaseId: body.releaseId ?? null,
+        ...named,
         projectId: project?.id ?? null,
         createdAt: new Date().toISOString(),
       })
@@ -215,6 +235,7 @@ export const POST = withTenant(
       ...post,
       projectId: project?.id ?? null,
       project,
+      about: recordRefsOf(named, await loadRecordLookup(db, tenantUser, [named])),
       attachments: [],
       comments: [],
       readBy: [],
