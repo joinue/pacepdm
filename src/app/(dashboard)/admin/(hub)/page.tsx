@@ -6,6 +6,7 @@ import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/ca
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
 import { SectionLabel } from "@/components/ui/section-label";
+import { AccessDenied } from "../admin-gate";
 
 /**
  * The admin hub: every admin page the caller can open, and nothing else.
@@ -16,6 +17,13 @@ import { SectionLabel } from "@/components/ui/section-label";
  * `layout.tsx`; this list only decides what is offered. A section with nothing
  * the caller can open is left out, heading and all.
  *
+ * Somebody who can open no admin page at all is refused here. That fence
+ * used to be `admin/layout.tsx`, above every segment's loading boundary, so
+ * its await showed the dashboard home's skeleton on the way into each admin
+ * page. Every other admin segment has a stricter gate of its own, and each
+ * gate's permission is one of the hub's entries, so this page is the only
+ * one the coarse rule still decides.
+ *
  * It sits in the `(hub)` group so its `loading.tsx` wraps this page alone. At
  * `admin/loading.tsx` it would wrap every admin segment's layout too, and the
  * card grid would flash in front of each page's own skeleton.
@@ -23,6 +31,7 @@ import { SectionLabel } from "@/components/ui/section-label";
 export default async function AdminPage() {
   const tenantUser = await getCurrentTenantUser();
   const items = visibleAdminItems(tenantUser.role.permissions as string[]);
+  if (items.length === 0) return <AccessDenied />;
   const sections = ADMIN_SECTIONS.map((section) => ({
     section,
     items: items.filter((item) => item.section === section),

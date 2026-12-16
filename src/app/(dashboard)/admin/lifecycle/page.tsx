@@ -36,9 +36,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Plus, Trash2, ArrowRight, Tag } from "lucide-react";
+import { Plus, Trash2, ArrowRight, Tag, AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageContainer } from "@/components/ui/page-container";
 
 interface LifecycleState {
@@ -240,8 +241,29 @@ export default function LifecyclePage() {
   // a spinner after every edit.
   if (loading && !data) return <LifecycleLoading />;
 
+  // The page's frame stays: the skeleton drew a header and cards, and a
+  // bare line of red text in their place read as a broken page.
   if (error) {
-    return <p className="text-center py-8 text-destructive">{errorMessage(error)}</p>;
+    return (
+      <PageContainer>
+        <PageHeader
+          title="Lifecycle Management"
+          description="Define lifecycle states and transitions for files"
+        />
+        <Card>
+          <EmptyState
+            icon={AlertTriangle}
+            title="Couldn't load lifecycles"
+            description={errorMessage(error)}
+            action={
+              <Button size="sm" variant="outline" onClick={() => void refetch()}>
+                Try again
+              </Button>
+            }
+          />
+        </Card>
+      </PageContainer>
+    );
   }
 
   return (

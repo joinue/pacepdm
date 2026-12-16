@@ -4,6 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { GETTING_STARTED_COOKIE } from "./getting-started-cookie";
 import { Upload, Package, ListTree, ClipboardList, Check, X, Rocket } from "lucide-react";
 
 interface GettingStartedProps {
@@ -11,16 +12,34 @@ interface GettingStartedProps {
   hasParts: boolean;
   hasBoms: boolean;
   hasEcos: boolean;
+  /** Read by the page from the dismissal cookie, so the card is decided on the server. */
+  dismissed: boolean;
 }
 
-const DISMISS_KEY = "pace-pdm-getting-started-dismissed";
+const YEAR_SECONDS = 60 * 60 * 24 * 365;
 
-export function GettingStarted({ hasFiles, hasParts, hasBoms, hasEcos }: GettingStartedProps) {
-  const [dismissed, setDismissed] = useState(true); // default hidden to avoid flash
+function rememberDismissal() {
+  document.cookie = `${GETTING_STARTED_COOKIE}=1; path=/; max-age=${YEAR_SECONDS}; samesite=lax`;
+}
 
+export function GettingStarted({
+  hasFiles,
+  hasParts,
+  hasBoms,
+  hasEcos,
+  dismissed: dismissedOnServer,
+}: GettingStartedProps) {
+  const [dismissed, setDismissed] = useState(dismissedOnServer);
+
+  // A dismissal made before the cookie existed is in localStorage: carry it
+  // over once. Remove after 2027-06-30, when any such browser has long since
+  // been through here.
   useEffect(() => {
-    queueMicrotask(() => setDismissed(localStorage.getItem(DISMISS_KEY) === "1"));
-  }, []);
+    if (dismissedOnServer || localStorage.getItem(GETTING_STARTED_COOKIE) !== "1") return;
+    rememberDismissal();
+    localStorage.removeItem(GETTING_STARTED_COOKIE);
+    queueMicrotask(() => setDismissed(true));
+  }, [dismissedOnServer]);
 
   const allDone = hasFiles && hasParts && hasBoms && hasEcos;
 
@@ -36,7 +55,7 @@ export function GettingStarted({ hasFiles, hasParts, hasBoms, hasEcos }: Getting
   const completedCount = steps.filter((s) => s.done).length;
 
   function handleDismiss() {
-    localStorage.setItem(DISMISS_KEY, "1");
+    rememberDismissal();
     setDismissed(true);
   }
 

@@ -73,7 +73,7 @@ New permissions default to nobody, because no role enumerates them and only `*` 
 
 ## Admin pages gate per segment
 
-`admin/layout.tsx` admits anyone holding _some_ `admin.*` permission. That is a coarse fence for the section, and it is not the gate.
+The admin hub admits anyone holding _some_ admin permission. That is a coarse fence for the section, and it is not the gate. (It used to live in `admin/layout.tsx`; it moved into the hub page because a layout's await sits above every segment's loading boundary, and the dashboard home's skeleton flashed on the way into each admin page.)
 
 While Admin was the only role with any `admin.*` permission, the coarse check was accidentally exact — it meant "is Admin". Manager is the first role to hold exactly one, and the approximation broke immediately: a Manager holding `admin.users` could reach the lifecycle editor, the workflow builder, the metadata screen, and the roles screen by typing the URL, each of which rendered fully and then 403-ed on save.
 
@@ -109,4 +109,4 @@ The sidebar previously approximated this by showing the Admin group to anyone ho
 
 Every nav item now declares the permission its own page and API require, and a group renders only if something in it survived. See [`sidebar.tsx`](../../src/components/layout/sidebar.tsx).
 
-Admin pages have since left the sidebar. "Admin" in the avatar menu opens the `/admin` hub, which lists only the admin pages the caller's permissions open. The menu entry, the hub, and the `admin/layout.tsx` fence all use `visibleAdminItems`, so the entry appears exactly when the hub has something in it.
+Admin pages have since left the sidebar. "Admin" in the avatar menu opens the `/admin` hub, which lists only the admin pages the caller's permissions open. The menu entry and the hub (which is also the coarse fence) both use `visibleAdminItems`, so the entry appears exactly when the hub has something in it.

@@ -1,4 +1,5 @@
 import { AdminGate } from "../admin-gate";
+import ProjectBoardSetupLoading from "./loading";
 import { PERMISSIONS } from "@/lib/permissions";
 
 /**
@@ -7,10 +8,13 @@ import { PERMISSIONS } from "@/lib/permissions";
  * gated on.
  *
  * It is not an `admin.*` permission, on purpose: a Manager sets the board up
- * without holding the admin family. The parent `admin/layout.tsx` admits
- * anyone who can open some admin hub entry, so a custom role holding only
- * `project.configure` reaches this gate too.
+ * without holding the admin family. The hub lists it for anyone holding
+ * `project.configure`, so a custom role with only that reaches this gate too.
  */
 export default function Layout({ children }: { children: React.ReactNode }) {
-  return <AdminGate permission={PERMISSIONS.PROJECT_CONFIGURE}>{children}</AdminGate>;
+  return (
+    <AdminGate permission={PERMISSIONS.PROJECT_CONFIGURE} fallback={<ProjectBoardSetupLoading />}>
+      {children}
+    </AdminGate>
+  );
 }

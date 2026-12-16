@@ -16,7 +16,9 @@ import Link from "next/link";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { auditActionLabel } from "@/lib/audit-labels";
 import { EmptyState } from "@/components/ui/empty-state";
+import { cookies } from "next/headers";
 import { GettingStarted } from "./components/getting-started";
+import { GETTING_STARTED_COOKIE } from "./components/getting-started-cookie";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { selectAllIn } from "@/lib/paged-query";
@@ -172,6 +174,7 @@ export default async function DashboardPage() {
   }).length;
 
   const latestEcoUpdate = latestEco?.[0]?.updatedAt ?? null;
+  const gettingStartedDismissed = (await cookies()).get(GETTING_STARTED_COOKIE)?.value === "1";
 
   return (
     <PageContainer>
@@ -182,6 +185,7 @@ export default async function DashboardPage() {
         hasParts={(totalParts ?? 0) > 0}
         hasBoms={(totalBoms ?? 0) > 0}
         hasEcos={(totalEcos ?? 0) > 0}
+        dismissed={gettingStartedDismissed}
       />
 
       {/* "For you" cards — actionable counts, each with a secondary line

@@ -26,9 +26,19 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Trash2, GitBranch, ArrowDown, Clock, Shield, Link2 } from "lucide-react";
+import {
+  Plus,
+  Trash2,
+  GitBranch,
+  ArrowDown,
+  Clock,
+  Shield,
+  Link2,
+  AlertTriangle,
+} from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageContainer } from "@/components/ui/page-container";
 
 interface ApprovalGroup {
@@ -255,8 +265,29 @@ export default function WorkflowsPage() {
     return <WorkflowsLoading />;
   }
 
+  // The page's frame stays: the skeleton drew a header and cards, and a
+  // bare line of red text in their place read as a broken page.
   if (error) {
-    return <p className="text-center py-8 text-destructive">{errorMessage(error)}</p>;
+    return (
+      <PageContainer>
+        <PageHeader
+          title="Approval Workflows"
+          description="Define reusable approval sequences with ordered steps, modes, and deadlines"
+        />
+        <Card>
+          <EmptyState
+            icon={AlertTriangle}
+            title="Couldn't load workflows"
+            description={errorMessage(error)}
+            action={
+              <Button size="sm" variant="outline" onClick={() => void refetchWorkflows()}>
+                Try again
+              </Button>
+            }
+          />
+        </Card>
+      </PageContainer>
+    );
   }
 
   return (

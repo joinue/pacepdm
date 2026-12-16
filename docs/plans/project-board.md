@@ -438,8 +438,8 @@ service role) before claiming 066 is live.
   `<AdminGate permission={PERMISSIONS.PROJECT_CONFIGURE}>` in its own
   `layout.tsx`. The same permission is declared on its routes and on its
   admin hub entry: three places, as `admin-gate.tsx` requires.
-  `admin/layout.tsx` admits anyone who can open some hub entry, so a custom
-  role holding only `project.configure` reaches it too.
+  The hub admits anyone who can open some hub entry, so a custom role
+  holding only `project.configure` reaches it too.
 
 ---
 
@@ -1162,7 +1162,7 @@ the answer back into the section it belongs to:
   removal of a user who leads cards.
 - **Every Phase 1 table in one migration**, including tables for features
   built after launch.
-- **The permission backfill rule** (section 3) and the `admin/layout.tsx`
+- **The permission backfill rule** (section 3) and the admin hub's
   edge for custom roles.
 
 **Shared code this plan changes**
