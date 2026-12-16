@@ -249,6 +249,17 @@ export function Header({
         >
           <PanelLeft className="w-4 h-4" />
         </Button>
+        {/* Workspace logo (phone, top-level pages): the breadcrumbs that carry it
+            on wider screens are hidden, and a nested page needs the back link more. */}
+        {!up && user.tenantLogoUrl && (
+          <Link
+            href="/"
+            className="sm:hidden flex shrink-0 items-center"
+            aria-label={user.tenantName}
+          >
+            <WorkspaceLogo name={user.tenantName} logoUrl={user.tenantLogoUrl} />
+          </Link>
+        )}
         {/* Back link (phone) */}
         {up && (
           <Link
