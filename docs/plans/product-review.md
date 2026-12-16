@@ -1,6 +1,6 @@
 # Product review — what a first-time team hits, and what to fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H and C done. V1 is written and waiting for the owner's answer (V2 is blocked on it); V3 done; V4 is next
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H and C done. V1 is written and waiting for the owner's answer (V2 is blocked on it); V3 and V4 done; V5 is next
 
 <!-- plan-metrics
 released-version-readers: 13
@@ -152,7 +152,7 @@ Each has a recommended default so work is not blocked.
 | D3  | When a shared file is made Obsolete, should its supplier link stop serving it?               | Yes, with a notice telling the supplier to ask for the current document. **Built as recommended (R5).** | R5   |
 | D4  | The revision model: when a file's letter moves, and whether a part can be released at rev A. | See V1. **Needs an answer before V2 is built.**                                                         | V1   |
 | D5  | Should new workspaces start with Projects, Change Log and Lead Times switched off?           | Off for new workspaces, unchanged for existing ones.                                                    | F1   |
-| D6  | Releasing a BOM that contains unreleased parts: warn or block?                               | Warn, list them, let the person proceed, record it.                                                     | V4   |
+| D6  | Releasing a BOM that contains unreleased parts: warn or block?                               | Warn, list them, let the person proceed, record it. **Built as recommended (V4).**                      | V4   |
 | D7  | Rename the ECO button "Mark Implemented" to "Release changes"?                               | Yes. The status name "Implemented" can stay. **Built as recommended (C5).**                             | C5   |
 
 **Owner actions nobody else can do:** set the app URL variable in Vercel (Q5),
@@ -760,26 +760,28 @@ says how the pair is written.
   third.
 - This changes how the pair is written, not when a letter moves. That is V1.
 
-### V4. Releasing a BOM says what is not released — observed
+### ~~V4. Releasing a BOM says what is not released — observed~~ Done 2026-12-16
 
-**Today.** A BOM with a WIP part on it went Draft → In Review → Approved →
-Released, by one person, in six clicks, with no warning and no confirmation.
-"Move to Obsolete" is as immediate and has no way back. Delete on the BOM's own
-⋯ menu has no confirmation, though the list's Delete does (read in code:
-`src/app/(dashboard)/boms/boms-view.tsx`, near 933–940 against 1025–1048).
+Releasing a BOM now asks first. "Move to Released" opens a confirmation that
+lists the lines that are not released: a part not in the released state, a
+sub-assembly that is not a released BOM, or a line linked to nothing. For the
+review's BOM it reads "1 line is not released: 002 PRT-00001 (WIP)" (checked
+on the live record). The person can go back or "Release anyway" (owner
+decision D6, built as recommended), and the list goes on the audit row and
+shows in the BOM's History. "Move to Obsolete" is confirmed too and says it
+has no way back. Delete on the BOM's own ⋯ menu uses the list's confirmation.
 
-**Build.**
-
-- Before a BOM becomes Released, by hand or when an ECO carrying it is
-  submitted, list the lines whose part is not Released, whose sub-assembly is
-  not Released, or that are not linked to anything. **Owner decision D6:** the
-  person can go back or release anyway, and the list goes on the audit row.
-- Confirm before Released and before Obsolete. Use the list's confirmation for
-  the detail menu's Delete.
-
-**Done when.** Releasing a BOM like `RVW-2000 bracket assembly` first shows
-"1 line is not released: 002 PRT-00001 (WIP)" and needs a deliberate
-confirmation.
+- **The server enforces it, not only the dialog.** A release with unreleased
+  lines is a 409 naming them unless the request carries
+  `confirmUnreleased: true`, so no client can release past them unseen
+  (`src/lib/bom-release-check.ts`, `PUT /api/boms/[bomId]`).
+- **An ECO that carries the BOM shows the same list** in its "Release
+  changes" dialog, at the moment the BOM is released, not at submission: by
+  then the plan knows which parts and sub-assemblies the same ECO releases,
+  and those lines are not counted. It writes a
+  `bom.released_with_unreleased_lines` audit row on the BOM.
+- Found on the way: a BOM's history printed a raw part id for "Linked to
+  part …". It now names the part by number.
 
 ### V5. A released BOM shows what it was released with — read in code
 

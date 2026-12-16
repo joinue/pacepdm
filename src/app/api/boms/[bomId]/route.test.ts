@@ -390,3 +390,70 @@ describe("name and revision are locked with the BOM's content", () => {
     expect(res.status).toBe(200);
   });
 });
+
+/**
+ * A BOM with a work-in-progress part on it went to Released with nothing
+ * said. The release is refused until the person has been shown the lines and
+ * said to release anyway, and the lines go on the audit row (owner decision D6).
+ */
+describe("releasing a BOM with lines that are not released", () => {
+  beforeEach(() => {
+    mockTenantUser.current = manager;
+    tableResults.bom_items = {
+      data: [
+        { id: "i1", itemNumber: "001", partId: "p-rel", linkedBomId: null, name: "Bracket" },
+        { id: "i2", itemNumber: "002", partId: "p-wip", linkedBomId: null, name: "Housing" },
+      ],
+      error: null,
+    };
+    tableResults.parts = {
+      data: [
+        { id: "p-rel", partNumber: "RVW-1001", lifecycleState: "Released" },
+        { id: "p-wip", partNumber: "PRT-00001", lifecycleState: "WIP" },
+      ],
+      error: null,
+    };
+  });
+
+  it("refuses, naming the lines, until they are acknowledged", async () => {
+    const res = await PUT(req({ status: "RELEASED" }), { params });
+    const body = await res.json();
+
+    expect(res.status).toBe(409);
+    expect(body.error).toMatch(/^1 line is not released: 002 PRT-00001 \(WIP\)\./);
+    expect(body.details.unreleasedLines).toEqual([
+      { itemNumber: "002", label: "PRT-00001", why: "WIP" },
+    ]);
+  });
+
+  it("releases when told to anyway, and records the lines on the audit row", async () => {
+    const { logAudit } = await import("@/lib/audit");
+    vi.mocked(logAudit).mockClear();
+
+    const res = await PUT(req({ status: "RELEASED", confirmUnreleased: true }), { params });
+
+    expect(res.status).toBe(200);
+    expect(logAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "bom.update",
+        details: expect.objectContaining({
+          status: "APPROVED → RELEASED",
+          releasedWithUnreleasedLines: ["002 PRT-00001 (WIP)"],
+        }),
+      })
+    );
+  });
+
+  it("asks nothing extra of a BOM whose lines are all released", async () => {
+    tableResults.bom_items = {
+      data: [{ id: "i1", itemNumber: "001", partId: "p-rel", linkedBomId: null }],
+      error: null,
+    };
+    const { logAudit } = await import("@/lib/audit");
+    vi.mocked(logAudit).mockClear();
+
+    expect((await PUT(req({ status: "RELEASED" }), { params })).status).toBe(200);
+    const details = vi.mocked(logAudit).mock.calls[0][0].details as Record<string, unknown>;
+    expect(details).not.toHaveProperty("releasedWithUnreleasedLines");
+  });
+});

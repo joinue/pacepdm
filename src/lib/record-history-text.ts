@@ -312,7 +312,16 @@ function describe(row: AuditRow, ctx: HistoryContext): HistoryLine | null {
     case "bom.import":
       return line(`Imported with ${plural(num(d.itemCount) ?? 0, "line")}.`);
     case "bom.update":
-      return bomUpdate(d);
+      return bomUpdate(d, ctx);
+    case "bom.released_with_unreleased_lines": {
+      // An ECO released this BOM while some of its lines were not released.
+      const { label, link } = ecoLink();
+      const lines = Array.isArray(d.lines) ? (d.lines as string[]) : [];
+      return line(
+        `Released by ${label} with ${plural(lines.length, "line")} not released: ${listOf(lines)}.`,
+        { link }
+      );
+    }
     case "bom.item.add":
       return line(`Added line ${lineName(d)}.`);
     case "bom.item.update": {
@@ -493,7 +502,7 @@ function ecoStatusChange(d: Record<string, unknown>): HistoryLine {
   return line(from ? `Moved from ${label(from)} to ${label(to)}.` : `Moved to ${label(to)}.`);
 }
 
-function bomUpdate(d: Record<string, unknown>): HistoryLine {
+function bomUpdate(d: Record<string, unknown>, ctx: HistoryContext): HistoryLine {
   const parts: string[] = [];
   // Stored as "DRAFT → IN_REVIEW".
   const status = str(d.status);
@@ -504,8 +513,24 @@ function bomUpdate(d: Record<string, unknown>): HistoryLine {
   }
   if (str(d.name)) parts.push(`Renamed to “${str(d.name)}”`);
   if (str(d.revision)) parts.push(`Revision set to ${str(d.revision)}`);
-  if ("partId" in d)
-    parts.push(d.partId ? `Linked to part ${String(d.partId)}` : "Unlinked from its part");
+  if ("partId" in d) {
+    // By number, never by id: an id here read as a fault.
+    const partNumber = typeof d.partId === "string" ? ctx.names.parts.get(d.partId) : null;
+    parts.push(
+      d.partId
+        ? `Linked to ${partNumber ? `part ${partNumber}` : "a part"}`
+        : "Unlinked from its part"
+    );
+  }
   if (str(d.parentsMoved)) parts.push(`Parent assemblies moved to it: ${str(d.parentsMoved)}`);
+  // Released knowing some lines were not (owner decision D6): the record says so.
+  const unreleased = Array.isArray(d.releasedWithUnreleasedLines)
+    ? (d.releasedWithUnreleasedLines as string[])
+    : [];
+  if (unreleased.length > 0) {
+    parts.push(
+      `Released with ${plural(unreleased.length, "line")} not released: ${listOf(unreleased)}`
+    );
+  }
   return line(parts.length > 0 ? `${parts.join(". ")}.` : "Edited.");
 }

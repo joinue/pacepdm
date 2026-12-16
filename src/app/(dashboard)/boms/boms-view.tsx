@@ -39,6 +39,7 @@ import {
 import { ShareDialog } from "@/components/share/share-dialog";
 import { toast } from "sonner";
 import { BOM_STATUS_FLOW } from "@/lib/status-flows";
+import { BomStatusConfirmDialog } from "./components/bom-status-confirm-dialog";
 import { fetchJson, errorMessage, uploadFile } from "@/lib/api-client";
 import { EntityThumbnail, ThumbnailPicker } from "@/components/ui/entity-thumbnail";
 import { usePermissions } from "@/hooks/use-permissions";
@@ -144,6 +145,11 @@ export function BomsView() {
   // point of the tree is that you only open the branch you care about.
   const [expandedBoms, setExpandedBoms] = useState<Set<string>>(new Set());
   const [deleteTarget, setDeleteTarget] = useState<BOM | null>(null);
+  // A release or an obsolete, asked about before it is sent.
+  const [statusConfirm, setStatusConfirm] = useState<{
+    bomId: string;
+    target: "RELEASED" | "OBSOLETE";
+  } | null>(null);
 
   // The selected BOM's lines. Switching BOMs keeps the previous BOM's lines
   // on screen, dimmed, until the new ones arrive, instead of blanking the
@@ -323,12 +329,28 @@ export function BomsView() {
   const requestDeleteBom = useCallback((bom: BOM) => setDeleteTarget(bom), []);
 
   // ─── BOM-level mutations ─────────────────────────────────────────────
-  async function handleStatusChange(bomId: string, newStatus: string) {
+  /**
+   * Released and Obsolete are asked about first (BomStatusConfirmDialog): a
+   * release lists the lines that are not released, and Obsolete has no way
+   * back. Both used to run the moment the menu item was clicked.
+   */
+  function handleStatusChange(bomId: string, newStatus: string) {
+    if (newStatus === "RELEASED" || newStatus === "OBSOLETE") {
+      setStatusConfirm({ bomId, target: newStatus });
+      return;
+    }
+    void performStatusChange(bomId, newStatus);
+  }
+
+  async function performStatusChange(bomId: string, newStatus: string, confirmUnreleased = false) {
     const rollback = patchBom(bomId, { status: newStatus });
     try {
       const result = await fetchJson<{ parentsMoved?: { name: string; revision: string }[] }>(
         `/api/boms/${bomId}`,
-        { method: "PUT", body: { status: newStatus } }
+        {
+          method: "PUT",
+          body: { status: newStatus, ...(confirmUnreleased ? { confirmUnreleased: true } : {}) },
+        }
       );
       // A release that retired an earlier revision moves the parents still
       // being drafted onto this one. Say which, so nobody is surprised to find
@@ -942,7 +964,9 @@ export function BomsView() {
                           {canEdit && (
                             <DropdownMenuItem
                               className="text-destructive"
-                              onClick={() => handleDeleteBom(selectedBomId)}
+                              // The list's confirmation: this one used to
+                              // delete on the click.
+                              onClick={() => requestDeleteBom(selectedBomData)}
                               disabled={selectedBomData.status === "RELEASED"}
                             >
                               <Trash2 className="w-3.5 h-3.5 mr-2" /> Delete
@@ -1046,6 +1070,21 @@ export function BomsView() {
           no trash for them yet — unlike files — so from here it is one-way,
           and the copy says so rather than promising a recovery that does not
           exist. */}
+      {statusConfirm && (
+        <BomStatusConfirmDialog
+          key={`${statusConfirm.bomId}:${statusConfirm.target}`}
+          bomId={statusConfirm.bomId}
+          bomName={boms.find((b) => b.id === statusConfirm.bomId)?.name ?? "this BOM"}
+          target={statusConfirm.target}
+          submitting={false}
+          onCancel={() => setStatusConfirm(null)}
+          onConfirm={(confirmUnreleased) => {
+            const { bomId, target } = statusConfirm;
+            setStatusConfirm(null);
+            void performStatusChange(bomId, target, confirmUnreleased);
+          }}
+        />
+      )}
       <AlertDialog open={!!deleteTarget} onOpenChange={(open) => !open && setDeleteTarget(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>

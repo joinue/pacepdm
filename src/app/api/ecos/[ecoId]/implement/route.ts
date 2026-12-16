@@ -4,6 +4,29 @@ import { notify, sideEffect } from "@/lib/notifications";
 import { createReleaseFromEco } from "@/lib/releases";
 import { checkEcoRelease, describeBlockers, fillPartRevisions } from "@/lib/eco-release-check";
 import { z, uuid } from "@/lib/validation";
+import { logAudit } from "@/lib/audit";
+import { describeLine, unreleasedBomLines } from "@/lib/bom-release-check";
+import type { EcoReleasePlan } from "@/lib/eco-release-check";
+import type { ScopedDb } from "@/lib/tenant-db";
+
+/**
+ * BOMs this ECO will release that have lines not released, with those lines.
+ * A line naming a part or sub-assembly the same ECO releases is not counted:
+ * it will be released in the same step.
+ */
+async function bomsWithUnreleasedLines(db: ScopedDb, plan: EcoReleasePlan) {
+  const releasing = {
+    partIds: plan.partsToRelease.map((p) => p.id),
+    bomIds: plan.bomsToRelease.map((b) => b.id),
+  };
+  const warnings: { id: string; name: string; lines: string[] }[] = [];
+  for (const bom of plan.bomsToRelease) {
+    const lines = await unreleasedBomLines(db, bom.id, { releasing });
+    if (lines.length > 0)
+      warnings.push({ id: bom.id, name: bom.name, lines: lines.map(describeLine) });
+  }
+  return warnings;
+}
 
 const ParamsSchema = z.object({ ecoId: uuid });
 
@@ -35,6 +58,8 @@ export const GET = withTenant(
       boms: plan.bomsToRelease,
       unchanged: plan.filesUnchanged,
       blockers: plan.blockers,
+      // Shown before the release, as a BOM released by hand is shown them.
+      bomWarnings: await bomsWithUnreleasedLines(db, plan),
     };
   }
 );
@@ -87,6 +112,9 @@ export const POST = withTenant(
 
     await fillPartRevisions(ecoId, plan.revisionsToFill);
 
+    // Read before the release, while "not released" still means something.
+    const bomWarnings = await bomsWithUnreleasedLines(db, plan);
+
     const { data: result, error: rpcError } = await db.rpc("implement_eco", {
       p_eco_id: ecoId,
       p_user_id: tenantUser.id,
@@ -94,6 +122,19 @@ export const POST = withTenant(
     if (rpcError) {
       console.error("implement_eco RPC failed:", rpcError);
       throw badRequest(rpcError.message || "Failed to implement ECO");
+    }
+
+    // The person was shown these lines and released anyway; the record says so
+    // (owner decision D6), on the BOM, where its history will show it.
+    for (const bom of bomWarnings) {
+      await logAudit({
+        tenantId: tenantUser.tenantId,
+        userId: tenantUser.id,
+        action: "bom.released_with_unreleased_lines",
+        entityType: "bom",
+        entityId: bom.id,
+        details: { bomName: bom.name, lines: bom.lines, ecoId, ecoNumber: eco.ecoNumber },
+      });
     }
 
     const released = (result as { filesTransitioned?: number } | null)?.filesTransitioned ?? 0;

@@ -10,6 +10,12 @@ import { attachThumbnailUrl } from "@/lib/thumbnails";
 import { nextRevision, usesReservedLetter } from "@/lib/revision";
 import { repointDraftParents } from "@/lib/bom-revision-links";
 import { log } from "@/lib/log";
+import {
+  describeLine,
+  describeUnreleasedLines,
+  unreleasedBomLines,
+  type UnreleasedLine,
+} from "@/lib/bom-release-check";
 
 // Partial-update shape: any of name/status/revision can be supplied. The
 // state-transition rule (only valid next-states allowed) is enforced after
@@ -24,6 +30,12 @@ const UpdateBomSchema = z
      * designated a product, and a parent that uses it has no item to name.
      */
     partId: z.union([uuid, z.null()]).optional(),
+    /**
+     * "Release it anyway": the caller has been shown the lines that are not
+     * released (GET release-check). Without it a release with such lines is
+     * refused, so no client can release past them without being told.
+     */
+    confirmUnreleased: z.boolean().optional(),
   })
   .refine(
     (v) =>
@@ -184,6 +196,8 @@ export const PUT = withTenant(
     }
 
     // Status transition — guarded by the shared state machine
+    /** Lines not released at the moment of release; empty for any other change. */
+    let unreleasedAtRelease: UnreleasedLine[] = [];
     if (body.status && body.status !== existing.status) {
       const allowed = BOM_STATUS_FLOW[existing.status] || [];
       if (!allowed.includes(body.status)) {
@@ -262,6 +276,20 @@ export const PUT = withTenant(
               `${total === 1 ? "is" : "are"} not linked to a part or a ` +
               `sub-assembly: ${describeUnresolvedLines(lines, total)}. Link each one to a ` +
               `part before sending the BOM for review.`
+          );
+        }
+      }
+
+      // Releasing with lines that are not released needs a deliberate yes
+      // (owner decision D6: go back, or release anyway). The lines go on the
+      // audit row below, so the record says it was released knowing.
+      if (body.status === "RELEASED") {
+        unreleasedAtRelease = await unreleasedBomLines(db, bomId);
+        if (unreleasedAtRelease.length > 0 && !body.confirmUnreleased) {
+          throw conflict(
+            `${describeUnreleasedLines(unreleasedAtRelease)}. ` +
+              `Release those first, or confirm releasing the BOM as it is.`,
+            { unreleasedLines: unreleasedAtRelease }
           );
         }
       }
@@ -399,7 +427,14 @@ export const PUT = withTenant(
       entityType: "bom",
       entityId: bomId,
       // `bomName`, not `name`: a `name` here means the BOM was renamed.
-      details: { bomName: existing.name, bomRevision: existing.revision, ...changes },
+      details: {
+        bomName: existing.name,
+        bomRevision: existing.revision,
+        ...changes,
+        ...(unreleasedAtRelease.length > 0
+          ? { releasedWithUnreleasedLines: unreleasedAtRelease.map(describeLine) }
+          : {}),
+      },
     });
 
     // Notify the BOM creator on status transitions. Only fires when the

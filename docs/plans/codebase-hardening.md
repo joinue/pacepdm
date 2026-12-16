@@ -3,14 +3,14 @@
 **Started:** 2026-08-04 · **Last updated:** 2026-08-06 · **Status:** in progress
 
 <!-- plan-metrics
-routes-total: 164
-routes-wrapped: 145
+routes-total: 165
+routes-wrapped: 146
 unwrapped-route: 95
 raw-fetch: 20
 generic-error-toast: 2
 swallowed-error: 5
 token-violations: 6
-component-tests: 54-->
+component-tests: 55-->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them from
 > the codebase and fails the build if this plan has drifted. If it fails, fix the

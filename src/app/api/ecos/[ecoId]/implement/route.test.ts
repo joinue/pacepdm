@@ -140,6 +140,65 @@ describe("GET /api/ecos/[ecoId]/implement", () => {
   });
 });
 
+/**
+ * An ECO that releases a BOM shows the same thing a BOM released by hand
+ * does: the lines on it that are not released, and are not being released by
+ * this ECO. The record on the BOM says it was released knowing.
+ */
+describe("an ECO releasing a BOM with lines that are not released", () => {
+  beforeEach(() => {
+    state.fake.tables.eco_items.push({
+      id: "i-bom",
+      ecoId: ECO_ID,
+      fileId: null,
+      partId: null,
+      bomId: "bom-1",
+      toRevision: null,
+    });
+    state.fake.tables.boms = [
+      {
+        id: "bom-1",
+        tenantId: TENANT,
+        name: "Frame assembly",
+        status: "APPROVED",
+        deletedAt: null,
+      },
+    ];
+    state.fake.tables.bom_items = [
+      { id: "bi-1", bomId: "bom-1", itemNumber: "002", partId: "part-wip", linkedBomId: null },
+    ];
+    state.fake.tables.parts = [
+      { id: "part-wip", tenantId: TENANT, partNumber: "PRT-00001", lifecycleState: "WIP" },
+    ];
+  });
+
+  it("lists them before the release", async () => {
+    const res = await GET(new NextRequest(`http://localhost/api/ecos/${ECO_ID}/implement`), params);
+    const body = await res.json();
+
+    expect(body.boms).toEqual([{ id: "bom-1", name: "Frame assembly" }]);
+    expect(body.bomWarnings).toEqual([
+      { id: "bom-1", name: "Frame assembly", lines: ["002 PRT-00001 (WIP)"] },
+    ]);
+  });
+
+  it("records them on the BOM when the changes are released", async () => {
+    expect((await implement()).status).toBe(200);
+
+    expect(state.fake.tables.audit_logs).toEqual([
+      expect.objectContaining({
+        action: "bom.released_with_unreleased_lines",
+        entityType: "bom",
+        entityId: "bom-1",
+        details: expect.objectContaining({
+          lines: ["002 PRT-00001 (WIP)"],
+          ecoNumber: "ECO-0042",
+        }),
+      }),
+    ]);
+  });
+});
+
 describe("POST /api/ecos/[ecoId]/implement", () => {
   it("implements, and tells the workspace once, counting only the files that moved", async () => {
     const res = await implement();

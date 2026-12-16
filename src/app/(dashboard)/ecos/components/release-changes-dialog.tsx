@@ -20,6 +20,8 @@ export interface ReleasePreview {
   boms: { id: string; name: string }[];
   unchanged: { id: string; name: string }[];
   blockers: string[];
+  /** BOMs it will release that have lines not released, with those lines. */
+  bomWarnings?: { id: string; name: string; lines: string[] }[];
 }
 
 /**
@@ -98,6 +100,24 @@ export function ReleaseChangesDialog({
                 rows={data.files.map((f) => ({ id: f.id, text: f.name }))}
               />
               <PreviewList label="BOMs" rows={data.boms.map((b) => ({ id: b.id, text: b.name }))} />
+              {(data.bomWarnings ?? []).map((bom) => (
+                <div
+                  key={bom.id}
+                  className="rounded-lg bg-warning/10 p-2.5 text-xs"
+                  data-testid="bom-warning"
+                >
+                  <p className="font-medium">
+                    {bom.name} will be released with {bom.lines.length} line
+                    {bom.lines.length === 1 ? "" : "s"} that {bom.lines.length === 1 ? "is" : "are"}{" "}
+                    not released:
+                  </p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-5">
+                    {bom.lines.map((line) => (
+                      <li key={line}>{line}</li>
+                    ))}
+                  </ul>
+                </div>
+              ))}
               {data.unchanged.length > 0 && (
                 <p className="text-xs text-muted-foreground">
                   Already released and unchanged, so left as{" "}

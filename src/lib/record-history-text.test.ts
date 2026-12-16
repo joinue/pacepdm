@@ -422,6 +422,41 @@ describe("a BOM's history", () => {
     );
   });
 
+  it("says when it was released with lines that were not, by hand or by an ECO", () => {
+    expect(
+      text(
+        onBom("bom.update", {
+          status: "APPROVED → RELEASED",
+          releasedWithUnreleasedLines: ["002 PRT-00001 (WIP)"],
+        }),
+        ctx()
+      )
+    ).toBe(
+      "Moved from Approved to Released. Released with 1 line not released: 002 PRT-00001 (WIP)."
+    );
+    expect(
+      describeHistoryRow(
+        onBom("bom.released_with_unreleased_lines", {
+          lines: ["002 PRT-00001 (WIP)", "003 Bracket sub-assembly Rev R2 (sub-assembly is Draft)"],
+          ecoId: ECO,
+          ecoNumber: "ECO-0011",
+        }),
+        ctx()
+      )
+    ).toMatchObject({
+      text:
+        "Released by ECO-0011 with 2 lines not released: 002 PRT-00001 (WIP) and " +
+        "003 Bracket sub-assembly Rev R2 (sub-assembly is Draft).",
+      link: { href: `/ecos/${ECO}`, label: "ECO-0011" },
+    });
+  });
+
+  it("names the part a BOM was linked to by number, never by id", () => {
+    const linked = text(onBom("bom.update", { partId: "an-id-nobody-should-read" }), ctx());
+    expect(linked).toBe("Linked to a part.");
+    expect(text(onBom("bom.update", { partId: null }), ctx())).toBe("Unlinked from its part.");
+  });
+
   it("describes its lines", () => {
     expect(text(onBom("bom.item.add", { itemNumber: "002", itemName: "Spacer" }), ctx())).toBe(
       "Added line 002 Spacer."
