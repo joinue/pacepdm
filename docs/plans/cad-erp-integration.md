@@ -52,8 +52,11 @@ represent an indented multi-level BOM, which is exactly the shape SolidWorks
 exports. If we standardise the SolidWorks custom properties (part number,
 description, revision, material), the export maps close to 1:1.
 
-Thumbnails already work for `.sldprt` / `.sldasm` / `.slddrw` (the embedded
-preview bitmap) and for PDF. Real 3D rendering of native SolidWorks files is
+Thumbnails work for PDF. For `.sldprt` / `.sldasm` / `.slddrw` they are meant
+to (the embedded preview picture), but on 2026-12-16 none of the 139
+SolidWorks files in the vault had one: the extractor does not read the format
+current SolidWorks versions save in. See
+[`file-viewing.md`](file-viewing.md), Stage 1. Real 3D rendering of native SolidWorks files is
 not possible — occt-import-js reads neutral formats only. If 3D preview
 matters, uploads need an accompanying STEP export. Noted in
 [`codebase-hardening.md`](codebase-hardening.md#product-gaps-found-along-the-way).

@@ -138,6 +138,36 @@ const METRICS = {
       join(ROOT, "src/app/api"),
       (p) => isRoute(p) && p.replace(/\\/g, "/").includes("/two-factor/")
     ),
+  // ── File viewing (docs/plans/file-viewing.md) ──
+  // The first two count what is left OUTSIDE the one module that should hold
+  // it, so they reach 0 however that module is written.
+  /** Source files, other than `src/lib/file-preview.ts`, with a hardcoded list of file extensions. Goal: 0. */
+  "hardcoded-extension-lists": () =>
+    grepCountFiles(
+      join(ROOT, "src"),
+      /\[\s*"(sldprt|step|stp|stl|pdf|png|dwg)"/,
+      (p) =>
+        /\.tsx?$/.test(p) &&
+        !/\.test\.tsx?$/.test(p) &&
+        !p.replace(/\\/g, "/").endsWith("src/lib/file-preview.ts")
+    ),
+  /** Components, other than `components/vault/file-viewer.tsx`, that draw a PDF or a 3D model themselves. Goal: 0. */
+  "stray-preview-renderers": () =>
+    grepCountFiles(
+      join(ROOT, "src"),
+      /cad-viewer-lazy"|type="application\/pdf"/,
+      (p) =>
+        p.endsWith(".tsx") &&
+        !p.endsWith(".test.tsx") &&
+        !p.replace(/\\/g, "/").endsWith("components/vault/file-viewer.tsx")
+    ),
+  /** Playwright projects that run at a phone's size. 0 until the first is added. */
+  "e2e-phone-projects": () => {
+    const config = join(ROOT, "playwright.config.ts");
+    if (!existsSync(config)) return 0;
+    return (readFileSync(config, "utf8").match(/devices\["(iPhone|Pixel|Galaxy)[^"]*"\]/g) ?? [])
+      .length;
+  },
   /** Migrations declaring an ERP `externalId` column. 0 until we add one. */
   "erp-external-id": () =>
     grepCountFiles(join(ROOT, "supabase/migrations"), /\bexternalId\b/, isMigration),
