@@ -13,7 +13,7 @@ import {
 import { wouldCreateCycle, type RollupBom } from "@/lib/bom-rollup";
 import { signThumbnailUrls, withThumbnailUrl } from "@/lib/thumbnails";
 import { getBomContentLock } from "@/lib/bom-lock";
-import { selectAllIn } from "@/lib/paged-query";
+import { selectAll, selectAllIn } from "@/lib/paged-query";
 import { loadPartCostFacts, resolveLineCost, resolveLineVendor } from "@/lib/bom-line-cost";
 import { assemblyBomsForParts, currentRevisionsOf } from "@/lib/bom-revision-links";
 import type { ScopedDb } from "@/lib/tenant-db";
@@ -377,11 +377,18 @@ async function fillAssemblyParts(db: ScopedDb, inputs: BomItemInput[]): Promise<
 async function usedItemNumbers(db: ScopedDb, bomId: string, exceptItemId?: string) {
   // lint-conventions-allow: child-table-direct-query — read by the bomId the
   // guard resolved through the scoped client.
-  const { data } = await db
-    .from("bom_items")
-    .select("id, itemNumber, sortOrder")
-    .eq("bomId", bomId);
-  const rows = (data ?? []) as Array<{ id: string; itemNumber: string | null; sortOrder: number }>;
+  //
+  // Paged: a line past PostgREST's 1,000-row cap would let its number be
+  // used twice, and the next number would collide with it.
+  const rows = await selectAll<{ id: string; itemNumber: string | null; sortOrder: number }>(
+    (from, to) =>
+      db
+        .from("bom_items")
+        .select("id, itemNumber, sortOrder")
+        .eq("bomId", bomId)
+        .order("id")
+        .range(from, to)
+  );
   return {
     numbers: new Set(
       rows.filter((r) => r.id !== exceptItemId && r.itemNumber).map((r) => r.itemNumber as string)
@@ -497,17 +504,22 @@ export const GET = withTenant(
     // the line's copy: a renamed or rev-bumped part shows on every BOM at once.
     // lint-conventions-allow: child-table-direct-query — read by a bomId the
     // scoped read above just resolved.
-    const { data: items, error } = await db
-      .from("bom_items")
-      .select(
-        "*, file:files!bom_items_fileId_fkey(id, name, partNumber, revision, lifecycleState), part:parts!bom_items_partId_fkey(id, partNumber, name, description, category, revision, lifecycleState, material, unit, unitCost, thumbnailKey), linkedBom:boms!bom_items_linkedBomId_fkey(id, name, revision, status, thumbnailKey, supersededById)"
-      )
-      .eq("bomId", params.bomId)
-      .order("sortOrder");
-    if (error) throw new Error(error.message);
+    //
+    // Paged (src/lib/paged-query.ts): this is the BOM table, and an unpaged
+    // read ends it at line 1,000 with nothing to say so.
+    const rows = await selectAll<Record<string, unknown>>((from, to) =>
+      db
+        .from("bom_items")
+        .select(
+          "*, file:files!bom_items_fileId_fkey(id, name, partNumber, revision, lifecycleState), part:parts!bom_items_partId_fkey(id, partNumber, name, description, category, revision, lifecycleState, material, unit, unitCost, thumbnailKey), linkedBom:boms!bom_items_linkedBomId_fkey(id, name, revision, status, thumbnailKey, supersededById)"
+        )
+        .eq("bomId", params.bomId)
+        .order("sortOrder")
+        .order("id")
+        .range(from, to)
+    );
 
     type Linked = ({ thumbnailKey?: string | null } & Record<string, unknown>) | null;
-    const rows = (items ?? []) as Array<Record<string, unknown>>;
 
     const [urlByKey, costFacts, latest] = await Promise.all([
       signThumbnailUrls(db.storage, [

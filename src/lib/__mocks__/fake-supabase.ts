@@ -249,6 +249,14 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}) {
         });
         return query;
       },
+      like(column: string, pattern: string) {
+        const re = new RegExp(ilikePattern(pattern).source);
+        filters.push((r) => {
+          const value = r[column];
+          return typeof value === "string" && re.test(value);
+        });
+        return query;
+      },
       in(column: string, list: unknown[]) {
         if (list.length > 200) {
           throw new Error(`.in() with ${list.length} values would exceed the URL limit`);
@@ -352,9 +360,26 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}) {
   /** Database functions: record each call, answer from `rpcResults`. */
   const rpcCalls: { fn: string; args: unknown }[] = [];
   const rpcResults: Record<string, { data: unknown; error: DbError | null }> = {};
-  async function rpc(fn: string, args?: unknown) {
+  /**
+   * Awaitable as it is, or ranged like a set-returning function: `.range()`
+   * pages an array result, and both honour max-rows, as PostgREST does.
+   */
+  function rpc(fn: string, args?: unknown) {
     rpcCalls.push({ fn, args });
-    return rpcResults[fn] ?? { data: null, error: null };
+    let page: [number, number] | null = null;
+    const answer = () => {
+      const result = rpcResults[fn] ?? { data: null, error: null };
+      if (!Array.isArray(result.data)) return result;
+      const [from, to] = page ?? [0, result.data.length - 1];
+      return { ...result, data: result.data.slice(from, Math.min(to, from + maxRows - 1) + 1) };
+    };
+    const call = {
+      order: () => call,
+      range: (from: number, to: number) => ((page = [from, to]), call),
+      then: <R>(resolve: (v: ReturnType<typeof answer>) => R) =>
+        Promise.resolve(answer()).then(resolve),
+    };
+    return call;
   }
 
   return {

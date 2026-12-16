@@ -1,9 +1,9 @@
 # Safety rules adopted from joinue
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** item 1 in progress (child lists done; counts and UI caps next)
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** item 1 in progress (every unbounded read paged; UI caps and the rule next)
 
 <!-- plan-metrics
-paged-read-files: 39
+paged-read-files: 41
 raw-500-passthrough: 1
 gate-tests: 0
 agents-md-bytes: 16486
@@ -81,9 +81,24 @@ removed user releases (the release is by filter, but the audit rows came from
 the cut-off read). New tests that fail on an unpaged read: the 1,200-version
 purge and the 1,200-item ECO.
 
-**Left in BOM routes another session is converting:** `boms/[bomId]/route.ts`
-(the BOM detail's line read) and `boms/[bomId]/items/route.ts` (two
-whole-BOM reads). Page them once that work lands.
+**Done (2026-12-16): the last BOM reads.** The items GET (the BOM table
+itself) and `usedItemNumbers` (a line past the cap let its number be reused,
+and the next number collide) are paged. The DRAFT → IN_REVIEW gate counts
+unresolved lines in the database and reads only the five it names. New tests
+that fail on the old code: a 1,200-line BOM in `items/route.test.ts`, and a
+gate reporting 1,400 lines in `[bomId]/route.test.ts`.
+
+**Done (2026-12-16): the notification counts count in the database.**
+Migration 073 adds `notification_unread_counts` and
+`notification_unread_counts_by_ref` (service role only), and the two count
+routes call them. It is live: both totals match a direct row count for every
+user with unread notifications, and anon is refused. PostgREST's own
+aggregates are off on this project (PGRST123) and should stay off, since the
+anon key is public. A set-returning function is capped by `max_rows` like a
+table, so both routes still page the function through `selectAll`, which now
+keeps the error code so `isMissingFunctionError` can tell "not pasted yet"
+from a real failure. The fallback (paged rows) can go once nothing deploys
+without 073.
 
 **Hand-written route mocks need a `.range()` that slices.** Changing a shared
 helper (a lock check, say) breaks every route test whose `makeChain` mock
@@ -97,16 +112,16 @@ with no `.single`, `.limit`, `.range` or `head: true`. It over-reports (a
 query built in a variable and limited later looks unbounded), so check each
 one before changing it.
 
-1. **Reads that only count:** `notifications/counts` and `counts-by-ref` read
-   rows to count them. They break the "if the UI renders a count, the endpoint
-   returns a count" rule as well, so make them counts rather than paging them.
-2. **Bounded by construction, to confirm and leave:** approvals
+1. **Bounded by construction, to confirm and leave:** approvals
    (`start.ts`, `decide.ts`, `recall-rework.ts`, `queries.ts`), vendors,
-   folders by parent, change-log comments.
-3. **Silent UI caps:** the parts list is `.limit(200)` and the BOM list
+   folders by parent, change-log comments. Also two existence checks that
+   only ask whether any row matches: the rival-BOM check in
+   `boms/[bomId]/route.ts` (BOMs for one part) and the open-revision check in
+   `revise/route.ts` (revisions started from one BOM).
+2. **Silent UI caps:** the parts list is `.limit(200)` and the BOM list
    `.limit(500)`, with no "showing the first N". Either paginate them or say
    so on screen.
-4. Then write `docs/decisions/postgrest-row-cap.md` and a conventions rule.
+3. Then write `docs/decisions/postgrest-row-cap.md` and a conventions rule.
    The rule is a correctness rule (item 8), so it gets no baseline: land it
    once the queue above is empty.
 

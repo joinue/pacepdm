@@ -36,6 +36,15 @@ describe("selectAll", () => {
     ).rejects.toThrow("timeout");
   });
 
+  it("keeps the database's error code on what it throws", async () => {
+    const failing = () =>
+      Promise.resolve({
+        data: null,
+        error: { message: "Could not find the function", code: "PGRST202" },
+      });
+    await expect(selectAll(failing)).rejects.toMatchObject({ code: "PGRST202" });
+  });
+
   it("returns an empty list for no rows", async () => {
     const t = table(0);
     expect(await selectAll((from, to) => t.range(t.rows, from, to))).toEqual([]);

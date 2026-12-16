@@ -519,6 +519,43 @@ describe("item numbers", () => {
   });
 });
 
+describe("a BOM longer than one PostgREST response", () => {
+  /** 1,200 numbered lines: past the 1,000 rows one read returns. */
+  function longBom() {
+    state();
+    tables["bom_items"] = Array.from({ length: 1200 }, (_, i) => ({
+      id: `line-${String(i).padStart(4, "0")}`,
+      bomId: BOM_ID,
+      name: `Line ${i + 1}`,
+      itemNumber: String(i + 1),
+      sortOrder: i,
+    }));
+  }
+
+  it("serves every line", async () => {
+    longBom();
+    mockTenantUser.current = { ...engineer, role: { permissions: ["file.view"] } };
+    const res = await GET(new NextRequest(`http://localhost/api/boms/${BOM_ID}/items`), {
+      params,
+    });
+    expect(((await res.json()) as unknown[]).length).toBe(1200);
+  });
+
+  it("refuses a number used past the 1,000th line", async () => {
+    longBom();
+    const res = await POST(req("POST", { partId: OWN_PART, itemNumber: "1150" }), { params });
+    expect(res.status).toBe(409);
+    expect(bomItemWrites()).toHaveLength(0);
+  });
+
+  it("numbers a new line after the last one, not after the 1,000th", async () => {
+    longBom();
+    const res = await POST(req("POST", { partId: OWN_PART }), { params });
+    expect(res.status).toBe(200);
+    expect(bomItemWrites()[0].data).toMatchObject({ itemNumber: "1201" });
+  });
+});
+
 describe("retries", () => {
   it("returns the line already made for a repeated idempotency key, without a second insert", async () => {
     state();

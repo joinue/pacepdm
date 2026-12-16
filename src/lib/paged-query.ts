@@ -12,7 +12,10 @@
  * tiebreaker), or rows can repeat or vanish between pages.
  */
 
-type PageResult<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
+type PageResult<T> = PromiseLike<{
+  data: T[] | null;
+  error: { message: string; code?: string } | null;
+}>;
 
 /** How many ids go into one `.in()` filter. Well under the URL limit. */
 export const IN_FILTER_CHUNK = 100;
@@ -32,7 +35,10 @@ export async function selectAll<T>(
   const rows: T[] = [];
   for (;;) {
     const { data, error } = await page(rows.length, rows.length + REQUEST_PAGE - 1);
-    if (error) throw new Error(error.message);
+    // The code rides along so a caller can tell "this function is not
+    // installed yet" (PGRST202) from a real failure: see
+    // `isMissingFunctionError` in lib/folder-access.ts.
+    if (error) throw Object.assign(new Error(error.message), { code: error.code });
     if (!data || data.length === 0) return rows;
     rows.push(...data);
   }

@@ -81,13 +81,14 @@ const GOVERNED_BOM_STATUSES = new Set(["RELEASED", "OBSOLETE"]);
 
 /** Render the first few offending lines into something a user can go and fix. */
 function describeUnresolvedLines(
-  lines: Array<{ itemNumber: string | null; name: string | null }>
+  lines: Array<{ itemNumber: string | null; name: string | null }>,
+  total: number
 ): string {
   const shown = lines
     .slice(0, 5)
     .map((l) => `${l.itemNumber ?? "?"} ${l.name ?? "(unnamed)"}`.trim())
     .join(", ");
-  return lines.length > 5 ? `${shown}, and ${lines.length - 5} more` : shown;
+  return total > 5 ? `${shown}, and ${total - 5} more` : shown;
 }
 
 export const PUT = withTenant(
@@ -227,23 +228,37 @@ export const PUT = withTenant(
         // lint-conventions-allow: child-table-direct-query — bom_items has no
         // tenantId. The parent BOM is resolved through the scoped client
         // above, which 404s on another tenant's bomId before this runs.
-        const { data: unresolved } = await db
+        //
+        // The count comes from the database and only the five lines the
+        // message names are read: reading every line to count them stopped
+        // at PostgREST's 1,000-row cap and understated the number.
+        const {
+          data: unresolved,
+          count,
+          error: unresolvedError,
+        } = await db
           .from("bom_items")
-          .select("itemNumber, name")
+          .select("itemNumber, name", { count: "exact" })
           .eq("bomId", bomId)
           .is("partId", null)
           .is("linkedBomId", null)
-          .order("sortOrder");
+          .order("sortOrder")
+          .order("id")
+          .limit(5);
+        if (unresolvedError) {
+          throw new Error(`Could not check the BOM's lines: ${unresolvedError.message}`);
+        }
 
         const lines = (unresolved ?? []) as Array<{
           itemNumber: string | null;
           name: string | null;
         }>;
-        if (lines.length > 0) {
+        const total = count ?? lines.length;
+        if (total > 0) {
           throw badRequest(
-            `${lines.length} line${lines.length === 1 ? "" : "s"} on this BOM ` +
-              `${lines.length === 1 ? "is" : "are"} not linked to a part or a ` +
-              `sub-assembly: ${describeUnresolvedLines(lines)}. Link each one to a ` +
+            `${total} line${total === 1 ? "" : "s"} on this BOM ` +
+              `${total === 1 ? "is" : "are"} not linked to a part or a ` +
+              `sub-assembly: ${describeUnresolvedLines(lines, total)}. Link each one to a ` +
               `part before sending the BOM for review.`
           );
         }

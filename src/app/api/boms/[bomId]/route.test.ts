@@ -204,6 +204,21 @@ describe("leaving DRAFT requires every line to resolve", () => {
     expect(error).toMatch(/not linked to a part/i);
   });
 
+  it("reports how many lines are unresolved from the database's count", async () => {
+    // Only the five lines the message names are read. Counting by reading
+    // every line stopped at PostgREST's 1,000-row cap and understated it.
+    tableResults.bom_items = {
+      data: Array.from({ length: 5 }, (_, i) => ({ itemNumber: String(i + 1), name: "Washer" })),
+      error: null,
+      count: 1400,
+    } as { data: unknown; error: unknown };
+    const res = await PUT(req({ status: "IN_REVIEW" }), { params });
+    expect(res.status).toBe(400);
+    const { error } = await res.json();
+    expect(error).toMatch(/^1400 lines on this BOM are not linked/);
+    expect(error).toContain("and 1395 more");
+  });
+
   it("allows the transition when every line resolves", async () => {
     tableResults.bom_items = { data: [], error: null };
     const res = await PUT(req({ status: "IN_REVIEW" }), { params });
