@@ -28,6 +28,7 @@ import { serverError } from "@/lib/api-route";
 import { selectAll, selectAllIn } from "@/lib/paged-query";
 import { nextRevision, revisionTargetProblem } from "@/lib/revision";
 import { isReleasedState } from "@/lib/lifecycle-states";
+import { firstReleaseKeepsRevision } from "@/lib/eco-capabilities";
 import { bomCanBeReleasedByEco } from "@/lib/status-flows";
 
 export interface EcoReleasePlan {
@@ -69,6 +70,7 @@ interface PartRow {
   id: string;
   partNumber: string;
   revision: string | null;
+  lifecycleState: string | null;
   deletedAt: string | null;
 }
 interface LinkRow {
@@ -115,11 +117,14 @@ export async function checkEcoRelease(
   const partIds = [...new Set(items.map((i) => i.partId).filter((x): x is string => !!x))];
   const directFileIds = new Set(items.map((i) => i.fileId).filter((x): x is string => !!x));
 
+  // Asked only when a part is on the ECO: it is one more round trip.
+  const keepsRevision = partIds.length > 0 ? await firstReleaseKeepsRevision(db) : false;
+
   const [parts, links] = await Promise.all([
     selectAllIn<PartRow>(partIds, (chunk, from, to) =>
       db
         .from("parts")
-        .select("id, partNumber, revision, deletedAt")
+        .select("id, partNumber, revision, lifecycleState, deletedAt")
         .eq("tenantId", tenantId)
         .in("id", chunk)
         .order("id")
@@ -159,7 +164,12 @@ export async function checkEcoRelease(
 
     const current = (part.revision ?? "").trim();
     const explicit = (item.toRevision ?? "").trim();
-    const target = explicit || nextRevision(current)?.next;
+    // A part that has never been released keeps the revision it was created
+    // with: its first release is not a change to it
+    // (docs/decisions/revisions.md). Only where the database's function
+    // agrees, or an approved ECO would be refused at the last step.
+    const firstRelease = keepsRevision && !!current && !isReleasedState(part.lifecycleState ?? "");
+    const target = explicit || (firstRelease ? current : nextRevision(current)?.next);
 
     if (!target) {
       blockers.push(
@@ -171,7 +181,8 @@ export async function checkEcoRelease(
       continue;
     }
 
-    const problem = revisionTargetProblem(current, target);
+    const sameAsNow = revisionTargetProblem(current, target) === "same";
+    const problem = firstRelease && sameAsNow ? null : revisionTargetProblem(current, target);
     if (problem) {
       blockers.push(
         `Part ${part.partNumber} is at revision ${current}, so it cannot be released as ` +

@@ -121,7 +121,7 @@ describe("GET /api/ecos/[ecoId]/implement", () => {
       boms: [],
       blockers: [],
     });
-    expect(state.fake.rpcCalls).toHaveLength(0);
+    expect(releaseCalls()).toHaveLength(0);
   });
 
   it("names what would stop it", async () => {
@@ -303,14 +303,14 @@ describe("POST /api/ecos/[ecoId]/implement", () => {
       /ECO-0042 cannot release its changes yet: bracket.SLDDRW is checked out by Bob/
     );
     expect(body.details.blockers).toHaveLength(1);
-    expect(state.fake.rpcCalls).toHaveLength(0);
+    expect(releaseCalls()).toHaveLength(0);
   });
 
   it("refuses a file in the trash instead of releasing it from there", async () => {
     state.fake.tables.files[0].deletedAt = "2026-09-01T00:00:00Z";
     const res = await implement();
     expect(res.status).toBe(409);
-    expect(state.fake.rpcCalls).toHaveLength(0);
+    expect(releaseCalls()).toHaveLength(0);
   });
 
   it("refuses an ECO that is not approved", async () => {
@@ -321,7 +321,7 @@ describe("POST /api/ecos/[ecoId]/implement", () => {
   it("404s an ECO in another tenant", async () => {
     state.fake.tables.ecos[0].tenantId = "tenant-b";
     expect((await implement()).status).toBe(404);
-    expect(state.fake.rpcCalls).toHaveLength(0);
+    expect(releaseCalls()).toHaveLength(0);
   });
 
   it("writes the revision a part becomes before implementing, for an ECO submitted without one", async () => {
@@ -360,7 +360,7 @@ describe("POST /api/ecos/[ecoId]/implement", () => {
 
     expect(res.status).toBe(409);
     expect((await res.json()).error).toMatch(/Have an approver reject the ECO/);
-    expect(state.fake.rpcCalls).toHaveLength(0);
+    expect(releaseCalls()).toHaveLength(0);
   });
 
   it("surfaces the database function's own refusal", async () => {

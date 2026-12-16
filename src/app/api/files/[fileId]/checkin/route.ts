@@ -33,6 +33,8 @@ export const POST = withTenant(
     const heldBy = file.checkedOutById as string | null;
 
     let version = file.currentVersion as number;
+    /** Set when this check-in is the first since a release: the revision it starts. */
+    let startedRevision: string | null = null;
     if (body.uploadToken) {
       const grant = readUploadGrant(body.uploadToken, {
         tenantId: tenantUser.tenantId,
@@ -52,6 +54,7 @@ export const POST = withTenant(
       });
       if (result.alreadyRecorded) return { success: true, version: result.version };
       version = result.version;
+      if (result.revisionStarted) startedRevision = result.revision ?? null;
     } else {
       if (!file.isCheckedOut) throw conflict("File is not checked out");
       if (heldBy !== tenantUser.id && !hasPermission(permissions, "admin.settings")) {
@@ -81,7 +84,7 @@ export const POST = withTenant(
       action: checkedIn ? "file.checkin" : "file.undo_checkout",
       entityType: "file",
       entityId: params.fileId,
-      details: { name: file.name, version },
+      details: { name: file.name, version, ...(startedRevision ? { startedRevision } : {}) },
     });
 
     if (comment) {

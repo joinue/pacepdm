@@ -57,7 +57,7 @@ describe("transitionNeedsReason", () => {
 describe("reopenConsequence", () => {
   it("says which revision starts and which stays released, for whom", () => {
     expect(reopenConsequence(facts(), "WIP")).toBe(
-      "Starts revision R3. Rev R2 stays the released version on RVW-1001, and for suppliers (2 share links), until R3 is released."
+      "Reopens it for revision R3, which starts at the first check-in. Rev R2 stays the released version on RVW-1001, and for suppliers (2 share links), until R3 is released. Until something is checked in, the reopen can be cancelled."
     );
   });
 
@@ -68,7 +68,7 @@ describe("reopenConsequence", () => {
         "WIP"
       )
     ).toBe(
-      "Starts the next revision. Rev Z stays the released version, for suppliers too, until the next one is released."
+      "Reopens it for its next revision, which starts at the first check-in. Rev Z stays the released version, for suppliers too, until the next one is released. Until something is checked in, the reopen can be cancelled."
     );
   });
 

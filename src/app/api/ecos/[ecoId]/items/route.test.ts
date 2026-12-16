@@ -139,6 +139,30 @@ describe("POST /api/ecos/[ecoId]/items — part revisions", () => {
     expect(items()).toHaveLength(0);
   });
 
+  /** A new part's first release keeps its revision, once the database allows it. */
+  it("lets a part that has never been released name the revision it is at", async () => {
+    state.fake.rpcResults.implement_eco_capabilities = {
+      data: { firstReleaseKeepsRevision: true },
+      error: null,
+    };
+    Object.assign(state.fake.tables.parts[0], { lifecycleState: "WIP" });
+
+    const res = await add({ partId: PART_ID, changeType: "ADD", toRevision: "C" });
+    expect(res.status).toBe(200);
+    expect(items()[0].toRevision).toBe("C");
+  });
+
+  it("still refuses it for a part that is already released", async () => {
+    state.fake.rpcResults.implement_eco_capabilities = {
+      data: { firstReleaseKeepsRevision: true },
+      error: null,
+    };
+    Object.assign(state.fake.tables.parts[0], { lifecycleState: "Released" });
+
+    const res = await add({ partId: PART_ID, changeType: "MODIFY", toRevision: "C" });
+    expect(res.status).toBe(400);
+  });
+
   it("refuses a revision that goes backwards", async () => {
     const res = await add({ partId: PART_ID, changeType: "MODIFY", toRevision: "B" });
     expect(res.status).toBe(400);

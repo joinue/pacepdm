@@ -362,6 +362,35 @@ export async function clearNotificationsByRef({
  * One call establishes whether the tenant has any access rules at all; only
  * when it does is every other member resolved.
  */
+/**
+ * A reopen was taken back before anything was checked in. The people told it
+ * had been reopened are told it is released again, as it was.
+ */
+export async function notifyReopenCancelled(input: {
+  tenantId: string;
+  fileId: string;
+  fileName: string;
+  folderId: string | null;
+  revision: string;
+  actorId: string;
+  actorFullName: string;
+}) {
+  const userIds = await usersWhoCanSeeFolder(input.tenantId, input.folderId);
+  if (userIds.length === 0) return;
+  await notify({
+    tenantId: input.tenantId,
+    userIds,
+    title: "Reopen cancelled",
+    message:
+      `${input.actorFullName} cancelled the reopen of "${input.fileName}". ` +
+      `Rev ${input.revision} is the released version, as before.`,
+    type: "transition",
+    link: `/vault?fileId=${input.fileId}`,
+    refId: input.fileId,
+    actorId: input.actorId,
+  });
+}
+
 async function usersWhoCanSeeFolder(tenantId: string, folderId: string | null): Promise<string[]> {
   const db = getServiceClient();
   const { data: members, error } = await db

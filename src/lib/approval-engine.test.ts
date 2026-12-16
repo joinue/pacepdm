@@ -1516,17 +1516,16 @@ describe("processDecision — file transition side effects", () => {
   });
 
   /**
-   * Reopening a released file starts the next revision — a released rev A is
-   * immutable, so work continues on B rather than editing history.
+   * Reopening a released file is for its next revision, and the letter moves
+   * when the first new version is checked in (lib/file-revision.ts), not
+   * here: until then the file holds exactly what was released as A.
    */
-  it("bumps the revision and thaws the file when a release is reopened", async () => {
+  it("thaws the file when a release is reopened, and leaves its letter for the check-in", async () => {
     givenTransition("Released", "WIP", { revision: "A" });
     await processDecision(approve);
-    expect(lastUpdate("files")!.data).toMatchObject({
-      lifecycleState: "WIP",
-      revision: "B",
-      isFrozen: false,
-    });
+    const data = lastUpdate("files")!.data as Record<string, unknown>;
+    expect(data).toMatchObject({ lifecycleState: "WIP", isFrozen: false });
+    expect(data).not.toHaveProperty("revision");
   });
 
   /**
@@ -1538,11 +1537,14 @@ describe("processDecision — file transition side effects", () => {
    * same reopen done directly was correct. The A → B case both versions get
    * right, which is why the existing test above never caught it.
    */
-  it("sequences a prefixed revision instead of mangling it", async () => {
+  it("writes no letter at all for a prefixed revision either", async () => {
     givenTransition("Released", "WIP", { revision: "R2" });
     await processDecision(approve);
-    // The old arithmetic produced "S" here.
-    expect(lastUpdate("files")!.data).toMatchObject({ revision: "R3", isFrozen: false });
+    // The old arithmetic wrote "S" here; the letter is now the check-in's to
+    // move, by the rules in src/lib/revision.ts (R2 → R3).
+    const data = lastUpdate("files")!.data as Record<string, unknown>;
+    expect(data).toMatchObject({ isFrozen: false });
+    expect(data).not.toHaveProperty("revision");
   });
 
   /**
@@ -1562,7 +1564,7 @@ describe("processDecision — file transition side effects", () => {
     // The approval itself succeeded; only the revision needs a human.
     expect(result).toMatchObject({ success: true, requestStatus: "APPROVED" });
     expect(result.warning).toMatch(/"Z"/);
-    expect(result.warning).toMatch(/by hand/);
+    expect(result.warning).toMatch(/its next check-in will stay at that revision/);
   });
 
   /**
@@ -2362,7 +2364,7 @@ describe("processDecision — who is told when the outcome does not land", () =>
 
     const sent = toldRequester()!;
     expect(sent.title).toBe("Approval Complete");
-    expect(sent.message).toContain("Set the next revision by hand");
+    expect(sent.message).toContain("its next check-in will stay at that revision");
     expect(notifyPermissionHolders).not.toHaveBeenCalled();
   });
 });

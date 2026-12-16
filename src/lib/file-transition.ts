@@ -223,7 +223,7 @@ export async function transitionFile({
   let nextRevisionLetter: string | null = null;
   if (toStateName === "Released") updateData.isFrozen = true;
   if (reopening) {
-    // Reopening a released file starts the next revision. Refuse rather
+    // Reopening a released file is for its next revision. Refuse rather
     // than guess when the current revision is not sequenceable: the old
     // `charCodeAt(0) + 1` silently turned Z into "[" and R2 into "S",
     // corrupting the field a release is identified by.
@@ -239,7 +239,9 @@ export async function transitionFile({
           `edited, so this one needs correcting by support before it can be reopened.`
       );
     }
-    updateData.revision = next.next;
+    // The letter itself moves at the first check-in, when there is something
+    // new for it to describe (lib/file-revision.ts). Until then the file
+    // holds exactly what was released, and the reopen can be cancelled.
     updateData.isFrozen = false;
     nextRevisionLetter = next.next;
   }

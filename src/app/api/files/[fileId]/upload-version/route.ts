@@ -44,7 +44,12 @@ export const POST = withTenant(
         action: "file.upload_version",
         entityType: "file",
         entityId: params.fileId,
-        details: { name: file.name, version: result.version, size: grant.size },
+        details: {
+          name: file.name,
+          version: result.version,
+          size: grant.size,
+          ...(result.revisionStarted ? { startedRevision: result.revision } : {}),
+        },
       });
     }
 

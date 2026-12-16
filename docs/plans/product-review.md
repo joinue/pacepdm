@@ -1,6 +1,6 @@
 # Product review — what a first-time team hits, and what to fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H and C done. V1 is written and waiting for the owner's answer (V2 is blocked on it); V3 to V6 and F1 to F3 done; V1 and V2 are next (the owner delegated the four decisions), then F4
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H, C and V done (the owner delegated the four revision decisions), and F1 to F3; F4 is next
 
 <!-- plan-metrics
 released-version-readers: 13
@@ -158,16 +158,19 @@ Each has a recommended default so work is not blocked.
 **Owner actions nobody else can do:** set the app URL variable in Vercel (Q5),
 and paste each migration the items produce.
 
-**Migrations waiting to be pasted** (Supabase → SQL editor; each is safe to
-paste twice):
+**Migration waiting to be pasted** (Supabase → SQL editor; safe to paste
+twice):
 
-- `supabase/migrations/migration-077-file-released-at.sql` (R5). Until it is
-  pasted, released files show their revision with no release date; nothing
-  else depends on it.
-- `supabase/migrations/migration-079-implement-eco-stamps-what-it-released.sql`
-  (C1). Until it is pasted, an ECO that releases one of a part's documents
-  still stamps the part's other, untouched documents as "Released by" it.
-  Nothing else depends on it.
+- `supabase/migrations/migration-081-part-first-release-keeps-revision.sql`
+  (V2). It replaces `implement_eco` and **contains everything migration 079
+  does**, so 079 does not need pasting on its own (pasting it first is
+  harmless). Until 081 is pasted: a part's first release still has to name a
+  later revision, as it always did, and an ECO that releases one of a part's
+  documents still stamps the part's other, untouched documents as "Released
+  by" it. The app works either way.
+
+Migration 077 (R5, release dates) is live: `files."releasedAt"` was there when
+checked on 2026-12-16.
 
 ---
 
@@ -685,60 +688,70 @@ Things the next person should know:
 
 ## Stage V — one revision story
 
-### V1. Write the revision model down and get the owner's answer — decision before code
+### ~~V1. Write the revision model down and get the owner's answer — decision before code~~ Done 2026-12-16
 
-> **Where this stands (2026-12-16).** The model is written down:
-> [`../decisions/revisions.md`](../decisions/revisions.md), status "proposed".
-> It ends in four yes/no questions for the owner, each with a recommended
-> answer. **Waiting for that answer.** When it comes: set the doc's status to
-> active, write what was agreed into V2 below, and strike this item.
+Decided. The owner delegated the four questions on 2026-12-16 ("make the four
+decisions how an engineer would make them"), and
+[`../decisions/revisions.md`](../decisions/revisions.md) is now an active
+decision with the reasoning for each:
 
-Do not change when a revision letter moves until this is agreed. V3 to V6 do
-not depend on it.
+1. A file's letter moves at the first check-in after a reopen, and an
+   untouched reopen can be cancelled. **Yes.**
+2. A part that has never been released keeps the revision it was created
+   with. **Yes.**
+3. A part and its documents may sit at different revisions. **Yes, kept.**
+4. The Revision Scheme setting is **removed**.
 
-**What is true today.**
+V2 below is what was built from them.
 
-- A file has a revision letter and a version number, shown fused as "A.2"
-  under the headings "Rev" and "Revision". Toasts say "version 2"; search says
-  "v2". Nothing in the app explains the difference.
-- A file's letter moves when a Released file is reopened, before anything
-  changes. Each version row keeps the letter it was uploaded under. So after a
-  reopen the header says "Rev B.2" while the Versions tab calls the same bytes
-  "Rev A.2 · Current" (observed).
-- A part has its own revision and state, and only implementing an ECO moves
-  them (deliberate: `functional-audit.md`, CHG-4). Releasing a part's drawing
-  from the vault leaves the part at WIP, rev A (observed).
-- A part's first release by ECO must move it to B; choosing A is refused (read
-  in code: `eco-release-check.ts` near 141–167, `ecos/[ecoId]/items/route.ts`
-  near 188–207, and `implement_eco`).
-- Implementing an ECO never changes a file's letter.
-- Nothing can set or correct a file's letter. Every upload starts at A.
-- Admin → Settings → "Revision Scheme" is saved and read by nothing.
+### ~~V2. Build what V1 agreed~~ Done 2026-12-16
 
-**Recommended model to put to the owner**, as a new
-`docs/decisions/revisions.md`:
+Built from the four decisions in
+[`../decisions/revisions.md`](../decisions/revisions.md).
 
-1. Revision and version are shown separately everywhere: "Rev B · v3".
-2. A file's letter moves at the first check-in after a reopen, not at the
-   reopen. Until then the file is "Rev B, reopened", and a reopen with nothing
-   checked in can be cancelled back to Released.
-3. A part can be released at the revision it was created with.
-4. A part and its documents may sit at different revisions: a drawing can be
-   corrected without changing the part. The part sheet shows them side by side
-   (R2) and does not hide the difference.
-5. A starting revision can be given when uploading a file and when creating a
-   part (V6).
-6. The Revision Scheme setting is either wired or removed.
+**1. The letter moves at the first check-in.** None of the three reopen paths
+(the vault, a bulk state change, an approval completing) touches the letter
+any more. One function moves it, `revisionForNewVersion` in
+`src/lib/file-revision.ts`, called where a version row is written: check-in,
+"upload as a new version" and restore. A reopened file reads "Rev B, reopened
+for the next revision" until then, so its header and its Versions tab agree.
+The panel's banner has **Cancel the reopen**
+(`POST /api/files/[fileId]/cancel-revision`): Released again at the revision
+and date it had, refused once anything has been checked in.
 
-**Done when.** The decision doc exists, the owner has answered, and this plan's
-V2 says what was agreed.
+**2. A first release keeps the part's revision.** The release check and the
+ECO items route let a part that is not yet Released keep its revision, and
+default to it. `implement_eco` refused that in SQL, so it needed
+**migration 081**, which replaces the function (and contains everything 079
+does). Until 081 is pasted the app keeps the old rule: it asks the database
+first (`implement_eco_capabilities()`, `src/lib/eco-capabilities.ts`), so an
+ECO is never approved and then refused at the last step.
 
-### V2. Build what V1 agreed
+**3. Nothing to build.** The part sheet already shows the part's revision and
+each document's (R2).
 
-Not specified until V1 is answered. If the recommendation stands, it touches
-the three reopen paths named in C3, `src/lib/vault-version-upload.ts`, the
-release check and `implement_eco`, and needs a migration. Use `R2` and `Z` in
-the tests.
+**4. The setting is gone** from Admin → Settings and from the settings route's
+allow-list. A line in its place says revisions continue in the scheme they
+start in.
+
+Things the next person should know:
+
+- **No migration was needed for decision 1.** "Is this the first check-in
+  since the release" is read from the released version's own row: if the file
+  is still at the letter that version was checked in under, the letter has not
+  moved yet. That also leaves files reopened under the old rule alone.
+- **Migration 081 was run twice on a throwaway PostgreSQL 15** with stub
+  tables: a never-released part at A released as A; a released part at R2
+  named R2 again refused, with nothing changed; named Z, accepted.
+- **Cancelling a reopen needs no approval**, deliberately: nothing new is
+  released. The trigger from migration 077 stamps "released at" with now on
+  the way back in, so the route puts the original date back afterwards.
+- Ten tests pinned the old rule (the letter moving at the reopen) and were
+  changed to the decided one; that was the behaviour changing, not a
+  regression.
+- Not seen on the live workspace: its one reopened file was reopened under
+  the old rule and already has a version checked in, so it has no reopen to
+  cancel. The routes are covered by tests.
 
 ### ~~V3. Show revision and version as two things — observed~~ Done 2026-12-16
 
@@ -944,15 +957,15 @@ panel shows where-used through the file's linked parts.
 
 Found again by this review. Do each once, and strike it in both plans.
 
-| Finding                                                                                                                                                         | Where it lives                                         |
-| --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
-| A closed ECO can be deleted, which breaks the "Released by ECO-…" link and the Release's link back                                                              | `functional-audit.md`, CHG-6                           |
-| ~~The audit viewer loads the newest 200 rows~~ Done in H2                                                                                                       | `functional-audit.md`, AUD-1 to AUD-5                  |
-| Settings that do nothing: Revision Scheme, Release Number Prefix, Require checkout comment, Maximum Upload Size, Allowed File Extensions (confirm each by grep) | `functional-audit.md`, Stage 4, "dead settings"        |
-| Lifecycle states are matched by name, so renaming "Released" strands the freeze, the share links and everything in Stage R                                      | `functional-audit.md`, "Still open — Vault", and CHG-5 |
-| Where-used never reaches parent assemblies                                                                                                                      | `functional-audit.md`, "Still open — BOMs"             |
-| `GET /api/parts` stops at 200 with no paging                                                                                                                    | `functional-audit.md`, "Still open — Parts"            |
-| Effectivity is recorded on an ECO and ignored when it is implemented                                                                                            | [`change-control.md`](change-control.md), item 3       |
+| Finding                                                                                                                                                                             | Where it lives                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
+| A closed ECO can be deleted, which breaks the "Released by ECO-…" link and the Release's link back                                                                                  | `functional-audit.md`, CHG-6                           |
+| ~~The audit viewer loads the newest 200 rows~~ Done in H2                                                                                                                           | `functional-audit.md`, AUD-1 to AUD-5                  |
+| Settings that do nothing: ~~Revision Scheme~~ (removed in V2), Release Number Prefix, Require checkout comment, Maximum Upload Size, Allowed File Extensions (confirm each by grep) | `functional-audit.md`, Stage 4, "dead settings"        |
+| Lifecycle states are matched by name, so renaming "Released" strands the freeze, the share links and everything in Stage R                                                          | `functional-audit.md`, "Still open — Vault", and CHG-5 |
+| Where-used never reaches parent assemblies                                                                                                                                          | `functional-audit.md`, "Still open — BOMs"             |
+| `GET /api/parts` stops at 200 with no paging                                                                                                                                        | `functional-audit.md`, "Still open — Parts"            |
+| Effectivity is recorded on an ECO and ignored when it is implemented                                                                                                                | [`change-control.md`](change-control.md), item 3       |
 
 Stage R adds new readers of the state named "Released". If no helper exists
 for "is this the released state", add one and use it in everything new, so the

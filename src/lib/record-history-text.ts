@@ -145,9 +145,12 @@ function describe(row: AuditRow, ctx: HistoryContext): HistoryLine | null {
     case "file.checkin": {
       const version = num(d.version);
       const fact = versionFact(ctx, row.entityId, version);
-      return line(`Checked in version ${version ?? "?"}.`, {
-        detail: str(d.comment) ?? usefulComment(fact?.comment),
-      });
+      // The first check-in after a release is where the next revision starts.
+      const started = str(d.startedRevision);
+      return line(
+        `Checked in version ${version ?? "?"}${started ? `, the first of Rev ${started}` : ""}.`,
+        { detail: str(d.comment) ?? usefulComment(fact?.comment) }
+      );
     }
     case "file.undo_checkout": {
       const reason = str(d.reason);
@@ -209,6 +212,10 @@ function describe(row: AuditRow, ctx: HistoryContext): HistoryLine | null {
       return line(str(d.toFolder) ? `Moved to ${str(d.toFolder)}.` : "Moved to another folder.");
     case "file.metadata_update":
       return line("Properties edited.");
+    case "file.reopen_cancelled":
+      return line(
+        `Reopen cancelled: nothing had been checked in.${str(d.revision) ? ` Rev ${str(d.revision)} is the released version, as before.` : ""}`
+      );
     case "file.revision_corrected": {
       const from = str(d.fromRevision);
       const to = str(d.toRevision);

@@ -10,9 +10,11 @@
    (reopened for its next revision, or anything else) and whenever a file is
    made Obsolete. The route refuses without one.
 2. **The act states its consequence first.** The confirmation is built from
-   facts, not a generic "are you sure": "Starts revision C. Rev B stays the
-   released version on RVW-1001, and for suppliers (2 share links), until C is
-   released."
+   facts, not a generic "are you sure": "Reopens it for revision C, which
+   starts at the first check-in. Rev B stays the released version on RVW-1001,
+   and for suppliers (2 share links), until C is released. Until something is
+   checked in, the reopen can be cancelled." The letter itself moves at that
+   first check-in, not at the reopen: [`revisions.md`](revisions.md).
 3. **The reason is recorded and announced.** It goes on the audit row, with
    the revision the file left and the one it started, so the file's History
    shows it. Everyone who can see the file's folder is notified, as they were

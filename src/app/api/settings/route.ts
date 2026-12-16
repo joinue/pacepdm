@@ -15,7 +15,6 @@ const KEPT_KEYS = [LEAD_TIME_OPTIONS_KEY] as const;
 const SETTINGS_KEYS = [
   "maxUploadSizeMb",
   "allowedExtensions",
-  "revisionScheme",
   "requireCheckoutComment",
   // The two the email sender reads (src/lib/email/send.ts). `emailReplyTo`
   // was read there but never allow-listed here, and a save replaces the

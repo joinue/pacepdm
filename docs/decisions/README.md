@@ -25,4 +25,4 @@ One file per decision that constrains future work. Each explains the context, th
 | [`search.md`](search.md)                                   | The database ranks search once, on one 0–100 scale; words match apart, codes match stripped; the palette shows why a row matched.      |
 | [`record-history.md`](record-history.md)                   | A file, part, ECO or BOM shows its own history, read from the audit log, to anyone who can see the record: not behind `audit.view`.    |
 | [`released-file-reopen.md`](released-file-reopen.md)       | Reopening or obsoleting a released file states its consequence, needs a reason, tells everyone who can see it, on all three paths.     |
-| [`revisions.md`](revisions.md)                             | **Proposed, not yet decided.** What a revision letter means and when it moves; four questions waiting for the owner.                   |
+| [`revisions.md`](revisions.md)                             | A file's letter moves at the first check-in after a release, never at the reopen; a part's first release keeps its revision.           |

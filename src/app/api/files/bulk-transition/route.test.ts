@@ -198,7 +198,8 @@ describe("POST /api/files/bulk-transition — leaving the released state", () =>
 
     expect(res.status).toBe(200);
     expect(body.transitioned).toBe(1);
-    expect(row("r2")).toMatchObject({ lifecycleState: "WIP", revision: "R3", isFrozen: false });
+    // Reopened, still at R2: the letter moves at the first check-in.
+    expect(row("r2")).toMatchObject({ lifecycleState: "WIP", revision: "R2", isFrozen: false });
     // Z has no revision after it: skipped with its reason, never guessed.
     expect(row("z")).toMatchObject({ lifecycleState: "Released", revision: "Z" });
     expect(body.errors).toEqual([expect.stringMatching(/z\.sldprt: cannot work out the revision/)]);

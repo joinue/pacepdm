@@ -180,9 +180,11 @@ export function reopenConsequence(facts: ReopenFacts, toState: string): string {
     return `Withdraws this file: ${released} is no longer one to build from.${parts}${links} The seeded lifecycle has no way back from Obsolete.`;
   }
 
+  // The letter moves when the first new version is checked in, not now: until
+  // then the file holds exactly what was released (lib/file-revision.ts).
   const starts = facts.nextRevision
-    ? `Starts revision ${facts.nextRevision}.`
-    : "Starts the next revision.";
+    ? `Reopens it for revision ${facts.nextRevision}, which starts at the first check-in.`
+    : "Reopens it for its next revision, which starts at the first check-in.";
   const until = facts.nextRevision
     ? `${facts.nextRevision} is released`
     : "the next one is released";
@@ -192,7 +194,7 @@ export function reopenConsequence(facts: ReopenFacts, toState: string): string {
   const forWhom = onParts
     ? `${onParts}, and for suppliers${links},`
     : `, for suppliers too${links},`;
-  return `${starts} ${released} stays the released version${forWhom} until ${until}.`;
+  return `${starts} ${released} stays the released version${forWhom} until ${until}. Until something is checked in, the reopen can be cancelled.`;
 }
 
 /** The notification everyone who can see the file gets when it is reopened. */

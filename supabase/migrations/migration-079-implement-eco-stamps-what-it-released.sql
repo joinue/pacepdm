@@ -1,5 +1,9 @@
 -- PACE PDM Migration 079: implement_eco stamps only the versions it released
 --
+-- SUPERSEDED BY MIGRATION 081, which replaces this function again and contains
+-- everything below. If 081 is being pasted, this one does not need to be.
+-- Pasting both, in order, is harmless.
+--
 -- Replaces the function from migration 056. Everything not named below is
 -- unchanged, including the BOM branch that src/lib/status-flows.test.ts reads
 -- and the part-revision rules from 056.

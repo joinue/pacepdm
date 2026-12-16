@@ -269,7 +269,7 @@ describe("POST /api/files/[fileId]/transition", () => {
     );
   });
 
-  it("revise: bumps revision letter and unfreezes", async () => {
+  it("revise: unfreezes, and leaves the letter for the first check-in", async () => {
     mockTenantUser.current = engineer;
     tableResults["files"] = {
       data: { ...wipFile, lifecycleState: "Released", isFrozen: true },
@@ -284,11 +284,9 @@ describe("POST /api/files/[fileId]/transition", () => {
     const res = await POST(makeRequest("trans-2", { reason: "Hole pattern changed" }), { params });
     expect(res.status).toBe(200);
 
-    expect(updateCalls[0].data).toMatchObject({
-      lifecycleState: "WIP",
-      isFrozen: false,
-      revision: "B", // A → B
-    });
+    expect(updateCalls[0].data).toMatchObject({ lifecycleState: "WIP", isFrozen: false });
+    // The letter is not touched here: it moves at the first check-in.
+    expect(updateCalls[0].data).not.toHaveProperty("revision");
   });
 
   it("rejects a transition whose lifecycle is in another tenant", async () => {
@@ -400,7 +398,8 @@ describe("POST /api/files/[fileId]/transition — leaving the released state", (
     );
 
     expect(res.status).toBe(200);
-    expect(updateCalls[0].data).toMatchObject({ lifecycleState: "WIP", revision: "R3" });
+    expect(updateCalls[0].data).toMatchObject({ lifecycleState: "WIP" });
+    expect(updateCalls[0].data).not.toHaveProperty("revision");
     expect(audit()).toMatchObject({
       action: "file.transition",
       details: {

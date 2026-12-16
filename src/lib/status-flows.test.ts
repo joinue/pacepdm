@@ -15,7 +15,7 @@ const migration = (name: string) =>
 /** Where the eco_items target constraint was last defined. */
 const CONSTRAINT_MIGRATION = migration("migration-049-implement-eco-boms.sql");
 /** The live definition of implement_eco: the latest migration that replaces it. */
-const MIGRATION = migration("migration-079-implement-eco-stamps-what-it-released.sql");
+const MIGRATION = migration("migration-081-part-first-release-keeps-revision.sql");
 
 describe("BOM status flow", () => {
   it("allows the normal review path", () => {
@@ -113,6 +113,20 @@ describe("part revisions in implement_eco", () => {
     expect(body).not.toMatch(/chr\(/);
     expect(body).toMatch(/v_next_rev := NULLIF\(trim\(COALESCE\(v_item\."toRevision"/);
     expect(body).toMatch(/RAISE EXCEPTION\s+'ECO % lists part % without the revision it becomes/);
+  });
+
+  /**
+   * A new part's first release keeps the revision it was created with
+   * (docs/decisions/revisions.md). The "already at this revision" refusal is
+   * for a part that is already Released, and the app can ask whether the
+   * installed function has that rule.
+   */
+  it("refuses the same revision only for a part that is already released", () => {
+    expect(body).toMatch(
+      /IF v_part\."lifecycleState" = 'Released'\s+AND lower\(v_next_rev\) = lower\(COALESCE\(trim\(v_part\."revision"\), ''\)\) THEN/
+    );
+    expect(MIGRATION).toMatch(/CREATE OR REPLACE FUNCTION implement_eco_capabilities\(\)/);
+    expect(MIGRATION).toMatch(/'firstReleaseKeepsRevision', true/);
   });
 
   it("writes a file audit row for files released through a part, as for listed files", () => {

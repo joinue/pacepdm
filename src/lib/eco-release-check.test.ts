@@ -247,6 +247,63 @@ describe("checkEcoRelease — part revisions", () => {
     ]);
   });
 
+  /**
+   * A new part's first release is not a change to it, so it keeps the
+   * revision it was created with (docs/decisions/revisions.md). Only once the
+   * database's function agrees (migration 081): before that the old rule
+   * stands, or an approved ECO would be refused at the last step.
+   */
+  describe("a part that has never been released", () => {
+    const databaseAllowsIt = () => {
+      state.fake.rpcResults.implement_eco_capabilities = {
+        data: { firstReleaseKeepsRevision: true },
+        error: null,
+      };
+    };
+
+    it("is released at the revision it was created with", async () => {
+      databaseAllowsIt();
+      partItem().toRevision = null;
+      Object.assign(part(), { revision: "A", lifecycleState: "WIP" });
+
+      const plan = await checkEcoRelease(TENANT, "eco-1", "submit");
+
+      expect(plan.blockers).toEqual([]);
+      expect(plan.revisionsToFill).toEqual([
+        { itemId: "i-2", partNumber: "PN-1042", toRevision: "A" },
+      ]);
+      expect(plan.partsToRelease).toEqual([expect.objectContaining({ toRevision: "A" })]);
+    });
+
+    it("may name that same revision, or a later one", async () => {
+      databaseAllowsIt();
+      Object.assign(part(), { revision: "R2", lifecycleState: "WIP" });
+
+      partItem().toRevision = "R2";
+      expect((await checkEcoRelease(TENANT, "eco-1", "submit")).blockers).toEqual([]);
+      partItem().toRevision = "R3";
+      expect((await checkEcoRelease(TENANT, "eco-1", "submit")).blockers).toEqual([]);
+    });
+
+    it("still has to move on once it has been released", async () => {
+      databaseAllowsIt();
+      partItem().toRevision = "R2";
+      Object.assign(part(), { revision: "R2", lifecycleState: "Released" });
+
+      expect((await checkEcoRelease(TENANT, "eco-1", "submit")).blockers).toEqual([
+        expect.stringMatching(/cannot be released as the same revision/),
+      ]);
+    });
+
+    it("keeps the old rule while the database has not been updated", async () => {
+      partItem().toRevision = null;
+      Object.assign(part(), { revision: "A", lifecycleState: "WIP" });
+
+      const plan = await checkEcoRelease(TENANT, "eco-1", "submit");
+      expect(plan.revisionsToFill).toEqual([expect.objectContaining({ toRevision: "B" })]);
+    });
+  });
+
   it("follows a prefixed revision on, where the old bump raised", async () => {
     partItem().toRevision = null;
     part().revision = "R3";

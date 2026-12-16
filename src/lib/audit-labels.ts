@@ -13,6 +13,7 @@ const ACTION_LABELS: Record<string, string> = {
   "file.move": "File Move",
   "file.metadata_update": "Metadata Update",
   "file.revision_corrected": "Revision Corrected",
+  "file.reopen_cancelled": "Reopen Cancelled",
   "file.transition": "State Transition",
   "file.transition.requested": "Transition Requested",
   "file.transition.approved": "Transition Approved",

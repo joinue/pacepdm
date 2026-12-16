@@ -78,7 +78,7 @@ describe("GET /api/files/[fileId]/reopen-facts", () => {
   it("states what a reopen and an obsolete will each do, from the facts", async () => {
     const body = await (await get()).json();
     expect(body.reopen).toBe(
-      "Starts revision R3. Rev R2 stays the released version on RVW-1001, and for suppliers (1 share link), until R3 is released."
+      "Reopens it for revision R3, which starts at the first check-in. Rev R2 stays the released version on RVW-1001, and for suppliers (1 share link), until R3 is released. Until something is checked in, the reopen can be cancelled."
     );
     expect(body.obsolete).toMatch(/^Withdraws this file: Rev R2 is no longer one to build from/);
     expect(body).toMatchObject({ requiresEco: false, nextRevision: "R3" });

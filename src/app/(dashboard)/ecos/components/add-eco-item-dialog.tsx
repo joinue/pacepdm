@@ -343,9 +343,12 @@ export function AddEcoItemDialog({ open, onOpenChange, ecoId, onAdded }: AddEcoI
                     placeholder={
                       !selectedPart
                         ? "Leave blank for the next revision"
-                        : nextRevision(selectedPart.revision)
-                          ? `Leave blank for ${nextRevision(selectedPart.revision)?.next}`
-                          : `Rev ${selectedPart.revision || "—"} needs one entered`
+                        : selectedPart.lifecycleState !== "Released"
+                          ? // Its first release: it keeps the revision it has.
+                            "Leave blank to set it when the ECO is submitted"
+                          : nextRevision(selectedPart.revision)
+                            ? `Leave blank for ${nextRevision(selectedPart.revision)?.next}`
+                            : `Rev ${selectedPart.revision || "—"} needs one entered`
                     }
                     maxLength={8}
                   />

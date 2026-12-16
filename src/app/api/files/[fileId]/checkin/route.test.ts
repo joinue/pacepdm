@@ -340,3 +340,73 @@ describe("undoing a checkout", () => {
     expect((await checkIn({})).status).toBe(404);
   });
 });
+
+/**
+ * A revision letter describes content, so it moves when the first new version
+ * is checked in after a release: not at the reopen, when the file still held
+ * exactly what was released (docs/decisions/revisions.md).
+ */
+describe("the first check-in after a release starts the next revision", () => {
+  /** Released as R2 at version 2, since reopened and checked out; nothing checked in yet. */
+  function reopened(extra: Record<string, unknown> = {}) {
+    Object.assign(file(), { revision: "R2", releasedVersion: 2, ...extra });
+    Object.assign(
+      state.fake.rows("file_versions").find((v) => v.version === 2)!,
+      { revision: "R2" }
+    );
+  }
+  const versionRow = (n: number) => state.fake.rows("file_versions").find((v) => v.version === n)!;
+
+  it("moves the file and the new version to the next revision, and says so on the record", async () => {
+    reopened();
+    const { token } = await uploadedVersion();
+
+    expect((await checkIn({ uploadToken: token })).status).toBe(200);
+
+    expect(file()).toMatchObject({ currentVersion: 3, revision: "R3" });
+    expect(versionRow(3).revision).toBe("R3");
+    // The released version keeps the letter it was released under.
+    expect(versionRow(2).revision).toBe("R2");
+    expect(logAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "file.checkin",
+        details: { name: "bracket.sldprt", version: 3, startedRevision: "R3" },
+      })
+    );
+  });
+
+  it("stays on that revision for every check-in after the first", async () => {
+    reopened({ revision: "R3", currentVersion: 3 });
+    state.fake.rows("file_versions").push({
+      id: "v3",
+      fileId: FILE_ID,
+      version: 3,
+      revision: "R3",
+      storageKey: "k3",
+      fileSize: 1,
+    });
+    const { token } = await uploadedVersion();
+
+    await checkIn({ uploadToken: token });
+
+    expect(file()).toMatchObject({ currentVersion: 4, revision: "R3" });
+    expect(versionRow(4).revision).toBe("R3");
+  });
+
+  it("does not move a file reopened under the old rule a second time", async () => {
+    // Its letter already moved at the reopen: R3 on the file, R2 released.
+    reopened({ revision: "R3" });
+    const { token } = await uploadedVersion();
+
+    await checkIn({ uploadToken: token });
+
+    expect(file().revision).toBe("R3");
+    expect(versionRow(3).revision).toBe("R3");
+  });
+
+  it("leaves a file that has never been released at its letter", async () => {
+    const { token } = await uploadedVersion();
+    await checkIn({ uploadToken: token });
+    expect(file().revision).toBe("A");
+  });
+});

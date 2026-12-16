@@ -3,6 +3,8 @@ import { withTenant, badRequest, conflict, notFound } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { nextRevision, revisionTargetProblem } from "@/lib/revision";
+import { isReleasedState } from "@/lib/lifecycle-states";
+import { firstReleaseKeepsRevision } from "@/lib/eco-capabilities";
 import type { ScopedDb } from "@/lib/tenant-db";
 import { z, nonEmptyString, optionalString, uuid } from "@/lib/validation";
 import { selectAll, selectAllIn } from "@/lib/paged-query";
@@ -186,12 +188,18 @@ async function loadEco(db: ScopedDb, ecoId: string) {
  * being added is the cheapest place to fix it.
  */
 function partRevisionRefusal(
-  part: { partNumber: string; revision: string | null },
-  toRevision: string | null | undefined
+  part: { partNumber: string; revision: string | null; lifecycleState?: string | null },
+  toRevision: string | null | undefined,
+  /** The database lets a never-released part keep its revision (migration 081). */
+  keepsRevision: boolean
 ): string | null {
   const current = (part.revision ?? "").trim();
+  // A part that has never been released may be released at the revision it
+  // was created with, and is by default (docs/decisions/revisions.md).
+  const firstRelease = keepsRevision && !!current && !isReleasedState(part.lifecycleState ?? "");
   if (toRevision) {
     const problem = revisionTargetProblem(current, toRevision);
+    if (problem === "same" && firstRelease) return null;
     if (problem === "same") {
       return `${part.partNumber} is already at revision ${current}. Enter the revision it will become.`;
     }
@@ -200,6 +208,7 @@ function partRevisionRefusal(
     }
     return null;
   }
+  if (firstRelease) return null;
   if (nextRevision(current)) return null;
   return current
     ? `${part.partNumber} is at revision ${current}, which cannot be followed on from automatically. Enter the revision it will become.`
@@ -253,12 +262,12 @@ export const POST = withTenant(
     if (partId) {
       const { data: part } = await db
         .from("parts")
-        .select("id, partNumber, revision, deletedAt")
+        .select("id, partNumber, revision, lifecycleState, deletedAt")
         .eq("id", partId)
         .maybeSingle();
       if (!part || part.deletedAt) throw notFound("Part not found");
 
-      const refusal = partRevisionRefusal(part, toRevision);
+      const refusal = partRevisionRefusal(part, toRevision, await firstReleaseKeepsRevision(db));
       if (refusal) throw badRequest(refusal);
 
       if (!seededFromRevision) seededFromRevision = part.revision;

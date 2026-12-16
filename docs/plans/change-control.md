@@ -4,7 +4,7 @@
 
 <!-- plan-metrics
 bom-revise-route: 1
-eco-implements-boms: 3-->
+eco-implements-boms: 4-->
 
 A review of the four core PDM workflows — file lifecycle, change orders,
 BOM lifecycle, and impact analysis — walked end to end against the code on

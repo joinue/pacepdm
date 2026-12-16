@@ -35,7 +35,6 @@ import { WorkspaceLogoField } from "./workspace-logo-field";
 export interface TenantSettings {
   maxUploadSizeMb: number;
   allowedExtensions: string;
-  revisionScheme: "ALPHA" | "NUMERIC";
   requireCheckoutComment: boolean;
   emailNotifications: boolean;
   /** Where a reply to a notification email lands. Empty means no Reply-To. */
@@ -56,7 +55,6 @@ export interface TenantSettings {
 const DEFAULT_SETTINGS: TenantSettings = {
   maxUploadSizeMb: 100,
   allowedExtensions: "",
-  revisionScheme: "ALPHA",
   requireCheckoutComment: false,
   emailNotifications: true,
   emailReplyTo: "",
@@ -212,24 +210,14 @@ export function SettingsClient({
             <CardDescription>Configure how file revisions and releases are labeled</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label>Revision Scheme</Label>
-              <Select
-                value={settings.revisionScheme}
-                onValueChange={(v) => updateSetting("revisionScheme", v as "ALPHA" | "NUMERIC")}
-              >
-                <SelectTrigger>
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="ALPHA">Alphabetic (A, B, C, ...)</SelectItem>
-                  <SelectItem value="NUMERIC">Numeric (1, 2, 3, ...)</SelectItem>
-                </SelectContent>
-              </Select>
-              <p className="text-xs text-muted-foreground">
-                Determines how new revision letters/numbers are assigned
-              </p>
-            </div>
+            {/* There was a "Revision Scheme" choice here (letters or numbers)
+                that nothing read. A revision continues in whatever scheme it
+                starts in, so a team that wants numbers starts a file at 1
+                (docs/decisions/revisions.md). */}
+            <p className="text-xs text-muted-foreground">
+              Revisions continue in the scheme they start in: A, B, C; 1, 2, 3; or R1, R2. To use
+              numbers, give a file or part its starting revision when you create it.
+            </p>
             <Separator />
             <div className="space-y-2">
               <Label htmlFor="releasePrefix">Release Number Prefix</Label>

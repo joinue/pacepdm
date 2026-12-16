@@ -14,7 +14,7 @@ PDM vocabulary, and where each concept lives in the code. Domain terms mean spec
 
 **Where-used** — the inverse of a BOM: given a part, which assemblies contain it. The question you ask before changing anything. [`where-used.ts`](../src/lib/where-used.ts).
 
-**Revision** — a released step of a file, part or BOM, labelled `A`, `B`, `C`. Distinct from **version**, which is every check-in of a file, numbered 1, 2, 3: several versions are usually checked in before a revision is released. The two are always written as two things, "Rev B · v3" in a list and "Rev B (version 3)" in a sentence ([`revision-label.ts`](../src/lib/revision-label.ts)), never fused as "B.3". When a letter moves is proposed in [`decisions/revisions.md`](decisions/revisions.md).
+**Revision** — a released step of a file, part or BOM, labelled `A`, `B`, `C`. Distinct from **version**, which is every check-in of a file, numbered 1, 2, 3: several versions are usually checked in before a revision is released. The two are always written as two things, "Rev B · v3" in a list and "Rev B (version 3)" in a sentence ([`revision-label.ts`](../src/lib/revision-label.ts)), never fused as "B.3". A file's letter moves when the first new version is checked in after a release, not when the file is reopened: [`decisions/revisions.md`](decisions/revisions.md).
 
 **ECO (Engineering Change Order)** — the controlled process for changing released data. Someone proposes a change, affected parties approve it, and only then does the released data move. Table `ecos`. Status flow in [`status-flows.ts`](../src/lib/status-flows.ts): `DRAFT → SUBMITTED → IN_REVIEW → APPROVED → IMPLEMENTED → CLOSED`, with `REJECTED` looping back to `DRAFT`.
 

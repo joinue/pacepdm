@@ -48,6 +48,7 @@ import {
   Search,
   Sparkles,
   Trash2,
+  Undo2,
   X,
 } from "@/components/icons";
 import { useRef } from "react";
@@ -578,6 +579,7 @@ export function FileDetailPanel({
   const [linkPartRole, setLinkPartRole] = useState("DRAWING");
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
   const [correctingRevision, setCorrectingRevision] = useState(false);
+  const [cancellingReopen, setCancellingReopen] = useState(false);
   // The preview shows the current version unless the released one was asked
   // for from the banner. Not kept across files: the panel remounts per file.
   const [showingReleased, setShowingReleased] = useState(false);
@@ -804,6 +806,23 @@ export function FileDetailPanel({
     toast.success("File checked out");
     refreshAfterWrite();
     onRefresh();
+  }
+
+  /** Take back a reopen nothing was checked in under: Released again, as it was. */
+  async function handleCancelReopen() {
+    setCancellingReopen(true);
+    try {
+      const d = await fetchJson<{ revision: string }>(`/api/files/${fileId}/cancel-revision`, {
+        method: "POST",
+      });
+      toast.success(`Reopen cancelled. Rev ${d.revision} is the released version, as before.`);
+      void refreshAfterWrite();
+      onRefresh();
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setCancellingReopen(false);
+    }
   }
 
   async function handleAdminUnlock() {
@@ -1085,10 +1104,27 @@ export function FileDetailPanel({
                   )}
                 </p>
               ) : (
-                <p>
-                  <span className="font-semibold">Reopened for the next revision.</span> Nothing has
-                  been checked in yet, so {releasedLabel} is still the released version.
-                </p>
+                <>
+                  <p>
+                    <span className="font-semibold">Reopened for the next revision.</span> Nothing
+                    has been checked in yet, so {releasedLabel} is still the released version. The
+                    next revision starts at the first check-in.
+                  </p>
+                  {/* A reopen nothing was done with can be taken back: the
+                      file is put back to Released exactly as it was. */}
+                  {(onChangeState || onStartRevision) && !file.isCheckedOut && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="h-7 text-xs"
+                      disabled={cancellingReopen}
+                      onClick={handleCancelReopen}
+                    >
+                      <Undo2 className="w-3 h-3 mr-1" />
+                      Cancel the reopen
+                    </Button>
+                  )}
+                </>
               )}
               {releasedIsOlder && (
                 <div className="flex flex-wrap gap-1.5">

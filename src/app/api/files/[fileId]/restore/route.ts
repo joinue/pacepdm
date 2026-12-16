@@ -1,3 +1,4 @@
+import { revisionForNewVersion } from "@/lib/file-revision";
 import { v4 as uuid } from "uuid";
 import { withTenant, badRequest, conflict, notFound, serverError } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
@@ -63,13 +64,20 @@ export const POST = withTenant(
     // A new version entry that points to the same storage key as the old one.
     const newVersion = file.currentVersion + 1;
     const now = new Date().toISOString();
+    // A restore is a new version like any other: the first one after a
+    // release starts the next revision (lib/file-revision.ts).
+    const letter = await revisionForNewVersion(db, {
+      id: fileId,
+      revision: file.revision,
+      releasedVersion: (file as { releasedVersion?: number | null }).releasedVersion ?? null,
+    });
 
     // lint-conventions-allow: child-table-direct-query — as above.
     const { error: versionError } = await db.from("file_versions").insert({
       id: uuid(),
       fileId,
       version: newVersion,
-      revision: file.revision,
+      revision: letter.revision,
       storageKey: sourceVersion.storageKey,
       fileSize: sourceVersion.fileSize,
       uploadedById: tenantUser.id,
@@ -92,6 +100,7 @@ export const POST = withTenant(
       .from("files")
       .update({
         currentVersion: newVersion,
+        ...(letter.started ? { revision: letter.revision } : {}),
         updatedAt: now,
         thumbnailKey: file.thumbnailKey, // keep current thumbnail
       })
@@ -106,7 +115,12 @@ export const POST = withTenant(
       action: "file.restore",
       entityType: "file",
       entityId: fileId,
-      details: { name: file.name, fromVersion: targetVersion, newVersion },
+      details: {
+        name: file.name,
+        fromVersion: targetVersion,
+        newVersion,
+        ...(letter.started ? { startedRevision: letter.revision } : {}),
+      },
     });
 
     return { success: true, newVersion };

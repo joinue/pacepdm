@@ -1,92 +1,91 @@
 # Revisions: what a letter means, and when it moves
 
-**Status:** proposed, waiting for the owner's answer to the four questions below
-**Written:** 2026-12-16
-**Applies to:** `src/lib/file-transition.ts`, `src/lib/vault-version-upload.ts`, `src/lib/eco-release-check.ts`, `implement_eco`, `src/lib/revision.ts`
+**Status:** active
+**Decided:** 2026-12-16. The owner delegated the four questions: "make the four decisions how an engineer would make them". They are answered below, with the reasoning.
+**Applies to:** `src/lib/file-revision.ts`, `src/lib/revision.ts`, `src/lib/file-transition.ts`, `src/lib/vault-version-upload.ts`, `src/lib/eco-release-check.ts`, `src/lib/eco-capabilities.ts`, `implement_eco` (migration 081), `/api/files/[fileId]/cancel-revision`, `/api/files/[fileId]/revision`
 
-Nothing here changes how the app behaves yet. Two parts of it do not need a
-decision and are being built now: showing revision and version as two things
-(plan item V3) and giving a starting revision on upload (V6). The rest waits
-for the answers at the end.
+## The rules
 
-## What is true today
+1. **Revision and version are two things, written as two things.** A
+   **version** is every check-in of a file (1, 2, 3). A **revision** is a
+   released step (A, B, C). "Rev B · v3" in a list, "Rev B (version 3)" in a
+   sentence, never "B.3" (`src/lib/revision-label.ts`).
 
-- A file has a **revision** (a letter: A, B, C) and a **version** (a number
-  that goes up at every check-in). The app shows them fused as "A.2" and
-  nowhere says which is which.
-- **A file's letter moves the moment a released file is reopened**, before
-  anything about the file has changed. So a drawing released as Rev B and
-  reopened says "Rev C" in its header while its bytes are still the ones
-  released as B. The Versions tab, which keeps the letter each version was
-  checked in under, calls the same version "Rev B".
-- **A part has its own revision**, and only an ECO moves it. Releasing a
-  part's drawing from the vault leaves the part where it was.
-- **A part's first release by ECO has to move it to B.** Choosing A is
-  refused, so no part is ever released at the revision it was created with.
-- An ECO never changes a file's letter.
-- Nothing can set or correct a file's letter. Every upload starts at A.
-- Admin → Settings → **Revision Scheme** (letters or numbers) is saved and
-  read by nothing.
+2. **A file's letter moves at the first check-in after a release, not at the
+   reopen.** A file released as Rev B and reopened is still Rev B, "reopened
+   for Rev C", until a new version is checked in. That check-in is the first
+   version of Rev C. A reopen with nothing checked in can be **cancelled**,
+   which puts the file back to Released at B, on the date it was released.
 
-## The model proposed
+3. **A part that has never been released is released at the revision it was
+   created with.** A new part at Rev A is released by its first ECO as Rev A.
+   Once released, a part has to move to a later revision each time.
 
-1. **Revision and version are two things, shown as two things.** "Rev B ·
-   version 3": B is the released step, 3 is the check-in. _No decision needed;
-   being built (V3)._
+4. **A part and its documents may sit at different revisions.** The part
+   sheet shows the part's revision and each document's, side by side. Nothing
+   forces them to match.
 
-2. **A file's letter moves at the first check-in after a reopen, not at the
-   reopen.** Until then the file reads "Rev B, reopened for Rev C" and still
-   holds exactly what was released. A reopen with nothing checked in can be
-   cancelled, which puts the file back to Released at B with no trace beyond
-   its history.
+5. **A file or part can start at the revision it already has** elsewhere
+   (Rev D), given when it is uploaded or created. An admin can correct a
+   file's letter until its first release, never after.
 
-   _Why:_ the letter should describe the content. Today a reopened, untouched
-   file claims a revision that does not exist yet, and a reopen made by
-   mistake cannot be undone: the only way back is to release "Rev C" with
-   nothing in it.
+6. **There is no workspace-wide revision scheme.** A revision continues in the
+   scheme it starts in: A, B, C; 1, 2, 3; R1, R2. The setting that claimed to
+   choose one did nothing, and is gone.
 
-3. **A part can be released at the revision it was created with.** A new part
-   created at A and released by its first ECO is released as A.
+## Why each was decided this way
 
-   _Why:_ the first release of a new part is not a change to it. Today the
-   first released revision of every part is B, and A never exists on paper,
-   which every customer and supplier will ask about.
+**The letter moves at the first check-in (question 1: yes).** A revision
+letter describes content. A file that has been reopened and not touched holds
+exactly the bytes released as Rev B; calling it Rev C is false, and it showed:
+the header said "Rev C" while the Versions tab called the same version "Rev
+B". The bigger cost was a reopen made by mistake. There was no way back except
+to check something in and release it, which leaves a Rev C on the record that
+changed nothing. An auditor, or a supplier comparing drawings, will ask what
+changed in C, and the honest answer was "someone clicked the wrong button".
 
-4. **A part and its documents may sit at different revisions**, and the part
-   sheet shows them side by side instead of hiding the difference. A drawing
-   can be corrected (a typo in a note, Rev B to C) without the part changing.
+What decides "is this the first check-in since the release" is not stored. The
+released version's own row holds the letter it was checked in under; if the
+file is still at that letter, the letter has not moved since the release, and
+this check-in moves it. A file reopened before this rule already moved its
+letter at the reopen, so it no longer matches and is not moved a second time.
 
-   _Why:_ forcing them to match means either revising parts that did not
-   change, or blocking drawing corrections behind a part change. The cost is
-   that "Rev B" alone is ambiguous, so the app always says which record it
-   means.
+**A first release keeps the part's revision (question 2: yes).** The first
+release of a new part is not a change to it. The old rule (the first release
+must be a later revision) meant Rev A of every part never existed on paper,
+and the first thing anyone outside the company saw was Rev B of something
+with no Rev A. The rule it came from is right for a part that is already
+released: releasing that again at the same revision would publish a change
+under the revision it replaces. It still applies there.
 
-5. **A starting revision can be given** when a file is uploaded or a part is
-   created, for data that already exists at Rev D somewhere else. _No decision
-   needed; being built (V6)._
+**Part and document revisions stay independent (question 3: yes).** A
+correction to a drawing that does not change form, fit or function (a typo in
+a note, a clearer view) revises the drawing and not the part. Forcing the two
+to match means revising parts that did not change, or blocking a drawing
+correction behind a part change. The cost is that "Rev B" alone is ambiguous,
+so the app always says which record a letter belongs to.
 
-6. **The Revision Scheme setting is removed** until someone needs numbers
-   instead of letters. A setting that does nothing is worse than none: an
-   admin who picks "Numeric" has been told something untrue.
+**The Revision Scheme setting is removed (question 4: remove).** It was saved
+and read by nothing, so an admin who chose "Numeric" had been told something
+untrue. It is also not needed: with a starting revision on upload (rule 5), a
+team that wants numbers starts its files at 1 and the sequence continues in
+numbers.
 
-## The four questions
+## What must not be undone
 
-Each has a recommended answer. "Yes to all four" is a complete answer.
-
-| #   | Question                                                                                                                | Recommended                                                          |
-| --- | ----------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------- |
-| 1   | Should a file's letter move at the first check-in after a reopen (and a reopen with nothing checked in be cancellable)? | Yes. Today it moves at the reopen.                                   |
-| 2   | Should a new part's first release keep the revision it was created with (released as A)?                                | Yes. Today the first release must be B.                              |
-| 3   | May a part and its drawing sit at different revisions, shown side by side?                                              | Yes. This is what happens today; the question is whether to keep it. |
-| 4   | Remove the Revision Scheme setting, rather than make numeric revisions work?                                            | Remove. Wiring numbers is a larger job nobody has asked for.         |
-
-## What building it touches
-
-If the answers are yes: the three ways a released file is reopened (the
-vault, a bulk state change, and an approval completing), the check-in that
-follows, the ECO release check and `implement_eco`, and one migration, pasted
-by hand as usual. Files already reopened when it ships keep the letter they
-have. Nothing already released changes.
-
-A "no" to question 1 or 2 leaves that behaviour exactly as it is; the others
-do not depend on it.
+- **Do not move a file's letter anywhere but the check-in.** Three paths
+  reopen a released file (the vault, a bulk state change, and an approval
+  completing). All three used to move the letter; none does now. One function
+  does, `revisionForNewVersion`, called where a version row is written.
+- **Cancelling a reopen asks for no approval, and that is deliberate.**
+  Nothing new is released: the file goes back to the version and revision that
+  were already approved. It is refused the moment a version has been checked
+  in, because from then on there is a change.
+- **A file may not start at a reserved letter (I, O, Q, S, X, Z); a part
+  may.** Nothing can name a file's next revision, so a file at S could never
+  be reopened. A part's next revision can be typed on the ECO.
+- **The app asks the database before relying on rule 3.** Migrations are
+  pasted by hand, so the app can be ahead of the database. Until
+  `implement_eco_capabilities()` answers (migration 081), a first release
+  still has to name a later revision, exactly as before. Relaxing the app
+  first would let an ECO be approved and then refused at the last step.

@@ -3,6 +3,7 @@ import { badRequest, conflict } from "@/lib/api-route";
 import { loadFile } from "@/lib/folder-access-guards";
 import type { TenantUser } from "@/lib/api-route";
 import type { ScopedDb } from "@/lib/tenant-db";
+import { revisionForNewVersion } from "@/lib/file-revision";
 import { z } from "@/lib/validation";
 import {
   MAX_UPLOAD_BYTES,
@@ -69,6 +70,8 @@ interface VersionFile {
   isFrozen: boolean;
   isCheckedOut: boolean;
   checkedOutById: string | null;
+  /** The version current at the last release; decides whether this one starts a revision. */
+  releasedVersion?: number | null;
 }
 
 /**
@@ -100,7 +103,14 @@ export async function commitVersionUpload({
   grant: UploadGrant;
   purpose: "checkin" | "version";
   comment: string | null;
-}): Promise<{ version: number; alreadyRecorded: boolean }> {
+}): Promise<{
+  version: number;
+  alreadyRecorded: boolean;
+  /** The letter the version was checked in under. Absent on a replayed commit. */
+  revision?: string;
+  /** True when this version is the first of that revision (lib/file-revision.ts). */
+  revisionStarted?: boolean;
+}> {
   // lint-conventions-allow: child-table-direct-query — every `file_versions`
   // query in this function is by `file.id`, and the caller loaded `file`
   // through the scoped client (loadFile), so it is the caller's tenant's.
@@ -124,12 +134,14 @@ export async function commitVersionUpload({
   const now = new Date().toISOString();
   const newVersion = file.currentVersion + 1;
   const versionId = randomUUID();
+  // The first version checked in after a release starts the next revision.
+  const letter = await revisionForNewVersion(db, file);
 
   const { error: versionError } = await db.from("file_versions").insert({
     id: versionId,
     fileId: file.id,
     version: newVersion,
-    revision: file.revision,
+    revision: letter.revision,
     storageKey: grant.key,
     fileSize: grant.size,
     uploadedById: user.id,
@@ -150,6 +162,7 @@ export async function commitVersionUpload({
     .from("files")
     .update({
       currentVersion: newVersion,
+      ...(letter.started ? { revision: letter.revision } : {}),
       isCheckedOut: false,
       checkedOutById: null,
       checkedOutAt: null,
@@ -188,5 +201,10 @@ export async function commitVersionUpload({
     size: grant.size,
   });
 
-  return { version: newVersion, alreadyRecorded: false };
+  return {
+    version: newVersion,
+    alreadyRecorded: false,
+    revision: letter.revision,
+    revisionStarted: letter.started,
+  };
 }

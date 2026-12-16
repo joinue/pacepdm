@@ -181,11 +181,12 @@ export const POST = withTenant(
         const next = nextRevision(file.revision);
         if (!next) {
           errors.push(
-            `${file.name}: cannot work out the revision after "${file.revision}" — set it by hand, then reopen`
+            `${file.name}: cannot work out the revision after "${file.revision}", so it cannot be reopened`
           );
           continue;
         }
-        updateData.revision = next.next;
+        // The letter moves at the first check-in, not here: until then the
+        // file holds exactly what was released (lib/file-revision.ts).
         updateData.isFrozen = false;
         nextRevisionLetter = next.next;
       }

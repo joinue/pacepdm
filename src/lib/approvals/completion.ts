@@ -192,12 +192,13 @@ export async function handleRequestCompletion(
       if (file?.revision) {
         const next = nextRevision(file.revision);
         if (next) {
-          updateData.revision = next.next;
+          // Named for the record and the notice. The letter itself moves at
+          // the first check-in (lib/file-revision.ts).
           nextRevisionLetter = next.next;
         } else {
           revisionNote =
-            `The file was reopened but its revision was left at "${file.revision}" — ` +
-            `that is not a revision this can sequence. Set the next revision by hand.`;
+            `The file was reopened, but "${file.revision}" is not a revision the sequence ` +
+            `can continue from, so its next check-in will stay at that revision.`;
         }
       }
       updateData.isFrozen = false;
