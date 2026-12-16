@@ -7,6 +7,7 @@
 
 import sharp from "sharp";
 import { AVATAR_PIXELS } from "@/lib/avatars";
+import { WORKSPACE_LOGO_PIXELS } from "@/lib/workspace-logo";
 
 /**
  * A square WebP, `AVATAR_PIXELS` on a side, from any image sharp can read.
@@ -36,5 +37,24 @@ export async function renderAvatar(bytes: ArrayBuffer): Promise<Buffer> {
     .resize(AVATAR_PIXELS, AVATAR_PIXELS, { fit: "cover", position: "attention" })
     .flatten({ background: "#ffffff" })
     .webp({ quality: 82 })
+    .toBuffer();
+}
+
+/**
+ * A workspace logo: a square WebP, `WORKSPACE_LOGO_PIXELS` on a side.
+ *
+ * Unlike a face, a logo is never cropped: a wordmark cut down to its middle
+ * letters is worse than no logo. The whole image is fitted inside the square
+ * with a margin, on white, so a wide logo sits in a band across the middle.
+ */
+export async function renderWorkspaceLogo(bytes: ArrayBuffer): Promise<Buffer> {
+  const pad = Math.round(WORKSPACE_LOGO_PIXELS * 0.08);
+  const inner = WORKSPACE_LOGO_PIXELS - 2 * pad;
+  return sharp(Buffer.from(bytes))
+    .autoOrient()
+    .resize(inner, inner, { fit: "contain", background: "#ffffff00" })
+    .extend({ top: pad, bottom: pad, left: pad, right: pad, background: "#ffffff00" })
+    .flatten({ background: "#ffffff" })
+    .webp({ quality: 88 })
     .toBuffer();
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import sharp, { type Sharp } from "sharp";
-import { renderAvatar } from "./avatar-image";
+import { renderAvatar, renderWorkspaceLogo } from "./avatar-image";
 import { AVATAR_PIXELS } from "./avatars";
 
 /**
@@ -76,5 +76,27 @@ describe("renderAvatar", () => {
   it("refuses bytes that are not an image", async () => {
     const pdf = new TextEncoder().encode("%PDF-1.7 not a picture at all");
     await expect(renderAvatar(toArrayBuffer(Buffer.from(pdf)))).rejects.toThrow();
+  });
+});
+
+describe("renderWorkspaceLogo", () => {
+  it("fits a wide logo whole inside a white square, without cropping it", async () => {
+    const wide = await sharp({
+      create: { width: 600, height: 150, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 1 } },
+    })
+      .png()
+      .toBuffer();
+
+    const out = await renderWorkspaceLogo(new Uint8Array(wide).buffer);
+    const { width, height, format } = await sharp(out).metadata();
+    expect([width, height, format]).toEqual([256, 256, "webp"]);
+
+    // The corners are margin (white); the middle is the logo (black).
+    const { data, info } = await sharp(out).raw().toBuffer({ resolveWithObject: true });
+    const px = (x: number, y: number) => data[(y * info.width + x) * info.channels];
+    expect(px(2, 2)).toBeGreaterThan(240);
+    expect(px(128, 128)).toBeLessThan(15);
+    // Wider than tall: the band reaches near both sides.
+    expect(px(30, 128)).toBeLessThan(15);
   });
 });

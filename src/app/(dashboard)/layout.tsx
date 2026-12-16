@@ -1,5 +1,6 @@
 import { getCurrentTenantUser } from "@/lib/auth";
 import { AVATARS_URL, avatarUrlFor } from "@/lib/avatars";
+import { workspaceLogoUrlFor } from "@/lib/workspace-logo";
 import { preloadFetches } from "@/lib/preload-fetches";
 import { AppShell } from "@/components/layout/app-shell";
 import { AvatarProvider } from "@/components/providers/avatar-provider";
@@ -24,6 +25,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         tenantId: tenantUser.tenantId,
         tenantName: tenantUser.tenant.name,
         tenantSlug: tenantUser.tenant.slug,
+        tenantLogoUrl: workspaceLogoUrlFor(tenantUser.tenant.logoKey),
         role: tenantUser.role.name,
         permissions: tenantUser.role.permissions as string[],
         sections: enabledSections(tenantUser.tenant.settings),

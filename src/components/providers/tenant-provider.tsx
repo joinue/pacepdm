@@ -10,6 +10,8 @@ interface TenantUserContext {
   tenantId: string;
   tenantName: string;
   tenantSlug: string;
+  /** The workspace's logo (lib/workspace-logo.ts), or null when it has none. */
+  tenantLogoUrl?: string | null;
   role: string;
   permissions: string[];
   /** Which optional sections this workspace has on (lib/workspace-sections.ts). */

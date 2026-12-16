@@ -2,7 +2,7 @@
 
 **Status:** active
 **Decided:** 2026-12-15
-**Applies to:** `src/lib/avatars.ts`, `src/lib/avatar-image.ts`, `/api/avatars`, `/api/avatars/[name]`, `/api/profile/avatar`, `AvatarProvider`, `UserAvatar`
+**Applies to:** `src/lib/avatars.ts`, `src/lib/workspace-logo.ts`, `src/lib/avatar-image.ts`, `/api/avatars`, `/api/avatars/[name]`, `/api/profile/avatar`, `AvatarProvider`, `UserAvatar`
 
 ## The rule
 
@@ -86,3 +86,23 @@ The feature needs `migration-069-user-avatars.sql`, which is live (confirmed
 by `npm run probe:schema` on 2026-12-15). The temporary `available` switch the
 app shipped with, which hid the feature until the column existed, has been
 removed: a workspace on this database always has `avatarKey`.
+
+## A workspace's logo works the same way
+
+`tenants.logoKey` (`migration-080-workspace-logo.sql`) names one object,
+`{tenantId}/logo/logo-{timestamp}.webp`, served at
+`GET /api/workspace-logo/logo-{timestamp}` with the same year-long private
+cache. The differences are the ones a logo needs:
+
+- **Set by an admin, not by a person.** `/api/settings/logo` is gated on
+  `ADMIN_SETTINGS`, like the rest of the workspace's settings.
+- **Never cropped.** `renderWorkspaceLogo` fits the whole image inside the
+  square with a margin; a wordmark cut to its middle letters is worse than
+  none.
+- **No list.** There is one logo per workspace, so the dashboard layout reads
+  it off the session's tenant row and hands it down with `TenantProvider`.
+  `WorkspaceLogo` draws it: a rounded square, so a workspace never reads as a
+  person.
+- **Offered only once the column exists.** The settings page shows the upload
+  only when the tenant row has `logoKey`, so the feature switches itself on
+  when migration 080 is pasted.

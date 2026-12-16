@@ -30,6 +30,7 @@ import { SECTION_IDS, WORKSPACE_SECTIONS, enabledSections } from "@/lib/workspac
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
+import { WorkspaceLogoField } from "./workspace-logo-field";
 
 export interface TenantSettings {
   maxUploadSizeMb: number;
@@ -80,10 +81,13 @@ const DEFAULT_SETTINGS: TenantSettings = {
 export function SettingsClient({
   tenantName,
   tenantSlug,
+  logo,
   initialSettings,
 }: {
   tenantName: string;
   tenantSlug: string;
+  /** Null until the database has the logo column (migration 080). */
+  logo: { url: string | null } | null;
   initialSettings: Partial<TenantSettings>;
 }) {
   const [name, setName] = useState(tenantName);
@@ -135,6 +139,7 @@ export function SettingsClient({
               <Label htmlFor="name">Company Name</Label>
               <Input id="name" value={name} onChange={(e) => setName(e.target.value)} required />
             </div>
+            {logo && <WorkspaceLogoField name={name} initialLogoUrl={logo.url} />}
             <div className="space-y-2">
               <Label>Workspace ID</Label>
               <Input value={tenantSlug} disabled className="text-muted-foreground" />

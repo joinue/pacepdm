@@ -25,6 +25,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { UserAvatar } from "@/components/ui/user-avatar";
+import { WorkspaceLogo } from "@/components/ui/workspace-logo";
 import {
   LogOut,
   Settings,
@@ -261,7 +262,13 @@ export function Header({
         )}
         {/* Breadcrumbs */}
         <nav className="hidden sm:flex items-center gap-1 text-sm text-muted-foreground min-w-0 overflow-hidden">
-          <Link href="/" className="hover:text-foreground transition-colors shrink-0">
+          <Link
+            href="/"
+            className="flex items-center gap-2 hover:text-foreground transition-colors shrink-0"
+          >
+            {user.tenantLogoUrl && (
+              <WorkspaceLogo name={user.tenantName} logoUrl={user.tenantLogoUrl} size="sm" />
+            )}
             {user.tenantName}
           </Link>
           {crumbs.map((crumb, i) => (
