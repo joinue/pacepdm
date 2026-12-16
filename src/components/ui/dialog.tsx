@@ -114,7 +114,12 @@ function DialogFooter({
   return (
     <div
       data-slot="dialog-footer"
-      className={cn("flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end", className)}
+      className={cn(
+        // Pinned to the bottom of a tall dialog, so Save never scrolls out of
+        // reach. A frosted edge, not a rule, sets it apart from what scrolls.
+        "sticky -bottom-6 z-10 -mx-6 -mb-6 flex flex-col-reverse gap-2 rounded-b-sheet bg-card/85 px-6 pt-3 pb-6 backdrop-blur-xl sm:flex-row sm:justify-end",
+        className
+      )}
       {...props}
     >
       {children}
