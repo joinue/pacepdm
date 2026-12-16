@@ -4,6 +4,7 @@ import { Tabs as TabsPrimitive } from "@base-ui/react/tabs";
 import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/lib/utils";
+import { useHasMounted } from "@/hooks/use-has-mounted";
 
 function Tabs({ className, orientation = "horizontal", ...props }: TabsPrimitive.Root.Props) {
   return (
@@ -39,6 +40,13 @@ function TabsList({
   children,
   ...props
 }: TabsPrimitive.List.Props & VariantProps<typeof tabsListVariants>) {
+  // The thumb places itself before hydration with an inline <script>, so a
+  // server-rendered list does not flash the thumb in the wrong place. Only
+  // then: a list that first renders on the client (a dialog's, the search
+  // palette's) would render that script there, where it never runs and React
+  // reports it as an error. False on the server and during hydration, true
+  // for anything mounted after.
+  const mountedAfterHydration = useHasMounted();
   return (
     <TabsPrimitive.List
       data-slot="tabs-list"
@@ -49,7 +57,7 @@ function TabsList({
       {children}
       <TabsPrimitive.Indicator
         data-slot="tabs-indicator"
-        renderBeforeHydration
+        renderBeforeHydration={!mountedAfterHydration}
         className="absolute top-(--active-tab-top) left-(--active-tab-left) -z-10 h-(--active-tab-height) w-(--active-tab-width) rounded-sm bg-thumb shadow-thumb transition-[top,left,width,height] duration-420 ease-ios motion-reduce:transition-none"
       />
     </TabsPrimitive.List>
