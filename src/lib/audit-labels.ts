@@ -26,6 +26,8 @@ const ACTION_LABELS: Record<string, string> = {
   "part.vendor_remove": "Vendor Removed",
   "part.file_link": "File Linked",
   "part.file_unlink": "File Unlinked",
+  "vendor.create": "Vendor Create",
+  "vendor.import": "Vendor Import",
   "bom.create": "BOM Create",
   "bom.update": "BOM Update",
   "bom.delete": "BOM Delete",

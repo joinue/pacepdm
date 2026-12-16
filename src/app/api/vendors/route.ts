@@ -5,7 +5,7 @@ import { v4 as uuid } from "uuid";
 import { z, optionalString } from "@/lib/validation";
 import { signThumbnailUrls, withThumbnailUrl } from "@/lib/thumbnails";
 import { normalizeVendorName } from "@/lib/vendors";
-import { selectAllIn } from "@/lib/paged-query";
+import { selectAll, selectAllIn } from "@/lib/paged-query";
 
 const ListQuerySchema = z.object({
   q: z.string().optional(),
@@ -22,15 +22,18 @@ const CreateVendorSchema = z.object({
 });
 
 export const GET = withTenant({ query: ListQuerySchema }, async ({ db, query }) => {
-  let vendorQuery = db.from("vendors").select("*").order("name");
-
-  if (query.q) {
-    // ilike handles case-insensitive partial match — picker uses this
-    vendorQuery = vendorQuery.ilike("name", `%${query.q}%`);
-  }
-
-  const { data: vendorRows } = await vendorQuery.limit(200);
-  const rows = (vendorRows || []) as Array<{ id: string; thumbnailKey?: string | null }>;
+  // Every vendor, paged (src/lib/paged-query.ts). This stopped at 200, so a
+  // tenant with more had the rest missing from the Vendors page with nothing
+  // to say so: PACE's own list is 117 parts suppliers and growing.
+  const rows = await selectAll<{ id: string; thumbnailKey?: string | null }>((from, to) => {
+    let vendorQuery = db.from("vendors").select("*");
+    if (query.q) {
+      // ilike handles case-insensitive partial match — picker uses this
+      vendorQuery = vendorQuery.ilike("name", `%${query.q}%`);
+    }
+    // Name, then id: names are unique per tenant, but pages need a total order.
+    return vendorQuery.order("name").order("id").range(from, to);
+  });
 
   // Logos are signed for the whole page in one pass — the list renders one per
   // row and the picker shows them inline.

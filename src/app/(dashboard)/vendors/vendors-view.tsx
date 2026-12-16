@@ -58,6 +58,7 @@ import { TableSkeleton } from "@/components/ui/page-skeleton";
 import { cn } from "@/lib/utils";
 import { PageContainer } from "@/components/ui/page-container";
 import { EntityThumbnail, ThumbnailPicker } from "@/components/ui/entity-thumbnail";
+import { ImportVendorsButton } from "./components/import-vendors-button";
 import { fetchJson, uploadFile, errorMessage } from "@/lib/api-client";
 import { vendorsListUrl } from "./initial-requests";
 
@@ -232,6 +233,7 @@ export function VendorsView() {
         description="Who supplies your parts, and how to reach them."
         actions={
           <>
+            <ImportVendorsButton onImported={() => void loadVendors()} />
             <Button size="sm" onClick={openCreate}>
               <Plus className="w-4 h-4 mr-2" />
               New Vendor
