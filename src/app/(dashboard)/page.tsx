@@ -19,7 +19,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { cookies } from "next/headers";
 import { GettingStarted } from "./components/getting-started";
 import { GETTING_STARTED_COOKIE } from "./components/getting-started-cookie";
-import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { selectAllIn } from "@/lib/paged-query";
 
@@ -178,7 +177,9 @@ export default async function DashboardPage() {
 
   return (
     <PageContainer>
-      <PageHeader title="Home" />
+      {/* No visible title: the sidebar already says where you are. The
+          heading stays for screen readers and the page outline. */}
+      <h1 className="sr-only">Home</h1>
 
       <GettingStarted
         hasFiles={(totalFiles ?? 0) > 0}

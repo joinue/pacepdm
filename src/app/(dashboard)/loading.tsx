@@ -1,10 +1,10 @@
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageContainer } from "@/components/ui/page-container";
-import { CardGridSkeleton, PageHeaderSkeleton } from "@/components/ui/page-skeleton";
+import { CardGridSkeleton } from "@/components/ui/page-skeleton";
 
 /**
- * The dashboard home: a bare "Home" title, the four "for you" cards, and
+ * The dashboard home: the four "for you" cards, and
  * the recent-activity card (up to ten rows).
  *
  * This is also the fallback for any dashboard route without its own
@@ -15,7 +15,6 @@ import { CardGridSkeleton, PageHeaderSkeleton } from "@/components/ui/page-skele
 export default function DashboardLoading() {
   return (
     <PageContainer>
-      <PageHeaderSkeleton description={false} />
       <CardGridSkeleton count={4} />
       <Card>
         <CardHeader className="space-y-2">
