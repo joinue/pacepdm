@@ -27,3 +27,4 @@ One file per decision that constrains future work. Each explains the context, th
 | [`record-history.md`](record-history.md)                   | A file, part, ECO or BOM shows its own history, read from the audit log, to anyone who can see the record: not behind `audit.view`.    |
 | [`released-file-reopen.md`](released-file-reopen.md)       | Reopening or obsoleting a released file states its consequence, needs a reason, tells everyone who can see it, on all three paths.     |
 | [`revisions.md`](revisions.md)                             | A file's letter moves at the first check-in after a release, never at the reopen; a part's first release keeps its revision.           |
+| [`eco-items.md`](eco-items.md)                             | An ECO item's Remove makes it obsolete; a part item carries the design fields it changes; a submitted ECO is decided where it stands.  |

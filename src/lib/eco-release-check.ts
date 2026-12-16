@@ -28,14 +28,22 @@ import { serverError } from "@/lib/api-route";
 import { selectAll, selectAllIn } from "@/lib/paged-query";
 import { nextRevision, revisionTargetProblem } from "@/lib/revision";
 import { isReleasedState } from "@/lib/lifecycle-states";
-import { firstReleaseKeepsRevision } from "@/lib/eco-capabilities";
+import { ecoCapabilities } from "@/lib/eco-capabilities";
+import { isObsoleteState } from "@/lib/lifecycle-states";
+import { readPartChanges, type PartChanges } from "@/lib/eco-part-changes";
 import { bomCanBeReleasedByEco } from "@/lib/status-flows";
 
 export interface EcoReleasePlan {
   /** Files implement will move from WIP to Released. */
   filesToRelease: { id: string; name: string; createdById: string | null }[];
   /** Parts implement will release at a new revision. */
-  partsToRelease: { id: string; partNumber: string; toRevision: string }[];
+  partsToRelease: {
+    id: string;
+    partNumber: string;
+    toRevision: string;
+    /** The design fields this release changes, when the item carries any. */
+    changes?: PartChanges;
+  }[];
   /** BOMs implement will release. One already Released is not among them. */
   bomsToRelease: { id: string; name: string }[];
   /**
@@ -43,6 +51,16 @@ export interface EcoReleasePlan {
    * exactly as they are: nothing about them is this ECO's doing.
    */
   filesUnchanged: { id: string; name: string }[];
+  /**
+   * What an item added as Remove makes Obsolete instead of releasing
+   * (migration 083). A record that is already Obsolete is left out: nothing
+   * happens to it.
+   */
+  toObsolete: {
+    parts: { id: string; partNumber: string }[];
+    files: { id: string; name: string }[];
+    boms: { id: string; name: string }[];
+  };
   /** Each thing that would stop implement doing what was approved, as a sentence. */
   blockers: string[];
   /**
@@ -59,6 +77,8 @@ interface ItemRow {
   partId: string | null;
   bomId: string | null;
   toRevision: string | null;
+  changeType: string | null;
+  proposedChanges?: unknown;
 }
 interface BomRow {
   id: string;
@@ -100,25 +120,58 @@ export async function checkEcoRelease(
 ): Promise<EcoReleasePlan> {
   const db = getServiceClient();
   const blockers: string[] = [];
+  const capabilities = await ecoCapabilities(db);
+  // `proposedChanges` exists only once migration 083 is applied; asking for
+  // it before then fails the whole read.
+  const itemColumns: string = capabilities.itemCarriesChanges
+    ? "id, fileId, partId, bomId, toRevision, changeType, proposedChanges"
+    : "id, fileId, partId, bomId, toRevision, changeType";
 
   // lint-conventions-allow: child-table-direct-query — this module uses the
   // service client, and every child read below is keyed by ids that came from
   // an ECO the caller loaded through the scoped client; parts, files and
   // requests are additionally filtered by tenant.
-  const items = await selectAll<ItemRow>((from, to) =>
-    db
-      .from("eco_items")
-      .select("id, fileId, partId, bomId, toRevision")
-      .eq("ecoId", ecoId)
-      .order("id")
-      .range(from, to)
-  );
+  const items = (await selectAll((from, to) =>
+    db.from("eco_items").select(itemColumns).eq("ecoId", ecoId).order("id").range(from, to)
+  )) as unknown as ItemRow[];
+
+  // An item added as Remove is made Obsolete, not released. The choice was
+  // never read: "Remove" released the part like any other.
+  const isRemove = (item: ItemRow) => item.changeType === "REMOVE";
+  const removing = items.filter(isRemove);
+  if (removing.length > 0 && !capabilities.removeMakesObsolete) {
+    blockers.push(
+      `This ECO removes ${removing.length === 1 ? "an item" : `${removing.length} items`}. ` +
+        `Making an item obsolete needs a database update that has not been applied yet ` +
+        `(migration 083); until it is, the item would be released instead. ` +
+        (moment === "submit"
+          ? "Take the Remove items off the ECO, or apply the update first."
+          : "Apply the update, or have an approver reject the ECO so the Remove items can be taken off.")
+    );
+  }
 
   const partIds = [...new Set(items.map((i) => i.partId).filter((x): x is string => !!x))];
-  const directFileIds = new Set(items.map((i) => i.fileId).filter((x): x is string => !!x));
+  // Only a part being released takes its linked files with it. A removed
+  // part's drawing may document other parts, so it is left as it is.
+  const releasingPartIds = [
+    ...new Set(
+      items
+        .filter((i) => !isRemove(i))
+        .map((i) => i.partId)
+        .filter((x): x is string => !!x)
+    ),
+  ];
+  const removeFileIds = new Set(removing.map((i) => i.fileId).filter((x): x is string => !!x));
+  const removeBomIds = new Set(removing.map((i) => i.bomId).filter((x): x is string => !!x));
+  const directFileIds = new Set(
+    items
+      .filter((i) => !isRemove(i))
+      .map((i) => i.fileId)
+      .filter((x): x is string => !!x)
+  );
+  const toObsolete: EcoReleasePlan["toObsolete"] = { parts: [], files: [], boms: [] };
 
-  // Asked only when a part is on the ECO: it is one more round trip.
-  const keepsRevision = partIds.length > 0 ? await firstReleaseKeepsRevision(db) : false;
+  const keepsRevision = capabilities.firstReleaseKeepsRevision;
 
   const [parts, links] = await Promise.all([
     selectAllIn<PartRow>(partIds, (chunk, from, to) =>
@@ -130,7 +183,7 @@ export async function checkEcoRelease(
         .order("id")
         .range(from, to)
     ),
-    selectAllIn<LinkRow>(partIds, (chunk, from, to) =>
+    selectAllIn<LinkRow>(releasingPartIds, (chunk, from, to) =>
       db
         .from("part_files")
         .select("id, partId, fileId")
@@ -161,6 +214,13 @@ export async function checkEcoRelease(
   for (const item of items) {
     const part = item.partId ? partById.get(item.partId) : undefined;
     if (!part || part.deletedAt) continue;
+
+    if (isRemove(item)) {
+      if (!isObsoleteState(part.lifecycleState)) {
+        toObsolete.parts.push({ id: part.id, partNumber: part.partNumber });
+      }
+      continue;
+    }
 
     const current = (part.revision ?? "").trim();
     const explicit = (item.toRevision ?? "").trim();
@@ -195,7 +255,13 @@ export async function checkEcoRelease(
     if (!explicit) {
       revisionsToFill.push({ itemId: item.id, partNumber: part.partNumber, toRevision: target });
     }
-    partsToRelease.push({ id: part.id, partNumber: part.partNumber, toRevision: target });
+    const changes = capabilities.itemCarriesChanges ? readPartChanges(item.proposedChanges) : {};
+    partsToRelease.push({
+      id: part.id,
+      partNumber: part.partNumber,
+      toRevision: target,
+      ...(Object.keys(changes).length > 0 ? { changes } : {}),
+    });
   }
 
   /** For a file reached only through a part, which part — for the message. */
@@ -205,7 +271,7 @@ export async function checkEcoRelease(
       viaPart.set(link.fileId, partNumberById.get(link.partId) ?? "a part on this ECO");
     }
   }
-  const fileIds = [...new Set([...directFileIds, ...links.map((l) => l.fileId)])];
+  const fileIds = [...new Set([...directFileIds, ...removeFileIds, ...links.map((l) => l.fileId)])];
 
   const [files, pendingRequests] = await Promise.all([
     selectAllIn<FileRow>(fileIds, (chunk, from, to) =>
@@ -240,6 +306,28 @@ export async function checkEcoRelease(
     const part = viaPart.get(file.id);
     const label = part ? `${file.name} (linked to ${part})` : file.name;
     const detach = part ? `unlink it from ${part}` : "remove it from the ECO";
+
+    if (removeFileIds.has(file.id)) {
+      // Made Obsolete, whatever state it is in. The function refuses one
+      // that is checked out; saying so here beats a refusal after approval.
+      if (file.deletedAt) {
+        blockers.push(`${file.name} is in the trash. Restore it, or remove it from the ECO.`);
+      } else if (isObsoleteState(file.lifecycleState)) {
+        // Already obsolete: nothing to do.
+      } else if (file.isCheckedOut) {
+        const holder = Array.isArray(file.checkedOutBy) ? file.checkedOutBy[0] : file.checkedOutBy;
+        blockers.push(
+          `${file.name} is checked out by ${holder?.fullName ?? "someone"}, so it cannot be made obsolete. Undo the checkout first.`
+        );
+      } else if (awaitingApproval.has(file.id)) {
+        blockers.push(
+          `${file.name} has a lifecycle change awaiting approval. Have it decided or recalled first.`
+        );
+      } else {
+        toObsolete.files.push({ id: file.id, name: file.name });
+      }
+      continue;
+    }
 
     if (file.deletedAt) {
       blockers.push(`${label} is in the trash. Restore it, or ${detach}.`);
@@ -288,8 +376,18 @@ export async function checkEcoRelease(
       .range(from, to)
   );
   const bomsToRelease = boms
-    .filter((b) => !b.deletedAt && bomCanBeReleasedByEco(b.status))
+    .filter((b) => !removeBomIds.has(b.id) && !b.deletedAt && bomCanBeReleasedByEco(b.status))
     .map((b) => ({ id: b.id, name: b.name }));
+  for (const bom of boms.filter((b) => removeBomIds.has(b.id) && !b.deletedAt)) {
+    if (bom.status === "RELEASED") {
+      toObsolete.boms.push({ id: bom.id, name: bom.name });
+    } else if (bom.status !== "OBSOLETE") {
+      // The function refuses this; a draft has nothing to withdraw.
+      blockers.push(
+        `BOM ${bom.name} is on this ECO to be removed, but it has not been released. Delete the draft, or take it off the ECO.`
+      );
+    }
+  }
 
   // An ECO that would change nothing. It used to go all the way through:
   // Submit, Approve, Mark Implemented, "ECO implemented", a Release, and the
@@ -300,7 +398,8 @@ export async function checkEcoRelease(
     blockers.length === 0 &&
     filesToRelease.length === 0 &&
     partsToRelease.length === 0 &&
-    bomsToRelease.length === 0
+    bomsToRelease.length === 0 &&
+    toObsolete.parts.length + toObsolete.files.length + toObsolete.boms.length === 0
   ) {
     blockers.push(nothingChangesBlocker(moment, items.length, filesUnchanged));
   }
@@ -310,6 +409,7 @@ export async function checkEcoRelease(
     partsToRelease,
     bomsToRelease,
     filesUnchanged,
+    toObsolete,
     blockers,
     revisionsToFill,
   };

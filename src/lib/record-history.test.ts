@@ -193,7 +193,7 @@ describe("loadRecordHistory — a part", () => {
       [
         `and(entityType.eq.part,entityId.eq.${PART})`,
         "and(entityType.eq.eco,entityId.in.(eco-1),action.in.(eco.status_change,eco.implemented))",
-        "and(entityType.eq.file,entityId.in.(f-open),action.in.(file.transition,file.bulk_transition,file.transition.approved,file.eco_implemented))",
+        "and(entityType.eq.file,entityId.in.(f-open),action.in.(file.transition,file.bulk_transition,file.transition.approved,file.eco_implemented,file.eco_obsoleted))",
       ].join(",")
     );
     expect(page.events.map((e) => e.text)).toEqual([

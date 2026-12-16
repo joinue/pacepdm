@@ -1,4 +1,5 @@
 import type { EcoSignOff } from "@/lib/eco-sign-off";
+import type { PartChanges } from "@/lib/eco-part-changes";
 
 // Types for the ECOs page and its sub-components.
 
@@ -37,6 +38,10 @@ export interface ECOItem {
   reason: string | null;
   fromRevision: string | null;
   toRevision: string | null;
+  /** The design fields this item changes on its part, with their new values. */
+  changes?: PartChanges;
+  /** The item can be given field changes. Absent on an older response. */
+  changesSupported?: boolean;
   part: {
     id: string;
     partNumber: string;
@@ -44,6 +49,11 @@ export interface ECOItem {
     revision: string;
     lifecycleState: string;
     category: string;
+    description?: string | null;
+    material?: string | null;
+    weight?: number | null;
+    weightUnit?: string | null;
+    unit?: string | null;
   } | null;
   file: {
     id: string;

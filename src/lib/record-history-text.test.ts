@@ -255,6 +255,35 @@ describe("a part's history", () => {
     });
   });
 
+  /** Migration 083: an ECO item carries the design fields it changes. */
+  it("says which details the ECO changed with the release, old to new", () => {
+    const line = describeHistoryRow(
+      onPart("part.eco_released", {
+        ecoId: ECO,
+        ecoNumber: "ECO-0011",
+        fromRevision: "A",
+        toRevision: "B",
+        changes: { material: "AL7075", weight: 0.75, partNumber: "ignored" },
+        previous: { material: "AL6061", weight: 0.5 },
+      }),
+      ctx()
+    );
+    expect(line?.text).toBe("Released at Rev B by ECO-0011 (was Rev A).");
+    expect(line?.detail).toBe("Material: AL6061 → AL7075; Weight: 0.5 → 0.75");
+  });
+
+  it("says when an ECO made the part obsolete", () => {
+    expect(
+      describeHistoryRow(
+        onPart("part.eco_obsoleted", { ecoId: ECO, ecoNumber: "ECO-0011", revision: "B" }),
+        ctx()
+      )
+    ).toMatchObject({
+      text: "Made obsolete by ECO-0011 at Rev B.",
+      link: { href: `/ecos/${ECO}`, label: "ECO-0011" },
+    });
+  });
+
   it("names its documents and vendors as they come and go", () => {
     expect(
       text(

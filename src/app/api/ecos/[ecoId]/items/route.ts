@@ -4,7 +4,8 @@ import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { nextRevision, revisionTargetProblem } from "@/lib/revision";
 import { isReleasedState } from "@/lib/lifecycle-states";
-import { firstReleaseKeepsRevision } from "@/lib/eco-capabilities";
+import { ecoCapabilities, type EcoCapabilities } from "@/lib/eco-capabilities";
+import { partChangesFrom, readPartChanges, type PartChanges } from "@/lib/eco-part-changes";
 import type { ScopedDb } from "@/lib/tenant-db";
 import { z, nonEmptyString, optionalString, uuid } from "@/lib/validation";
 import { selectAll, selectAllIn } from "@/lib/paged-query";
@@ -32,6 +33,12 @@ const AddEcoItemSchema = z
      * the ECO works it out by the rules in lib/revision.ts and writes it here.
      */
     toRevision: optionalString,
+    /**
+     * For a part item that is not a Remove: the design fields this ECO
+     * changes, with their new values (lib/eco-part-changes.ts). Applied when
+     * the ECO is released. Anything that is not one of those fields is dropped.
+     */
+    changes: z.record(z.string(), z.unknown()).optional(),
   })
   .refine((v) => (v.partId ? 1 : 0) + (v.fileId ? 1 : 0) + (v.bomId ? 1 : 0) === 1, {
     message: "Provide exactly one of partId, fileId or bomId",
@@ -40,10 +47,30 @@ const AddEcoItemSchema = z
 
 const RemoveEcoItemSchema = z.object({ itemId: nonEmptyString });
 
+const ChangeEcoItemSchema = z.object({
+  itemId: nonEmptyString,
+  /** The whole set of changes for the item; an empty object clears them. */
+  changes: z.record(z.string(), z.unknown()),
+});
+
 const ParamsSchema = z.object({ ecoId: uuid });
 
-const ITEM_COLUMNS =
+const BASE_ITEM_COLUMNS =
   "id, ecoId, partId, fileId, bomId, changeType, reason, fromRevision, toRevision";
+
+/**
+ * `proposedChanges` exists only once migration 083 is applied. Asking for it
+ * before then fails the whole read, so it is asked for only when the
+ * database says it is there.
+ */
+function itemColumns(capabilities: EcoCapabilities): string {
+  return capabilities.itemCarriesChanges
+    ? `${BASE_ITEM_COLUMNS}, proposedChanges`
+    : BASE_ITEM_COLUMNS;
+}
+
+const NOT_YET =
+  "needs a database update that has not been applied yet (migration 083). Ask an admin to apply it.";
 
 // We deliberately do NOT use PostgREST embed hints like
 // `part:parts!eco_items_partId_fkey(...)` here. Those were silently
@@ -69,9 +96,18 @@ type RawItem = {
   reason: string | null;
   fromRevision: string | null;
   toRevision: string | null;
+  proposedChanges?: unknown;
 };
 
-type HydratedItem = RawItem & {
+type HydratedItem = Omit<RawItem, "proposedChanges"> & {
+  /** The design fields this item changes on its part. Empty for most items. */
+  changes: PartChanges;
+  /**
+   * Whether this item can be given field changes: a part item that is not a
+   * Remove, on a database that applies them (migration 083). The page offers
+   * the editor only then.
+   */
+  changesSupported: boolean;
   part: {
     id: string;
     partNumber: string;
@@ -79,6 +115,12 @@ type HydratedItem = RawItem & {
     revision: string;
     lifecycleState: string;
     category: string;
+    /** As the part is now: what a change is shown against. */
+    description: string | null;
+    material: string | null;
+    weight: number | null;
+    weightUnit: string | null;
+    unit: string | null;
   } | null;
   file: {
     id: string;
@@ -96,7 +138,11 @@ type HydratedItem = RawItem & {
 };
 
 /** Parts, files and BOMs are tenant tables, so the scoped client filters each read. */
-async function hydrateItems(db: ScopedDb, rows: RawItem[]): Promise<HydratedItem[]> {
+async function hydrateItems(
+  db: ScopedDb,
+  rows: RawItem[],
+  capabilities: EcoCapabilities
+): Promise<HydratedItem[]> {
   const ids = (key: "partId" | "fileId" | "bomId") =>
     Array.from(new Set(rows.map((r) => r[key]).filter((v): v is string => !!v)));
   const partIds = ids("partId");
@@ -121,7 +167,9 @@ async function hydrateItems(db: ScopedDb, rows: RawItem[]): Promise<HydratedItem
       selectAllIn<NonNullable<HydratedItem["part"]>>(partIds, (chunk, from, to) =>
         db
           .from("parts")
-          .select("id, partNumber, name, revision, lifecycleState, category")
+          .select(
+            "id, partNumber, name, revision, lifecycleState, category, description, material, weight, weightUnit, unit"
+          )
           .in("id", chunk)
           .order("id")
           .range(from, to)
@@ -157,8 +205,10 @@ async function hydrateItems(db: ScopedDb, rows: RawItem[]): Promise<HydratedItem
   const fileById = byId(files);
   const bomById = byId(boms);
 
-  return rows.map((r) => ({
+  return rows.map(({ proposedChanges, ...r }) => ({
     ...r,
+    changes: r.partId ? readPartChanges(proposedChanges) : {},
+    changesSupported: capabilities.itemCarriesChanges && !!r.partId && r.changeType !== "REMOVE",
     part: r.partId ? (partById.get(r.partId) ?? null) : null,
     file: r.fileId ? (fileById.get(r.fileId) ?? null) : null,
     bom: r.bomId ? (bomById.get(r.bomId) ?? null) : null,
@@ -221,25 +271,39 @@ export const GET = withTenant({ params: ParamsSchema }, async ({ db, params }) =
   // lint-conventions-allow: child-table-direct-query — keyed by an ECO just
   // loaded through the scoped client.
   // Paged (src/lib/paged-query.ts): PostgREST stops at 1,000 rows with no error.
+  const capabilities = await ecoCapabilities(db);
+  const columns = itemColumns(capabilities);
   const rawItems = await selectAll((from, to) =>
     db
       .from("eco_items")
-      .select(ITEM_COLUMNS)
+      .select(columns)
       .eq("ecoId", eco.id)
       .order("id", { ascending: true })
       .range(from, to)
   );
 
-  return hydrateItems(db, rawItems as RawItem[]);
+  return hydrateItems(db, rawItems as unknown as RawItem[], capabilities);
 });
 
 export const POST = withTenant(
   { permission: PERMISSIONS.ECO_EDIT, body: AddEcoItemSchema, params: ParamsSchema },
   async ({ db, tenantUser, params, body }) => {
-    const { partId, fileId, bomId, changeType, reason, fromRevision, toRevision } = body;
+    const { partId, fileId, bomId, changeType, reason, fromRevision } = body;
+    const removing = changeType === "REMOVE";
+    // A removed item is made Obsolete at the revision it is at: it becomes
+    // no revision.
+    const toRevision = removing ? undefined : body.toRevision;
 
     const eco = await loadEco(db, params.ecoId);
     if (eco.status !== "DRAFT") throw badRequest("Can only add items to DRAFT ECOs");
+
+    const capabilities = await ecoCapabilities(db);
+    // Until the database acts on Remove, the item would be released: the
+    // opposite of what was asked. Refused here, not after approval.
+    if (removing && !capabilities.removeMakesObsolete) {
+      throw badRequest(`Removing an item by ECO ${NOT_YET}`);
+    }
+    let proposedChanges: PartChanges = {};
 
     /** An item already on this ECO for the same target. */
     async function alreadyOnEco(column: "partId" | "fileId" | "bomId", id: string) {
@@ -262,13 +326,27 @@ export const POST = withTenant(
     if (partId) {
       const { data: part } = await db
         .from("parts")
-        .select("id, partNumber, revision, lifecycleState, deletedAt")
+        .select(
+          "id, partNumber, revision, lifecycleState, deletedAt, name, description, category, material, weight, weightUnit, unit"
+        )
         .eq("id", partId)
         .maybeSingle();
       if (!part || part.deletedAt) throw notFound("Part not found");
 
-      const refusal = partRevisionRefusal(part, toRevision, await firstReleaseKeepsRevision(db));
-      if (refusal) throw badRequest(refusal);
+      if (!removing) {
+        const refusal = partRevisionRefusal(
+          part,
+          toRevision,
+          capabilities.firstReleaseKeepsRevision
+        );
+        if (refusal) throw badRequest(refusal);
+        if (body.changes && Object.keys(body.changes).length > 0) {
+          if (!capabilities.itemCarriesChanges) {
+            throw badRequest(`Changing a part's details by ECO ${NOT_YET}`);
+          }
+          proposedChanges = partChangesFrom(part, body.changes);
+        }
+      }
 
       if (!seededFromRevision) seededFromRevision = part.revision;
       if (await alreadyOnEco("partId", partId)) {
@@ -311,12 +389,14 @@ export const POST = withTenant(
         reason: reason ?? null,
         fromRevision: seededFromRevision,
         toRevision: toRevision ?? null,
+        // The column is only named once it exists (migration 083).
+        ...(Object.keys(proposedChanges).length > 0 ? { proposedChanges } : {}),
       })
-      .select(ITEM_COLUMNS)
+      .select(itemColumns(capabilities))
       .single();
     if (error) throw new Error(`Could not add the item: ${error.message}`);
 
-    const [item] = await hydrateItems(db, [rawItem as RawItem]);
+    const [item] = await hydrateItems(db, [rawItem as unknown as RawItem], capabilities);
 
     await logAudit({
       tenantId: tenantUser.tenantId,
@@ -332,9 +412,87 @@ export const POST = withTenant(
         bomId: bomId ?? null,
         changeType,
         toRevision: toRevision ?? null,
+        ...(Object.keys(proposedChanges).length > 0 ? { changes: proposedChanges } : {}),
       },
     });
 
+    return item;
+  }
+);
+
+/**
+ * PUT: set the design fields a part item changes.
+ *
+ * The body carries the whole set; what is stored is only what differs from
+ * the part as it is, so an item that changes nothing stores nothing. Draft
+ * ECOs only: after submission the changes are what is being approved.
+ */
+export const PUT = withTenant(
+  { permission: PERMISSIONS.ECO_EDIT, body: ChangeEcoItemSchema, params: ParamsSchema },
+  async ({ db, tenantUser, params, body }) => {
+    const eco = await loadEco(db, params.ecoId);
+    if (eco.status !== "DRAFT") {
+      throw badRequest("An item's changes can only be edited while the ECO is a draft");
+    }
+    const capabilities = await ecoCapabilities(db);
+    if (!capabilities.itemCarriesChanges) {
+      throw badRequest(`Changing a part's details by ECO ${NOT_YET}`);
+    }
+
+    // lint-conventions-allow: child-table-direct-query — keyed by the ECO
+    // loaded above as well as the item, so an item id from another ECO
+    // matches nothing.
+    const { data: found, error: findError } = await db
+      .from("eco_items")
+      .select("id, partId, changeType")
+      .eq("id", body.itemId)
+      .eq("ecoId", eco.id)
+      .maybeSingle();
+    if (findError) throw new Error(`Could not load the item: ${findError.message}`);
+    const existing = found as { id: string; partId: string | null; changeType: string } | null;
+    if (!existing) throw notFound("Item not found on this ECO");
+    if (!existing.partId) throw badRequest("Only a part item carries field changes");
+    if (existing.changeType === "REMOVE") {
+      throw badRequest("This item makes the part obsolete, so it has no details to change");
+    }
+
+    const { data: part } = await db
+      .from("parts")
+      .select("id, partNumber, name, description, category, material, weight, weightUnit, unit")
+      .eq("id", existing.partId)
+      .is("deletedAt", null)
+      .maybeSingle();
+    if (!part) throw notFound("Part not found");
+
+    const changes = partChangesFrom(part, body.changes);
+    const stored = Object.keys(changes).length > 0 ? changes : null;
+
+    // lint-conventions-allow: child-table-direct-query — as the read above.
+    const { data: rawItem, error } = await db
+      .from("eco_items")
+      .update({ proposedChanges: stored })
+      .eq("id", existing.id)
+      .eq("ecoId", eco.id)
+      .select(itemColumns(capabilities))
+      .single();
+    if (error) throw new Error(`Could not save the item's changes: ${error.message}`);
+
+    await logAudit({
+      tenantId: tenantUser.tenantId,
+      userId: tenantUser.id,
+      action: "eco.item.changed",
+      entityType: "eco",
+      entityId: eco.id,
+      details: {
+        ecoNumber: eco.ecoNumber,
+        itemId: existing.id,
+        partId: existing.partId,
+        partNumber: part.partNumber as string,
+        changes: stored,
+      },
+    });
+
+    const [item] = await hydrateItems(db, [rawItem as unknown as RawItem], capabilities);
     return item;
   }
 );

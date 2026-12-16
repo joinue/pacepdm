@@ -95,8 +95,9 @@ export function partEditRefusal(
       : `${locked.slice(0, -1).join(", ")} and ${locked[locked.length - 1]}`;
   return (
     `${part.partNumber} is ${state}, so its ${list} cannot be changed here — that is what was ` +
-    `released. Raise an ECO for the part, which sets the next revision when it is implemented. ` +
-    `Cost, currency and notes can still be edited.`
+    `released. Add the part to an ECO and set the new ${locked.length === 1 ? "value" : "values"} ` +
+    `on its item there ("Change its details"): they are applied, with the next revision, when the ` +
+    `ECO is released. Cost, currency and notes can still be edited.`
   );
 }
 

@@ -1,4 +1,5 @@
 import { auditActionLabel } from "@/lib/audit-labels";
+import { describePartChanges, readPartChanges } from "@/lib/eco-part-changes";
 import { fileRoleLabel, plainWords } from "@/lib/file-roles";
 import { isObsoleteState, isReleasedState, isReopenTransition } from "@/lib/lifecycle-states";
 import { BOM_STATUS_LABELS, ECO_STATUS_LABELS } from "@/lib/status-flows";
@@ -207,6 +208,10 @@ function describe(row: AuditRow, ctx: HistoryContext): HistoryLine | null {
         link,
       });
     }
+    case "file.eco_obsoleted": {
+      const { label, link } = ecoLink();
+      return line(`Made obsolete by ${label}.`, { link });
+    }
     case "file.rename": {
       const from = str(d.oldName);
       const to = str(d.newName);
@@ -292,7 +297,19 @@ function describe(row: AuditRow, ctx: HistoryContext): HistoryLine | null {
       const from = str(d.fromRevision);
       const to = str(d.toRevision);
       const was = from && to && from !== to ? ` (was Rev ${from})` : "";
-      return line(`Released${revisionPhrase(to, "at")} by ${label}${was}.`, { link });
+      // The design fields the ECO changed with this release, old to new.
+      const changed = describePartChanges(
+        readPartChanges(d.changes),
+        (d.previous ?? {}) as Record<string, unknown>
+      );
+      return line(`Released${revisionPhrase(to, "at")} by ${label}${was}.`, {
+        link,
+        ...(changed.length > 0 ? { detail: changed.join("; ") } : {}),
+      });
+    }
+    case "part.eco_obsoleted": {
+      const { label, link } = ecoLink();
+      return line(`Made obsolete by ${label}${revisionPhrase(str(d.revision), "at")}.`, { link });
     }
 
     // ── ECOs ─────────────────────────────────────────────────────────────
@@ -301,6 +318,12 @@ function describe(row: AuditRow, ctx: HistoryContext): HistoryLine | null {
     case "eco.status_change":
       return ecoStatusChange(d);
     case "eco.implemented": {
+      const obsoleted = [
+        num(d.partsObsoleted) ? plural(num(d.partsObsoleted)!, "part") : null,
+        num(d.filesObsoleted) ? plural(num(d.filesObsoleted)!, "file") : null,
+        num(d.bomsObsoleted) ? plural(num(d.bomsObsoleted)!, "BOM") : null,
+      ].filter(Boolean) as string[];
+      const alsoObsolete = obsoleted.length > 0 ? ` Made ${listOf(obsoleted)} obsolete.` : "";
       const released = [
         num(d.partsReleased) ? plural(num(d.partsReleased)!, "part") : null,
         num(d.filesTransitioned) ? plural(num(d.filesTransitioned)!, "file") : null,
@@ -309,8 +332,10 @@ function describe(row: AuditRow, ctx: HistoryContext): HistoryLine | null {
       const releaseId = ctx.names.releases.get(row.entityId);
       return line(
         released.length > 0
-          ? `Implemented. Released ${listOf(released)}.`
-          : "Implemented. Nothing was released: everything on it already was.",
+          ? `Implemented. Released ${listOf(released)}.${alsoObsolete}`
+          : obsoleted.length > 0
+            ? `Implemented.${alsoObsolete}`
+            : "Implemented. Nothing was released: everything on it already was.",
         { link: releaseId ? { href: `/releases/${releaseId}`, label: "Release" } : null }
       );
     }
@@ -327,6 +352,16 @@ function describe(row: AuditRow, ctx: HistoryContext): HistoryLine | null {
     }
     case "eco.item.removed":
       return line("Removed an item.");
+    case "eco.item.changed": {
+      const part = str(d.partNumber) ?? nameOf(ctx.names.parts, d.partId);
+      const changed = describePartChanges(readPartChanges(d.changes));
+      return line(
+        changed.length > 0
+          ? `Set what changes on ${part ?? "a part"}.`
+          : `Cleared the changes to ${part ?? "a part"}.`,
+        changed.length > 0 ? { detail: changed.join("; ") } : {}
+      );
+    }
 
     // ── BOMs ─────────────────────────────────────────────────────────────
     case "bom.create":
@@ -366,6 +401,10 @@ function describe(row: AuditRow, ctx: HistoryContext): HistoryLine | null {
     case "bom.eco_released": {
       const { label, link } = ecoLink();
       return line(`Released${revisionPhrase(str(d.revision), "at")} by ${label}.`, { link });
+    }
+    case "bom.eco_obsoleted": {
+      const { label, link } = ecoLink();
+      return line(`Made obsolete by ${label}.`, { link });
     }
     case "bom.relink":
       return line(

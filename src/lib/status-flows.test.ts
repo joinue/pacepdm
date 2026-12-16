@@ -15,7 +15,7 @@ const migration = (name: string) =>
 /** Where the eco_items target constraint was last defined. */
 const CONSTRAINT_MIGRATION = migration("migration-049-implement-eco-boms.sql");
 /** The live definition of implement_eco: the latest migration that replaces it. */
-const MIGRATION = migration("migration-081-part-first-release-keeps-revision.sql");
+const MIGRATION = migration("migration-083-eco-remove-and-field-changes.sql");
 
 describe("BOM status flow", () => {
   it("allows the normal review path", () => {

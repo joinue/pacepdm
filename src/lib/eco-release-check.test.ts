@@ -385,3 +385,165 @@ describe("describeBlockers", () => {
     );
   });
 });
+
+/**
+ * An item is added as Add, Modify or Remove, and the choice was never read:
+ * a part put on an ECO as "Remove" was released like any other. With
+ * migration 083 it is made Obsolete instead, and the plan says so.
+ */
+describe("items added as Remove", () => {
+  const live = (flags: Record<string, boolean>) => {
+    state.fake.rpcResults.implement_eco_capabilities = { data: flags, error: null };
+  };
+  const all = {
+    firstReleaseKeepsRevision: true,
+    removeMakesObsolete: true,
+    itemCarriesChanges: true,
+  };
+
+  beforeEach(() => {
+    state.fake = createFakeSupabase({
+      eco_items: [
+        {
+          id: "i-1",
+          ecoId: "eco-1",
+          partId: "part-1",
+          fileId: null,
+          bomId: null,
+          changeType: "REMOVE",
+          toRevision: null,
+        },
+      ],
+      parts: [
+        {
+          id: "part-1",
+          tenantId: TENANT,
+          partNumber: "PN-1042",
+          revision: "B",
+          lifecycleState: "Released",
+          deletedAt: null,
+        },
+      ],
+      part_files: [{ id: "pf-1", partId: "part-1", fileId: "plate" }],
+      files: [file("plate"), file("old", { lifecycleState: "Released" })],
+      boms: [
+        { id: "bom-1", tenantId: TENANT, name: "Gearbox", status: "RELEASED", deletedAt: null },
+        { id: "bom-2", tenantId: TENANT, name: "Frame", status: "DRAFT", deletedAt: null },
+      ],
+    });
+    live(all);
+  });
+  const items = () => state.fake.tables.eco_items;
+
+  it("makes the part obsolete: no revision is asked for and nothing is released", async () => {
+    const plan = await checkEcoRelease(TENANT, "eco-1", "implement");
+    expect(plan.blockers).toEqual([]);
+    expect(plan.toObsolete.parts).toEqual([{ id: "part-1", partNumber: "PN-1042" }]);
+    expect(plan.partsToRelease).toEqual([]);
+    expect(plan.revisionsToFill).toEqual([]);
+  });
+
+  /** A removed part's drawing may document other parts. */
+  it("leaves the removed part's linked files out of it", async () => {
+    const plan = await checkEcoRelease(TENANT, "eco-1", "implement");
+    expect(plan.filesToRelease).toEqual([]);
+    expect(plan.toObsolete.files).toEqual([]);
+  });
+
+  it("does nothing to a part that is already obsolete, and says the ECO changes nothing", async () => {
+    state.fake.tables.parts[0].lifecycleState = "Obsolete";
+    const plan = await checkEcoRelease(TENANT, "eco-1", "submit");
+    expect(plan.toObsolete.parts).toEqual([]);
+    expect(plan.blockers).toHaveLength(1);
+  });
+
+  it("makes a listed file obsolete, and refuses one that is checked out", async () => {
+    items().push({
+      id: "i-2",
+      ecoId: "eco-1",
+      partId: null,
+      fileId: "old",
+      bomId: null,
+      changeType: "REMOVE",
+      toRevision: null,
+    });
+    expect((await checkEcoRelease(TENANT, "eco-1", "implement")).toObsolete.files).toEqual([
+      { id: "old", name: "old.SLDDRW" },
+    ]);
+
+    Object.assign(state.fake.tables.files[1], {
+      isCheckedOut: true,
+      checkedOutBy: { fullName: "Bob" },
+    });
+    const plan = await checkEcoRelease(TENANT, "eco-1", "implement");
+    expect(plan.toObsolete.files).toEqual([]);
+    expect(plan.blockers).toEqual([
+      expect.stringMatching(/old.SLDDRW is checked out by Bob, so it cannot be made obsolete/),
+    ]);
+  });
+
+  it("makes a released BOM obsolete, and refuses to remove one that was never released", async () => {
+    items().push(
+      {
+        id: "i-3",
+        ecoId: "eco-1",
+        partId: null,
+        fileId: null,
+        bomId: "bom-1",
+        changeType: "REMOVE",
+        toRevision: null,
+      },
+      {
+        id: "i-4",
+        ecoId: "eco-1",
+        partId: null,
+        fileId: null,
+        bomId: "bom-2",
+        changeType: "REMOVE",
+        toRevision: null,
+      }
+    );
+    const plan = await checkEcoRelease(TENANT, "eco-1", "implement");
+    expect(plan.toObsolete.boms).toEqual([{ id: "bom-1", name: "Gearbox" }]);
+    // The draft is neither released nor obsoleted: it is named as a blocker.
+    expect(plan.bomsToRelease).toEqual([]);
+    expect(plan.blockers).toEqual([expect.stringMatching(/BOM Frame .* has not been released/)]);
+  });
+
+  /**
+   * On a database one step behind, the function would release the part. The
+   * ECO is stopped at submit, before anyone approves it.
+   */
+  it("refuses a Remove item until the database can act on it", async () => {
+    live({ firstReleaseKeepsRevision: true });
+    const plan = await checkEcoRelease(TENANT, "eco-1", "submit");
+    expect(plan.blockers).toEqual([expect.stringMatching(/migration 083.*released instead/)]);
+  });
+});
+
+/** A part item carries the design fields it changes (migration 083). */
+describe("field changes on a part item", () => {
+  beforeEach(() => {
+    state.fake.tables.eco_items[1].proposedChanges = { material: "AL7075", partNumber: "HACK" };
+  });
+
+  it("puts the changes in the plan, read down to the design fields", async () => {
+    state.fake.rpcResults.implement_eco_capabilities = {
+      data: {
+        firstReleaseKeepsRevision: true,
+        removeMakesObsolete: true,
+        itemCarriesChanges: true,
+      },
+      error: null,
+    };
+    const plan = await checkEcoRelease(TENANT, "eco-1", "implement");
+    expect(plan.partsToRelease).toEqual([
+      { id: "part-1", partNumber: "PN-1042", toRevision: "C", changes: { material: "AL7075" } },
+    ]);
+  });
+
+  it("promises none on a database that would not apply them", async () => {
+    const plan = await checkEcoRelease(TENANT, "eco-1", "implement");
+    expect(plan.partsToRelease[0].changes).toBeUndefined();
+  });
+});

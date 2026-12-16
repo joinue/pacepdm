@@ -1144,12 +1144,12 @@ of its items were built. Its decisions live in
 `released-file-reopen.md`, `supplier-access.md`). What it found and did
 **not** fix is kept here.
 
-**Nothing is waiting on the owner.** Migration 081 is live (checked on
-2026-12-16: `implement_eco_capabilities()` answers), so a part's first release
-keeps its revision. And the last decision is made and built: a **new**
-workspace starts with Projects, Updates and Lead Times switched off
-(`newWorkspaceSectionSettings` in `src/lib/workspace-sections.ts`); existing
-workspaces keep all three on.
+**Waiting on the owner: paste migration 083**
+(`supabase/migrations/migration-083-eco-remove-and-field-changes.sql`). Until
+it is pasted nothing breaks: the app asks `implement_eco_capabilities()` and
+offers neither of the two things it adds. After it, an ECO item added as
+Remove makes its part, file or BOM obsolete, and a part item carries the
+design fields the ECO changes. Migration 081 is live (checked on 2026-12-16).
 
 **Not run**
 
@@ -1174,9 +1174,12 @@ workspaces keep all three on.
   single-file dialog takes a starting revision.~~ **Fixed 2026-12-16.** The
   queue takes one starting revision for the batch, with the same
   reserved-letter check as the single-file dialog.
-- A part cannot be made obsolete by any route, so nothing tells a BOM's
+- ~~A part cannot be made obsolete by any route, so nothing tells a BOM's
   creator when one is (`bomCreatorsToTell` in `src/lib/eco-release-notices.ts`
-  is the function to call when that exists).
+  is the function to call when that exists).~~ **Fixed 2026-12-16.** An ECO
+  item added as Remove makes the part Obsolete when the ECO is released
+  (migration 083), and the people who made BOMs that still carry it are told.
+  See `eco-items.md`.
 
 **From the review's code traces.** All are **read in code**; confirm each
 before fixing.
@@ -1233,10 +1236,18 @@ before fixing.
 
 **ECOs and parts**
 
-- An ECO item's Add, Modify or Remove choice is never read: a part added as
-  "Remove" is released like any other (`migration-056`).
-- A released part's design fields are locked for non-admins with "raise an
-  ECO", but an ECO item carries no field changes (`src/lib/part-lock.ts`).
+- ~~An ECO item's Add, Modify or Remove choice is never read: a part added as
+  "Remove" is released like any other (`migration-056`).~~ **Fixed
+  2026-12-16.** Remove makes the item Obsolete instead of releasing it: a part,
+  a file, or a released BOM (migration 083). The release check, the Release
+  changes dialog and the history all say so. Until the migration is pasted, a
+  Remove item cannot be added or submitted.
+- ~~A released part's design fields are locked for non-admins with "raise an
+  ECO", but an ECO item carries no field changes (`src/lib/part-lock.ts`).~~
+  **Fixed 2026-12-16.** A part item on an ECO carries the new name,
+  description, category, material, weight and unit ("Change its details" on the
+  item, while the ECO is a draft). They are approved with the ECO and applied
+  at release (migration 083). The lock's message says how.
 - ~~While an approval request is pending, the ECO page still shows Begin Review
   and Reject, which answer with an error.~~ **Fixed 2026-12-16.** The ECO page
   offers no direct transition while a request is pending, and says where the

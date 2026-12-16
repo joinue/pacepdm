@@ -16,16 +16,42 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * before the migration, and for anything else the old, stricter rule is the
  * safe side to fall on.
  */
-export async function firstReleaseKeepsRevision(db: Pick<SupabaseClient, "rpc">): Promise<boolean> {
+/** What the live `implement_eco` can do. Every flag is false on a database one step behind. */
+export interface EcoCapabilities {
+  /** A never-released part keeps the revision it was created with (migration 081). */
+  firstReleaseKeepsRevision: boolean;
+  /** An item added as Remove is made Obsolete instead of released (migration 083). */
+  removeMakesObsolete: boolean;
+  /** A part item carries the design fields it changes, applied at release (migration 083). */
+  itemCarriesChanges: boolean;
+}
+
+const NONE: EcoCapabilities = {
+  firstReleaseKeepsRevision: false,
+  removeMakesObsolete: false,
+  itemCarriesChanges: false,
+};
+
+/**
+ * Asked of the database, never assumed: migrations are pasted by hand, so
+ * the app may be a step ahead of the function it calls. A rule is offered
+ * only when its flag answers, and an ECO is never approved into a refusal.
+ */
+export async function ecoCapabilities(db: Pick<SupabaseClient, "rpc">): Promise<EcoCapabilities> {
   try {
     const { data, error } = await db.rpc("implement_eco_capabilities");
-    if (error) return false;
-    return (
-      (data as { firstReleaseKeepsRevision?: unknown } | null)?.firstReleaseKeepsRevision === true
-    );
+    if (error || !data) return NONE;
+    const flags = data as Record<string, unknown>;
+    return {
+      firstReleaseKeepsRevision: flags.firstReleaseKeepsRevision === true,
+      removeMakesObsolete: flags.removeMakesObsolete === true,
+      itemCarriesChanges: flags.itemCarriesChanges === true,
+    };
   } catch {
-    // lint-conventions-allow: swallowed-error — "the database cannot say" is
-    // the answer false, by design: see the comment above.
-    return false;
+    return NONE;
   }
+}
+
+export async function firstReleaseKeepsRevision(db: Pick<SupabaseClient, "rpc">): Promise<boolean> {
+  return (await ecoCapabilities(db)).firstReleaseKeepsRevision;
 }

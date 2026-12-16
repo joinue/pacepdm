@@ -184,6 +184,8 @@ export function AddEcoItemDialog({ open, onOpenChange, ecoId, onAdded }: AddEcoI
     }
   }
 
+  /** Remove makes the item obsolete at release; it becomes no revision. */
+  const removing = changeType === "REMOVE";
   const canSubmit =
     target === "part" ? !!selectedPart : target === "bom" ? !!selectedBom : !!selectedFile;
 
@@ -195,13 +197,14 @@ export function AddEcoItemDialog({ open, onOpenChange, ecoId, onAdded }: AddEcoI
       const body: Record<string, unknown> = { changeType, reason };
       if (target === "part" && selectedPart) {
         body.partId = selectedPart.id;
-        if (toRevision.trim()) body.toRevision = toRevision.trim();
+        // A removed part is made obsolete at the revision it is at.
+        if (toRevision.trim() && !removing) body.toRevision = toRevision.trim();
       } else if (target === "bom" && selectedBom) {
         body.bomId = selectedBom.id;
         // The server seeds fromRevision from the BOM itself; an explicit
         // toRevision is only meaningful when the user is naming the revision
         // this change will produce.
-        if (toRevision.trim()) body.toRevision = toRevision.trim();
+        if (toRevision.trim() && !removing) body.toRevision = toRevision.trim();
       } else if (target === "file" && selectedFile) {
         body.fileId = selectedFile.id;
       }
@@ -338,17 +341,20 @@ export function AddEcoItemDialog({ open, onOpenChange, ecoId, onAdded }: AddEcoI
                 <div className="space-y-2">
                   <Label>To Revision</Label>
                   <Input
-                    value={toRevision}
+                    value={removing ? "" : toRevision}
                     onChange={(e) => setToRevision(e.target.value)}
+                    disabled={removing}
                     placeholder={
-                      !selectedPart
-                        ? "Leave blank for the next revision"
-                        : selectedPart.lifecycleState !== "Released"
-                          ? // Its first release: it keeps the revision it has.
-                            "Leave blank to set it when the ECO is submitted"
-                          : nextRevision(selectedPart.revision)
-                            ? `Leave blank for ${nextRevision(selectedPart.revision)?.next}`
-                            : `Rev ${selectedPart.revision || "—"} needs one entered`
+                      removing
+                        ? "Not used: the part is made obsolete"
+                        : !selectedPart
+                          ? "Leave blank for the next revision"
+                          : selectedPart.lifecycleState !== "Released"
+                            ? // Its first release: it keeps the revision it has.
+                              "Leave blank to set it when the ECO is submitted"
+                            : nextRevision(selectedPart.revision)
+                              ? `Leave blank for ${nextRevision(selectedPart.revision)?.next}`
+                              : `Rev ${selectedPart.revision || "—"} needs one entered`
                     }
                     maxLength={8}
                   />
@@ -423,9 +429,14 @@ export function AddEcoItemDialog({ open, onOpenChange, ecoId, onAdded }: AddEcoI
                 <div className="space-y-2">
                   <Label>New revision</Label>
                   <Input
-                    value={toRevision}
+                    value={removing ? "" : toRevision}
                     onChange={(e) => setToRevision(e.target.value)}
-                    placeholder="Leave blank to decide when the BOM is revised"
+                    disabled={removing}
+                    placeholder={
+                      removing
+                        ? "Not used: the BOM is made obsolete"
+                        : "Leave blank to decide when the BOM is revised"
+                    }
                   />
                   <p className="text-xs text-muted-foreground">
                     Recording the revision this change will produce. Creating it is a separate step
@@ -556,6 +567,15 @@ export function AddEcoItemDialog({ open, onOpenChange, ecoId, onAdded }: AddEcoI
                   <SelectItem value="REMOVE">Remove — Item being obsoleted</SelectItem>
                 </SelectContent>
               </Select>
+              {removing && (
+                <p className="text-xs text-muted-foreground" data-testid="remove-explained">
+                  Releasing this ECO makes the {target === "bom" ? "BOM" : target} obsolete instead
+                  of releasing it.
+                  {target === "part" &&
+                    " Its linked files are left as they are: add any that should be withdrawn as items of their own."}
+                  {target === "bom" && " Only a released BOM can be removed this way."}
+                </p>
+              )}
             </div>
 
             <div className="space-y-2">

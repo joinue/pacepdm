@@ -19,7 +19,8 @@ describe("partEditRefusal", () => {
   it("refuses a design change once the part is released, and says what to do", () => {
     const refusal = partEditRefusal(released, { name: "Idler, left" }, false);
     expect(refusal).toMatch(/PN-1042 is Released, so its name cannot be changed here/);
-    expect(refusal).toMatch(/Raise an ECO/);
+    // The way to change it is named: the ECO item carries the new value.
+    expect(refusal).toMatch(/Add the part to an ECO and set the new value on its item/);
   });
 
   it("names every locked field the update touches", () => {

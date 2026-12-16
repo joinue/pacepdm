@@ -20,7 +20,7 @@ vi.mock("@/lib/db", () => ({ getServiceClient: () => state.fake.client }));
 vi.mock("@/lib/auth", () => ({ getApiTenantUser: () => Promise.resolve(state.user) }));
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn().mockResolvedValue(undefined) }));
 
-import { GET, POST, DELETE } from "./route";
+import { GET, POST, PUT, DELETE } from "./route";
 
 const TENANT = "tenant-1";
 const ECO_ID = "11111111-1111-4111-8111-111111111111";
@@ -268,5 +268,140 @@ describe("GET and DELETE /api/ecos/[ecoId]/items", () => {
     const res = await DELETE(req("DELETE", { itemId: "item-1" }), params);
     expect(res.status).toBe(400);
     expect(items()).toHaveLength(2);
+  });
+});
+
+/**
+ * Migration 083: an item added as Remove makes its part obsolete at release,
+ * and a part item carries the design fields the ECO changes. Both wait for
+ * the database: the app asks `implement_eco_capabilities()` and offers
+ * neither on a database one step behind.
+ */
+describe("Remove, and field changes on a part item", () => {
+  const live = () => {
+    state.fake.rpcResults.implement_eco_capabilities = {
+      data: {
+        firstReleaseKeepsRevision: true,
+        removeMakesObsolete: true,
+        itemCarriesChanges: true,
+      },
+      error: null,
+    };
+  };
+  const change = (body: unknown) => PUT(req("PUT", body), params);
+
+  beforeEach(() => {
+    Object.assign(state.fake.tables.parts[0], {
+      description: null,
+      material: "AL6061",
+      weight: 0.5,
+      weightUnit: "kg",
+      unit: "EA",
+    });
+  });
+
+  it("adds a part as Remove without asking what revision it becomes", async () => {
+    live();
+    // PN-1042 is Released at C. A Modify with no way to follow on would be
+    // refused; a Remove becomes no revision at all.
+    const res = await add({ partId: PART_ID, changeType: "REMOVE", toRevision: "C" });
+    expect(res.status).toBe(200);
+    expect(items()[0]).toMatchObject({ changeType: "REMOVE", toRevision: null, fromRevision: "C" });
+  });
+
+  /** The function would release the part: the opposite of what was asked. */
+  it("refuses a Remove until the database can act on it", async () => {
+    const res = await add({ partId: PART_ID, changeType: "REMOVE" });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/migration 083/);
+    expect(items()).toHaveLength(0);
+  });
+
+  it("stores only the fields that differ from the part, and only design fields", async () => {
+    live();
+    const res = await add({
+      partId: PART_ID,
+      changeType: "MODIFY",
+      toRevision: "D",
+      changes: { name: "Bracket", material: "AL7075", partNumber: "HACK", revision: "Z" },
+    });
+    expect(res.status).toBe(200);
+    expect(items()[0].proposedChanges).toEqual({ material: "AL7075" });
+    expect((await res.json()).changes).toEqual({ material: "AL7075" });
+  });
+
+  it("does not name the column on a database that does not have it", async () => {
+    const res = await add({ partId: PART_ID, changeType: "MODIFY", toRevision: "D" });
+    expect(res.status).toBe(200);
+    expect(items()[0]).not.toHaveProperty("proposedChanges");
+  });
+
+  it("refuses field changes until the database can apply them", async () => {
+    const res = await add({
+      partId: PART_ID,
+      changeType: "MODIFY",
+      toRevision: "D",
+      changes: { material: "AL7075" },
+    });
+    expect(res.status).toBe(400);
+    expect(items()).toHaveLength(0);
+  });
+
+  describe("PUT", () => {
+    beforeEach(() => {
+      live();
+      state.fake.tables.eco_items = [
+        {
+          id: "item-1",
+          ecoId: ECO_ID,
+          partId: PART_ID,
+          fileId: null,
+          bomId: null,
+          changeType: "MODIFY",
+          toRevision: "D",
+          proposedChanges: null,
+        },
+        {
+          id: "item-2",
+          ecoId: ECO_ID,
+          partId: null,
+          fileId: null,
+          bomId: BOM_ID,
+          changeType: "MODIFY",
+          toRevision: null,
+          proposedChanges: null,
+        },
+      ];
+    });
+
+    it("sets the changes on a part item", async () => {
+      const res = await change({ itemId: "item-1", changes: { material: "AL7075", weight: 0.75 } });
+      expect(res.status).toBe(200);
+      expect(items()[0].proposedChanges).toEqual({ material: "AL7075", weight: 0.75 });
+      expect((await res.json()).changes).toEqual({ material: "AL7075", weight: 0.75 });
+    });
+
+    it("clears them when nothing differs from the part any more", async () => {
+      items()[0].proposedChanges = { material: "AL7075" };
+      const res = await change({ itemId: "item-1", changes: { material: "AL6061" } });
+      expect(res.status).toBe(200);
+      expect(items()[0].proposedChanges).toBeNull();
+    });
+
+    it("refuses once the ECO is submitted: the changes are what is being approved", async () => {
+      state.fake.tables.ecos[0].status = "SUBMITTED";
+      const res = await change({ itemId: "item-1", changes: { material: "AL7075" } });
+      expect(res.status).toBe(400);
+      expect(items()[0].proposedChanges).toBeNull();
+    });
+
+    it("refuses an item that is not a part", async () => {
+      expect((await change({ itemId: "item-2", changes: { name: "x" } })).status).toBe(400);
+    });
+
+    it("404s an item from another ECO", async () => {
+      items()[0].ecoId = "another-eco";
+      expect((await change({ itemId: "item-1", changes: { name: "x" } })).status).toBe(404);
+    });
   });
 });

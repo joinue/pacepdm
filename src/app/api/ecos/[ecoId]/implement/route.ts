@@ -10,7 +10,13 @@ import type { EcoReleasePlan } from "@/lib/eco-release-check";
 import type { ScopedDb } from "@/lib/tenant-db";
 import { selectAllIn } from "@/lib/paged-query";
 import { getFolderAccessScope, isRestrictedFolder } from "@/lib/folder-access";
-import { bomCreatorsToTell, bomNoticeMessage, describeReleased } from "@/lib/eco-release-notices";
+import {
+  bomCreatorsToTell,
+  bomNoticeMessage,
+  bomObsoleteMessage,
+  describeObsoleted,
+  describeReleased,
+} from "@/lib/eco-release-notices";
 
 /**
  * BOMs this ECO will release that have lines not released, with those lines.
@@ -59,6 +65,8 @@ export const GET = withTenant(
       files: plan.filesToRelease.map((f) => ({ id: f.id, name: f.name })),
       parts: plan.partsToRelease,
       boms: plan.bomsToRelease,
+      // What an item added as Remove makes obsolete instead of releasing.
+      obsolete: plan.toObsolete,
       unchanged: plan.filesUnchanged,
       blockers: plan.blockers,
       // Shown before the release, as a BOM released by hand is shown them.
@@ -195,6 +203,14 @@ export const POST = withTenant(
       hiddenFiles: plan.filesToRelease.filter((f) => hiddenFileIds.has(f.id)).length,
     });
 
+    // Obsoleted files are named only to people who could see them: the same
+    // rule as above, kept simple by leaving files in restricted folders out.
+    const whatWasObsoleted = describeObsoleted({
+      parts: plan.toObsolete.parts,
+      boms: plan.toObsolete.boms.map((b) => b.name),
+      files: [],
+    });
+
     const { data: members } = await db.from("tenant_users").select("id").eq("isActive", true);
     const memberIds = (members ?? []).map((m: { id: string }) => m.id);
     const actor = tenantUser.fullName ?? "Someone";
@@ -205,7 +221,8 @@ export const POST = withTenant(
         title: `ECO ${eco.ecoNumber} implemented`,
         message:
           `${actor} implemented ${eco.ecoNumber}: ${eco.title}.` +
-          (whatWasReleased ? ` Released ${whatWasReleased}.` : ""),
+          (whatWasReleased ? ` Released ${whatWasReleased}.` : "") +
+          (whatWasObsoleted ? ` Made obsolete: ${whatWasObsoleted}.` : ""),
         type: "eco",
         link: `/ecos/${ecoId}`,
         refId: ecoId,
@@ -236,6 +253,30 @@ export const POST = withTenant(
         }
       })(),
       `notify BOM creators about ECO ${eco.ecoNumber}`
+    );
+
+    // A part made obsolete is still on the BOMs that carry it. Nothing told
+    // the people who made those BOMs, because nothing could make a part
+    // obsolete at all.
+    await sideEffect(
+      (async () => {
+        for (const notice of await bomCreatorsToTell(db, plan.toObsolete.parts)) {
+          await notify({
+            tenantId: tenantUser.tenantId,
+            userIds: [notice.creatorId],
+            title:
+              notice.boms.length === 1
+                ? `A part on ${notice.boms[0].name} is now obsolete`
+                : "Parts on your BOMs are now obsolete",
+            message: bomObsoleteMessage(notice, eco.ecoNumber as string),
+            type: "eco",
+            link: `/boms/${notice.boms[0].id}`,
+            refId: ecoId,
+            actorId: tenantUser.id,
+          });
+        }
+      })(),
+      `notify BOM creators about parts ECO ${eco.ecoNumber} made obsolete`
     );
 
     return { ...(result as object), releaseId };

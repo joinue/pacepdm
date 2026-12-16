@@ -63,6 +63,7 @@ const FILE_ACTIONS_ON_A_PART = [
   "file.bulk_transition",
   "file.transition.approved",
   "file.eco_implemented",
+  "file.eco_obsoleted",
 ];
 
 export interface LoadHistoryOptions {

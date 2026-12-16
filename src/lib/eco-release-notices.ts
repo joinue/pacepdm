@@ -65,7 +65,8 @@ export interface BomNotice {
  */
 export async function bomCreatorsToTell(
   db: ScopedDb,
-  parts: { id: string; partNumber: string; toRevision: string }[]
+  /** `toRevision` is left out for a part that was made obsolete: it has none. */
+  parts: { id: string; partNumber: string; toRevision?: string }[]
 ): Promise<BomNotice[]> {
   if (parts.length === 0) return [];
   const partById = new Map(parts.map((p) => [p.id, p]));
@@ -121,7 +122,7 @@ export async function bomCreatorsToTell(
     boms: entry.boms,
     parts: [...entry.partIds].map((id) => {
       const part = partById.get(id)!;
-      return `${part.partNumber} at Rev ${part.toRevision}`;
+      return part.toRevision ? `${part.partNumber} at Rev ${part.toRevision}` : part.partNumber;
     }),
   }));
 }
@@ -134,4 +135,31 @@ export function bomNoticeMessage(notice: BomNotice, ecoNumber: string): string {
     `${listSome(notice.parts)} ${one ? "was" : "were"} released by ${ecoNumber}. ` +
     `${one ? "It is" : "They are"} on your BOM${bomNames.length === 1 ? "" : "s"} ${listSome(bomNames)}.`
   );
+}
+
+/**
+ * The same notice for a part an ECO made obsolete (an item added as Remove,
+ * migration 083). A BOM that still carries it cannot be built as drawn, and
+ * until this nothing told the person who made the BOM.
+ */
+export function bomObsoleteMessage(notice: BomNotice, ecoNumber: string): string {
+  const bomNames = notice.boms.map((b) => (b.revision ? `${b.name} Rev ${b.revision}` : b.name));
+  const one = notice.parts.length === 1;
+  return (
+    `${listSome(notice.parts)} ${one ? "was" : "were"} made obsolete by ${ecoNumber}. ` +
+    `${one ? "It is" : "They are"} still on your BOM${bomNames.length === 1 ? "" : "s"} ${listSome(bomNames)}.`
+  );
+}
+
+/** What an ECO made obsolete, as the end of a sentence. Empty when nothing. */
+export function describeObsoleted(made: {
+  parts: { partNumber: string }[];
+  files: string[];
+  boms: string[];
+}): string {
+  return listSome([
+    ...made.parts.map((p) => p.partNumber),
+    ...made.boms.map((name) => `BOM ${name}`),
+    ...made.files,
+  ]);
 }

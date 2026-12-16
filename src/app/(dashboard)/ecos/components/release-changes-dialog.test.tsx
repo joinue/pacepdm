@@ -58,6 +58,55 @@ describe("ReleaseChangesDialog", () => {
     expect(api.fetchJson).toHaveBeenCalledWith("/api/ecos/eco-1/implement", expect.anything());
   });
 
+  /**
+   * An item added as Remove used to be released like any other. It is made
+   * obsolete, and the dialog says so before it happens.
+   */
+  it("lists what will be made obsolete apart from what will be released", async () => {
+    api.fetchJson.mockResolvedValue({
+      ...preview,
+      obsolete: {
+        parts: [{ id: "p9", partNumber: "RVW-0900" }],
+        files: [{ id: "f9", name: "old-drawing.pdf" }],
+        boms: [{ id: "b9", name: "Old frame" }],
+      },
+    });
+    open();
+    const obsolete = await screen.findByTestId("release-obsolete");
+    expect(obsolete).toHaveTextContent("This will make obsolete:");
+    expect(within(obsolete).getByText("Part RVW-0900")).toBeInTheDocument();
+    expect(within(obsolete).getByText("BOM Old frame")).toBeInTheDocument();
+    expect(within(obsolete).getByText("old-drawing.pdf")).toBeInTheDocument();
+  });
+
+  it("can be confirmed when the ECO only makes things obsolete", async () => {
+    api.fetchJson.mockResolvedValue({
+      ...preview,
+      files: [],
+      parts: [],
+      boms: [],
+      unchanged: [],
+      obsolete: { parts: [{ id: "p9", partNumber: "RVW-0900" }], files: [], boms: [] },
+    });
+    open();
+    await screen.findByTestId("release-obsolete");
+    expect(screen.queryByText("Nothing on this ECO is waiting to be released.")).toBeNull();
+    expect(screen.queryByText("This will release:")).toBeNull();
+    expect(screen.getByRole("button", { name: "Release changes" })).toBeEnabled();
+  });
+
+  it("shows the details a part's release changes, under the part", async () => {
+    api.fetchJson.mockResolvedValue({
+      ...preview,
+      parts: [
+        { id: "p1", partNumber: "RVW-1001", toRevision: "R3", changes: { material: "AL7075" } },
+      ],
+    });
+    open();
+    const list = await screen.findByTestId("release-preview");
+    expect(await within(list).findByText("Material: AL7075")).toBeInTheDocument();
+  });
+
   it("releases only when confirmed", async () => {
     const user = userEvent.setup();
     open();

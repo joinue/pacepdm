@@ -390,6 +390,7 @@ describe("submitting an ECO whose files implement could not release", () => {
       partsToRelease: [],
       bomsToRelease: [],
       filesUnchanged: [],
+      toObsolete: { parts: [], files: [], boms: [] },
       revisionsToFill: [],
     });
 
@@ -423,6 +424,7 @@ describe("submitting an ECO whose files implement could not release", () => {
       partsToRelease: [{ id: "part-1", partNumber: "PN-1042", toRevision: "J" }],
       bomsToRelease: [],
       filesUnchanged: [],
+      toObsolete: { parts: [], files: [], boms: [] },
       revisionsToFill: fills,
     });
 
