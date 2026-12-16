@@ -1,6 +1,6 @@
 # Product review — what a first-time team hits, and what to fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H and C done. V1 is written and waiting for the owner's answer (V2 is blocked on it); V3 to V5 done; V6 is next
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H and C done. V1 is written and waiting for the owner's answer (V2 is blocked on it); V3 to V6 done; Stage F is next
 
 <!-- plan-metrics
 released-version-readers: 13
@@ -218,11 +218,8 @@ share-link route and the five routes that build an emailed link from the
 request (invite, resend invite, register, resend confirmation, forgot
 password) use it.
 
-**Still for the owner:** set `NEXT_PUBLIC_APP_URL` and `APP_URL` to
-`https://app.pacepdm.com` in Vercel and redeploy. The live marketing page
-carries no absolute app link, which suggests the variable is unset; links are
-`https` either way now, but notification emails need the variable to build a
-link at all.
+**Nothing left for the owner here:** `NEXT_PUBLIC_APP_URL` and `APP_URL` are
+set in Vercel (confirmed by the owner, 2026-12-16).
 
 ### ~~Q6. "Check Out" is offered on a released file, then refused — observed~~ Done 2026-12-16
 
@@ -806,19 +803,34 @@ Export button.
 - On the review records no part has moved since RVW-2000 was released, so no
   chip shows there; the route tests cover the moved case with `R2` and `Z`.
 
-### V6. A starting revision for existing data — read in code
+### ~~V6. A starting revision for existing data — read in code~~ Done 2026-12-16
 
-A team bringing in rev D drawings gets rev A on every one.
+The upload dialog has a Revision field (default A): type D and the file, and
+its first version, start at Rev D. The New Part form has one too. An admin can
+correct the revision of a file that has never been released, from the file's
+⋯ menu ("Correct revision…", `PUT /api/files/[fileId]/revision`); every
+version of the file is relabelled, and the correction shows in its History.
+Releasing does not change a file's letter, so a drawing uploaded at D is
+released as D.
 
-- **Build:** an optional Revision field on the upload dialog (default A),
-  checked by `src/lib/revision.ts`, warning on reserved letters as the parts
-  importer does. A Revision field on the New Part form; the API has accepted a
-  starting revision since CHG-4. An admin can correct the letter of a WIP file
-  that has never been released.
-- **Also:** `files/[fileId]/transition/route.ts` near 149–152 tells the person
-  to "Set the next revision on the file by hand", an action with no UI. Once
-  this item lands, point the message at it.
-- **Done when:** a drawing can be uploaded at rev D and released as rev D.
+- **A file may not start at a reserved letter (I, O, Q, S, X, Z); a part
+  may, with a warning.** This is where the build departs from "warn as the
+  parts importer does". Nothing can name a file's next revision, so a file
+  left at S could never be reopened: `nextRevision("S")` has no answer. A
+  part's next revision can be typed on the ECO, so for a part the letter is
+  kept and warned about. One function decides both,
+  `startingRevisionProblem` in `src/lib/revision.ts`.
+- **The correction stops at the first release**, on the route, not only in
+  the menu: a file that is Released, Obsolete, or was ever released
+  (`releasedVersion` set) is refused, as is one checked out or waiting for
+  approval.
+- **The "set the next revision by hand" message** in `file-transition.ts`
+  pointed at an action that does not exist and still would not for a released
+  file. It now says what is true: the letter is not one the sequence can
+  continue, and a released file's revision cannot be edited. With the check
+  on upload, no new file can get into that state.
+- The multi-file upload queue still starts every file at A; the field is on
+  the single-file dialog, which is where a starting revision is a decision.
 
 ---
 

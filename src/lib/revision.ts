@@ -150,3 +150,54 @@ export function revisionTargetProblem(
 export function usesReservedLetter(revision: string): boolean {
   return ALPHA.test(revision) && [...revision].some((c) => !LETTERS.includes(c));
 }
+
+/**
+ * Why `revision` cannot be the revision a file or part starts at, as a
+ * sentence for the person who typed it, or null when it can.
+ *
+ * A team bringing in drawings that are already at Rev D elsewhere gives the
+ * starting revision on upload. It has to be one the sequence can continue
+ * from, or the first reopen of that file fails months later with no obvious
+ * link to the typo.
+ */
+export function startingRevisionProblem(
+  revision: string,
+  options: {
+    /**
+     * Let a reserved letter (I, O, Q, S, X, Z) through, to be warned about
+     * instead. Right for a part, whose next revision an ECO can name by hand.
+     * Wrong for a file: nothing can name a file's next revision, so one that
+     * starts at S could never be reopened.
+     */
+    allowReserved?: boolean;
+  } = {}
+): string | null {
+  const value = revision.trim();
+  if (!value) return "Revision cannot be empty.";
+  if (value.length > 12) return "A revision is at most 12 characters.";
+  if (usesReservedLetter(value)) {
+    return options.allowReserved
+      ? null
+      : `Revision "${value}" uses a letter drawing standards reserve (I, O, Q, S, X and Z ` +
+          `read as 1, 0, O, 5, experimental and 2), and the revision after it could not be ` +
+          `worked out. Use the nearest permitted letter instead.`;
+  }
+  if (!nextRevision(value)) {
+    return (
+      `Revision "${value}" is not in a format that can be sequenced, so the revision ` +
+      `after it could not be worked out. Use letters (A, B, C…), a number (1, 2, 3…), ` +
+      `or a prefixed number (R1, R2…).`
+    );
+  }
+  return null;
+}
+
+/**
+ * A warning, not a refusal: a drawing that is at Rev S somewhere else is a
+ * fact about where it came from. Null when the letters are all permitted.
+ */
+export function reservedLetterWarning(revision: string): string | null {
+  return usesReservedLetter(revision.trim())
+    ? `Rev ${revision.trim()} uses a letter drawing standards reserve (I, O, Q, S, X and Z are easy to misread). It is kept as typed.`
+    : null;
+}

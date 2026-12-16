@@ -218,6 +218,19 @@ describe("POST /api/parts — lifecycle state", () => {
     expect(partInserts()).toHaveLength(0);
   });
 
+  it("refuses a starting revision the sequence could not continue from", async () => {
+    const res = await create({ partNumber: "PN-1", name: "Idler", revision: "Rev-?" });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/could not be worked out/);
+    expect(partInserts()).toHaveLength(0);
+  });
+
+  it("lets a part start at a reserved letter: an ECO can name what comes next", async () => {
+    const res = await create({ partNumber: "PN-1", name: "Idler", revision: "Z" });
+    expect(res.status).toBe(200);
+    expect(partInserts()[0].data).toMatchObject({ revision: "Z" });
+  });
+
   it("creates in WIP, whatever the revision it starts from", async () => {
     const res = await create({ partNumber: "PN-1", name: "Idler", revision: "R2" });
     expect(res.status).toBe(200);

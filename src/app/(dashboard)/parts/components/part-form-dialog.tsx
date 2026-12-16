@@ -26,6 +26,7 @@ import { ThumbnailPicker } from "@/components/ui/entity-thumbnail";
 import { fetchJson, uploadFile, errorMessage } from "@/lib/api-client";
 import { toast } from "sonner";
 import { uploadNewFile } from "@/lib/vault-upload-client";
+import { reservedLetterWarning, startingRevisionProblem } from "@/lib/revision";
 import type { Part } from "../parts-types";
 import { CATEGORIES, FILE_ROLE_LABELS } from "../parts-types";
 
@@ -74,6 +75,9 @@ export function PartFormDialog({
     notes: "",
   });
   const [saving, setSaving] = useState(false);
+  // A new part's starting revision: A, unless it already exists at a later
+  // one elsewhere. Not shown when editing: a part's revision moves by ECO.
+  const [startingRevision, setStartingRevision] = useState("A");
 
   // Thumbnail state
   const [dialogThumbnailFile, setDialogThumbnailFile] = useState<File | null>(null);
@@ -134,6 +138,7 @@ export function PartFormDialog({
           unit: "EA",
           notes: "",
         });
+        setStartingRevision("A");
         resetThumbnail();
       }
     });
@@ -202,6 +207,9 @@ export function PartFormDialog({
     };
     if (!editingPart && partNumberMode === "AUTO" && !formData.partNumber.trim()) {
       delete payload.partNumber;
+    }
+    if (!editingPart && startingRevision.trim() && startingRevision.trim() !== "A") {
+      payload.revision = startingRevision.trim();
     }
     // A locked unit cost is not the form's to send. The field is disabled, but
     // it still held the part's figure, and sending it back made the route
@@ -463,7 +471,32 @@ export function PartFormDialog({
                   className="h-8 text-sm"
                 />
               </div>
+              {!editingPart && (
+                <div className="space-y-1">
+                  <Label htmlFor="part-revision" className="text-xs">
+                    Revision
+                  </Label>
+                  <Input
+                    id="part-revision"
+                    value={startingRevision}
+                    onChange={(e) => setStartingRevision(e.target.value)}
+                    placeholder="A"
+                    title="Where this part's revisions start. Leave it at A for a new part; type the revision it already has if it exists elsewhere."
+                    className="h-8 text-sm font-mono"
+                  />
+                </div>
+              )}
             </div>
+            {!editingPart && startingRevisionProblem(startingRevision, { allowReserved: true }) && (
+              <p role="alert" className="text-2xs text-destructive">
+                {startingRevisionProblem(startingRevision, { allowReserved: true })}
+              </p>
+            )}
+            {!editingPart && reservedLetterWarning(startingRevision) && (
+              <p role="status" className="text-2xs text-warning">
+                {reservedLetterWarning(startingRevision)}
+              </p>
+            )}
             <div className="space-y-1">
               <Label htmlFor="part-notes" className="text-xs">
                 Notes

@@ -17,6 +17,7 @@ import { runAfterResponse } from "@/lib/notifications";
 import { selectAll, selectAllIn } from "@/lib/paged-query";
 import { releasedVersionOf } from "@/lib/released-version";
 import { z, nonEmptyString, optionalString } from "@/lib/validation";
+import { startingRevisionProblem } from "@/lib/revision";
 import {
   THUMBNAIL_SOURCE_EXTENSIONS,
   VAULT_BUCKET,
@@ -294,6 +295,11 @@ const CommitBodySchema = z.object({
   description: optionalString,
   category: optionalString,
   lifecycleState: optionalString,
+  /**
+   * The revision the file starts at, for a drawing that already exists at
+   * Rev D somewhere else. "A" when absent.
+   */
+  revision: optionalString,
 });
 
 /**
@@ -366,6 +372,12 @@ export const POST = withTenant(
     const category = body.category || categoryForExtension(ext) || "OTHER";
     const isAdmin = permissions.includes("*");
     const state = body.lifecycleState && isAdmin ? body.lifecycleState : "WIP";
+
+    // Where the file's revisions start. Checked here so a letter the sequence
+    // cannot continue from is refused now, not at the first reopen.
+    const startingRevision = body.revision?.trim() || "A";
+    const revisionProblem = startingRevisionProblem(startingRevision);
+    if (revisionProblem) return refuse(badRequest(revisionProblem));
     const now = new Date().toISOString();
 
     const { data: dbFile, error: fileError } = await db
@@ -379,6 +391,7 @@ export const POST = withTenant(
         fileType: ext,
         category,
         currentVersion: 1,
+        revision: startingRevision,
         lifecycleId: lifecycle?.id ?? null,
         lifecycleState: state,
         isFrozen: isAdmin && (state === "Released" || state === "Obsolete"),
@@ -415,6 +428,9 @@ export const POST = withTenant(
       id: randomUUID(),
       fileId: grant.fileId,
       version: 1,
+      // The letter this version was checked in under: the Versions tab and
+      // the released-version label read it from here.
+      revision: startingRevision,
       storageKey: grant.key,
       fileSize: grant.size,
       uploadedById: tenantUser.id,
@@ -450,6 +466,7 @@ export const POST = withTenant(
         // drawings already released elsewhere come in. It skips approval, so
         // the record says it happened.
         ...(state !== "WIP" ? { initialState: state } : {}),
+        ...(startingRevision !== "A" ? { startingRevision } : {}),
       },
     });
 

@@ -199,6 +199,42 @@ describe("committing an upload", () => {
     ]);
   });
 
+  /**
+   * Every upload started at A, so a drawing that is at Rev D elsewhere came in
+   * wrong. The starting revision can be given, and is checked now so the first
+   * reopen does not fail on it later.
+   */
+  it("starts the file, and its first version, at the revision given", async () => {
+    const { token } = await uploaded("bracket-drawing.pdf", 1024);
+
+    const res = await commit(post("/api/files", { uploadToken: token, revision: " R2 " }));
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.revision).toBe("R2");
+    expect(state.fake.rows("file_versions")).toEqual([
+      expect.objectContaining({ fileId: body.id, version: 1, revision: "R2" }),
+    ]);
+  });
+
+  it("starts at A when no revision is given", async () => {
+    const { token } = await uploaded("bracket-drawing.pdf", 1024);
+    const body = await (await commit(post("/api/files", { uploadToken: token }))).json();
+
+    expect(body.revision).toBe("A");
+    expect(state.fake.rows("file_versions")[0]).toMatchObject({ revision: "A" });
+  });
+
+  it("refuses a starting revision the sequence could not continue from", async () => {
+    const { token } = await uploaded("bracket-drawing.pdf", 1024);
+
+    // Z is reserved: nothing could name the revision after it.
+    const reserved = await commit(post("/api/files", { uploadToken: token, revision: "Z" }));
+    expect(reserved.status).toBe(400);
+    expect((await reserved.json()).error).toMatch(/uses a letter drawing standards reserve/);
+    expect(state.fake.rows("files")).toEqual([]);
+  });
+
   it("extracts the thumbnail after the response, not during it", async () => {
     const { token } = await uploaded("drawing.pdf", 2048);
     await commit(post("/api/files", { uploadToken: token }));

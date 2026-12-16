@@ -1,5 +1,6 @@
 import { v4 as uuid } from "uuid";
 import { withTenant, badRequest, conflict, forbidden } from "@/lib/api-route";
+import { startingRevisionProblem } from "@/lib/revision";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { z, nonEmptyString, optionalString, ilikeContains } from "@/lib/validation";
@@ -166,13 +167,21 @@ export const POST = withTenant(
       throw forbidden(UNIT_COST_LOCKED_MESSAGE);
     }
 
+    // A starting revision the sequence cannot continue from is refused here,
+    // not when the part's first ECO tries to work out what comes next.
+    const startingRevision = body.revision?.trim() || "A";
+    // A reserved letter is let through: a part at Rev S is a fact about where
+    // it came from, and an ECO can name its next revision by hand.
+    const revisionProblem = startingRevisionProblem(startingRevision, { allowReserved: true });
+    if (revisionProblem) throw badRequest(revisionProblem);
+
     const buildRow = (pn: string) => ({
       id: uuid(),
       partNumber: pn,
       name: body.name,
       description: body.description ?? null,
       category: body.category || "MANUFACTURED",
-      revision: body.revision || "A",
+      revision: startingRevision,
       lifecycleState: PART_EDITABLE_STATE,
       material: body.material ?? null,
       weight: body.weight ?? null,

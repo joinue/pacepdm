@@ -34,6 +34,7 @@ import { errorMessage, fetchJson, isAbortError } from "@/lib/api-client";
 import { useFetch } from "@/hooks/use-fetch";
 import { fileRoleLabel } from "@/lib/file-roles";
 import { readDroppedFiles, type DroppedFile } from "@/lib/dropped-files";
+import { startingRevisionProblem } from "@/lib/revision";
 import {
   duplicateOf,
   formatBytes,
@@ -72,6 +73,9 @@ export function UploadFileDialog({
   const [description, setDescription] = useState("");
   const [category, setCategory] = useState("");
   const [lifecycleState, setLifecycleState] = useState("");
+  // Where this file's revisions start: A, unless the drawing already exists
+  // at a later revision somewhere else.
+  const [revision, setRevision] = useState("A");
   const [lifecycleStates, setLifecycleStates] = useState<{ id: string; name: string }[]>([]);
   const [loading, setLoading] = useState(false);
   const [linkToPart, setLinkToPart] = useState(false);
@@ -198,6 +202,7 @@ export function UploadFileDialog({
           description: description || undefined,
           category: category || undefined,
           lifecycleState: lifecycleState || undefined,
+          revision: revision.trim() && revision.trim() !== "A" ? revision.trim() : undefined,
         },
         {
           onProgress: ({ loaded, total }) => setProgress(total > 0 ? loaded / total : 0),
@@ -302,6 +307,7 @@ export function UploadFileDialog({
     setDescription("");
     setCategory("");
     setLifecycleState("");
+    setRevision("A");
     setLinkToPart(false);
     setLinkMode("existing");
     setPartSearchQuery("");
@@ -524,6 +530,27 @@ export function UploadFileDialog({
                   placeholder="Brief description of this file"
                   rows={2}
                 />
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="upload-revision">Revision</Label>
+                <Input
+                  id="upload-revision"
+                  value={revision}
+                  onChange={(e) => setRevision(e.target.value)}
+                  placeholder="A"
+                  className="w-24 font-mono"
+                  aria-describedby="upload-revision-help"
+                />
+                <p id="upload-revision-help" className="text-2xs text-muted-foreground">
+                  Leave it at A for new work. For a drawing that already exists at a later revision
+                  elsewhere, type that revision (D, 3, R2) and it starts there.
+                </p>
+                {startingRevisionProblem(revision) && (
+                  <p role="alert" className="text-2xs text-destructive">
+                    {startingRevisionProblem(revision)}
+                  </p>
+                )}
               </div>
 
               {isAdmin && lifecycleStates.length > 0 && (

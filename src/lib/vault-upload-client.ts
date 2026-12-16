@@ -119,6 +119,8 @@ export interface NewFileFields {
   description?: string;
   category?: string;
   lifecycleState?: string;
+  /** The revision the file starts at; "A" when absent. */
+  revision?: string;
 }
 
 /** Upload a new file into a folder. Throws an ApiError; see `duplicateOf`. */

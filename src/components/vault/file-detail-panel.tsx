@@ -55,7 +55,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { fetchJson, errorMessage, isAbortError } from "@/lib/api-client";
 import { downloadVaultFile } from "@/lib/file-download";
-import { isReleasedState } from "@/lib/lifecycle-states";
+import { isObsoleteState, isReleasedState } from "@/lib/lifecycle-states";
 import { fileRoleLabel } from "@/lib/file-roles";
 import { releaseStanding, type ReleasedVersionInfo } from "@/lib/released-version";
 import { RecordHistory } from "@/components/history/record-history";
@@ -66,6 +66,7 @@ import {
 } from "@/lib/revision-label";
 import { useRealtimeTable } from "@/hooks/use-realtime-table";
 import { FileLifecycleBar } from "./file-lifecycle-bar";
+import { CorrectRevisionDialog } from "./correct-revision-dialog";
 import { ECO_REASON_LABELS } from "@/lib/status-flows";
 import { startOf } from "@/lib/release-change";
 import type { FileLifecycle, FileTransitionOption } from "@/lib/file-lifecycle";
@@ -575,6 +576,7 @@ export function FileDetailPanel({
   const [linkPartSearching, setLinkPartSearching] = useState(false);
   const [linkPartRole, setLinkPartRole] = useState("DRAWING");
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
+  const [correctingRevision, setCorrectingRevision] = useState(false);
   // The preview shows the current version unless the released one was asked
   // for from the banner. Not kept across files: the panel remounts per file.
   const [showingReleased, setShowingReleased] = useState(false);
@@ -923,6 +925,14 @@ export function FileDetailPanel({
   const showCheckOut = !file.isCheckedOut && !file.isFrozen;
   const showStartRevision = !file.isCheckedOut && isReleased && !!onStartRevision;
   const showRename = !!onRename && !file.isFrozen;
+  // An admin may fix the letter of a file that came in wrong, until it is
+  // first released; after that the letter is part of the record.
+  const showCorrectRevision =
+    isAdmin &&
+    !file.isCheckedOut &&
+    !isReleased &&
+    !isObsoleteState(file.lifecycleState) &&
+    file.releasedVersion == null;
   const showDelete = !!onDelete && !isReleased;
   const showCheckIn = file.isCheckedOut && file.checkedOutById === userId && !!onCheckIn;
   // True when the file is checked out by a different user — disables editing
@@ -1003,6 +1013,12 @@ export function FileDetailPanel({
         )}
         {(showCheckOut || showCheckIn || onChangeState) && (showRename || showDelete) && (
           <DropdownMenuSeparator />
+        )}
+        {showCorrectRevision && (
+          <DropdownMenuItem onClick={() => setCorrectingRevision(true)}>
+            <Pencil className="w-4 h-4 mr-2" />
+            Correct revision…
+          </DropdownMenuItem>
         )}
         {showRename && (
           <DropdownMenuItem onClick={() => onRename?.(panelFile)} disabled={lockedByOther}>
@@ -1558,13 +1574,27 @@ export function FileDetailPanel({
     ) : null;
 
   const shareDialog = (
-    <ShareDialog
-      open={shareDialogOpen}
-      onOpenChange={setShareDialogOpen}
-      resourceType="file"
-      resourceId={fileId}
-      resourceName={file.name}
-    />
+    <>
+      {correctingRevision && (
+        <CorrectRevisionDialog
+          fileId={fileId}
+          fileName={file.name}
+          current={file.revision}
+          onClose={() => setCorrectingRevision(false)}
+          onCorrected={() => {
+            void refreshAfterWrite();
+            onRefresh();
+          }}
+        />
+      )}
+      <ShareDialog
+        open={shareDialogOpen}
+        onOpenChange={setShareDialogOpen}
+        resourceType="file"
+        resourceId={fileId}
+        resourceName={file.name}
+      />
+    </>
   );
 
   // --- Full layout: preview left, sidebar right (desktop vault view) ---

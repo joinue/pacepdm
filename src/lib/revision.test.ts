@@ -1,5 +1,11 @@
 import { describe, it, expect } from "vitest";
-import { nextRevision, revisionTargetProblem, usesReservedLetter } from "./revision";
+import {
+  nextRevision,
+  reservedLetterWarning,
+  revisionTargetProblem,
+  startingRevisionProblem,
+  usesReservedLetter,
+} from "./revision";
 
 /**
  * These are the cases the old `charCodeAt(0) + 1` got wrong, plus the ones
@@ -134,5 +140,32 @@ describe("revisionTargetProblem", () => {
   it("allows anything for a part with no revision yet", () => {
     expect(revisionTargetProblem("", "A")).toBeNull();
     expect(revisionTargetProblem(null, "A")).toBeNull();
+  });
+});
+
+describe("startingRevisionProblem", () => {
+  it("accepts the schemes the sequence can continue from", () => {
+    for (const ok of ["A", "D", "AB", "3", "R2", "Rev09", " D "]) {
+      expect(startingRevisionProblem(ok, { allowReserved: true })).toBeNull();
+      expect(startingRevisionProblem(ok)).toBeNull();
+    }
+  });
+
+  it("says why a revision cannot be a starting point", () => {
+    expect(startingRevisionProblem("  ")).toBe("Revision cannot be empty.");
+    expect(startingRevisionProblem("Rev-?")).toMatch(/not in a format that can be sequenced/);
+    expect(startingRevisionProblem("ABCDEFGHIJKLM")).toMatch(/at most 12 characters/);
+  });
+});
+
+describe("reservedLetterWarning", () => {
+  it("is what a part is shown for a reserved letter, which it may still start at", () => {
+    expect(reservedLetterWarning("S")).toMatch(/Rev S uses a letter drawing standards reserve/);
+    expect(startingRevisionProblem("Z", { allowReserved: true })).toBeNull();
+    // A file may not: nothing could name the revision after Z, so it could
+    // never be reopened.
+    expect(startingRevisionProblem("Z")).toMatch(/uses a letter drawing standards reserve/);
+    expect(reservedLetterWarning("D")).toBeNull();
+    expect(reservedLetterWarning("R2")).toBeNull();
   });
 });

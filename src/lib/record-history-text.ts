@@ -130,10 +130,12 @@ function describe(row: AuditRow, ctx: HistoryContext): HistoryLine | null {
     // ── Files ────────────────────────────────────────────────────────────
     case "file.upload": {
       const initial = str(d.initialState);
+      // A drawing brought in at the revision it already had elsewhere.
+      const startedAt = str(d.startingRevision) ? `, at Rev ${str(d.startingRevision)}` : "";
       return line(
         initial && initial !== "WIP"
-          ? `Uploaded as version 1, loaded straight in as ${initial} without approval.`
-          : "Uploaded as version 1."
+          ? `Uploaded as version 1${startedAt}, loaded straight in as ${initial} without approval.`
+          : `Uploaded as version 1${startedAt}.`
       );
     }
     case "file.upload_version":
@@ -207,6 +209,15 @@ function describe(row: AuditRow, ctx: HistoryContext): HistoryLine | null {
       return line(str(d.toFolder) ? `Moved to ${str(d.toFolder)}.` : "Moved to another folder.");
     case "file.metadata_update":
       return line("Properties edited.");
+    case "file.revision_corrected": {
+      const from = str(d.fromRevision);
+      const to = str(d.toRevision);
+      return line(
+        from && to
+          ? `Revision corrected from Rev ${from} to Rev ${to}, before any release.`
+          : "Revision corrected."
+      );
+    }
     case "file.restore":
       return line(
         `Version ${num(d.fromVersion) ?? "?"} restored as version ${num(d.newVersion) ?? "?"}.`

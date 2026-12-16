@@ -230,8 +230,13 @@ export async function transitionFile({
     const next = nextRevision(file.revision);
     if (!next) {
       throw conflict(
-        `Cannot work out the revision after "${file.revision}". ` +
-          `Set the next revision on the file by hand, then reopen it.`
+        // There is no "set it by hand" for a released file: a revision can be
+        // corrected only before a first release (PUT …/revision), and a
+        // starting revision is checked on upload, so this is a file from
+        // before that check.
+        `Cannot work out the revision after "${file.revision}": it is not letters (A, B, C), ` +
+          `a number, or a prefixed number (R1, R2). A released file's revision cannot be ` +
+          `edited, so this one needs correcting by support before it can be reopened.`
       );
     }
     updateData.revision = next.next;
