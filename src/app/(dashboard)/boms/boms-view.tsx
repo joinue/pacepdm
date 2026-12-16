@@ -57,6 +57,7 @@ import { BomBaselinesPanel } from "./components/bom-baselines-panel";
 import { BomRevisionsPanel } from "./components/bom-revisions-panel";
 import { PageHeader } from "@/components/ui/page-header";
 import { SectionLabel } from "@/components/ui/section-label";
+import { RecordHistory } from "@/components/history/record-history";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -1017,6 +1018,16 @@ export function BomsView() {
               <div>
                 <SectionLabel>Revision history</SectionLabel>
                 <BomRevisionsPanel bomId={selectedBomId} />
+              </div>
+
+              {/* This BOM's own record: who moved it through its statuses, who
+                  changed which line, which ECO released it. */}
+              <div>
+                <SectionLabel>History</SectionLabel>
+                <RecordHistory
+                  key={`${selectedBomId}:${selectedBomData?.status ?? ""}:${items.length}`}
+                  url={`/api/boms/${selectedBomId}/history`}
+                />
               </div>
             </div>
           )}

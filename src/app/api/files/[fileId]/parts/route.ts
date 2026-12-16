@@ -107,7 +107,12 @@ export const POST = withTenant(
       action: "part.file_link",
       entityType: "part",
       entityId: body.partId,
-      details: { fileId, fileName: file.name, role: body.role || "DRAWING" },
+      details: {
+        partNumber: part.partNumber as string,
+        fileId,
+        fileName: file.name,
+        role: body.role || "DRAWING",
+      },
     });
     return pf;
   }
@@ -156,7 +161,7 @@ export const DELETE = withTenant(
       action: "part.file_unlink",
       entityType: "part",
       entityId: partId,
-      details: { fileId, partNumber: part?.partNumber ?? null },
+      details: { fileId, fileName: file.name, partNumber: part?.partNumber ?? null },
     });
     return { success: true };
   }

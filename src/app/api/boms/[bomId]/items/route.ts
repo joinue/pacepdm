@@ -56,10 +56,16 @@ async function requireBomMutable(
   db: ScopedDb,
   tenantId: string,
   bomId: string
-): Promise<{ id: string; status: string; fileId: string | null; partId: string | null }> {
+): Promise<{
+  id: string;
+  name: string;
+  status: string;
+  fileId: string | null;
+  partId: string | null;
+}> {
   const { data: bom } = await db
     .from("boms")
-    .select("id, status, fileId, partId, file:files!boms_fileId_fkey(isFrozen)")
+    .select("id, name, status, fileId, partId, file:files!boms_fileId_fkey(isFrozen)")
     .eq("id", bomId)
     .is("deletedAt", null)
     .maybeSingle();
@@ -79,8 +85,20 @@ async function requireBomMutable(
       "Cannot modify items on a BOM whose parent file is frozen/released. Revise the file first."
     );
   }
-  const row = bom as { id: string; status: string; fileId: string | null; partId: string | null };
-  return { id: row.id, status: row.status, fileId: row.fileId, partId: row.partId ?? null };
+  const row = bom as {
+    id: string;
+    name: string;
+    status: string;
+    fileId: string | null;
+    partId: string | null;
+  };
+  return {
+    id: row.id,
+    name: row.name,
+    status: row.status,
+    fileId: row.fileId,
+    partId: row.partId ?? null,
+  };
 }
 
 // ─── Cycle check ──────────────────────────────────────────────────────────
@@ -612,7 +630,13 @@ export const POST = withTenant(
         action: "bom.item.bulk_add",
         entityType: "bom",
         entityId: bom.id,
-        details: { count, linked, subAssemblies, unmatched: unmatchedPartNumbers.length },
+        details: {
+          bomName: bom.name,
+          count,
+          linked,
+          subAssemblies,
+          unmatched: unmatchedPartNumbers.length,
+        },
       });
 
       return {
@@ -678,6 +702,7 @@ export const POST = withTenant(
       entityType: "bom",
       entityId: bom.id,
       details: {
+        bomName: bom.name,
         itemName: row.name,
         itemNumber: row.itemNumber,
         partId: row.partId,
@@ -771,6 +796,7 @@ export const PUT = withTenant(
       entityType: "bom",
       entityId: bom.id,
       details: {
+        bomName: bom.name,
         itemName: item.name,
         itemNumber: item.itemNumber,
         changed: Object.keys(updates).filter((k) => k !== "updatedAt"),
@@ -806,7 +832,7 @@ export const DELETE = withTenant(
       action: "bom.item.delete",
       entityType: "bom",
       entityId: bom.id,
-      details: { itemName: existing.name, itemNumber: existing.itemNumber },
+      details: { bomName: bom.name, itemName: existing.name, itemNumber: existing.itemNumber },
     });
     return { success: true };
   }

@@ -30,6 +30,7 @@ import { PERMISSIONS } from "@/lib/permissions";
 import type { ECO, ECOItem, ApprovalData } from "./types";
 import { VALID_TRANSITIONS, DELETABLE_STATUSES, approvalStatusConfig } from "./constants";
 import { ECO_STATUS_LABELS } from "@/lib/status-flows";
+import { RecordHistory } from "@/components/history/record-history";
 import { CreateEcoDialog } from "./components/create-eco-dialog";
 import { AddEcoItemDialog } from "./components/add-eco-item-dialog";
 import { EcoList } from "./components/eco-list";
@@ -573,6 +574,7 @@ export function EcosView() {
                   </Badge>
                 )}
               </TabsTrigger>
+              <TabsTrigger value="history">History</TabsTrigger>
             </TabsList>
 
             <TabsContent value="details" className="mt-4">
@@ -592,6 +594,15 @@ export function EcosView() {
 
             <TabsContent value="approval" className="mt-4">
               <EcoApprovalTab approval={approval} loading={approvalOf !== selectedEco.id} />
+            </TabsContent>
+
+            {/* Who submitted it, who approved it, who implemented it and what
+                that released. The page showed none of that. */}
+            <TabsContent value="history" className="mt-4">
+              <RecordHistory
+                key={`${selectedEco.id}:${selectedEco.status}:${items.length}`}
+                url={`/api/ecos/${selectedEco.id}/history`}
+              />
             </TabsContent>
           </Tabs>
         </div>

@@ -55,6 +55,7 @@ const { mockTenantUser, supabaseResponses, mockSupabaseFrom } = vi.hoisted(() =>
       "limit",
       "range",
       "match",
+      "or",
     ] as const) {
       chain[m] = (...args: unknown[]) => {
         if (m === "eq" && args.length === 2) filters[args[0] as string] = args[1];
@@ -198,6 +199,10 @@ import {
   PUT as putFolder,
   DELETE as deleteFolder,
 } from "@/app/api/folders/[folderId]/route";
+import { GET as getFileHistory } from "@/app/api/files/[fileId]/history/route";
+import { GET as getPartHistory } from "@/app/api/parts/[partId]/history/route";
+import { GET as getEcoHistory } from "@/app/api/ecos/[ecoId]/history/route";
+import { GET as getBomHistory } from "@/app/api/boms/[bomId]/history/route";
 
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
@@ -709,6 +714,59 @@ describe("Multi-tenant isolation (API routes)", () => {
         params: Promise.resolve({ folderId: "folder-1" }),
       });
       expect(res.status).toBe(400);
+    });
+  });
+  // A record's own history (docs/plans/product-review.md, H1). Each route
+  // resolves its record through the scoped client before reading a single
+  // audit row, so an id from another tenant is a 404 and never a history.
+  // They are deliberately not behind `audit.view`: that gates the tenant-wide
+  // log, and these are gated by the right to see the record.
+  describe("GET /api/{files,parts,ecos,boms}/[id]/history — record guard, no audit.view", () => {
+    const routes = [
+      { name: "file", table: "files", get: getFileHistory, param: "fileId", id: FILE_ID },
+      { name: "part", table: "parts", get: getPartHistory, param: "partId", id: PART_ID },
+      { name: "ECO", table: "ecos", get: getEcoHistory, param: "ecoId", id: ECO_ID },
+      { name: "BOM", table: "boms", get: getBomHistory, param: "bomId", id: BOM_ID },
+    ] as const;
+
+    const ownedBy = (tenant: string, id: string, table: string) =>
+      supabaseResponses.set(table, (filters) =>
+        filters.tenantId === tenant
+          ? { data: { id, tenantId: tenant, folderId: "f-1", deletedAt: null }, error: null }
+          : { data: null, error: null }
+      );
+    const call = (route: (typeof routes)[number]) =>
+      route.get(makeRequest(`http://test.local/api/x/${route.id}/history`) as never, {
+        params: Promise.resolve({ [route.param]: route.id }) as never,
+      });
+
+    it.each(routes)("404s a $name that belongs to another tenant", async (route) => {
+      ownedBy(TENANT_B, route.id, route.table);
+      const res = await call(route);
+      expect(res.status).toBe(404);
+    });
+
+    it.each(routes)(
+      "answers a member who can see the $name but lacks audit.view",
+      async (route) => {
+        mockTenantUser.current = {
+          ...userInTenantA,
+          role: { id: "role-eng", name: "Engineer", permissions: ["file.view"] },
+        };
+        ownedBy(TENANT_A, route.id, route.table);
+        // No audit rows registered: an empty history, not a refusal.
+        supabaseResponses.set("audit_logs", { data: [], error: null });
+
+        const res = await call(route);
+
+        expect(res.status).toBe(200);
+        expect(await res.json()).toEqual({ events: [], nextBefore: null });
+      }
+    );
+
+    it.each(routes)("401s the $name history without a session", async (route) => {
+      mockTenantUser.current = null;
+      expect((await call(route)).status).toBe(401);
     });
   });
 });

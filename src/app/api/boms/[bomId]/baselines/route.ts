@@ -62,7 +62,7 @@ export const POST = withTenant(
   async ({ db, tenantUser, params, body }) => {
     const { data: bom } = await db
       .from("boms")
-      .select("id")
+      .select("id, name")
       .eq("id", params.bomId)
       .is("deletedAt", null)
       .maybeSingle();
@@ -87,6 +87,7 @@ export const POST = withTenant(
       entityType: "bom",
       entityId: params.bomId,
       details: {
+        bomName: bom.name as string,
         snapshotId: result.snapshotId,
         itemCount: result.itemCount,
         flatTotalCost: result.flatTotalCost,

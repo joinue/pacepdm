@@ -91,31 +91,37 @@ export const POST = withTenant(
     // Verify the target exists and is visible to *this* caller. Holding
     // SHARE_CREATE tenant-wide must not let someone mint a link for a
     // file in a folder they personally cannot see.
+    // The record's own name or number, for the audit row.
+    let resourceName: string | null;
     if (body.resourceType === "file") {
-      await loadFile(db, tenantUser, body.resourceId, "view");
+      const file = await loadFile(db, tenantUser, body.resourceId, "view");
+      resourceName = (file as { name?: string }).name ?? null;
     } else if (body.resourceType === "bom") {
       const { data: bom } = await db
         .from("boms")
-        .select("id")
+        .select("id, name")
         .eq("id", body.resourceId)
         .is("deletedAt", null)
         .maybeSingle();
       if (!bom) throw notFound("BOM not found");
+      resourceName = bom.name as string;
     } else if (body.resourceType === "part") {
       const { data: part } = await db
         .from("parts")
-        .select("id")
+        .select("id, partNumber")
         .eq("id", body.resourceId)
         .is("deletedAt", null)
         .maybeSingle();
       if (!part) throw notFound("Part not found");
+      resourceName = part.partNumber as string;
     } else {
       const { data: release } = await db
         .from("releases")
-        .select("id")
+        .select("id, name")
         .eq("id", body.resourceId)
         .maybeSingle();
       if (!release) throw notFound("Release not found");
+      resourceName = release.name as string;
     }
 
     const created = await createShareToken({
@@ -137,6 +143,7 @@ export const POST = withTenant(
       entityType: body.resourceType,
       entityId: body.resourceId,
       details: {
+        name: resourceName,
         tokenId: created.id,
         hasPassword: !!body.password,
         expiresAt: created.expiresAt,

@@ -31,16 +31,18 @@ const UnlinkFileSchema = z.object({ fileId: nonEmptyString });
 /** A file checked out by someone else keeps its links until it is checked in. */
 const CHECKED_OUT = () => new ApiFailure("File is checked out by another user", 423);
 
-async function requirePart(db: ScopedDb, partId: string): Promise<void> {
-  const { data } = await db.from("parts").select("id").eq("id", partId).maybeSingle();
+/** Resolves the part, and hands back its number for the audit row. */
+async function requirePart(db: ScopedDb, partId: string): Promise<string> {
+  const { data } = await db.from("parts").select("id, partNumber").eq("id", partId).maybeSingle();
   if (!data) throw notFound("Part not found");
+  return (data as { partNumber: string }).partNumber;
 }
 
 export const POST = withTenant(
   { permission: PERMISSIONS.FILE_EDIT, params: ParamsSchema, body: LinkFileSchema },
   async ({ db, tenantUser, params, body, permissions }) => {
     const { partId } = params;
-    await requirePart(db, partId);
+    const partNumber = await requirePart(db, partId);
 
     const lockingEco = await lockingEcoForPart(tenantUser.tenantId, partId);
     if (lockingEco) {
@@ -102,7 +104,12 @@ export const POST = withTenant(
       action: "part.file_link",
       entityType: "part",
       entityId: partId,
-      details: { fileId: body.fileId, fileName: fileRecord.name, role: body.role || "DRAWING" },
+      details: {
+        partNumber,
+        fileId: body.fileId,
+        fileName: fileRecord.name,
+        role: body.role || "DRAWING",
+      },
     });
     return pf;
   }
@@ -113,7 +120,7 @@ export const DELETE = withTenant(
   async ({ db, tenantUser, params, body, permissions }) => {
     const { partId } = params;
     const { fileId } = body;
-    await requirePart(db, partId);
+    const partNumber = await requirePart(db, partId);
 
     // Unlinking a file from a carried part drops it from what the ECO
     // releases, after reviewers approved it as part of the change.
@@ -154,7 +161,7 @@ export const DELETE = withTenant(
       action: "part.file_unlink",
       entityType: "part",
       entityId: partId,
-      details: { fileId, fileName: fileRecord?.name ?? null },
+      details: { partNumber, fileId, fileName: fileRecord?.name ?? null },
     });
     return { success: true };
   }

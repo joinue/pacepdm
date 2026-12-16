@@ -58,6 +58,7 @@ import { downloadVaultFile } from "@/lib/file-download";
 import { isReleasedState } from "@/lib/lifecycle-states";
 import { fileRoleLabel } from "@/lib/file-roles";
 import { releaseStanding, type ReleasedVersionInfo } from "@/lib/released-version";
+import { RecordHistory } from "@/components/history/record-history";
 import { revisionAndVersion } from "@/lib/revision-label";
 import { useRealtimeTable } from "@/hooks/use-realtime-table";
 import { useRealtimeEchoGuard } from "@/hooks/use-realtime-echo-guard";
@@ -949,6 +950,19 @@ export function FileDetailPanel({
     </DropdownMenu>
   );
 
+  // Who released it, why it was reopened, which ECO carried it: the file's own
+  // record, readable by anyone who can see the file.
+  const historyTab = (
+    <TabsContent value="history" className="flex-1 overflow-auto mt-2">
+      {/* Keyed by what a new event changes, so it reads again after a
+          check-in or a state change made while the tab is open. */}
+      <RecordHistory
+        key={`${file.currentVersion}:${file.lifecycleState}:${file.isCheckedOut}:${file.updatedAt}`}
+        url={`/api/files/${fileId}/history`}
+      />
+    </TabsContent>
+  );
+
   // --- Sidebar content (properties / versions) ---
   const sidebarContent = (
     <Tabs defaultValue="properties" className="flex flex-col min-h-0 h-full">
@@ -958,6 +972,9 @@ export function FileDetailPanel({
         </TabsTrigger>
         <TabsTrigger value="versions" className="flex-1 text-xs">
           Versions
+        </TabsTrigger>
+        <TabsTrigger value="history" className="flex-1 text-xs">
+          History
         </TabsTrigger>
       </TabsList>
 
@@ -1427,6 +1444,7 @@ export function FileDetailPanel({
           })}
         </div>
       </TabsContent>
+      {historyTab}
     </Tabs>
   );
 

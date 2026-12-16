@@ -398,7 +398,8 @@ export const PUT = withTenant(
       action: "bom.update",
       entityType: "bom",
       entityId: bomId,
-      details: changes,
+      // `bomName`, not `name`: a `name` here means the BOM was renamed.
+      details: { bomName: existing.name, bomRevision: existing.revision, ...changes },
     });
 
     // Notify the BOM creator on status transitions. Only fires when the

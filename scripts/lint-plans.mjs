@@ -240,6 +240,12 @@ const METRICS = {
   /** 1 once part packages pick each file's version by that same rule (R3),
    *  so a drawing under revision stays in the package at its released
    *  version. 0 while `part-package.ts` filters on the current state. */
+  /** Record-history routes (H1): `GET /api/{files,parts,ecos,boms}/[id]/history`.
+   *  4 once every record type shows its own history without `audit.view`. */
+  "history-routes": () =>
+    countFiles(join(ROOT, "src/app/api"), (p) =>
+      p.replace(/\\/g, "/").endsWith("/history/route.ts")
+    ),
   "part-package-released-version": () =>
     /from "@\/lib\/released-version"/.test(
       readFileSync(join(ROOT, "src/lib/part-package.ts"), "utf8")

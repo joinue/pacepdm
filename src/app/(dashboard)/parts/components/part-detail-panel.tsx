@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { Separator } from "@/components/ui/separator";
 import { WhereUsedSection } from "@/components/where-used-section";
 import { fileRoleLabel } from "@/lib/file-roles";
+import { RecordHistory } from "@/components/history/record-history";
 import type { PartWhereUsed } from "@/lib/where-used";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Plus, X, FileText, Building2, Loader2, Link as LinkIcon, Download } from "lucide-react";
@@ -232,6 +233,18 @@ export function PartDetailPanel({
         ) : (
           <p className="text-xs text-muted-foreground">Not used anywhere yet.</p>
         )}
+
+        <Separator />
+
+        {/* The part's own record: how it reached this revision, the ECOs that
+            carried it, and its documents' releases. */}
+        <div>
+          <p className="mb-2 text-xs font-semibold text-muted-foreground">History</p>
+          <RecordHistory
+            key={`${detail.revision}:${detail.lifecycleState}:${detail.updatedAt}:${detail.files.length}`}
+            url={`/api/parts/${detail.id}/history`}
+          />
+        </div>
 
         {detail.notes && (
           <>

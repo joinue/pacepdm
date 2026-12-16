@@ -139,7 +139,7 @@ Read them through `publicEnv` and `serverEnv` from [`src/lib/env.ts`](src/lib/en
 
 ## Audit logging
 
-Every mutation that changes tenant-visible state calls `logAudit`. Audit rows are append-only and are what the compliance story rests on. Read access is gated behind `PERMISSIONS.AUDIT_VIEW`, not general admin.
+Every mutation that changes tenant-visible state calls `logAudit`. Audit rows are append-only and are what the compliance story rests on. Read access is gated behind `PERMISSIONS.AUDIT_VIEW`, not general admin. A file, part, ECO or BOM also shows its own history to anyone who can see it: [`docs/decisions/record-history.md`](docs/decisions/record-history.md).
 
 ## State machines
 

@@ -245,7 +245,14 @@ export async function handleRequestCompletion(
       action: "file.transition.approved",
       entityType: "file",
       entityId: request.entityId,
-      details: { newState: transition.toState.name, transition: transition.name },
+      // The record's name travels with the row, so the audit log can name it
+      // after the file is gone.
+      details: {
+        name: file?.name ?? null,
+        from: transition.fromState.name,
+        newState: transition.toState.name,
+        transition: transition.name,
+      },
     });
   }
 

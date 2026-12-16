@@ -3,10 +3,10 @@
 **Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** paused 2026-12-16 — items 1 and 2 done; items 3 and 8 started; 4–7 not started. Read [Where this stopped](#where-this-stopped) first.
 
 <!-- plan-metrics
-paged-read-files: 53
+paged-read-files: 54
 raw-500-passthrough: 0
 gate-tests: 1
-agents-md-bytes: 17213
+agents-md-bytes: 17363
 baselined-swallowed-error: 5-->
 
 Joinue (`~/Documents/projects/joinue-2.0`) runs on the same stack (Next 16,

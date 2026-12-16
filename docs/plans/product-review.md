@@ -1,10 +1,11 @@
 # Product review — what a first-time team hits, and what to fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q and R done; H1 is next
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q and R done, and H1; Stage C is next
 
 <!-- plan-metrics
 released-version-readers: 13
-part-package-released-version: 1-->
+part-package-released-version: 1
+history-routes: 4-->
 
 A product review on 2026-12-16 walked the app as a new hardware team would:
 upload a drawing, revise it, release it, change it through an ECO, build a BOM,
@@ -393,49 +394,40 @@ are never substituted for each other.
 
 Do H1 before Stage C. H2 to H4 can follow Stage C.
 
-### H1. Every file, part, ECO and BOM shows its own history — observed
+### ~~H1. Every file, part, ECO and BOM shows its own history — observed~~ Done 2026-12-16
 
-**Today.**
+Checked on the review workspace: the bracket drawing's History reads, newest
+first, both reopens ("Reopened to start Rev C."), the ECO release with its link
+("Released as Rev B by ECO-0011."), the approval ("Released as Rev A. Requested
+by …, approved by …."), both check-ins with their comments, and the upload.
+`RVW-1001`, ECO-0011 and the RVW-2000 BOM read as sensibly.
 
-- The file panel has two tabs, Properties and Versions.
-- The part sheet lists related ECOs by title, with no dates and no people.
-- The ECO page shows no status history and not who implemented it.
-- Everything else is in the audit log, which is under the avatar menu → Admin,
-  needs `audit.view` (Admin and Manager only), loads the newest 200 rows and
-  links to nothing.
-
-`src/app/(dashboard)/audit-log/page.tsx` lines 12–14 already say per-record
-history belongs on the detail pages and is deliberately outside `audit.view`.
-It was never built.
-
-**Build.**
-
-- One reader in `src/lib` that returns a record's audit rows, tenant-scoped and
-  paged, including rows logged against related records:
-  - file — its own rows, approval requests and decisions for it, and ECOs that
-    released it;
-  - part — its own rows, the ECOs that carried it, and its documents' releases;
-  - ECO — its own rows, its items, and its approval decisions;
-  - BOM — its own rows.
-- `GET /api/{files|parts|ecos|boms}/[id]/history` on `withTenant`, gated by the
-  right to view the record (for files, the folder check `loadFile` applies).
-  Add each to the tenant-isolation suite.
-- A History tab or section on the file panel, part sheet, ECO page and BOM
-  page. One line per event in plain words, newest first, with links to the ECO,
-  approval or release involved. For example: "Released as Rev B. Requested by
-  A, approved by B." / "Reopened to start Rev C: {reason}." / "Checked in
-  version 4: {comment}."
-- Older rows often lack names: a BOM status row carries only the statuses, and
-  an ECO status row does not carry the ECO number. Render from the row's
-  `entityId`, not from `details` alone. From now on, every `logAudit` call for
-  these four record types includes the record's name or number.
-- Labels come from `src/lib/audit-labels.ts`. That file had another session's
-  uncommitted edits when this plan was written; check before you edit it.
-
-**Done when.** The bracket drawing's History shows its upload, both check-ins,
-the release approval with who asked and who approved, the reopen, the ECO
-release with a link, and the second reopen. A user without `audit.view` can
-read it.
+- `src/lib/record-history.ts` picks the rows (tenant-scoped through the scoped
+  client, 50 a page, cursor `<createdAt>|<id>`); `record-history-text.ts` is
+  one sentence an action, with no database in it, so it is all unit tests.
+  [`../decisions/record-history.md`](../decisions/record-history.md) is the
+  durable write-up.
+- `GET /api/{files|parts|ecos|boms}/[id]/history`, gated by the right to view
+  the record and nothing else; all four are in `tenant-isolation.test.ts`,
+  including a member without `audit.view`.
+- History is a third tab on the file panel, a tab on the ECO page, and a
+  section on the part sheet and the BOM page (`RecordHistory`).
+- **Approval decisions needed no extra read.** They are already logged against
+  the record they decide (`approval.completed`, `approval.rejected`,
+  `{type}.approval.requested`), so "who asked and who approved" comes from the
+  rows themselves.
+- Downloads and thumbnail changes are left out of a record's history; they
+  stay in the audit log.
+- A release row does not record its revision. It is read from the file's
+  version rows (the newest version checked in by then). C3 should put the
+  reason on the reopen row as `details.reason`; the sentence already quotes it.
+- Audit rows now carry the record's name or number where they did not:
+  `file.transition.approved`, `bom.update` and the BOM line and baseline rows
+  (`bomName`: a `name` on `bom.update` means a rename), the part link and
+  vendor rows (`partNumber`), and `share.create` (`name`). `share.revoke` still
+  carries only the token id.
+- The sentence for a new audit action goes in `record-history-text.ts`. One
+  that has none still reads as its label, never as a dotted key.
 
 ### H2. The audit log page is a usable index — observed
 

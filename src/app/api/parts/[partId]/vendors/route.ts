@@ -30,21 +30,23 @@ const AddVendorSchema = z.object({
 /** `vendorId` here is the part_vendors row id: legacy naming, kept for existing clients. */
 const RemoveVendorSchema = z.object({ vendorId: nonEmptyString });
 
-async function requirePart(db: ScopedDb, partId: string): Promise<void> {
+/** Resolves the part, and hands back its number for the audit row. */
+async function requirePart(db: ScopedDb, partId: string): Promise<string> {
   const { data } = await db
     .from("parts")
-    .select("id")
+    .select("id, partNumber")
     .eq("id", partId)
     .is("deletedAt", null)
     .maybeSingle();
   if (!data) throw notFound("Part not found");
+  return (data as { partNumber: string }).partNumber;
 }
 
 export const POST = withTenant(
   { permission: PERMISSIONS.FILE_EDIT, params: ParamsSchema, body: AddVendorSchema },
   async ({ db, tenantUser, params, body }) => {
     const { partId } = params;
-    await requirePart(db, partId);
+    const partNumber = await requirePart(db, partId);
 
     // The scoped read refuses another tenant's vendor, whatever id is guessed.
     const { data: vendorRecord } = await db
@@ -99,7 +101,12 @@ export const POST = withTenant(
       action: "part.vendor_add",
       entityType: "part",
       entityId: partId,
-      details: { vendorId: body.vendorId, vendorName: vendorRecord.name, linkId: link.id },
+      details: {
+        partNumber,
+        vendorId: body.vendorId,
+        vendorName: vendorRecord.name,
+        linkId: link.id,
+      },
     });
     return link;
   }
@@ -110,7 +117,7 @@ export const DELETE = withTenant(
   async ({ db, tenantUser, params, body }) => {
     const { partId } = params;
     const linkId = body.vendorId;
-    await requirePart(db, partId);
+    const partNumber = await requirePart(db, partId);
 
     // Snapshot the vendor label before the link row is deleted.
     // lint-conventions-allow: child-table-direct-query — keyed by a part id
@@ -138,6 +145,7 @@ export const DELETE = withTenant(
       entityType: "part",
       entityId: partId,
       details: {
+        partNumber,
         linkId,
         vendorId: existingLink.vendorId ?? null,
         vendorName: existingLink.vendorName ?? null,
