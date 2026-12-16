@@ -17,7 +17,7 @@ import {
   PanelLeft,
   User,
 } from "@/components/icons";
-import { ShortcutsDialog } from "@/components/layout/shortcuts-dialog";
+import { ShortcutsDialog, useShortcutsKey } from "@/components/layout/shortcuts-dialog";
 import { adminItems, navGroups, visibleAdminItems } from "@/components/layout/nav-items";
 import { useTenantUser } from "@/components/providers/tenant-provider";
 import { useNotifications } from "@/components/providers/notification-provider";
@@ -32,6 +32,7 @@ import {
   DropdownMenuGroup,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuShortcut,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -183,6 +184,7 @@ export function Header({
 
   const [notifOpen, setNotifOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  useShortcutsKey(() => setShortcutsOpen(true));
 
   // Refresh notifications when popover opens
   useEffect(() => {
@@ -502,9 +504,10 @@ export function Header({
             <DropdownMenuSeparator />
             <ThemeMenuItems />
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => setShortcutsOpen(true)}>
+            <DropdownMenuItem onClick={() => setShortcutsOpen(true)} aria-keyshortcuts="?">
               <Keyboard className="w-4 h-4 mr-2" />
               Keyboard shortcuts
+              <DropdownMenuShortcut>?</DropdownMenuShortcut>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleSignOut}>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import {
   Dialog,
   DialogContent,
@@ -8,6 +9,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useIsMac } from "@/hooks/use-is-mac";
+import { isTypingTarget } from "@/lib/is-typing-target";
 
 /** "mod" is ⌘ on a Mac and Ctrl elsewhere. */
 type Key = "mod" | string;
@@ -29,6 +31,7 @@ const GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
     shortcuts: [
       { keys: [["mod", "K"], ["/"]], does: "Search, or jump to a page" },
       { keys: [["mod", "\\"]], does: "Show or hide the sidebar" },
+      { keys: [["?"]], does: "Show this list" },
     ],
   },
   {
@@ -54,6 +57,28 @@ const GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
     ],
   },
 ];
+
+/**
+ * "?" opens the list from anywhere, except while typing, where it is a
+ * question mark. Shift is how "?" is typed, so only ⌘, Ctrl and Alt rule it
+ * out.
+ */
+export function useShortcutsKey(open: () => void) {
+  const openRef = useRef(open);
+  useEffect(() => {
+    openRef.current = open;
+  });
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key !== "?" || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.defaultPrevented || isTypingTarget(e.target)) return;
+      e.preventDefault();
+      openRef.current();
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+}
 
 export function ShortcutsDialog({
   open,

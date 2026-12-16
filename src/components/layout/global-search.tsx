@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { Search } from "@/components/icons";
 import { useTenantUser } from "@/components/providers/tenant-provider";
 import { anchoredBox, type AnchoredBox } from "@/lib/search/anchored-box";
+import { isTypingTarget } from "@/lib/is-typing-target";
 import { useIsMac } from "@/hooks/use-is-mac";
 
 /**
@@ -23,15 +24,6 @@ const SearchPalette = dynamic(() => loadPalette().then((m) => m.SearchPalette), 
 function measure(el: HTMLElement | null): AnchoredBox | null {
   if (!el || el.getClientRects().length === 0) return null;
   return anchoredBox(el.getBoundingClientRect(), document.documentElement.clientWidth);
-}
-
-function isTypingTarget(target: EventTarget | null): boolean {
-  return (
-    target instanceof HTMLInputElement ||
-    target instanceof HTMLTextAreaElement ||
-    target instanceof HTMLSelectElement ||
-    (target instanceof HTMLElement && target.isContentEditable)
-  );
 }
 
 export function GlobalSearch() {
