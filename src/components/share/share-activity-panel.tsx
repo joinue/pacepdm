@@ -49,6 +49,8 @@ const FAILURE_LABELS: Record<string, string> = {
   wrong_password: "wrong password",
   revoked: "link revoked",
   expired: "link expired",
+  not_released: "nothing released yet",
+  withdrawn: "document withdrawn",
 };
 
 // Short browser label parsed from the leading bytes of a User-Agent

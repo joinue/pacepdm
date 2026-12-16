@@ -529,6 +529,86 @@ describe("file share versions", () => {
 
 // ── BOM shares ──────────────────────────────────────────────────────────────
 
+/**
+ * A supplier could not tell from a file link's page that the drawing was the
+ * released revision, when it was released, or what part it was for; and a
+ * file made Obsolete went on being served with nothing to say so.
+ */
+describe("file shares — what the page can say", () => {
+  beforeEach(() => {
+    givenToken();
+    tableResults["file_versions"] = {
+      data: { storageKey: "tenant-1/vault/v3.pdf", revision: "R2" },
+      error: null,
+    };
+  });
+
+  it("gives the recorded release date for a released version", async () => {
+    givenFile({ ...pdfFile, releasedAt: "2026-11-20T09:00:00" });
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(body).toMatchObject({
+      revision: "R2",
+      isPreliminary: false,
+      releasedAt: "2026-11-20T09:00:00",
+    });
+  });
+
+  it("gives no date when none is recorded: the upload date is not a release date", async () => {
+    givenFile(pdfFile);
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(body.releasedAt).toBeNull();
+  });
+
+  it("gives no release date for a preliminary version", async () => {
+    givenToken({ includeWip: true });
+    givenFile({
+      ...pdfFile,
+      currentVersion: 4,
+      lifecycleState: "WIP",
+      releasedVersion: 3,
+      releasedAt: "2026-11-20T09:00:00",
+    });
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(body).toMatchObject({ isPreliminary: true, releasedAt: null });
+  });
+
+  it("names the parts the file is a document of, this tenant's and not deleted", async () => {
+    givenFile(pdfFile);
+    tableResults["part_files"] = {
+      data: [
+        { part: { partNumber: "RVW-1001", tenantId: "tenant-1", deletedAt: null } },
+        { part: { partNumber: "RVW-1001", tenantId: "tenant-1", deletedAt: null } },
+        { part: { partNumber: "OTHER-1", tenantId: "tenant-2", deletedAt: null } },
+        { part: { partNumber: "GONE-1", tenantId: "tenant-1", deletedAt: "2026-12-01" } },
+        { part: null },
+      ],
+      error: null,
+    };
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(body.partNumbers).toEqual(["RVW-1001"]);
+  });
+
+  it("stops serving a file that has been made obsolete, and says it was withdrawn", async () => {
+    givenFile({ ...pdfFile, lifecycleState: "Obsolete" });
+    const res = await GET(makeRequest(), { params });
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body).toMatchObject({ withdrawn: true, canPreview: false });
+    expect(body).not.toHaveProperty("url");
+    expect(body).not.toHaveProperty("downloadUrl");
+    expect(signedUrls.calls).toHaveLength(0);
+  });
+
+  it("withdraws an obsolete file from a link that includes work in progress too", async () => {
+    givenToken({ includeWip: true });
+    givenFile({ ...pdfFile, lifecycleState: "Obsolete" });
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(body.withdrawn).toBe(true);
+    expect(signedUrls.calls).toHaveLength(0);
+  });
+});
+
 describe("bom shares", () => {
   beforeEach(() => {
     givenToken({ resourceType: "bom", resourceId: "bom-1" });

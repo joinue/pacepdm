@@ -1,6 +1,6 @@
 # Product review — what a first-time team hits, and what to fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stage Q done; Stage R in progress (R1 done)
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q and R done; H1 is next
 
 <!-- plan-metrics
 released-version-readers: 13
@@ -144,18 +144,25 @@ Screenshots from the review are on the owner's machine at
 
 Each has a recommended default so work is not blocked.
 
-| #   | Question                                                                                     | Recommended                                                              | Item |
-| --- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------ | ---- |
-| D1  | Give existing workspaces the new default ECO approval workflow, or only new ones?            | Only new ones. Existing workspaces get a prompt to set one up.           | C2   |
-| D2  | Should "released files can only be reopened from an ECO" be on by default?                   | Off everywhere. It is a setting a workspace turns on.                    | C3   |
-| D3  | When a shared file is made Obsolete, should its supplier link stop serving it?               | Yes, with a notice telling the supplier to ask for the current document. | R5   |
-| D4  | The revision model: when a file's letter moves, and whether a part can be released at rev A. | See V1. **Needs an answer before V2 is built.**                          | V1   |
-| D5  | Should new workspaces start with Projects, Change Log and Lead Times switched off?           | Off for new workspaces, unchanged for existing ones.                     | F1   |
-| D6  | Releasing a BOM that contains unreleased parts: warn or block?                               | Warn, list them, let the person proceed, record it.                      | V4   |
-| D7  | Rename the ECO button "Mark Implemented" to "Release changes"?                               | Yes. The status name "Implemented" can stay.                             | C5   |
+| #   | Question                                                                                     | Recommended                                                                                             | Item |
+| --- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ---- |
+| D1  | Give existing workspaces the new default ECO approval workflow, or only new ones?            | Only new ones. Existing workspaces get a prompt to set one up.                                          | C2   |
+| D2  | Should "released files can only be reopened from an ECO" be on by default?                   | Off everywhere. It is a setting a workspace turns on.                                                   | C3   |
+| D3  | When a shared file is made Obsolete, should its supplier link stop serving it?               | Yes, with a notice telling the supplier to ask for the current document. **Built as recommended (R5).** | R5   |
+| D4  | The revision model: when a file's letter moves, and whether a part can be released at rev A. | See V1. **Needs an answer before V2 is built.**                                                         | V1   |
+| D5  | Should new workspaces start with Projects, Change Log and Lead Times switched off?           | Off for new workspaces, unchanged for existing ones.                                                    | F1   |
+| D6  | Releasing a BOM that contains unreleased parts: warn or block?                               | Warn, list them, let the person proceed, record it.                                                     | V4   |
+| D7  | Rename the ECO button "Mark Implemented" to "Release changes"?                               | Yes. The status name "Implemented" can stay.                                                            | C5   |
 
 **Owner actions nobody else can do:** set the app URL variable in Vercel (Q5),
 and paste each migration the items produce.
+
+**Migrations waiting to be pasted** (Supabase → SQL editor; each is safe to
+paste twice):
+
+- `supabase/migrations/migration-076-file-released-at.sql` (R5). Until it is
+  pasted, released files show their revision with no release date; nothing
+  else depends on it.
 
 ---
 
@@ -361,22 +368,24 @@ migration.
   the file-category labels, so a manufactured part read "MANUFACTURED". They
   use `PART_CATEGORIES` now.
 
-### R5. The supplier's file page says what it is — observed
+### ~~R5. The supplier's file page says what it is — observed~~ Done 2026-12-16
 
-**Today.** A file link's page shows the workspace name, the file name, its
-type, "Rev B" and Download. It does not say Released, give a date, name the
-part, or say the link will update. A file later made Obsolete keeps being
-served with no notice (read in code).
+The page reads "Released · Rev B · {date released}", lists the part numbers
+the file is linked to, and ends with the sentence about the link staying
+current. Owner decision D3 is built as recommended: an Obsolete file's link
+shows "This document has been withdrawn…" and signs nothing, on either kind of
+link, and the attempt is logged with the reason `withdrawn`.
 
-**Build.** Show "Released · Rev B · {date released}", the linked part numbers,
-and the sentence the part page already has about the link staying current. If
-no release date is stored, add one in a migration instead of borrowing an
-upload date. **Owner decision D3:** an Obsolete file's released-only link
-stops serving it and tells the supplier to ask for the current document.
-Update `supplier-access.md`.
+**Migration: `supabase/migrations/migration-076-file-released-at.sql`, not yet
+pasted.** No release date was stored, so it adds `files.releasedAt`, stamped
+by the trigger that stamps `releasedVersion`, and dates already-released files
+from the audit log. Test-run twice on a local PostgreSQL 15 cluster. The app
+reads the column through `select("*")` and shows no date until it exists, so
+nothing waits on the paste. The file panel's banner (R1) shows the same date
+once it is there.
 
-**Done when.** A supplier can tell from the page alone that the drawing is the
-released revision and when it was released.
+`releasedVersionInfo` carries `releasedAt` beside `checkedInAt`, and the two
+are never substituted for each other.
 
 ---
 

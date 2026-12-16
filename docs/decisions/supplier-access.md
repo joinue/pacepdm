@@ -173,6 +173,29 @@ between.
 404: the link is fine and will start working on release. It does not say what
 state the file is in.
 
+**The page says what the document is.** It used to show the file name, its
+type, "Rev B" and Download, so a supplier could not tell the drawing was the
+released revision. It now reads "Released · Rev B · {date released}", names
+the parts the file is a document of, and closes with the sentence the part
+page has: the link always shows the current released version, so check back
+instead of saving a copy.
+
+**The release date is recorded, never borrowed.** `files.releasedAt`
+(migration 076) is stamped by the same trigger as `releasedVersion`, when the
+file enters the Released state. A version's check-in date is when the bytes
+were uploaded, which can be weeks before anyone approved them, so it is not
+shown as a release date anywhere. A file released before migration 076 was
+dated from the audit log where a row recorded the release; where none did, the
+page shows the revision with no date.
+
+**An Obsolete file's link stops serving it.** The link kept handing over the
+last released version after the file was made Obsolete, with nothing to say it
+had been withdrawn. It now shows "This document has been withdrawn… Ask the
+person who sent you the link for the current document", on a released-only
+link and on one that includes work in progress alike, and signs no URL. The
+attempt is logged with the reason `withdrawn`. Part packages leave an Obsolete
+file out for the same reason (above).
+
 **The SolidWorks thumbnail is only shown for the current version.** It is
 extracted from the current version, so beside an older released version it
 would put the unreleased geometry on screen.

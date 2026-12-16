@@ -32,6 +32,12 @@ export interface FileContent {
   isPreliminary?: boolean;
   /** Released-only link to a file with nothing released yet: nothing to show. */
   notReleased?: boolean;
+  /** The file has been made Obsolete: nothing to show, on any link. */
+  withdrawn?: boolean;
+  /** When the released version shown was released, when that is recorded. */
+  releasedAt?: string | null;
+  /** The parts this file is a document of. */
+  partNumbers?: string[];
 }
 
 // Mirrors /api/public/share/[token]/content GET response (BOM branch).

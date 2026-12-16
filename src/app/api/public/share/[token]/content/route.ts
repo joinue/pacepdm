@@ -10,6 +10,7 @@ import {
   pickSharedFileVersion,
   type ShareTokenRow,
 } from "@/lib/share-tokens";
+import { isObsoleteState } from "@/lib/lifecycle-states";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getReleaseById, type ReleaseManifest } from "@/lib/releases";
 import { buildPartPackage, type PartPackageBom } from "@/lib/part-package";
@@ -48,6 +49,18 @@ interface FileContent {
    * shown; the viewer explains why. Never says what state the file is in.
    */
   notReleased?: boolean;
+  /**
+   * The file has been made Obsolete. Nothing is shown, whichever kind of link
+   * this is, and the viewer tells the guest to ask for the current document.
+   */
+  withdrawn?: boolean;
+  /**
+   * When the version shown was released. Only for a released version, and
+   * only when it is recorded (migration 076): never the upload date.
+   */
+  releasedAt?: string | null;
+  /** The parts this file is a document of, so the guest can tell what it is for. */
+  partNumbers?: string[];
 }
 
 interface BomContent {
@@ -141,7 +154,7 @@ async function fileContent(
   const ext = (file.fileType || file.name?.split(".").pop() || "").toLowerCase();
   const logAccess = (
     action: "view-content" | "download",
-    extra: { success?: boolean; failureReason?: "not_released" } = {}
+    extra: { success?: boolean; failureReason?: "not_released" | "withdrawn" } = {}
   ) =>
     logShareAccess({
       tenantId: row.tenantId,
@@ -153,6 +166,22 @@ async function fileContent(
       ...access,
       ...extra,
     });
+
+  // An Obsolete file is not handed over, on either kind of link. It kept being
+  // served, with nothing to tell the supplier it had been withdrawn: its
+  // `releasedVersion` still names the version that was once released.
+  if (isObsoleteState(file.lifecycleState)) {
+    logAccess("view-content", { success: false, failureReason: "withdrawn" });
+    const payload: FileContent = {
+      kind: "file",
+      fileName: file.name,
+      canPreview: false,
+      fileType: ext,
+      allowDownload: row.allowDownload,
+      withdrawn: true,
+    };
+    return NextResponse.json(payload, { headers: NO_INDEX });
+  }
 
   const picked = pickSharedFileVersion(file, row.includeWip);
   if (!picked) {
@@ -191,6 +220,9 @@ async function fileContent(
     revision: (version.revision as string | null) ?? (file.revision as string | null) ?? undefined,
     version: picked.version,
     isPreliminary: picked.isPreliminary,
+    // A date only for a released version, and only the recorded one.
+    releasedAt: picked.isPreliminary ? null : ((file.releasedAt as string | null) ?? null),
+    partNumbers: await linkedPartNumbers(db, row.tenantId, file.id as string),
   };
 
   if (SW_EXTENSIONS.includes(ext)) {
@@ -239,6 +271,35 @@ async function fileContent(
   // a download URL was actually issued.
   if (payload.downloadUrl) logAccess("download");
   return NextResponse.json(payload, { headers: NO_INDEX });
+}
+
+/** How many part numbers a file page lists. A drawing belongs to one or two. */
+const MAX_PART_NUMBERS = 10;
+
+/**
+ * The numbers of the parts a file is linked to, so a supplier can tell what
+ * the drawing is for. `part_files` has no tenantId: it is reached through the
+ * file, resolved inside the token's tenant, and each part is checked against
+ * that tenant again.
+ */
+async function linkedPartNumbers(
+  db: SupabaseClient,
+  tenantId: string,
+  fileId: string
+): Promise<string[]> {
+  const { data } = await db
+    .from("part_files")
+    .select("part:parts!part_files_partId_fkey(partNumber, tenantId, deletedAt)")
+    .eq("fileId", fileId)
+    .order("id")
+    .limit(MAX_PART_NUMBERS);
+  type Linked = { partNumber: string | null; tenantId: string; deletedAt: string | null };
+  const numbers = ((data ?? []) as unknown as { part: Linked | null }[])
+    .map((link) => link.part)
+    .filter((part): part is Linked => !!part && part.tenantId === tenantId && !part.deletedAt)
+    .map((part) => part.partNumber)
+    .filter((n): n is string => !!n);
+  return [...new Set(numbers)];
 }
 
 function previewTypeFor(ext: string): FileContent["previewType"] {

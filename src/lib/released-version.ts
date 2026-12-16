@@ -20,6 +20,12 @@ export interface ReleasableFile {
   lifecycleState: string | null;
   /** Migration 074. Undefined until it is applied; null when never released. */
   releasedVersion?: number | null;
+  /**
+   * Migration 076: when the file last entered the Released state. Undefined
+   * until it is applied; null when never released, or released before it with
+   * no audit row to date it from.
+   */
+  releasedAt?: string | null;
 }
 
 /**
@@ -115,6 +121,12 @@ export interface ReleasedVersionInfo {
   revision: string | null;
   /** When that version was checked in. Not the date it was released. */
   checkedInAt: string | null;
+  /**
+   * When it was released (`files.releasedAt`, migration 076). Null when that
+   * is not known; never filled in from the check-in date, which can be weeks
+   * earlier.
+   */
+  releasedAt: string | null;
 }
 
 /**
@@ -128,5 +140,10 @@ export function releasedVersionInfo(
   const version = releasedVersionOf(file);
   if (version === null) return null;
   const row = versions.find((v) => v.version === version);
-  return { version, revision: row?.revision ?? null, checkedInAt: row?.createdAt ?? null };
+  return {
+    version,
+    revision: row?.revision ?? null,
+    checkedInAt: row?.createdAt ?? null,
+    releasedAt: file.releasedAt ?? null,
+  };
 }

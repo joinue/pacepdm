@@ -973,6 +973,12 @@ export function FileDetailPanel({
                 <p>
                   <span className="font-semibold">Released: {releasedLabel}.</span> You are looking
                   at work in progress (version {file.currentVersion}).
+                  {released.releasedAt && (
+                    <>
+                      {" "}
+                      Released <FormattedDate date={released.releasedAt} variant="date" />.
+                    </>
+                  )}
                 </p>
               ) : (
                 <p>
@@ -1012,6 +1018,12 @@ export function FileDetailPanel({
               data-testid="release-standing"
             >
               Released &middot; {released?.revision ? `Rev ${released.revision}` : releasedLabel}
+              {released?.releasedAt && (
+                <>
+                  {" "}
+                  &middot; <FormattedDate date={released.releasedAt} variant="date" />
+                </>
+              )}
             </div>
           )}
           {standing.kind === "obsolete" && (

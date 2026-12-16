@@ -402,7 +402,9 @@ export type ShareAccessFailureReason =
   | "wrong_password"
   | "not_allowed"
   /** A released-only file link whose file has no released version. */
-  | "not_released";
+  | "not_released"
+  /** A file link whose file has been made Obsolete. */
+  | "withdrawn";
 
 export interface ShareAccessRow {
   id: string;

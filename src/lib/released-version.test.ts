@@ -95,6 +95,7 @@ describe("releasedVersionInfo", () => {
       version: 3,
       revision: "R2",
       checkedInAt: "2026-11-02T00:00:00Z",
+      releasedAt: null,
     });
   });
 
@@ -112,6 +113,19 @@ describe("releasedVersionInfo", () => {
       version: 1,
       revision: null,
       checkedInAt: null,
+      releasedAt: null,
     });
+  });
+
+  /**
+   * The release date is the recorded one (migration 076) or nothing. The
+   * check-in date is when the bytes were uploaded, which can be weeks before
+   * anyone approved them.
+   */
+  it("carries the recorded release date, and never borrows the check-in date", () => {
+    expect(
+      releasedVersionInfo({ ...reopened, releasedAt: "2026-11-20T09:00:00Z" }, versions)
+    ).toMatchObject({ checkedInAt: "2026-11-02T00:00:00Z", releasedAt: "2026-11-20T09:00:00Z" });
+    expect(releasedVersionInfo(reopened, versions)!.releasedAt).toBeNull();
   });
 });
