@@ -744,6 +744,7 @@ export function BomsView() {
                   relinkingId={relinkingId}
                   onRelink={handleRelink}
                   onDelete={requestDeleteBom}
+                  showImage={boms.some((b) => b.thumbnailUrl)}
                 />
               ))}
             </div>
@@ -1425,6 +1426,7 @@ function BomTreeRow({
   relinkingId,
   onRelink,
   onDelete,
+  showImage,
 }: {
   node: BomTreeNode;
   /** True when standing beside a selected BOM, i.e. in the narrow sidebar. */
@@ -1441,6 +1443,9 @@ function BomTreeRow({
   relinkingId: string | null;
   onRelink: (bom: BOM) => void;
   onDelete: (bom: BOM) => void;
+  /** False when no BOM in the list has a picture: a column of identical
+   *  placeholders tells the rows apart no better than nothing. */
+  showImage: boolean;
 }) {
   const { bom, depth, children, descendantCount } = node;
   const hasChildren = children.length > 0;
@@ -1496,12 +1501,14 @@ function BomTreeRow({
             {/* The picture is what separates one row from the next when a
                 machine brings 25 similarly-named sub-assemblies. Smaller in
                 the sidebar, where 16rem also has to hold the name. */}
-            <EntityThumbnail
-              src={bom.thumbnailUrl}
-              kind="bom"
-              size={compact ? "xs" : "sm"}
-              className="shrink-0"
-            />
+            {showImage && (
+              <EntityThumbnail
+                src={bom.thumbnailUrl}
+                kind="bom"
+                size={compact ? "xs" : "sm"}
+                className="shrink-0"
+              />
+            )}
             <div className="min-w-0 flex-1">
               <div className="flex items-start gap-1.5 min-w-0">
                 <p className={`text-sm min-w-0 ${compact ? "truncate flex-1" : "truncate"}`}>
@@ -1563,9 +1570,11 @@ function BomTreeRow({
                 chevron already says the row has children. */}
             {!compact && (
               <span className="hidden md:inline w-32 text-right tabular-nums">
+                {/* Blank, not a dash, on a row with none: on a machine
+                    that was 24 dashes for one count. */}
                 {hasChildren
                   ? `${descendantCount} sub-assembl${descendantCount === 1 ? "y" : "ies"}`
-                  : "—"}
+                  : null}
               </span>
             )}
             {/* The next revision, being drafted while this one stays in
