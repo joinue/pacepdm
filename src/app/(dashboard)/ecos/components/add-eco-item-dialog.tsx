@@ -144,8 +144,10 @@ export function AddEcoItemDialog({ open, onOpenChange, ecoId, onAdded }: AddEcoI
     setSearchingParts(true);
     setPartSearchError(null);
     try {
-      const data = await fetchJson<SearchPart[]>(`/api/parts?q=${encodeURIComponent(q)}`);
-      setPartResults((data || []).slice(0, 10));
+      const data = await fetchJson<{ parts: SearchPart[] }>(
+        `/api/parts?q=${encodeURIComponent(q)}`
+      );
+      setPartResults(data.parts.slice(0, 10));
     } catch (err) {
       setPartResults([]);
       setPartSearchError(errorMessage(err));

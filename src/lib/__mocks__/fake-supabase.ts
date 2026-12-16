@@ -97,6 +97,8 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}) {
     let conflictColumns: string[] = ["id"];
     /** `select(cols, { count: "exact", head: true })`: the count, no rows. */
     let countOnly = false;
+    /** `select(cols, { count: "exact" })`: the rows, and how many matched in all. */
+    let withCount = false;
 
     const exec = async (): Promise<{ data: unknown; error: DbError | null; count?: number }> => {
       if (op === "insert" || op === "update" || op === "upsert") {
@@ -174,13 +176,18 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}) {
         out = out.slice(0, maxRows);
       }
       if (limit !== null) out = out.slice(0, limit);
-      return { data: out.map((r) => ({ ...r })), error: null };
+      return {
+        data: out.map((r) => ({ ...r })),
+        error: null,
+        ...(withCount ? { count: matched.length } : {}),
+      };
     };
 
     const query = {
       select(_columns?: string, options?: { count?: string; head?: boolean }) {
         if (op !== "select") returning = true;
         else if (options?.count && options.head) countOnly = true;
+        else if (options?.count) withCount = true;
         return query;
       },
       insert(v: Row | Row[]) {

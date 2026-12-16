@@ -16,6 +16,11 @@ describe("parts requests", () => {
     expect(partsListUrl({ q: "", category: "all", state: "all" })).toBe("/api/parts");
   });
 
+  it("asks for more than one page only when the view has loaded more", () => {
+    expect(partsListUrl({ limit: 200 })).toBe("/api/parts");
+    expect(partsListUrl({ q: "bolt", limit: 600 })).toBe("/api/parts?q=bolt&limit=600");
+  });
+
   it("adds each filter that is set", () => {
     expect(partsListUrl({ q: "m6 bolt", category: "PURCHASED", state: "Released" })).toBe(
       "/api/parts?q=m6+bolt&category=PURCHASED&state=Released"

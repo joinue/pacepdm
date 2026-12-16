@@ -50,7 +50,8 @@ import { toast } from "sonner";
 import { fetchJson, errorMessage, uploadFile } from "@/lib/api-client";
 import type { Part, PartDetail } from "./parts-types";
 import { usePartDeepLink } from "./use-part-deep-link";
-import { PARTS_SETTINGS_URL, partsListUrl } from "./initial-requests";
+import { PARTS_PAGE_SIZE, PARTS_SETTINGS_URL, partsListUrl } from "./initial-requests";
+import { useLoadedPages } from "./use-loaded-pages";
 import { CATEGORIES, categoryVariants } from "./parts-types";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
@@ -122,9 +123,25 @@ export function PartsView() {
   //
   // Built by `partsListUrl`, which the server page also uses to preload the
   // first request. Do not assemble this URL by hand here.
+  //
+  // "Load more" grows `limit` a page at a time on that same URL, so a reload
+  // after an edit, or a realtime refresh, keeps every page already shown. The
+  // page count is keyed to the filters: a new search starts again at one page.
+  const filterKey = partsListUrl({
+    q: debouncedQuery,
+    category: categoryFilter,
+    state: stateFilter,
+  });
+  const { pages, loadMore: loadMoreParts } = useLoadedPages(filterKey);
   const partsUrl = useMemo(
-    () => partsListUrl({ q: debouncedQuery, category: categoryFilter, state: stateFilter }),
-    [debouncedQuery, categoryFilter, stateFilter]
+    () =>
+      partsListUrl({
+        q: debouncedQuery,
+        category: categoryFilter,
+        state: stateFilter,
+        limit: pages * PARTS_PAGE_SIZE,
+      }),
+    [debouncedQuery, categoryFilter, stateFilter, pages]
   );
 
   const {
@@ -132,10 +149,12 @@ export function PartsView() {
     loading,
     error: partsError,
     refetch: loadParts,
-  } = useFetch<Part[]>(partsUrl);
+  } = useFetch<{ parts: Part[]; total: number }>(partsUrl);
   // Memoised because the deep-link effect below depends on it — a fresh []
   // each render would re-run that effect forever.
-  const parts = useMemo(() => partsData ?? [], [partsData]);
+  const parts = useMemo(() => partsData?.parts ?? [], [partsData]);
+  /** How many parts match in all; the list shows the first `parts.length`. */
+  const totalParts = partsData?.total ?? parts.length;
 
   // Realtime on `parts` replays this tab's own writes. Mutations reload
   // through `reloadParts`, which marks the write so the echo is ignored.
@@ -583,6 +602,18 @@ export function PartsView() {
                     ))}
                   </TableBody>
                 </Table>
+              </div>
+            )}
+            {/* The list is a page of the library, so it says so rather than
+                ending at 200 as if that were everything. */}
+            {parts.length > 0 && parts.length < totalParts && (
+              <div className="mt-3 flex items-center justify-between gap-3">
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  Showing {parts.length.toLocaleString()} of {totalParts.toLocaleString()} parts
+                </p>
+                <Button variant="outline" size="sm" onClick={loadMoreParts} disabled={loading}>
+                  Load {Math.min(PARTS_PAGE_SIZE, totalParts - parts.length).toLocaleString()} more
+                </Button>
               </div>
             )}
           </div>

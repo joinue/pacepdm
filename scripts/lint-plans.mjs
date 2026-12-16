@@ -185,11 +185,12 @@ const METRICS = {
 
   /** Source files that read through the paged helpers (`selectAll`,
    *  `selectAllIn` in src/lib/paged-query.ts). Goes UP as unbounded reads
-   *  move onto them. */
+   *  move onto them. Matches the name, not a call: a call with a nested
+   *  generic (`selectAll<Record<string, unknown>>(`) defeated a call pattern. */
   "paged-read-files": () =>
     grepCountFiles(
       join(ROOT, "src"),
-      /\bselectAll(?:In)?(?:<[^>]*>)?\(/,
+      /\bselectAll(?:In)?\b/,
       (p) => /\.tsx?$/.test(p) && !/\.test\.tsx?$/.test(p) && !p.endsWith("paged-query.ts")
     ),
   /** 1 while the route wrapper hands an unexpected error's raw message to the

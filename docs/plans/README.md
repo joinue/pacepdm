@@ -38,4 +38,4 @@ Available metrics live in `METRICS` at the top of [`../../scripts/lint-plans.mjs
 | [`functional-audit.md`](functional-audit.md)         | Third pass: Stages 1–2 done in code; Stage 3 in progress               |
 | [`production-readiness.md`](production-readiness.md) | In progress — most of it built; DB types wait on an access token       |
 | [`project-board.md`](project-board.md)               | Launch minimum built, with the reporting form; reporting off           |
-| [`joinue-safety-rules.md`](joinue-safety-rules.md)   | In progress — the row cap: reads paged; UI caps and the lint rule next |
+| [`joinue-safety-rules.md`](joinue-safety-rules.md)   | In progress — the row cap: reads paged; decision doc and rule next     |

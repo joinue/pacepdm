@@ -1,7 +1,7 @@
 import { withTenant, conflict, notFound } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
-import { selectAllIn } from "@/lib/paged-query";
+import { selectAll, selectAllIn } from "@/lib/paged-query";
 import { v4 as uuidv4 } from "uuid";
 import { z, nonEmptyString, optionalUuid } from "@/lib/validation";
 import { looseKey } from "@/lib/bom-import";
@@ -32,19 +32,25 @@ const CreateBomSchema = z.object({
  * it under a misspelt name has no parents and surfaces as a product.
  */
 export const GET = withTenant({}, async ({ db }) => {
-  const { data } = await db
-    .from("boms")
-    .select("*, part:parts!boms_partId_fkey(id, partNumber, isEndItem)")
-    .is("deletedAt", null)
-    // Current revisions only. A superseded revision is still there, still
-    // referenced by its baseline and by any released document citing it —
-    // it just is not what you are working on. Reach it through the
-    // revision history on its successor.
-    .is("supersededById", null)
-    .order("createdAt", { ascending: false })
-    .limit(500);
-
-  const boms = (data ?? []) as unknown as Array<{
+  // Every current BOM, paged (src/lib/paged-query.ts). Not capped: `usedIn`
+  // below is derived from the whole set, so a list cut at 500 did not just
+  // end early, it showed a sub-assembly whose parents were cut off as a
+  // top-level product. The read also used to ignore its error and show an
+  // empty list; it throws now.
+  const boms = (await selectAll((from, to) =>
+    db
+      .from("boms")
+      .select("*, part:parts!boms_partId_fkey(id, partNumber, isEndItem)")
+      .is("deletedAt", null)
+      // Current revisions only. A superseded revision is still there, still
+      // referenced by its baseline and by any released document citing it —
+      // it just is not what you are working on. Reach it through the
+      // revision history on its successor.
+      .is("supersededById", null)
+      .order("createdAt", { ascending: false })
+      .order("id")
+      .range(from, to)
+  )) as unknown as Array<{
     id: string;
     name: string;
     revision: string;

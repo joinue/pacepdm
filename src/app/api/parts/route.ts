@@ -46,32 +46,70 @@ const ListQuerySchema = z.object({
   q: z.string().optional(),
   category: z.string().optional(),
   state: z.string().optional(),
+  /** How many parts the view has asked for: a page more with each "Load more". */
+  limit: z.string().optional(),
 });
+
+/** Parts in the library's first page, and in each "Load more". */
+const PARTS_PAGE_SIZE = 200;
+/** The most one request may ask for: twenty-five pages of the library. */
+const MAX_LIMIT = 5000;
+/** PostgREST's max_rows: a longer read is split into ranges of this size. */
+const ROWS_PER_REQUEST = 1000;
 
 /**
  * GET /api/parts: the parts library, by part number. `q` searches number,
  * name and description; `category` and `state` filter ("all" means no
- * filter). Capped at 200: the picker and the list both search rather than
- * scroll the whole library. Needs a session and nothing more, like the
- * library pages that call it.
+ * filter). Needs a session and nothing more, like the library pages that
+ * call it.
+ *
+ * Returns the first `limit` matches (200 by default) and how many match in
+ * all, as `{ parts, total }`. The library shows "Showing 200 of 3,412" and
+ * grows `limit` a page at a time ("Load more"), so a refetch after an edit
+ * keeps every page already shown. It used to return a bare array capped at
+ * 200, so a library past 200 parts ended there with nothing to say so.
  */
 export const GET = withTenant({ query: ListQuerySchema }, async ({ db, query: params }) => {
-  let query = db.from("parts").select("*").is("deletedAt", null).order("partNumber");
+  const asked = Number.parseInt(params.limit ?? "", 10);
+  const limit = Number.isFinite(asked) && asked > 0 ? Math.min(asked, MAX_LIMIT) : PARTS_PAGE_SIZE;
 
-  if (params.q) {
-    const term = ilikeContains(params.q);
-    query = query.or(`name.ilike.${term},partNumber.ilike.${term},description.ilike.${term}`);
-  }
-  if (params.category && params.category !== "all") {
-    query = query.eq("category", params.category);
-  }
-  if (params.state && params.state !== "all") {
-    query = query.eq("lifecycleState", params.state);
-  }
+  // Rebuilt for each range, with the count asked for on the first only.
+  const build = (withCount: boolean) => {
+    let query = db
+      .from("parts")
+      .select("*", withCount ? { count: "exact" } : undefined)
+      .is("deletedAt", null)
+      .order("partNumber")
+      .order("id");
 
-  const { data, error } = await query.limit(200);
-  if (error) throw new Error(error.message);
-  const rows = (data || []) as Array<{ thumbnailKey?: string | null }>;
+    if (params.q) {
+      const term = ilikeContains(params.q);
+      query = query.or(`name.ilike.${term},partNumber.ilike.${term},description.ilike.${term}`);
+    }
+    if (params.category && params.category !== "all") {
+      query = query.eq("category", params.category);
+    }
+    if (params.state && params.state !== "all") {
+      query = query.eq("lifecycleState", params.state);
+    }
+    return query;
+  };
+
+  // A limit past max_rows is read in ranges, or PostgREST would stop at
+  // 1,000 without saying so. The loop runs on the count, not on a short
+  // page: a project with a lower max_rows returns short pages that are not
+  // the last (src/lib/paged-query.ts).
+  const rows: Array<{ thumbnailKey?: string | null }> = [];
+  let total = 0;
+  for (let first = true; first || rows.length < Math.min(limit, total); first = false) {
+    const from = rows.length;
+    const to = Math.min(from + ROWS_PER_REQUEST, limit) - 1;
+    const { data, error, count } = await build(first).range(from, to);
+    if (error) throw new Error(error.message);
+    if (first) total = count ?? 0;
+    if (!data || data.length === 0) break;
+    rows.push(...(data as Array<{ thumbnailKey?: string | null }>));
+  }
 
   // Resolve thumbnailKey -> signed URL. The frontend reads `thumbnailUrl`;
   // the storage layout and expiry live in lib/thumbnails.ts.
@@ -79,7 +117,10 @@ export const GET = withTenant({ query: ListQuerySchema }, async ({ db, query: pa
     db.storage,
     rows.map((row) => row.thumbnailKey)
   );
-  return rows.map((row) => withThumbnailUrl(row, urlByKey));
+  return {
+    parts: rows.map((row) => withThumbnailUrl(row, urlByKey)),
+    total: Math.max(total, rows.length),
+  };
 });
 
 /**

@@ -1,9 +1,9 @@
 # Safety rules adopted from joinue
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** item 1 in progress (every unbounded read paged; UI caps and the rule next)
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** item 1 in progress (every read paged and both lists honest; the decision doc and the lint rule next)
 
 <!-- plan-metrics
-paged-read-files: 41
+paged-read-files: 42
 raw-500-passthrough: 1
 gate-tests: 0
 agents-md-bytes: 16486
@@ -118,9 +118,16 @@ one before changing it.
    only ask whether any row matches: the rival-BOM check in
    `boms/[bomId]/route.ts` (BOMs for one part) and the open-revision check in
    `revise/route.ts` (revisions started from one BOM).
-2. **Silent UI caps:** the parts list is `.limit(200)` and the BOM list
-   `.limit(500)`, with no "showing the first N". Either paginate them or say
-   so on screen.
+2. **~~Silent UI caps.~~ Done (2026-12-16).** The BOM list reads every
+   current BOM, paged: `usedIn` is derived from the whole set, so the old
+   `.limit(500)` showed a sub-assembly whose parent was cut off as a product.
+   The parts library has "Load more" (the user's choice): `GET /api/parts`
+   takes `limit` and returns `{ parts, total }`, and the view shows "Showing X
+   of N parts" with a button that grows the limit a page at a time
+   (`useLoadedPages`, which starts again at one page whenever the search or
+   filters change). Growing the limit on the one URL the view fetches, rather
+   than appending pages, is what keeps every loaded page through a refetch
+   after an edit or a realtime refresh.
 3. Then write `docs/decisions/postgrest-row-cap.md` and a conventions rule.
    The rule is a correctness rule (item 8), so it gets no baseline: land it
    once the queue above is empty.
