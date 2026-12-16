@@ -203,7 +203,7 @@ export function PartsView() {
    * The sequence number is the same guard `useVaultContents` uses for the
    * same reason: only the most recently issued request may write state.
    */
-  const loadPartDetail = useCallback(async (partId: string) => {
+  const loadPartDetail = useCallback(async (partId: string): Promise<boolean | void> => {
     const seq = ++detailRequestSeq.current;
     const isCurrent = () => detailRequestSeq.current === seq;
 
@@ -217,9 +217,11 @@ export function PartsView() {
       if (!isCurrent()) return;
       setDetail(detailData);
       setPartWhereUsed(whereUsedData);
+      return true;
     } catch (err) {
       if (!isCurrent()) return;
       toast.error(errorMessage(err));
+      return false;
     } finally {
       if (isCurrent()) setLoadingDetail(false);
     }
@@ -262,13 +264,22 @@ export function PartsView() {
     if (settingsData?.settings?.costSource === "LOCKED") setCostSource("LOCKED");
   }, [settingsData]);
 
-  // `/parts?partId=<id>` opens that part once the list has it.
-  const partIds = useMemo(() => parts.map((p) => p.id), [parts]);
-  const { clearDeepLink } = usePartDeepLink({
-    partIds,
-    selectedPartId,
-    onOpen: loadPartDetail,
-  });
+  // `/parts?partId=<id>` opens that part, loaded in the list or not. A link
+  // to a part that cannot be read (deleted since) shows the server's message
+  // and leaves no empty panel open.
+  const openLinkedPart = useCallback(
+    async (partId: string) => {
+      const ok = await loadPartDetail(partId);
+      if (ok === false) {
+        setSelectedPartId(null);
+        setDetail(null);
+        setPartWhereUsed(null);
+      }
+      return ok;
+    },
+    [loadPartDetail]
+  );
+  const { clearDeepLink } = usePartDeepLink({ selectedPartId, onOpen: openLinkedPart });
 
   /**
    * Clearing the selection also clears the deep-link param, so closing the

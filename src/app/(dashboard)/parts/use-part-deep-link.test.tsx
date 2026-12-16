@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { renderHook } from "@testing-library/react";
+import { act, renderHook } from "@testing-library/react";
 
 const nav = vi.hoisted(() => ({ params: new URLSearchParams() }));
 
@@ -12,15 +12,12 @@ vi.mock("next/navigation", () => ({ useSearchParams: () => nav.params }));
 
 import { usePartDeepLink } from "./use-part-deep-link";
 
-const LIST = ["part-1", "part-2"];
-
-function mount(query: string, partIds: readonly string[] = LIST) {
+function mount(query: string, opened: boolean | void = true) {
   urlBecomes(query);
-  const onOpen = vi.fn();
+  const onOpen = vi.fn(async () => opened);
   const hook = renderHook(
-    (props: { partIds: readonly string[]; selectedPartId: string | null }) =>
-      usePartDeepLink({ ...props, onOpen }),
-    { initialProps: { partIds, selectedPartId: null as string | null } }
+    (props: { selectedPartId: string | null }) => usePartDeepLink({ ...props, onOpen }),
+    { initialProps: { selectedPartId: null as string | null } }
   );
   return { ...hook, onOpen };
 }
@@ -38,17 +35,10 @@ describe("usePartDeepLink", () => {
     expect(onOpen).toHaveBeenCalledExactlyOnceWith("part-2");
   });
 
-  it("waits for the list before opening", () => {
-    const { onOpen, rerender } = mount("partId=part-2", []);
-    expect(onOpen).not.toHaveBeenCalled();
-
-    rerender({ partIds: LIST, selectedPartId: null });
-    expect(onOpen).toHaveBeenCalledExactlyOnceWith("part-2");
-  });
-
-  it("ignores a link to a part that is not in the list", () => {
-    const { onOpen } = mount("partId=someone-elses-part");
-    expect(onOpen).not.toHaveBeenCalled();
+  /** The list loads 200 at a time; a search result can name any part. */
+  it("opens a part the loaded list does not hold", () => {
+    const { onOpen } = mount("partId=part-9000");
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("part-9000");
   });
 
   it("does nothing without a link", () => {
@@ -63,45 +53,65 @@ describe("usePartDeepLink", () => {
    */
   it("does not reopen the part in the render after it is closed", () => {
     const { onOpen, rerender } = mount("partId=part-2");
-    rerender({ partIds: LIST, selectedPartId: "part-2" }); // opened
-    rerender({ partIds: LIST, selectedPartId: null }); // closed, URL not yet updated
+    rerender({ selectedPartId: "part-2" }); // opened
+    rerender({ selectedPartId: null }); // closed, URL not yet updated
 
     expect(onOpen).toHaveBeenCalledTimes(1);
   });
 
   it("opens the same link again when it arrives a second time", () => {
     const { onOpen, rerender } = mount("partId=part-2");
-    rerender({ partIds: LIST, selectedPartId: "part-2" });
-    rerender({ partIds: LIST, selectedPartId: null });
+    rerender({ selectedPartId: "part-2" });
+    rerender({ selectedPartId: null });
 
     urlBecomes(""); // the address bar catches up with the close
-    rerender({ partIds: LIST, selectedPartId: null });
+    rerender({ selectedPartId: null });
     urlBecomes("partId=part-2"); // a notification links to the same part later
-    rerender({ partIds: LIST, selectedPartId: null });
+    rerender({ selectedPartId: null });
 
     expect(onOpen).toHaveBeenCalledTimes(2);
   });
 
-  it("does not pull the user away from a part they opened themselves", () => {
-    const { onOpen, rerender } = mount("", LIST);
-    rerender({ partIds: LIST, selectedPartId: "part-1" });
+  /** A link arrives only because someone clicked it. */
+  it("switches to a linked part while another is open", () => {
+    const { onOpen, rerender } = mount("");
+    rerender({ selectedPartId: "part-1" });
     urlBecomes("partId=part-2");
-    rerender({ partIds: LIST, selectedPartId: "part-1" });
+    rerender({ selectedPartId: "part-1" });
+
+    expect(onOpen).toHaveBeenCalledExactlyOnceWith("part-2");
+    expect(replaceState).not.toHaveBeenCalled();
+  });
+
+  it("does not open a link for the part already open", () => {
+    const { onOpen, rerender } = mount("");
+    rerender({ selectedPartId: "part-2" });
+    urlBecomes("partId=part-2");
+    rerender({ selectedPartId: "part-2" });
 
     expect(onOpen).not.toHaveBeenCalled();
   });
 
-  /** Closing a part must never open a different one. */
-  it("does not open a link that arrived while another part was open, once that part closes", () => {
-    const { onOpen, result, rerender } = mount("", LIST);
-    rerender({ partIds: LIST, selectedPartId: "part-1" });
-    urlBecomes("partId=part-2");
-    rerender({ partIds: LIST, selectedPartId: "part-1" });
+  /** Otherwise clicking the same link again would not change the URL. */
+  it("clears a spent link when the user moves to another part from the list", () => {
+    const { rerender } = mount("partId=part-2");
+    rerender({ selectedPartId: "part-2" });
+    expect(replaceState).not.toHaveBeenCalled();
 
-    result.current.clearDeepLink(); // what closing the detail does
-    rerender({ partIds: LIST, selectedPartId: null }); // URL not yet updated
+    rerender({ selectedPartId: "part-5" });
+    expect(replaceState).toHaveBeenCalledWith(null, "", "/parts");
+  });
 
-    expect(onOpen).not.toHaveBeenCalled();
+  it("clears the link when the part cannot be opened", async () => {
+    mount("partId=gone", false);
+    await act(async () => {});
+    expect(replaceState).toHaveBeenCalledWith(null, "", "/parts");
+  });
+
+  it("keeps the link when a newer read overtook this one", async () => {
+    mount("partId=part-2", undefined);
+    await act(async () => {});
+    expect(replaceState).not.toHaveBeenCalled();
   });
 
   /**
