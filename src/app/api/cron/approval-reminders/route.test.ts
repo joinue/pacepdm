@@ -34,18 +34,35 @@ vi.mock("@/lib/db", () => ({
         return q;
       }
       if (table === "approval_reminders") {
+        // The real table's columns (migration 029). A column it does not
+        // have is the error PostgREST returns, as live: selecting and
+        // ordering on an "id" it never had broke every run with an overdue
+        // step, and a fake that accepted any name could not see it.
+        const unknownColumn = (cols: string[]) => {
+          const bad = cols.find((c) => !["decisionId", "kind", "sentAt"].includes(c));
+          return bad
+            ? { code: "42703", message: `column approval_reminders.${bad} does not exist` }
+            : null;
+        };
         return {
           // Chunked and paged by the route (selectAllIn): `.range()` slices.
-          select: () => ({
+          select: (columns: string) => ({
             in: (_c: string, ids: string[]) => ({
               eq: () => ({
-                order: () => ({
-                  range: async (from: number, to: number) => ({
-                    data: state.reminders
-                      .filter((r) => ids.includes(r.decisionId))
-                      .slice(from, to + 1),
-                    error: null,
-                  }),
+                order: (orderBy: string) => ({
+                  range: async (from: number, to: number) => {
+                    const error = unknownColumn([
+                      ...columns.split(",").map((c) => c.trim()),
+                      orderBy,
+                    ]);
+                    if (error) return { data: null, error };
+                    return {
+                      data: state.reminders
+                        .filter((r) => ids.includes(r.decisionId))
+                        .slice(from, to + 1),
+                      error: null,
+                    };
+                  },
                 }),
               }),
             }),

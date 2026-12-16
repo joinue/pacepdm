@@ -84,10 +84,12 @@ export const GET = withCron({ name: "cron/approval-reminders" }, async ({ db }) 
   const already = await selectAllIn<{ decisionId: string }>(ids, (chunk, from, to) =>
     db
       .from("approval_reminders")
-      .select("id, decisionId")
+      // The table's key is ("decisionId", "kind"); it has no "id". Within
+      // one kind, decisionId is unique, so it orders the pages stably.
+      .select("decisionId")
       .in("decisionId", chunk)
       .eq("kind", "overdue")
-      .order("id")
+      .order("decisionId")
       .range(from, to)
   );
   const alreadySet = new Set(already.map((r) => r.decisionId));
