@@ -47,7 +47,7 @@ import {
   SearchX,
 } from "lucide-react";
 import { toast } from "sonner";
-import { fetchJson, errorMessage, uploadFile } from "@/lib/api-client";
+import { ApiError, fetchJson, errorMessage, uploadFile } from "@/lib/api-client";
 import type { Part, PartDetail } from "./parts-types";
 import { usePartDeepLink } from "./use-part-deep-link";
 import { PARTS_PAGE_SIZE, PARTS_SETTINGS_URL, partsListUrl } from "./initial-requests";
@@ -203,29 +203,38 @@ export function PartsView() {
    * The sequence number is the same guard `useVaultContents` uses for the
    * same reason: only the most recently issued request may write state.
    */
-  const loadPartDetail = useCallback(async (partId: string): Promise<boolean | void> => {
-    const seq = ++detailRequestSeq.current;
-    const isCurrent = () => detailRequestSeq.current === seq;
+  const loadPartDetail = useCallback(
+    async (partId: string, { linked = false } = {}): Promise<boolean | void> => {
+      const seq = ++detailRequestSeq.current;
+      const isCurrent = () => detailRequestSeq.current === seq;
 
-    setSelectedPartId(partId);
-    setLoadingDetail(true);
-    try {
-      const [detailData, whereUsedData] = await Promise.all([
-        fetchJson<PartDetail>(`/api/parts/${partId}`),
-        fetchJson<PartWhereUsed>(`/api/parts/${partId}/where-used`).catch(() => null),
-      ]);
-      if (!isCurrent()) return;
-      setDetail(detailData);
-      setPartWhereUsed(whereUsedData);
-      return true;
-    } catch (err) {
-      if (!isCurrent()) return;
-      toast.error(errorMessage(err));
-      return false;
-    } finally {
-      if (isCurrent()) setLoadingDetail(false);
-    }
-  }, []);
+      setSelectedPartId(partId);
+      setLoadingDetail(true);
+      try {
+        const [detailData, whereUsedData] = await Promise.all([
+          fetchJson<PartDetail>(`/api/parts/${partId}`),
+          fetchJson<PartWhereUsed>(`/api/parts/${partId}/where-used`).catch(() => null),
+        ]);
+        if (!isCurrent()) return;
+        setDetail(detailData);
+        setPartWhereUsed(whereUsedData);
+        return true;
+      } catch (err) {
+        if (!isCurrent()) return;
+        // A link (a search result, a where-used row, a notification) can outlive
+        // its part. "Part not found" reads as a fault; say what happened.
+        toast.error(
+          linked && err instanceof ApiError && err.status === 404
+            ? "That part no longer exists. It may have been deleted."
+            : errorMessage(err)
+        );
+        return false;
+      } finally {
+        if (isCurrent()) setLoadingDetail(false);
+      }
+    },
+    []
+  );
 
   // Realtime
   // Skip the replay of this tab's own writes — every mutation here already
@@ -269,7 +278,7 @@ export function PartsView() {
   // and leaves no empty panel open.
   const openLinkedPart = useCallback(
     async (partId: string) => {
-      const ok = await loadPartDetail(partId);
+      const ok = await loadPartDetail(partId, { linked: true });
       if (ok === false) {
         setSelectedPartId(null);
         setDetail(null);

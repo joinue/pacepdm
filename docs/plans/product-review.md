@@ -185,18 +185,13 @@ realtime feed. The vault now counts those mutations (`fileMutations` in
 the preview. There is no hover-prefetch cache for file details, only for
 folder listings, and that one was already cleared on every refresh.
 
-### Q4. A link to a part outside the first 200 opens nothing — read in code
+### ~~Q4. A link to a part outside the first 200 opens nothing — read in code~~ Done 2026-12-16
 
-`src/app/(dashboard)/parts/use-part-deep-link.ts` near line 45 ignores a
-`?partId=` that is not in the loaded list, and the list loads 200
-(`PARTS_PAGE_SIZE` in `initial-requests.ts`). Search results, where-used rows,
-BOM lines, vendor links and the release page all arrive this way.
-
-- **Build:** when the id is not in the list, fetch that part and open it. If it
-  does not exist, say so.
-- **Done when:** a link to the 201st part opens it, and a link to a deleted part
-  says the part no longer exists. Paging the list itself is tracked in
-  `functional-audit.md`; do not widen this item to cover it.
+Already fixed by `14839c7` ("A link to a part opens it, loaded in the list or
+not"), which landed after the review's commit: `use-part-deep-link.ts` opens
+the part by id whether or not the list holds it. What was left was the wording
+for a part that is gone; a link to one now says "That part no longer exists. It
+may have been deleted." instead of "Part not found".
 
 ### Q5. Share links are copied as `http://` — observed
 
