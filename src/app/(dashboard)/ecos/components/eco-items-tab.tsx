@@ -181,7 +181,7 @@ export function EcoItemsTab({
                               : item.file.lifecycleState}
                           </span>
                           <span>&middot;</span>
-                          <span>v{item.file.currentVersion}</span>
+                          <span>version {item.file.currentVersion}</span>
                         </>
                       ) : null}
                     </div>

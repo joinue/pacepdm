@@ -44,7 +44,7 @@ function DesktopRows({ rows }: { rows: number }) {
             <th className={cn("hidden w-36 lg:table-cell", cell)}>
               <Skeleton className="h-3.5 w-12" />
             </th>
-            <th className={cn("w-16", cell)}>
+            <th className={cn("w-24", cell)}>
               <Skeleton className="h-3.5 w-8" />
             </th>
             <th className={cn("w-32", cell)}>

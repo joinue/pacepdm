@@ -1,6 +1,6 @@
 # Product review — what a first-time team hits, and what to fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H and C done. V1 is written and waiting for the owner's answer (V2 is blocked on it); V3 is next
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H and C done. V1 is written and waiting for the owner's answer (V2 is blocked on it); V3 done; V4 is next
 
 <!-- plan-metrics
 released-version-readers: 13
@@ -743,15 +743,22 @@ the three reopen paths named in C3, `src/lib/vault-version-upload.ts`, the
 release check and `implement_eco`, and needs a migration. Use `R2` and `Z` in
 the tests.
 
-### V3. Show revision and version as two things — observed
+### ~~V3. Show revision and version as two things — observed~~ Done 2026-12-16
 
-- **Build:** "Rev B · v3" in the vault's column, the panel header, Properties,
-  the Versions tab, search and toasts. One line of help where it first appears:
-  a version is every check-in; a revision is a released step. The Check-in
-  permission is described as "Upload a new revision and release the lock"
-  (read in code); it uploads a version.
-- **Done when:** the same file is described the same way on every screen, and
-  [`../GLOSSARY.md`](../GLOSSARY.md) agrees.
+Revision and version are written as two things on every screen: "Rev C · v4"
+in the vault's column (now headed "Rev · version"), the panel header and the
+Versions tab, and as separate Revision and Version rows in Properties, with
+one line of help under them: a version is every check-in, a revision is a
+released step. Search and the approvals page already used the same helper
+(`src/lib/revision-label.ts`), which is now the only way the pair is written.
+The Check-in permission reads "Upload a new version and release the lock",
+the restore toast says "Restored version 2, as version 5", and the glossary
+says how the pair is written.
+
+- Sentences use the long form, "Rev B (version 3)"; rows and headers the
+  short one, "Rev B · v3". Both come from `revision-label.ts`; do not write a
+  third.
+- This changes how the pair is written, not when a letter moves. That is V1.
 
 ### V4. Releasing a BOM says what is not released — observed
 

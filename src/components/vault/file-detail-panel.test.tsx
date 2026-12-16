@@ -344,19 +344,19 @@ describe("FileDetailPanel — a change made outside the panel", () => {
 
   it("re-reads the file when the page says it changed, with no realtime event", async () => {
     const { rerender } = render(panel(0));
-    await waitFor(() => expect(screen.getByText(/Rev A\.1/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/Rev A · v1/)).toBeInTheDocument());
 
     server.file = fileRow({ currentVersion: 2, lifecycleState: "In Review" });
     rerender(panel(1));
 
-    await waitFor(() => expect(screen.getByText(/Rev A\.2/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/Rev A · v2/)).toBeInTheDocument());
     expect(screen.getByText("In Review")).toBeInTheDocument();
   });
 
   it("does not read the file a second time on mount", async () => {
     const { fetchJson } = await import("@/lib/api-client");
     render(panel(0));
-    await waitFor(() => expect(screen.getByText(/Rev A\.1/)).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByText(/Rev A · v1/)).toBeInTheDocument());
 
     const fileReads = vi.mocked(fetchJson).mock.calls.filter(([url]) => url === "/api/files/f1");
     expect(fileReads).toHaveLength(1);
@@ -490,7 +490,7 @@ describe("FileDetailPanel — the released version", () => {
 
     const released = await screen.findByText("Released", { selector: "[data-slot='badge']" });
     // On version 3's row, not the current one.
-    expect(released.closest("div.rounded-lg")).toHaveTextContent("Rev R2.3");
+    expect(released.closest("div.rounded-lg")).toHaveTextContent("Rev R2 · v3");
     expect(screen.getAllByText("Released", { selector: "[data-slot='badge']" })).toHaveLength(1);
   });
 });
@@ -625,5 +625,24 @@ describe("FileDetailPanel — lifecycle moves", () => {
     });
 
     expect(await screen.findByTestId("approval-pending")).toBeInTheDocument();
+  });
+});
+
+/**
+ * A revision is a released step and a version is a check-in. They were shown
+ * fused, "B.3" under "Revision", and nothing said which was which.
+ */
+describe("FileDetailPanel — revision and version are two things", () => {
+  it("names each on its own, with the one line that tells them apart", async () => {
+    server.file = fileRow({ revision: "R2", currentVersion: 3 });
+    await renderPanel();
+
+    expect(screen.getByText(/Rev R2 · v3/)).toBeInTheDocument();
+    expect(screen.getByText("Revision").nextElementSibling).toHaveTextContent(/^R2$/);
+    expect(screen.getByText("Version").nextElementSibling).toHaveTextContent(/^3$/);
+    expect(
+      screen.getByText(/A version is every check-in\. A revision is a released step/)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/R2\.3/)).toBeNull();
   });
 });

@@ -53,6 +53,7 @@ import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import { isReleasedState } from "@/lib/lifecycle-states";
 import { releaseStanding } from "@/lib/released-version";
+import { REVISION_AND_VERSION_HELP, revisionAndVersionShort } from "@/lib/revision-label";
 import type { FileItem, FolderItem } from "./vault-types";
 import { folderSummary, formatFileSize, shortFolderPath } from "./vault-types";
 import { FolderAccessDialog } from "./folder-access-dialog";
@@ -714,7 +715,7 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
                                   <ReleasedBehindBadge file={file} />
                                   <ApprovalBadges file={file} />
                                   <span className="font-mono">
-                                    Rev {file.revision}.{file.currentVersion}
+                                    {revisionAndVersionShort(file.revision, file.currentVersion)}
                                   </span>
                                   {file.partNumber && <span>{file.partNumber}</span>}
                                   {latestVersion && (
@@ -766,7 +767,11 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
                       vault={vault}
                       className={cn("w-36", COL.partNumber)}
                     />
-                    <TableHead className="w-16">Rev</TableHead>
+                    {/* Two things, so two words: the released step and the
+                        check-in. They were fused as "B.4" under "Rev". */}
+                    <TableHead className="w-24" title={REVISION_AND_VERSION_HELP}>
+                      Rev · version
+                    </TableHead>
                     <TableHead className="w-32">State</TableHead>
                     <TableHead className={cn("w-24", COL.sizeAndDate)}>Size</TableHead>
                     <SortHead
@@ -915,8 +920,8 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
                             >
                               {file.partNumber || "—"}
                             </TableCell>
-                            <TableCell className="font-mono text-xs">
-                              {file.revision}.{file.currentVersion}
+                            <TableCell className="font-mono text-xs whitespace-nowrap">
+                              {revisionAndVersionShort(file.revision, file.currentVersion)}
                             </TableCell>
                             <TableCell className="whitespace-normal">
                               <div className="flex flex-wrap items-center gap-1">

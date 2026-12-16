@@ -640,7 +640,7 @@ describe("VaultFileList — navigation", () => {
 describe("VaultFileList — row content", () => {
   it("renders revision and version together", () => {
     renderList({ filteredFiles: [makeFile({ revision: "B", currentVersion: 4 })] });
-    expect(table().getByText("B.4")).toBeInTheDocument();
+    expect(table().getByText("Rev B · v4")).toBeInTheDocument();
   });
 
   it("renders a dash for a file with no part number", () => {

@@ -59,7 +59,11 @@ import { isReleasedState } from "@/lib/lifecycle-states";
 import { fileRoleLabel } from "@/lib/file-roles";
 import { releaseStanding, type ReleasedVersionInfo } from "@/lib/released-version";
 import { RecordHistory } from "@/components/history/record-history";
-import { revisionAndVersion } from "@/lib/revision-label";
+import {
+  REVISION_AND_VERSION_HELP,
+  revisionAndVersion,
+  revisionAndVersionShort,
+} from "@/lib/revision-label";
 import { useRealtimeTable } from "@/hooks/use-realtime-table";
 import { FileLifecycleBar } from "./file-lifecycle-bar";
 import { ECO_REASON_LABELS } from "@/lib/status-flows";
@@ -782,7 +786,7 @@ export function FileDetailPanel({
       return;
     }
     const d = await res.json();
-    toast.success(`Restored to version ${version} (now v${d.newVersion})`);
+    toast.success(`Restored version ${version}, as version ${d.newVersion}`);
     refreshAfterWrite();
     onRefresh();
   }
@@ -1130,8 +1134,11 @@ export function FileDetailPanel({
             <span className="text-muted-foreground">Type</span>
             <span>{file.fileType.toUpperCase()}</span>
             <span className="text-muted-foreground">Revision</span>
-            <span className="font-mono">
-              {file.revision}.{file.currentVersion}
+            <span className="font-mono">{file.revision}</span>
+            <span className="text-muted-foreground">Version</span>
+            <span className="font-mono">{file.currentVersion}</span>
+            <span className="col-span-2 text-xs text-muted-foreground">
+              {REVISION_AND_VERSION_HELP}
             </span>
             <span className="text-muted-foreground">State</span>
             <Badge variant="secondary">{file.lifecycleState}</Badge>
@@ -1453,7 +1460,9 @@ export function FileDetailPanel({
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
                     <span className="font-medium">
-                      {v.revision ? `Rev ${v.revision}.${v.version}` : `Version ${v.version}`}
+                      {v.revision
+                        ? revisionAndVersionShort(v.revision, v.version)
+                        : `Version ${v.version}`}
                     </span>
                     {isCurrent && (
                       <Badge variant="secondary" className="text-3xs px-1.5 py-0">
@@ -1571,7 +1580,8 @@ export function FileDetailPanel({
             <div className="min-w-0 flex-1">
               <h3 className="font-semibold truncate">{file.name}</h3>
               <p className="text-xs text-muted-foreground truncate">
-                {file.folder.path} &middot; Rev {file.revision}.{file.currentVersion}
+                {file.folder.path} &middot;{" "}
+                {revisionAndVersionShort(file.revision, file.currentVersion)}
               </p>
             </div>
             <Button

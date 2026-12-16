@@ -9,6 +9,10 @@
  * No imports: safe in client components.
  */
 
+/** The one line of help, wherever the pair is first explained. */
+export const REVISION_AND_VERSION_HELP =
+  "A version is every check-in. A revision is a released step: several versions are usually checked in before a revision is released.";
+
 /** "Rev B (version 3)": in a sentence. */
 export function revisionAndVersion(revision: string | null | undefined, version: number): string {
   return revision ? `Rev ${revision} (version ${version})` : `version ${version}`;

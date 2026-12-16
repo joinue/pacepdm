@@ -145,7 +145,7 @@ export const PERMISSION_INFO: Record<string, { label: string; description: strin
   },
   [PERMISSIONS.FILE_CHECKIN]: {
     label: "Check in files",
-    description: "Upload a new revision and release the lock.",
+    description: "Upload a new version and release the lock.",
   },
   [PERMISSIONS.FILE_TRANSITION]: {
     label: "Change lifecycle state",
