@@ -1144,12 +1144,17 @@ of its items were built. Its decisions live in
 `released-file-reopen.md`, `supplier-access.md`). What it found and did
 **not** fix is kept here.
 
-**Waiting on the owner: paste migration 083**
-(`supabase/migrations/migration-083-eco-remove-and-field-changes.sql`). Until
-it is pasted nothing breaks: the app asks `implement_eco_capabilities()` and
-offers neither of the two things it adds. After it, an ECO item added as
-Remove makes its part, file or BOM obsolete, and a part item carries the
-design fields the ECO changes. Migration 081 is live (checked on 2026-12-16).
+**Waiting on the owner: paste migrations 083 and 084.** Until they are pasted
+nothing breaks.
+
+- `migration-083-eco-remove-and-field-changes.sql`: an ECO item added as
+  Remove makes its part, file or BOM obsolete, and a part item carries the
+  design fields the ECO changes. The app asks `implement_eco_capabilities()`
+  and offers neither before it answers.
+- `migration-084-search-parts-by-state.sql`: a search filtered by state
+  returns every matching part, not only those among the first fifty.
+
+Migration 081 is live (checked on 2026-12-16).
 
 **Not run**
 
@@ -1168,8 +1173,10 @@ design fields the ECO changes. Migration 081 is live (checked on 2026-12-16).
 - ~~The header breadcrumb shows a raw id on an ECO's page.~~ **Fixed
   2026-12-16.** The crumb reads the ECO's number, and shows an ellipsis until
   the name loads, never the id.
-- Ranked search filters parts by state after the SQL limit, so a state filter
-  can return fewer rows than exist.
+- ~~Ranked search filters parts by state after the SQL limit, so a state filter
+  can return fewer rows than exist.~~ **Fixed 2026-12-16.** `search_ranked`
+  filters parts by state itself, before the cut to the limit (migration 084).
+  The route's own filter stays for a database that does not have it yet.
 - ~~The multi-file upload queue starts every file at Rev A; only the
   single-file dialog takes a starting revision.~~ **Fixed 2026-12-16.** The
   queue takes one starting revision for the batch, with the same
@@ -1312,7 +1319,16 @@ before fixing.
   behind a "Details" tab.~~ **Fixed 2026-12-16.** The phone header shows
   revision, version, state and folder above the tabs.
 - Search does not look at custom property values (Drawing Number, Vendor Part
-  Number), vendors, releases or BOM lines.
+  Number), vendors, releases or BOM lines. **Still open, and the last item of
+  this list.** It is a change to `search_ranked` and to both places results
+  are shown, so it follows [`../decisions/search.md`](../decisions/search.md):
+  vendors and releases as two new kinds with the same three steps and tiers
+  (the ECO branch is the template: code, name, description), a file matched
+  by a property value and a BOM by a line's part number at the description
+  tier (15), each needing a trigram index on its child table
+  (`metadata_values.value`, `bom_items.partNumber`); then two buckets in
+  `GET /api/search`, two groups in the palette and two lists on the search
+  page. Measure it on a large workspace before it ships, as 075 was.
 - ~~The thirteen default custom properties put Vendor, Vendor Part Number, Unit
   Cost and Lead Time on every file, duplicating what parts hold.~~ **Fixed
   2026-12-16.** A new workspace gets nine: the four that parts already hold are

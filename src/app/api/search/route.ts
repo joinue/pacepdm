@@ -193,11 +193,11 @@ async function rankedSearch(
     results[row.kind]?.push({ ...(row.data as Record<string, unknown>), searchScore: row.score });
   }
 
-  // `search_ranked` applies the state filter to files and ECOs only, so a
-  // "Released" search listed parts in every state. Parts are filtered here
-  // until the function does it: the cut to `limit` has already happened, so a
-  // term matching more parts than that can come back short. Fold the filter
-  // into the function the next time a migration redefines it.
+  // `search_ranked` filters parts by state itself from migration 084. Before
+  // it, the function cut the list to `limit` first and a "Released" search
+  // could show a handful of parts when there were dozens. This stays for a
+  // database one step behind, where it is all there is; after 084 it removes
+  // nothing.
   if (state && results.parts) {
     results.parts = (results.parts as { lifecycleState?: string }[]).filter(
       (p) => p.lifecycleState === state
