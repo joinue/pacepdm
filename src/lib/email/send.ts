@@ -28,6 +28,7 @@ import {
   type EmailSection,
   type EmailType,
 } from "./templates";
+import { oneClickUnsubscribeUrl, unsubscribePageUrl, unsubscribeToken } from "./unsubscribe";
 
 // Re-exported so the callers that already import them from here keep
 // working; the values are defined once, in notification-types.ts.
@@ -151,6 +152,18 @@ export async function sendNotificationEmail(
       : `${appUrl}${params.link}`
     : undefined;
 
+  // A way out of this type of email that needs no sign-in: a link in the
+  // footer, and the List-Unsubscribe header (RFC 8058 one-click) that mail
+  // clients show as their own Unsubscribe and that Gmail and Yahoo expect.
+  const token = unsubscribeToken({ tenantUserId: params.userId, type: params.type });
+  const unsubscribeUrl = appUrl ? unsubscribePageUrl(appUrl, token) : undefined;
+  const unsubscribeHeaders = appUrl
+    ? {
+        "List-Unsubscribe": `<${oneClickUnsubscribeUrl(appUrl, token)}>`,
+        "List-Unsubscribe-Post": "List-Unsubscribe=One-Click",
+      }
+    : undefined;
+
   const { subject, html, text } = renderNotificationEmail({
     type: params.type,
     title: params.title,
@@ -160,6 +173,7 @@ export async function sendNotificationEmail(
     recipientName: user.fullName,
     sections: params.sections,
     settingsUrl: appUrl ? `${appUrl}${NOTIFICATION_SETTINGS_PATH}` : undefined,
+    unsubscribeUrl,
   });
 
   try {
@@ -170,6 +184,7 @@ export async function sendNotificationEmail(
       html,
       text,
       reply_to: replyTo,
+      headers: unsubscribeHeaders,
       tags: [
         { name: "type", value: params.type },
         { name: "tenant", value: params.tenantId },

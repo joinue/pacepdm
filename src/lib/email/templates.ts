@@ -6,7 +6,7 @@
  * we can swap the body for React Email without touching callers.
  */
 
-import type { NotificationType } from "@/lib/notification-types";
+import { NOTIFICATION_TYPE_INFO, type NotificationType } from "@/lib/notification-types";
 
 // Every notification type can go out as an email; the list lives with the
 // rest of what a type means, in notification-types.ts.
@@ -35,6 +35,11 @@ interface RenderParams {
    * Without it the footer names the place but cannot link to it.
    */
   settingsUrl?: string;
+  /**
+   * Turns off this type of email for this recipient, without a sign-in
+   * (lib/email/unsubscribe.ts). Absolute URL.
+   */
+  unsubscribeUrl?: string;
 }
 
 interface Rendered {
@@ -91,6 +96,10 @@ export function renderNotificationEmail(p: RenderParams): Rendered {
   const settingsHtml = p.settingsUrl
     ? `<a href="${escape(p.settingsUrl)}" style="color:#6b7280">your settings</a>`
     : "your settings";
+  const typeLabel = NOTIFICATION_TYPE_INFO[p.type].label.toLowerCase();
+  const unsubscribeHtml = p.unsubscribeUrl
+    ? ` <a href="${escape(p.unsubscribeUrl)}" style="color:#6b7280">Stop ${escape(typeLabel)} emails</a>.`
+    : "";
 
   const html = `<!doctype html><html><body style="margin:0;padding:0;background:#f6f7f9;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#111827">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f7f9;padding:32px 0"><tr><td align="center">
@@ -103,7 +112,7 @@ export function renderNotificationEmail(p: RenderParams): Rendered {
 <p style="margin:0 0 12px 0">Hi ${escape(p.recipientName.split(" ")[0] || p.recipientName)},</p>
 <p style="margin:0">${escape(p.message)}</p>
 ${sectionsHtml}${ctaHtml}
-<p style="margin:24px 0 0 0;font-size:12px;color:#6b7280">You're receiving this because you have email notifications enabled in ${escape(p.tenantName)}. Choose what is emailed to you in ${settingsHtml}.</p>
+<p style="margin:24px 0 0 0;font-size:12px;color:#6b7280">You're receiving this because you have email notifications enabled in ${escape(p.tenantName)}. Choose what is emailed to you in ${settingsHtml}.${unsubscribeHtml}</p>
 </td></tr>
 </table>
 </td></tr></table>
@@ -128,6 +137,7 @@ ${sectionsHtml}${ctaHtml}
     p.settingsUrl
       ? `— Choose what is emailed to you in your settings: ${p.settingsUrl}`
       : "— Choose what is emailed to you in your settings.",
+    p.unsubscribeUrl ? `— Stop ${typeLabel} emails: ${p.unsubscribeUrl}` : "",
   ]
     .filter(Boolean)
     .join("\n");

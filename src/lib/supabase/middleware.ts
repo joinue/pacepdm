@@ -61,6 +61,8 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith("/forgot-password") ||
     pathname.startsWith("/reset-password") ||
     pathname.startsWith("/accept-invite") ||
+    // The unsubscribe link in a notification email works without a sign-in.
+    pathname.startsWith("/unsubscribe") ||
     pathname.startsWith("/auth");
 
   // ── Apex domain (pacepdm.com) ───────────────────────────────────────

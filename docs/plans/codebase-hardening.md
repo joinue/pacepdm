@@ -3,8 +3,8 @@
 **Started:** 2026-08-04 · **Last updated:** 2026-08-06 · **Status:** in progress
 
 <!-- plan-metrics
-routes-total: 173
-routes-wrapped: 154
+routes-total: 174
+routes-wrapped: 155
 unwrapped-route: 95
 raw-fetch: 18
 generic-error-toast: 2

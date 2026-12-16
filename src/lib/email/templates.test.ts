@@ -83,6 +83,15 @@ describe("renderNotificationEmail", () => {
     expect(text).toContain("https://app.example.com/settings/notifications");
   });
 
+  it("offers a way out of this type of email that needs no sign-in", () => {
+    const url = "https://app.example.com/unsubscribe?token=abc.def";
+    const { html, text } = renderNotificationEmail({ ...base, unsubscribeUrl: url });
+
+    expect(html).toContain(`<a href="${url}" style="color:#6b7280">Stop project board emails</a>`);
+    expect(text).toContain(`Stop project board emails: ${url}`);
+    expect(renderNotificationEmail(base).html).not.toContain("Stop project board emails");
+  });
+
   it("still names the place when there is no address to link to", () => {
     const { html, text } = renderNotificationEmail(base);
 

@@ -426,6 +426,8 @@ interface PublicContext<TBody, TQuery, TParams> {
  *   - authentication (login, signup, password reset, SSO domain resolve)
  *   - onboarding, up to the point a tenant_users row exists
  *   - the public share viewer, authorised by a share token rather than a session
+ *   - email unsubscribe, authorised by the signed link in the email
+ *     (lib/email/unsubscribe.ts), which can only switch email off
  *   - health checks
  *   - the help center's static JSON (`/api/help/*`), public by design
  *
