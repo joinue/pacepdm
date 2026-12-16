@@ -239,6 +239,8 @@ describe("startWorkflow", () => {
 
     expect(result.success).toBe(true);
     expect(result.pendingApproval).toBe(true);
+    // Shown to the person who asked: it names who they are now waiting on.
+    expect(result.message).toBe("Sent for approval to Engineering");
 
     // Should have inserted an approval_request
     const reqInsert = insertCalls.find((c) => c.table === "approval_requests");

@@ -31,6 +31,7 @@ import {
 import { ArrowRightLeft } from "lucide-react";
 import type { VaultBrowserState } from "@/hooks/use-vault-browser";
 import { TransitionReasonDialog } from "./transition-reason-dialog";
+import { listNames } from "@/lib/file-lifecycle";
 
 interface VaultDialogsProps {
   vault: VaultBrowserState;
@@ -160,15 +161,25 @@ export function VaultDialogs({ vault }: VaultDialogsProps) {
               </p>
             ) : (
               vault.transitions.map((t) => (
-                <Button
-                  key={t.id}
-                  variant="outline"
-                  className="w-full justify-start"
-                  onClick={() => vault.handleTransition(t.id)}
-                >
-                  <ArrowRightLeft className="w-4 h-4 mr-2" />
-                  {t.name} &rarr; {t.toState.name}
-                </Button>
+                <div key={t.id}>
+                  <Button
+                    variant="outline"
+                    className="w-full justify-start"
+                    onClick={() => vault.handleTransition(t.id)}
+                  >
+                    <ArrowRightLeft className="w-4 h-4 mr-2" />
+                    {t.name} &rarr; {t.toState.name}
+                  </Button>
+                  {/* Said before the click: this one starts an approval, and
+                      with whom. It used to be a surprise in a toast. */}
+                  {t.approval && (
+                    <p className="mt-1 ml-1 text-xs text-muted-foreground">
+                      Needs approval
+                      {t.approval.groups.length > 0 ? ` from ${listNames(t.approval.groups)}` : ""}.
+                      The file moves once it is approved.
+                    </p>
+                  )}
+                </div>
               ))
             )}
           </div>

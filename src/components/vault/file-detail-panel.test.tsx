@@ -26,6 +26,7 @@ const server = vi.hoisted(() => ({
   failSave: null as string | null,
   revisions: [] as Array<Record<string, unknown>>,
   partSearches: [] as string[],
+  lifecycle: null as Record<string, unknown> | null,
 }));
 vi.mock("@/lib/api-client", () => ({
   fetchJson: vi.fn(async (url: string, init?: { method?: string; body?: unknown }) => {
@@ -43,6 +44,7 @@ vi.mock("@/lib/api-client", () => ({
       return { parts: [{ id: "p77", partNumber: "PN-77", name: "Mounting bracket" }], total: 1 };
     }
     if (url.endsWith("/parts")) return [];
+    if (url.endsWith("/transitions")) return structuredClone(server.lifecycle);
     return structuredClone(server.file);
   }),
   errorMessage: (err: unknown) => (err instanceof Error ? err.message : String(err)),
@@ -126,6 +128,7 @@ beforeEach(() => {
   server.saves.length = 0;
   server.failSave = null;
   server.revisions = [];
+  server.lifecycle = null;
   realtime.handlers = {};
   // FilePreview asks for a preview with plain fetch.
   vi.stubGlobal(
@@ -487,7 +490,12 @@ describe("FileDetailPanel — actions on a file opened from outside its folder",
     return user;
   }
 
-  const theFile = { id: "f1", name: "bracket.sldprt", lifecycleId: "lc-1" };
+  const theFile = {
+    id: "f1",
+    name: "bracket.sldprt",
+    lifecycleId: "lc-1",
+    lifecycleState: "WIP",
+  };
 
   it("hands Change State the file and its lifecycle", async () => {
     const user = await openMenu();
@@ -505,5 +513,86 @@ describe("FileDetailPanel — actions on a file opened from outside its folder",
     const user = await openMenu();
     await user.click(await screen.findByRole("menuitem", { name: /Delete/ }));
     expect(actions.onDelete).toHaveBeenCalledWith(theFile);
+  });
+});
+
+/**
+ * Releasing a file from its own panel: the moves out of its state are buttons
+ * under the header, and a file waiting for approval says on whom.
+ */
+describe("FileDetailPanel — lifecycle moves", () => {
+  const submit = {
+    id: "t-submit",
+    name: "Submit for Review",
+    toState: { name: "In Review" },
+    towardRelease: true,
+    approval: null,
+  };
+  const onTransition = vi.fn();
+
+  async function renderWithMoves(lifecycle: Record<string, unknown>) {
+    server.file = fileRow({ lifecycleId: "lc-1" });
+    server.lifecycle = lifecycle;
+    render(
+      <FileDetailPanel
+        fileId="f1"
+        metadataFields={metadataFields}
+        onClose={vi.fn()}
+        onRefresh={onRefresh}
+        userId="u1"
+        onTransition={onTransition}
+      />
+    );
+    await waitFor(() => expect(screen.getByLabelText("Part Number")).toHaveValue("PN-1"));
+  }
+
+  it("makes a move from a button, with no menu opened", async () => {
+    await renderWithMoves({ fromState: "WIP", transitions: [submit], pending: null });
+
+    await userEvent.setup().click(screen.getByRole("button", { name: "Submit for Review" }));
+    expect(onTransition).toHaveBeenCalledWith(
+      { id: "f1", name: "bracket.sldprt", lifecycleId: "lc-1", lifecycleState: "WIP" },
+      submit
+    );
+  });
+
+  it("says who the file is waiting on once approval has been requested", async () => {
+    await renderWithMoves({
+      fromState: "In Review",
+      transitions: [],
+      pending: {
+        requestId: "req-1",
+        title: "Approve & Release: bracket.sldprt",
+        requestedBy: "Carol",
+        requestedAt: "2026-12-16T10:00:00Z",
+        waitingOn: ["Approvers"],
+      },
+    });
+
+    expect(screen.getByTestId("approval-pending")).toHaveTextContent(
+      "Waiting for approval from Approvers. Requested by Carol"
+    );
+  });
+
+  it("reads again when a request on the file is decided elsewhere", async () => {
+    await renderWithMoves({ fromState: "WIP", transitions: [submit], pending: null });
+    expect(screen.queryByTestId("approval-pending")).toBeNull();
+
+    server.lifecycle = {
+      fromState: "WIP",
+      transitions: [],
+      pending: {
+        requestId: "req-1",
+        title: "x",
+        requestedBy: "Carol",
+        requestedAt: "2026-12-16T10:00:00Z",
+        waitingOn: ["Approvers"],
+      },
+    };
+    await act(async () => {
+      realtime.handlers.approval_requests();
+    });
+
+    expect(await screen.findByTestId("approval-pending")).toBeInTheDocument();
   });
 });

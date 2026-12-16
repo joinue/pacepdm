@@ -30,6 +30,7 @@ import { PERMISSIONS } from "@/lib/permissions";
 import type { ECO, ECOItem, ApprovalData, EcoApprovalResponse, EcoSignOff } from "./types";
 import { ecoAwaitsApproval } from "@/lib/status-flows";
 import { EcoDecisionDialog } from "./components/eco-decision-dialog";
+import { ReleaseChangesDialog } from "./components/release-changes-dialog";
 import { VALID_TRANSITIONS, DELETABLE_STATUSES, approvalStatusConfig } from "./constants";
 import { ECO_STATUS_LABELS } from "@/lib/status-flows";
 import { RecordHistory } from "@/components/history/record-history";
@@ -97,6 +98,8 @@ export function EcosView() {
   const [approvalOf, setApprovalOf] = useState<string | null>(null);
   // Approve or Reject, waiting on the comment dialog.
   const [pendingDecision, setPendingDecision] = useState<"APPROVED" | "REJECTED" | null>(null);
+  // "Release changes" asked, and showing what it will release before it runs.
+  const [confirmingRelease, setConfirmingRelease] = useState(false);
   // The ECO the latest detail requests were for. A slower answer for an ECO
   // the person has already left is dropped rather than shown against this one.
   const wantedRef = useRef<string | null>(null);
@@ -361,6 +364,11 @@ export function EcosView() {
       setPendingDecision(newStatus);
       return;
     }
+    // Releasing lists what it will release first: it cannot be taken back.
+    if (selectedEco.status === "APPROVED" && newStatus === "IMPLEMENTED") {
+      setConfirmingRelease(true);
+      return;
+    }
     void performTransition(newStatus);
   }
 
@@ -383,9 +391,13 @@ export function EcosView() {
         const parts = result.partsReleased ?? 0;
         const files = result.filesTransitioned;
         const bits: string[] = [];
-        if (parts > 0) bits.push(`${parts} part${parts !== 1 ? "s" : ""} released`);
-        if (files > 0) bits.push(`${files} file${files !== 1 ? "s" : ""} released`);
-        toast.success(bits.length > 0 ? `ECO implemented — ${bits.join(", ")}` : "ECO implemented");
+        if (parts > 0) bits.push(`${parts} part${parts !== 1 ? "s" : ""}`);
+        if (files > 0) bits.push(`${files} file${files !== 1 ? "s" : ""}`);
+        toast.success(
+          bits.length > 0
+            ? `Released ${bits.join(" and ")}. ${selectedEco.ecoNumber} is now Implemented.`
+            : `${selectedEco.ecoNumber} is now Implemented.`
+        );
         // Capture the release id so the detail header can show the
         // "View release" link immediately, without waiting for a refetch.
         if (result.releaseId) setReleaseIdForSelected(result.releaseId);
@@ -415,10 +427,10 @@ export function EcosView() {
       const blockers = blockersFromError(err);
       if (blockers) {
         setBlocked({ ecoId: selectedEco.id, status: newStatus, blockers });
-        const verb = newStatus === "IMPLEMENTED" ? "implemented" : "submitted";
+        const verb = newStatus === "IMPLEMENTED" ? "release its changes" : "be submitted";
         const count = blockers.length === 1 ? "one thing" : `${blockers.length} things`;
         toast.error(
-          `${selectedEco.ecoNumber} cannot be ${verb} yet — ${count} to fix, listed on the ECO`
+          `${selectedEco.ecoNumber} cannot ${verb} yet — ${count} to fix, listed on the ECO`
         );
       } else {
         toast.error(errorMessage(err));
@@ -579,7 +591,7 @@ export function EcosView() {
           {blocked?.ecoId === selectedEco.id && (
             <EcoBlockersPanel
               ecoNumber={selectedEco.ecoNumber}
-              action={blocked.status === "IMPLEMENTED" ? "implemented" : "submitted"}
+              action={blocked.status === "IMPLEMENTED" ? "released" : "submitted"}
               blockers={blocked.blockers}
               retrying={transitioning}
               onRetry={() => void performTransition(blocked.status)}
@@ -681,7 +693,7 @@ export function EcosView() {
             <AlertDialogTitle>This ECO has no items</AlertDialogTitle>
             <AlertDialogDescription>
               {pendingEmptyTransition === "IMPLEMENTED"
-                ? "Implementing it would release nothing, so it cannot be implemented. Have an approver reject it so it can be reopened and given the items it changes."
+                ? "It has no changes to release. Have an approver reject it so it can be reopened and given the items it changes."
                 : "Add the part, file or BOM it changes, then submit. An ECO that changes nothing cannot be submitted."}
             </AlertDialogDescription>
           </AlertDialogHeader>
@@ -714,6 +726,20 @@ export function EcosView() {
             const decision = pendingDecision;
             setPendingDecision(null);
             void performTransition(decision, comment);
+          }}
+        />
+      )}
+
+      {selectedEco && confirmingRelease && (
+        <ReleaseChangesDialog
+          key={selectedEco.id}
+          ecoId={selectedEco.id}
+          ecoNumber={selectedEco.ecoNumber}
+          submitting={transitioning}
+          onCancel={() => setConfirmingRelease(false)}
+          onConfirm={() => {
+            setConfirmingRelease(false);
+            void performTransition("IMPLEMENTED");
           }}
         />
       )}

@@ -5,6 +5,40 @@ import { createReleaseFromEco } from "@/lib/releases";
 import { checkEcoRelease, describeBlockers, fillPartRevisions } from "@/lib/eco-release-check";
 import { z, uuid } from "@/lib/validation";
 
+const ParamsSchema = z.object({ ecoId: uuid });
+
+/**
+ * GET /api/ecos/[ecoId]/implement: what "Release changes" will do, before it
+ * does it.
+ *
+ * The same plan the POST below acts on (`checkEcoRelease`), so the list a
+ * person confirms is the list that is released: the files, parts and BOMs it
+ * will release, the files it will leave alone because they are released and
+ * unchanged, and anything that would stop it. It reads and changes nothing.
+ */
+export const GET = withTenant(
+  { permission: PERMISSIONS.ECO_EDIT, params: ParamsSchema },
+  async ({ db, tenantUser, params }) => {
+    const { data: eco } = await db
+      .from("ecos")
+      .select("id, status, ecoNumber")
+      .eq("id", params.ecoId)
+      .is("deletedAt", null)
+      .maybeSingle();
+    if (!eco) throw notFound("ECO not found");
+
+    const plan = await checkEcoRelease(tenantUser.tenantId, params.ecoId, "implement");
+    return {
+      ecoNumber: eco.ecoNumber as string,
+      files: plan.filesToRelease.map((f) => ({ id: f.id, name: f.name })),
+      parts: plan.partsToRelease,
+      boms: plan.bomsToRelease,
+      unchanged: plan.filesUnchanged,
+      blockers: plan.blockers,
+    };
+  }
+);
+
 /**
  * POST /api/ecos/[ecoId]/implement
  *
@@ -26,7 +60,7 @@ import { z, uuid } from "@/lib/validation";
  * written here instead, by the same rules.
  */
 export const POST = withTenant(
-  { permission: PERMISSIONS.ECO_EDIT, params: z.object({ ecoId: uuid }) },
+  { permission: PERMISSIONS.ECO_EDIT, params: ParamsSchema },
   async ({ db, tenantUser, params }) => {
     const { ecoId } = params;
 
@@ -44,7 +78,7 @@ export const POST = withTenant(
     const plan = await checkEcoRelease(tenantUser.tenantId, ecoId, "implement");
     if (plan.blockers.length > 0) {
       throw conflict(
-        describeBlockers(`${eco.ecoNumber} cannot be implemented yet`, plan.blockers),
+        describeBlockers(`${eco.ecoNumber} cannot release its changes yet`, plan.blockers),
         {
           blockers: plan.blockers,
         }

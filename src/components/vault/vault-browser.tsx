@@ -22,7 +22,7 @@ import { VaultToolbar } from "./vault-toolbar";
 import { VaultFileList } from "./vault-file-list";
 import { TrashList } from "./trash-list";
 import { VaultDialogs } from "./vault-dialogs";
-import type { BreadcrumbEntry, MetadataFieldDef } from "./vault-types";
+import type { BreadcrumbEntry, MetadataFieldDef, TransitionOption } from "./vault-types";
 
 const UNSAVED_PROPERTIES_PROMPT =
   "This file has property changes that have not been saved. Leave and discard them?";
@@ -169,6 +169,11 @@ export function VaultBrowser({
           : undefined,
         onStartRevision: can(PERMISSIONS.FILE_TRANSITION)
           ? (file: { id: string; name: string }) => vault.startRevision(file.id, file.name)
+          : undefined,
+        // A move made from the buttons under the panel's header.
+        onTransition: can(PERMISSIONS.FILE_TRANSITION)
+          ? (file: PanelFile, transition: TransitionOption) =>
+              void vault.requestTransition(file.id, file.name, file.lifecycleState, transition)
           : undefined,
         onRename: can(PERMISSIONS.FILE_EDIT)
           ? (file: PanelFile) => {

@@ -61,6 +61,8 @@ import { releaseStanding, type ReleasedVersionInfo } from "@/lib/released-versio
 import { RecordHistory } from "@/components/history/record-history";
 import { revisionAndVersion } from "@/lib/revision-label";
 import { useRealtimeTable } from "@/hooks/use-realtime-table";
+import { FileLifecycleBar } from "./file-lifecycle-bar";
+import type { FileLifecycle, FileTransitionOption } from "@/lib/file-lifecycle";
 import { useRealtimeEchoGuard } from "@/hooks/use-realtime-echo-guard";
 import { WhereUsedSection } from "@/components/where-used-section";
 import type { FileWhereUsed } from "@/lib/where-used";
@@ -428,6 +430,7 @@ export interface PanelFile {
   id: string;
   name: string;
   lifecycleId: string | null;
+  lifecycleState: string;
 }
 
 interface FileDetail {
@@ -482,6 +485,7 @@ export function FileDetailPanel({
   onCheckIn,
   onChangeState,
   onStartRevision,
+  onTransition,
   onRename,
   onDelete,
   userId,
@@ -519,6 +523,11 @@ export function FileDetailPanel({
    * will do and asks why (TransitionReasonDialog) before anything changes.
    */
   onStartRevision?: (file: { id: string; name: string }) => void;
+  /**
+   * Make one of the file's lifecycle moves, from the buttons under the
+   * header. The page runs it exactly as it runs a choice in Change State.
+   */
+  onTransition?: (file: PanelFile, transition: FileTransitionOption) => void;
   onRename?: (file: PanelFile) => void;
   onDelete?: (file: PanelFile) => void;
   userId?: string;
@@ -563,6 +572,8 @@ export function FileDetailPanel({
   // The preview shows the current version unless the released one was asked
   // for from the banner. Not kept across files: the panel remounts per file.
   const [showingReleased, setShowingReleased] = useState(false);
+  // Where the file can go next, and the approval it is waiting on.
+  const [lifecycle, setLifecycle] = useState<FileLifecycle | null>(null);
   // Per-version revision history with linked ECO. Lives alongside `file.versions`
   // (which is the lightweight summary embedded in the file fetch) — this one
   // is the richer view rendered in the Versions tab so engineers can see
@@ -586,14 +597,16 @@ export function FileDetailPanel({
   const refreshFile = useCallback(
     async (signal?: AbortSignal) => {
       try {
-        const [data, wu, revs, parts] = await Promise.all([
+        const [data, wu, revs, parts, moves] = await Promise.all([
           fetchJson<FileDetail>(`/api/files/${fileId}`, { signal }),
           fetchJson<FileWhereUsed>(`/api/files/${fileId}/where-used`, { signal }),
           fetchJson<typeof revisions>(`/api/files/${fileId}/revisions`, { signal }),
           fetchJson<typeof linkedParts>(`/api/files/${fileId}/parts`, { signal }),
+          fetchJson<FileLifecycle>(`/api/files/${fileId}/transitions`, { signal }),
         ]);
         if (signal?.aborted) return;
         setFile(data);
+        setLifecycle(moves && Array.isArray(moves.transitions) ? moves : null);
         // Fields the user is editing keep their text; everything else takes
         // the server's value.
         setForm((prev) => mergeRefresh(prev, fileId, propertiesFromFile(data)));
@@ -668,6 +681,14 @@ export function FileDetailPanel({
   useRealtimeTable({
     table: "file_versions",
     filter: `fileId=eq.${fileId}`,
+    onChange: refreshFromRemote,
+  });
+  // A request on this file being raised, decided or recalled. A rejection or
+  // a recall leaves the file row untouched, so the banner would otherwise
+  // keep saying "waiting" until the page was reloaded.
+  useRealtimeTable({
+    table: "approval_requests",
+    filter: `entityId=eq.${fileId}`,
     onChange: refreshFromRemote,
   });
 
@@ -898,7 +919,15 @@ export function FileDetailPanel({
     id: fileId,
     name: file.name,
     lifecycleId: file.lifecycleId ?? null,
+    lifecycleState: file.lifecycleState,
   };
+  const lifecycleBar = (
+    <FileLifecycleBar
+      lifecycle={lifecycle}
+      checkedOut={file.isCheckedOut}
+      onTransition={onTransition ? (t) => onTransition(panelFile, t) : undefined}
+    />
+  );
   const editDisabled = file.isFrozen || lockedByOther;
 
   // Share is always available when SHARE_CREATE is granted; lifecycle
@@ -1535,6 +1564,7 @@ export function FileDetailPanel({
             </Button>
             {actionsDropdown}
           </div>
+          {lifecycleBar}
 
           {/* Preview left, sidebar right */}
           <div className="flex flex-1 min-h-0">
@@ -1588,6 +1618,7 @@ export function FileDetailPanel({
           </Button>
           {actionsDropdown}
         </div>
+        {lifecycleBar}
 
         <Tabs defaultValue="preview" className="flex-1 flex flex-col min-h-0">
           <div className="px-4 pt-3 shrink-0">

@@ -204,6 +204,7 @@ export function useVaultBrowser({
     setTransitionTarget: fileActions.setTransitionTarget,
     transitions: fileActions.transitions,
     handleTransition: fileActions.handleTransition,
+    requestTransition: fileActions.requestTransition,
     openTransitionDialog: fileActions.openTransitionDialog,
     reasonTarget: fileActions.reasonTarget,
     setReasonTarget: fileActions.setReasonTarget,

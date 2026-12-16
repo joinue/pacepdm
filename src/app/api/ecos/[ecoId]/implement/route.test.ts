@@ -33,7 +33,7 @@ vi.mock("@/lib/notifications", () => ({
   sideEffect: (p: Promise<unknown>) => p,
 }));
 
-import { POST } from "./route";
+import { GET, POST } from "./route";
 import { notify } from "@/lib/notifications";
 
 const TENANT = "tenant-a";
@@ -99,6 +99,47 @@ beforeEach(() => {
   };
 });
 
+/**
+ * "Release changes" lists what it will release before it does. The list comes
+ * from the plan the POST acts on, so it cannot say one thing and do another.
+ */
+describe("GET /api/ecos/[ecoId]/implement", () => {
+  const preview = () =>
+    GET(new NextRequest(`http://localhost/api/ecos/${ECO_ID}/implement`), params);
+
+  it("lists what will be released and what will be left alone, and changes nothing", async () => {
+    const body = await (await preview()).json();
+
+    expect(body).toMatchObject({
+      ecoNumber: "ECO-0042",
+      files: [{ id: "bracket", name: "bracket.SLDDRW" }],
+      unchanged: [{ id: "released-already", name: "released-already.SLDDRW" }],
+      parts: [],
+      boms: [],
+      blockers: [],
+    });
+    expect(state.fake.rpcCalls).toHaveLength(0);
+  });
+
+  it("names what would stop it", async () => {
+    Object.assign(state.fake.tables.files[0], {
+      isCheckedOut: true,
+      checkedOutBy: { fullName: "Bob" },
+    });
+    const body = await (await preview()).json();
+    expect(body.blockers).toEqual([expect.stringMatching(/bracket.SLDDRW is checked out by Bob/)]);
+  });
+
+  it("404s an ECO in another tenant, and needs the permission to release", async () => {
+    state.fake.tables.ecos[0].tenantId = "tenant-b";
+    expect((await preview()).status).toBe(404);
+
+    state.fake.tables.ecos[0].tenantId = TENANT;
+    state.user!.role.permissions = ["eco.view"];
+    expect((await preview()).status).toBe(403);
+  });
+});
+
 describe("POST /api/ecos/[ecoId]/implement", () => {
   it("implements, and tells the workspace once, counting only the files that moved", async () => {
     const res = await implement();
@@ -135,7 +176,7 @@ describe("POST /api/ecos/[ecoId]/implement", () => {
 
     expect(res.status).toBe(409);
     expect(body.error).toMatch(
-      /ECO-0042 cannot be implemented yet: bracket.SLDDRW is checked out by Bob/
+      /ECO-0042 cannot release its changes yet: bracket.SLDDRW is checked out by Bob/
     );
     expect(body.details.blockers).toHaveLength(1);
     expect(state.fake.rpcCalls).toHaveLength(0);

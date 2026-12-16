@@ -295,7 +295,14 @@ export async function startWorkflow(params: StartWorkflowParams) {
 
   await supersedeReworkRequests(params, requestId);
 
-  return { success: true, requestId, pendingApproval: true, message: `Approval workflow started` };
+  // Names who it went to. "Approval workflow started" told the person who
+  // asked nothing about who they were now waiting on.
+  return {
+    success: true,
+    requestId,
+    pendingApproval: true,
+    message: `Sent for approval to ${(steps[0] as WorkflowStep).group.name}`,
+  };
 }
 
 /**

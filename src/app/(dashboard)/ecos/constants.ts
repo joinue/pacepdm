@@ -44,7 +44,10 @@ export const VALID_TRANSITIONS: Record<
     { status: "REJECTED", label: "Reject", variant: "destructive" },
   ],
   APPROVED: [
-    { status: "IMPLEMENTED", label: "Mark Implemented", variant: "success" },
+    // Named for what it does: it releases everything the ECO carries, and the
+    // ECO becomes Implemented as a result. It was "Mark Implemented", which
+    // reads as ticking a box. ReleaseChangesDialog lists what it will release.
+    { status: "IMPLEMENTED", label: "Release changes", variant: "success" },
     { status: "REJECTED", label: "Reject", variant: "destructive" },
   ],
   REJECTED: [{ status: "DRAFT", label: "Reopen as Draft" }],

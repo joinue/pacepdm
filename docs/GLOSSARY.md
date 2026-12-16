@@ -20,7 +20,9 @@ PDM vocabulary, and where each concept lives in the code. Domain terms mean spec
 
 **Lifecycle state** — where a file sits in its maturity progression (for example In Work → In Review → Released → Obsolete). Configurable per tenant under Admin → Lifecycle, unlike the BOM and ECO flows which are fixed.
 
-**Release** — a frozen, named snapshot of a set of data at a point in time, for handing to manufacturing. Table `releases`, logic in [`releases.ts`](../src/lib/releases.ts).
+**Released** — the word covers three things, and the UI names each for what it is. A **file** is Released when its lifecycle reaches that state, on its own (the buttons on its panel, through approval when its workflow asks for one) or carried by an ECO. A **BOM** is Released by its status. An **ECO releases its changes**: the "Release changes" button on an approved ECO (the status it moves to is still `IMPLEMENTED`) releases every file, part and BOM it carries in one step, after listing them.
+
+**Release** (the noun) — a frozen, named snapshot of what one ECO released, for handing to manufacturing. Recorded when an ECO releases its changes, so a file released on its own has no Release; its History says when it was released. Table `releases`, logic in [`releases.ts`](../src/lib/releases.ts).
 
 **Check-out / check-in** — the pessimistic lock that keeps two engineers from editing the same CAD file simultaneously. Checking out marks the file as yours and blocks others; checking in uploads a new version and releases the lock. Non-negotiable in CAD, where files are binary and cannot be merged.
 

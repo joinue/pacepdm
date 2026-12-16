@@ -15,60 +15,10 @@ const CreateTransitionSchema = z.object({
 
 const DeleteTransitionSchema = z.object({ transitionId: nonEmptyString });
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ lifecycleId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-    const { lifecycleId } = await params;
-    const { searchParams } = new URL(request.url);
-    const fromState = searchParams.get("fromState");
-
-    if (!fromState) {
-      return NextResponse.json({ error: "fromState is required" }, { status: 400 });
-    }
-
-    const db = getServiceClient();
-
-    // Verify lifecycle belongs to caller's tenant before returning anything
-    // about it (including state names, transition names, etc.).
-    const { data: lifecycle } = await db
-      .from("lifecycles")
-      .select("id")
-      .eq("id", lifecycleId)
-      .eq("tenantId", tenantUser.tenantId)
-      .single();
-    if (!lifecycle) {
-      return NextResponse.json({ error: "Lifecycle not found" }, { status: 404 });
-    }
-
-    // Get the state ID for the current state name
-    const { data: stateRow } = await db
-      .from("lifecycle_states")
-      .select("id")
-      .eq("lifecycleId", lifecycleId)
-      .eq("name", fromState)
-      .single();
-
-    if (!stateRow) {
-      return NextResponse.json([]);
-    }
-
-    const { data: transitions } = await db
-      .from("lifecycle_transitions")
-      .select("id, name, toState:lifecycle_states!lifecycle_transitions_toStateId_fkey(name)")
-      .eq("lifecycleId", lifecycleId)
-      .eq("fromStateId", stateRow.id);
-
-    return NextResponse.json(transitions || []);
-  } catch (err) {
-    return errorResponse(err, "Failed to fetch transitions");
-  }
-}
+// The read that used to live here (`GET ?fromState=`) is gone: its one caller,
+// the vault's Change State dialog, now asks about the file instead
+// (`GET /api/files/[fileId]/transitions`), which also says which moves need
+// approval and from whom.
 
 export async function POST(
   request: NextRequest,

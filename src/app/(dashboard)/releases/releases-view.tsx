@@ -63,7 +63,7 @@ export function ReleasesView() {
     <PageContainer>
       <PageHeader
         title="Releases"
-        description="Every implemented change order, frozen as the package that shipped with it."
+        description="What each ECO released, frozen as the package that shipped with it. A file released on its own, without an ECO, is not listed here: its own History says when it was released."
         actions={
           <div className="relative w-full sm:w-64">
             <Search
@@ -97,7 +97,7 @@ export function ReleasesView() {
             description={
               debounced.trim()
                 ? "No release name or ECO number matches that search."
-                : "A release is captured automatically when an approved ECO is implemented."
+                : "A release is recorded when an approved ECO releases its changes. A file released on its own, without an ECO, does not appear here."
             }
           />
         </Card>

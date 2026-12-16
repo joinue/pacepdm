@@ -200,23 +200,44 @@ export function useFileActions({
     [refresh, patchFile]
   );
 
+  /**
+   * Make one lifecycle move: from the Change State dialog, or straight from a
+   * button on the file's panel.
+   */
+  const requestTransition = useCallback(
+    async (fileId: string, fileName: string, fromState: string, target: TransitionOption) => {
+      // Out of the released state, or into Obsolete: the reason dialog first.
+      if (transitionNeedsReason(fromState, target.toState.name)) {
+        setReasonTarget({
+          fileId,
+          fileName,
+          toState: target.toState.name,
+          transitionId: target.id,
+        });
+        return;
+      }
+      // A move known to need approval does not change the state yet, so the
+      // row is not shown in the new state first only to be put back.
+      await runTransition(
+        fileId,
+        target.approval ? null : target.toState.name,
+        `/api/files/${fileId}/transition`,
+        { transitionId: target.id }
+      );
+    },
+    [runTransition]
+  );
+
   const handleTransition = useCallback(
     async (transitionId: string) => {
       if (!transitionTarget) return;
       const { fileId, fileName, fromState } = transitionTarget;
       const target = transitions.find((t) => t.id === transitionId);
       setTransitionTarget(null);
-
-      // Out of the released state, or into Obsolete: the reason dialog first.
-      if (target && transitionNeedsReason(fromState, target.toState.name)) {
-        setReasonTarget({ fileId, fileName, toState: target.toState.name, transitionId });
-        return;
-      }
-      await runTransition(fileId, target?.toState.name ?? null, `/api/files/${fileId}/transition`, {
-        transitionId,
-      });
+      if (!target) return;
+      await requestTransition(fileId, fileName, fromState, target);
     },
-    [transitionTarget, transitions, runTransition]
+    [transitionTarget, transitions, requestTransition]
   );
 
   /** "Start a revision" on a released file: straight to the reason. */
@@ -249,12 +270,14 @@ export function useFileActions({
         return;
       }
       try {
-        const file = await fetchJson<{ lifecycleState: string }>(`/api/files/${fileId}`);
-        const data = await fetchJson<TransitionOption[]>(
-          `/api/lifecycle/${lifecycleId}/transitions?fromState=${file.lifecycleState}`
+        // One read, about the file: the state it is in now, the moves out of
+        // it, and which of them need approval and from whom. This used to be
+        // two requests in a row, the file and then its lifecycle.
+        const data = await fetchJson<{ fromState: string; transitions: TransitionOption[] }>(
+          `/api/files/${fileId}/transitions`
         );
-        setTransitions(Array.isArray(data) ? data : []);
-        setTransitionTarget({ fileId, fileName, fromState: file.lifecycleState });
+        setTransitions(Array.isArray(data.transitions) ? data.transitions : []);
+        setTransitionTarget({ fileId, fileName, fromState: data.fromState });
       } catch (err) {
         toast.error(errorMessage(err) || "Failed to load transitions");
       }
@@ -316,6 +339,7 @@ export function useFileActions({
     setTransitionTarget,
     transitions,
     handleTransition,
+    requestTransition,
     openTransitionDialog,
     reasonTarget,
     setReasonTarget,

@@ -53,21 +53,21 @@ describe("EcoBlockersPanel", () => {
     const { rerender } = render(
       <EcoBlockersPanel
         ecoNumber="ECO-0042"
-        action="implemented"
+        action="released"
         blockers={[six[0]]}
         retrying={false}
         onRetry={onRetry}
         onDismiss={() => {}}
       />
     );
-    expect(screen.getByText("One thing stops ECO-0042 being implemented")).toBeTruthy();
+    expect(screen.getByText("One thing stops ECO-0042 being released")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /try again/i }));
     expect(onRetry).toHaveBeenCalledTimes(1);
 
     rerender(
       <EcoBlockersPanel
         ecoNumber="ECO-0042"
-        action="implemented"
+        action="released"
         blockers={[six[0]]}
         retrying
         onRetry={onRetry}

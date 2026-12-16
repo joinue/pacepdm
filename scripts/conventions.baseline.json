@@ -65,7 +65,7 @@
     "unwrapped-route": 8
   },
   "src/app/api/lifecycle/[lifecycleId]/transitions/route.ts": {
-    "unwrapped-route": 8
+    "unwrapped-route": 6
   },
   "src/app/api/lifecycle/route.ts": {
     "unwrapped-route": 6

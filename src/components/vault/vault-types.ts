@@ -72,6 +72,10 @@ export interface TransitionOption {
   id: string;
   name: string;
   toState: { name: string };
+  /** True when this move takes the file closer to its released state. */
+  towardRelease?: boolean;
+  /** The groups that must approve before the file moves; null when none. */
+  approval?: { workflowName: string; groups: string[] } | null;
 }
 
 export function formatFileSize(bytes: number): string {

@@ -1,6 +1,6 @@
 # Product review — what a first-time team hits, and what to fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q and R done, H1, and C1 to C4; C5 is next
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R and C done, and H1; H2 is next
 
 <!-- plan-metrics
 released-version-readers: 13
@@ -153,7 +153,7 @@ Each has a recommended default so work is not blocked.
 | D4  | The revision model: when a file's letter moves, and whether a part can be released at rev A. | See V1. **Needs an answer before V2 is built.**                                                         | V1   |
 | D5  | Should new workspaces start with Projects, Change Log and Lead Times switched off?           | Off for new workspaces, unchanged for existing ones.                                                    | F1   |
 | D6  | Releasing a BOM that contains unreleased parts: warn or block?                               | Warn, list them, let the person proceed, record it.                                                     | V4   |
-| D7  | Rename the ECO button "Mark Implemented" to "Release changes"?                               | Yes. The status name "Implemented" can stay.                                                            | C5   |
+| D7  | Rename the ECO button "Mark Implemented" to "Release changes"?                               | Yes. The status name "Implemented" can stay. **Built as recommended (C5).**                             | C5   |
 
 **Owner actions nobody else can do:** set the app URL variable in Vercel (Q5),
 and paste each migration the items produce.
@@ -623,36 +623,38 @@ Things the next person should know:
 - The notification still links to the Approvals list, on purpose: that is
   where the decision is made, and the file is now one click from there.
 
-### C5. Releasing is called releasing — observed
+### ~~C5. Releasing is called releasing — observed~~ Done 2026-12-16
 
-**Today.** The word covers four things: a file's state, a BOM's status, the
-Releases page (ECO packages only), and what "Mark Implemented" does. To release
-a file a person opens ⋯ → Change State twice, the second time choosing
-"Approve & Release → Released", which starts an approval and toasts "Approval
-workflow started", then approves it on another page: nine clicks, and no
-control is named Release. The file's own panel does not say an approval is
-pending; only the list row does.
+A file's panel now carries its next lifecycle moves as buttons under the
+header, the one toward release first (`file-lifecycle-bar.tsx`). A move that
+needs approval says so before the click and names the group. After the
+request the toast reads "Sent for approval to Approvers" and the panel shows
+a banner: who it is waiting on, who asked and when, with a link to Approvals.
+On an approved ECO the button is **Release changes** (owner decision D7,
+built as recommended; the status is still Implemented). It opens a list of
+exactly what it will release, what it will leave alone, and "This cannot be
+undone", and releases only on confirm. The Releases page says a file released
+on its own is not listed there, and the glossary separates the three meanings.
 
-**Build.**
+Things the next person should know:
 
-1. The file panel shows the file's available lifecycle transitions as buttons
-   in its header, the one toward the released state first, instead of only
-   under ⋯ → Change State. A transition that needs approval says so and names
-   the group. The transitions read has to return that; it does not today (read
-   in code: `src/app/api/lifecycle/[lifecycleId]/transitions/route.ts`).
-2. After the request: "Sent for approval to Approvers", and a banner on the
-   panel saying who it is waiting on and who asked.
-3. **Owner decision D7:** rename the ECO button "Mark Implemented" to "Release
-   changes". Before it runs, list exactly what it will release, from the plan
-   the release check already computes, and say it cannot be undone.
-4. The Releases page says that a file released on its own, without an ECO,
-   does not appear there.
-5. Update `e2e/eco-release.spec.ts`, any other spec that clicks these labels,
-   and [`../GLOSSARY.md`](../GLOSSARY.md) if a term changes.
-
-**Done when.** A first-time user releases a WIP file from its panel without
-opening a menu and can see who it is waiting on. "Release changes" on an ECO
-shows what it will release before it does.
+- **One read feeds the buttons, the banner and the Change State dialog:**
+  `GET /api/files/[fileId]/transitions` (`src/lib/file-lifecycle.ts`). It
+  takes the approval answer from the workflow assigned to the transition,
+  which is where `transitionFile` takes it, so the button cannot promise one
+  thing and the click do another. The old
+  `GET /api/lifecycle/[lifecycleId]/transitions?fromState=` had no other
+  caller and is deleted.
+- **"Toward release" is worked out, not configured:** the fewest moves from
+  each state to the Released one, over the lifecycle's own transitions. A
+  tenant's custom lifecycle gets a sensible first button without a setting.
+- **A released or obsolete file gets no buttons.** Leaving either state asks
+  why (C3), and stays under ⋯, where "Start a revision…" is.
+- **The release list is the plan the release acts on.**
+  `GET /api/ecos/[ecoId]/implement` returns `checkEcoRelease`'s plan; the POST
+  beside it runs the same check again before releasing.
+- No E2E spec clicked "Mark Implemented" or "Change State", so none changed.
+- The panel header still writes "Rev C.4": that is V3.
 
 ---
 

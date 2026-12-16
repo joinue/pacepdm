@@ -185,7 +185,6 @@ import { GET as getFileDetail } from "@/app/api/files/[fileId]/route";
 import { GET as listFiles } from "@/app/api/files/route";
 import { GET as getEco, PUT as putEco, DELETE as deleteEco } from "@/app/api/ecos/[ecoId]/route";
 import { GET as exportBom } from "@/app/api/boms/[bomId]/export/route";
-import { GET as listLifecycleTransitions } from "@/app/api/lifecycle/[lifecycleId]/transitions/route";
 import {
   POST as linkPartFile,
   DELETE as unlinkPartFile,
@@ -430,30 +429,6 @@ describe("Multi-tenant isolation (API routes)", () => {
       const res = await exportBom(makeRequest() as never, {
         params: Promise.resolve({ bomId: BOM_ID }),
       });
-      expect(res.status).toBe(404);
-    });
-  });
-
-  describe("GET /api/lifecycle/[lifecycleId]/transitions — SQL-level tenant guard", () => {
-    it("returns 401 when no tenant user is authenticated", async () => {
-      mockTenantUser.current = null;
-      const res = await listLifecycleTransitions(
-        new Request("http://test.local/api/lifecycle/lc-1/transitions?fromState=DRAFT") as never,
-        { params: Promise.resolve({ lifecycleId: "lc-1" }) }
-      );
-      expect(res.status).toBe(401);
-    });
-
-    it("returns 404 when the lifecycle belongs to another tenant", async () => {
-      supabaseResponses.set("lifecycles", (filters) =>
-        filters.tenantId === TENANT_A
-          ? { data: null, error: null }
-          : { data: { id: "lc-1" }, error: null }
-      );
-      const res = await listLifecycleTransitions(
-        new Request("http://test.local/api/lifecycle/lc-1/transitions?fromState=DRAFT") as never,
-        { params: Promise.resolve({ lifecycleId: "lc-1" }) }
-      );
       expect(res.status).toBe(404);
     });
   });

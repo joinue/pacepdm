@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api-client";
 
 /**
- * What stopped an ECO being submitted or implemented, one line per problem.
+ * What stopped an ECO being submitted or released, one line per problem.
  *
  * Both routes refuse with a 409 whose message names the first four problems
  * and whose `details.blockers` holds all of them (lib/eco-release-check.ts).
@@ -28,7 +28,7 @@ export function EcoBlockersPanel({
   onDismiss,
 }: {
   ecoNumber: string;
-  action: "submitted" | "implemented";
+  action: "submitted" | "released";
   blockers: string[];
   retrying: boolean;
   onRetry: () => void;
