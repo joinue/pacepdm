@@ -122,7 +122,9 @@ Owner's rule:
 
 v1 **records** the approver and does not enforce the rule. Changing stage asks
 "Approved by" (a person picker, required, defaulting to nobody) and writes a
-`project_changes` row. The rule itself is written in each stage's
+`project_changes` row. Since 1.11 that is the rule of the project type the
+stage belongs to: a type can ask for no approver, and a move within it is
+then sent at once with nothing to ask. The rule itself is written in each stage's
 `exitCriteria`, so people see it where they make the change.
 
 **The named approver is notified** ("Ana recorded you as approving MEGA
@@ -463,6 +465,7 @@ and call `logAudit` on every mutation.
 | `/api/projects/people`                            | GET active users who hold `project.view` (id, name), caller included                                                                                                                  | `project.view`                       |
 | `/api/product-lines`, `/api/product-lines/[id]`   | GET / POST, PATCH, DELETE (archive, 409 if in use)                                                                                                                                    | `project.view` / `project.configure` |
 | `/api/project-stages`, `/api/project-stages/[id]` | same                                                                                                                                                                                  | same                                 |
+| `/api/project-types`, `/api/project-types/[id]`   | same; DELETE archives the type's stages with it, 409 while a live project is in one, or for the last type                                                                             | same                                 |
 | `/api/cron/project-reminders`                     | `withCron`, with an hourly entry beside `approval-reminders` in `vercel.json`; `?dryRun=1` (5.6)                                                                                      | cron                                 |
 
 **After launch, in the order of section 6:**
@@ -895,9 +898,13 @@ route; until then, do not sign off a layout from tests alone.
       everyone on every reporting list at once (2026-12-15)
 - [x] Migration 068, project types: written and run four times on a local
       PostgreSQL 15 (2026-12-15). **Not yet pasted into the live database.**
-- [ ] Project types in the app (1.11): the store and routes, the settings
-      page, the board. Needs 068 live first, and adds `project_types` to
-      `scripts/rls-probe.mjs` in the same commit.
+- [x] Project types in the app (1.11): `/api/project-types` and
+      `/api/project-types/[id]`, a stage added to a type, the approver asked
+      for only where the type wants one, the settings page's "Project types"
+      section, and on the board the type on a card, "Change type" in its
+      menu and a type on the new-project form (2026-12-15). Went out only
+      once 068 was live; `project_types` is in `scripts/rls-probe.mjs` and
+      in `TENANT_SCOPED_TABLES`.
 - [ ] Everyone in the owner's workspace sees the board (section 8): the
       owner's statement in the SQL editor.
 

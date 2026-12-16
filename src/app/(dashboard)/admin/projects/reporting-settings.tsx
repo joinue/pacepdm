@@ -105,8 +105,9 @@ function Setting({
  * each list. Only people who can see the board can be put on a list, because
  * every list emails the names of cards.
  *
- * The schedule is one setting per row. The four lists are one table, a row
- * per person and a column per list, so who is told what is all on screen at
+ * The schedule is one setting per row, with space and no rule between rows
+ * (docs/decisions/ios-design.md). The four lists are one table, a row per
+ * person and a column per list, so who is told what is all on screen at
  * once: as four scrolling boxes, a person ticked below the fold looked like
  * a list with nobody on it.
  *
@@ -261,7 +262,7 @@ export function ReportingSettings({
             <div className="grid gap-x-10 gap-y-6 xl:grid-cols-2">
               <div>
                 <SectionLabel as="h3">Schedule</SectionLabel>
-                <div className="divide-y">
+                <div>
                   <label className="flex items-start gap-2.5 py-3">
                     <Checkbox
                       checked={values.reportingEnabled}
@@ -304,7 +305,7 @@ export function ReportingSettings({
                   >
                     {time("workdayStart", null, "reporting-workday-start")}
                     <span className="text-xs text-muted-foreground">to</span>
-                    {time("workdayEnd", "Working hours end")}
+                    {time("workdayEnd", "Working hours end", "reporting-workday-end")}
                   </Setting>
                   {slot(
                     "Update due",
@@ -408,7 +409,7 @@ export function ReportingSettings({
               </div>
             </div>
 
-            <div className="flex items-center gap-3 border-t pt-4">
+            <div className="flex items-center gap-3">
               <Button type="submit" disabled={saving}>
                 {saving ? "Saving…" : turningOn ? "Save and switch on" : "Save"}
               </Button>

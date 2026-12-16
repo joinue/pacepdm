@@ -24,7 +24,13 @@ import {
 } from "@/components/ui/select";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { DATE_REASON_MAX, PROJECT_NAME_MAX, PROJECT_SOURCING } from "@/lib/projects";
-import { nameIn, type BoardListEntry, type BoardPerson, type BoardProject } from "../board-model";
+import {
+  nameIn,
+  stagesOfType,
+  type BoardListEntry,
+  type BoardPerson,
+  type BoardProject,
+} from "../board-model";
 import { PROJECTS_URL, projectUrl } from "../initial-requests";
 
 const NO_SOURCING = "none";
@@ -40,14 +46,17 @@ const sameSet = (a: readonly string[], b: readonly string[]) =>
  * optional and stays that way. A card has to take under five minutes a week
  * to keep, and each required field is a minute of someone's Friday.
  *
- * Stage is chosen here only when creating. After that it moves from the
- * card's menu, because a stage move records who approved it.
+ * Type and stage are chosen here only when creating, and the type only
+ * where the workspace has more than one. After that both change from the
+ * card's menu, because a stage move is recorded and may name who approved
+ * it.
  *
  * Mounted only while open, so the fields start from the card being edited.
  */
 export function ProjectFormDialog({
   project,
   lines,
+  types,
   stages,
   people,
   names,
@@ -59,6 +68,8 @@ export function ProjectFormDialog({
   /** The card to edit, or null to create one. */
   project: BoardProject | null;
   lines: readonly BoardListEntry[];
+  /** Live project types. A new project's stage is one of its type's. */
+  types: readonly BoardListEntry[];
   stages: readonly BoardListEntry[];
   /** Who can be chosen: active people who can see the board. */
   people: readonly BoardPerson[];
@@ -74,7 +85,17 @@ export function ProjectFormDialog({
   const [productLineId, setProductLineId] = useState(
     project?.productLineId ?? defaultLineId ?? lines[0]?.id ?? ""
   );
-  const [stageId, setStageId] = useState(project?.stageId ?? stages[0]?.id ?? "");
+  // Start on the first type that has a stage to start in.
+  const [typeId, setTypeId] = useState(
+    () => (types.find((type) => stagesOfType(stages, type.id).length > 0) ?? types[0])?.id ?? ""
+  );
+  // With no types to choose between, every stage is offered, as it always was.
+  const stageOptions = types.length > 0 ? stagesOfType(stages, typeId) : stages;
+  const [stageId, setStageId] = useState(project?.stageId ?? stageOptions[0]?.id ?? "");
+  const chooseType = (next: string) => {
+    setTypeId(next);
+    setStageId(stagesOfType(stages, next)[0]?.id ?? "");
+  };
   const [leadId, setLeadId] = useState(
     project?.leadId ?? (people.some((person) => person.id === meId) ? meId : "")
   );
@@ -250,7 +271,17 @@ export function ProjectFormDialog({
               "Choose a product line"
             )}
             {!project &&
-              pick("project-stage", "Stage", stageId, setStageId, stages, "Choose a stage")}
+              types.length > 1 &&
+              pick("project-type", "Type", typeId, chooseType, types, "Choose a type")}
+            {!project &&
+              pick(
+                "project-stage",
+                "Stage",
+                stageId,
+                setStageId,
+                stageOptions,
+                stageOptions.length > 0 ? "Choose a stage" : "This type has no stages yet"
+              )}
             {pick(
               "project-lead",
               "Lead",
@@ -290,7 +321,7 @@ export function ProjectFormDialog({
             <div
               role="group"
               aria-labelledby="project-contributors"
-              className="max-h-40 space-y-1 overflow-y-auto rounded-lg border p-2"
+              className="max-h-40 space-y-1 overflow-y-auto rounded-lg bg-fill p-2"
             >
               {people.filter((person) => person.id !== leadId).length === 0 && (
                 <p className="p-1 text-xs text-muted-foreground">

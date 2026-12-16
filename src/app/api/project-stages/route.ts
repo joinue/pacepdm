@@ -2,7 +2,7 @@ import { withTenant } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { EXIT_CRITERIA_MAX, LIST_NAME_MAX } from "@/lib/projects";
 import { addItem, listItems } from "@/lib/project-store";
-import { z, nonEmptyString } from "@/lib/validation";
+import { z, nonEmptyString, uuid } from "@/lib/validation";
 
 /**
  * Stages — how far along a card is.
@@ -25,6 +25,9 @@ const AddSchema = z.object({
   tone: z.string().optional(),
   exitCriteria: z.string().max(EXIT_CRITERIA_MAX).nullable().optional(),
   isDone: z.boolean().optional(),
+  // The project type the stage belongs to. A stage is named and ordered
+  // within its type, and cannot be moved to another afterwards.
+  projectTypeId: uuid,
 });
 
 export const GET = withTenant(

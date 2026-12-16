@@ -20,7 +20,10 @@ import {
   boardColumns,
   cardsByLine,
   fieldsBefore,
+  needsApprover,
   patchProject,
+  stagesOfType,
+  typeOfStage,
   type BoardData,
   type BoardListEntry,
   type BoardPerson,
@@ -54,10 +57,13 @@ import { StageMoveDialog } from "./components/stage-move-dialog";
  */
 export function ProjectsView({
   lines,
+  types,
   stages,
   initialProjectId,
 }: {
   lines: BoardListEntry[];
+  /** Every project type, archived ones included: a card's history may name one. */
+  types: BoardListEntry[];
   /** Every stage, archived ones included, for naming a card's history. */
   stages: BoardListEntry[];
   initialProjectId: string | null;
@@ -72,21 +78,26 @@ export function ProjectsView({
 
   const [openId, setOpenId] = useState<string | null>(initialProjectId);
   const [form, setForm] = useState<{ project: BoardProject | null; lineId?: string } | null>(null);
-  const [stageMove, setStageMove] = useState<{ project: BoardProject; stageId: string } | null>(
-    null
-  );
+  // A move waiting on its dialog: to one stage, or to another type, whose
+  // stage the dialog asks for.
+  const [stageMove, setStageMove] = useState<{
+    project: BoardProject;
+    stageId?: string;
+    typeId?: string;
+  } | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   // Read once: "updated 3 days ago" does not need to tick.
   const [now] = useState(() => new Date());
 
   const liveStages = useMemo(() => stages.filter((stage) => !stage.archivedAt), [stages]);
+  const liveTypes = useMemo(() => types.filter((type) => !type.archivedAt), [types]);
   const people = useMemo(() => pickable?.people ?? [], [pickable]);
   // Names for display: the board's list knows people who have since been
   // deactivated; the picker's list knows people not yet on any card.
   const names = useMemo(() => [...(data?.people ?? []), ...people], [data, people]);
   const columns = useMemo(
-    () => cardsByLine(data?.projects ?? [], lines, liveStages),
-    [data, lines, liveStages]
+    () => cardsByLine(data?.projects ?? [], lines, liveStages, liveTypes),
+    [data, lines, liveStages, liveTypes]
   );
   const shownLines = useMemo(() => boardColumns(lines, columns), [lines, columns]);
 
@@ -140,19 +151,45 @@ export function ProjectsView({
       })
     );
 
-  function confirmStageMove(approvedById: string) {
-    if (!stageMove) return;
-    const { project, stageId } = stageMove;
-    setStageMove(null);
+  function moveStage(project: BoardProject, stageId: string, approvedById: string | null) {
     // A finished card owes no update, so it cannot be overdue.
     const finished = liveStages.find((stage) => stage.id === stageId)?.isDone === true;
     void change(project, { stageId, ...(finished ? { updateOverdue: false } : {}) }, () =>
       fetchJson<Partial<BoardProject>>(`${projectUrl(project.id)}/stage`, {
         method: "POST",
-        body: { stageId, approvedById },
+        body: approvedById ? { stageId, approvedById } : { stageId },
       })
     );
   }
+
+  /**
+   * A move to another stage. Where the stage's type asks for an approver the
+   * dialog opens to get one; where it does not, there is nothing to ask and
+   * the card just moves.
+   */
+  function requestStageMove(project: BoardProject, stageId: string) {
+    if (needsApprover(typeOfStage(stageId, liveStages, liveTypes))) {
+      setStageMove({ project, stageId });
+    } else {
+      moveStage(project, stageId, null);
+    }
+  }
+
+  function confirmStageMove(stageId: string, approvedById: string | null) {
+    if (!stageMove) return;
+    const { project } = stageMove;
+    setStageMove(null);
+    moveStage(project, stageId, approvedById);
+  }
+
+  // What the pending move's dialog offers: the one stage asked for, or every
+  // stage of the type being changed to.
+  const moveToType = liveTypes.find((type) => type.id === stageMove?.typeId);
+  const moveOptions = !stageMove
+    ? []
+    : moveToType
+      ? stagesOfType(liveStages, moveToType.id)
+      : liveStages.filter((stage) => stage.id === stageMove.stageId);
 
   function saved(project: BoardProject) {
     const creating = form?.project === null;
@@ -275,13 +312,15 @@ export function ProjectsView({
                     key={project.id}
                     project={project}
                     lines={lines}
+                    types={liveTypes}
                     stages={liveStages}
                     people={names}
                     now={now}
                     canEdit={canEdit}
                     onOpen={() => open(project.id)}
                     onMoveLine={(lineId) => void moveLine(project, lineId)}
-                    onMoveStage={(stageId) => setStageMove({ project, stageId })}
+                    onMoveStage={(stageId) => requestStageMove(project, stageId)}
+                    onChangeType={(typeId) => setStageMove({ project, typeId })}
                   />
                 ))}
               </section>
@@ -300,6 +339,7 @@ export function ProjectsView({
                 projectId={openId}
                 boardProject={openProject}
                 lines={lines}
+                types={types}
                 stages={stages}
                 names={names}
                 now={now}
@@ -307,7 +347,8 @@ export function ProjectsView({
                 refreshKey={refreshKey}
                 onChanged={(changes) => patch(openId, changes)}
                 onEdit={(project) => setForm({ project })}
-                onMoveStage={(project, stageId) => setStageMove({ project, stageId })}
+                onMoveStage={requestStageMove}
+                onChangeType={(project, typeId) => setStageMove({ project, typeId })}
                 onArchived={() => {
                   setData(
                     (prev) =>
@@ -329,6 +370,7 @@ export function ProjectsView({
         <ProjectFormDialog
           project={form.project}
           lines={lines}
+          types={liveTypes}
           stages={liveStages}
           people={people}
           names={names}
@@ -343,7 +385,11 @@ export function ProjectsView({
         <StageMoveDialog
           project={stageMove.project}
           from={stages.find((stage) => stage.id === stageMove.project.stageId)}
-          to={liveStages.find((stage) => stage.id === stageMove.stageId) ?? stages[0]}
+          options={moveOptions}
+          toType={moveToType}
+          approver={needsApprover(
+            moveToType ?? typeOfStage(stageMove.stageId, liveStages, liveTypes)
+          )}
           people={people}
           onClose={() => setStageMove(null)}
           onConfirm={confirmStageMove}

@@ -40,7 +40,7 @@ export interface BoardData {
   people: BoardPerson[];
 }
 
-/** A product line or a stage. */
+/** A product line, a project type or a stage. */
 export interface BoardListEntry {
   id: string;
   name: string;
@@ -49,23 +49,65 @@ export interface BoardListEntry {
   archivedAt: string | null;
   exitCriteria?: string | null;
   isDone?: boolean;
+  /** Stages only: the project type the stage belongs to. */
+  projectTypeId?: string | null;
+  /** Types only: must a stage move in this type name who approved it? */
+  stageApproval?: boolean;
+}
+
+/** One type's stages, in the order they were given. */
+export function stagesOfType<T extends Pick<BoardListEntry, "projectTypeId">>(
+  stages: readonly T[],
+  typeId: string | null | undefined
+): T[] {
+  return typeId ? stages.filter((stage) => stage.projectTypeId === typeId) : [];
+}
+
+/** The type of the stage with this id: a project has no type of its own. */
+export function typeOfStage(
+  stageId: string | null | undefined,
+  stages: readonly BoardListEntry[],
+  types: readonly BoardListEntry[]
+): BoardListEntry | undefined {
+  const typeId = stages.find((stage) => stage.id === stageId)?.projectTypeId;
+  return typeId ? types.find((type) => type.id === typeId) : undefined;
 }
 
 /**
- * Cards in a column: by stage, then by target date, then by name. There is no
- * manual order in v1, so this is the whole rule, and it puts the work nearest
- * its date at the top of each stage.
+ * Must a move into a stage of this type name who approved it? Yes unless the
+ * type says otherwise, which is also the server's answer for a type it
+ * cannot find.
+ */
+export function needsApprover(type: BoardListEntry | undefined): boolean {
+  return type?.stageApproval !== false;
+}
+
+/**
+ * Cards in a column: by project type, then by stage, then by target date,
+ * then by name. There is no manual order in v1, so this is the whole rule.
+ * It keeps one kind of work together and puts the work nearest its date at
+ * the top of each stage. With one type it is the order the board always
+ * had: stage, date, name.
  */
 export function sortCards<T extends Pick<BoardProject, "stageId" | "targetDate" | "name">>(
   projects: readonly T[],
-  stages: readonly BoardListEntry[]
+  stages: readonly BoardListEntry[],
+  types: readonly BoardListEntry[] = []
 ): T[] {
-  const position = new Map(stages.map((stage, index) => [stage.id, index]));
+  const typePosition = new Map(types.map((type, index) => [type.id, index]));
+  const position = new Map(
+    stages.map((stage, index) => [
+      stage.id,
+      // A stage whose type the board no longer lists sorts after the rest.
+      { type: typePosition.get(stage.projectTypeId ?? "") ?? types.length, stage: index },
+    ])
+  );
   // A stage the board no longer lists sorts last rather than first.
-  const at = (id: string) => position.get(id) ?? stages.length;
+  const at = (id: string) => position.get(id) ?? { type: types.length + 1, stage: stages.length };
   return [...projects].sort(
     (a, b) =>
-      at(a.stageId) - at(b.stageId) ||
+      at(a.stageId).type - at(b.stageId).type ||
+      at(a.stageId).stage - at(b.stageId).stage ||
       a.targetDate.localeCompare(b.targetDate) ||
       a.name.localeCompare(b.name)
   );
@@ -75,10 +117,11 @@ export function sortCards<T extends Pick<BoardProject, "stageId" | "targetDate" 
 export function cardsByLine(
   projects: readonly BoardProject[],
   lines: readonly BoardListEntry[],
-  stages: readonly BoardListEntry[]
+  stages: readonly BoardListEntry[],
+  types: readonly BoardListEntry[] = []
 ): Map<string, BoardProject[]> {
   const columns = new Map<string, BoardProject[]>(lines.map((line) => [line.id, []]));
-  for (const project of sortCards(projects, stages)) {
+  for (const project of sortCards(projects, stages, types)) {
     columns.get(project.productLineId)?.push(project);
   }
   return columns;

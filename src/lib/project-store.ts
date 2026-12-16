@@ -29,6 +29,7 @@ import { selectAll, selectAllIn } from "@/lib/paged-query";
 import { ilikeExact } from "@/lib/validation";
 import {
   DATE_REASON_MAX,
+  DEFAULT_PROJECT_TYPE,
   PROJECT_TONES,
   customColourOf,
   isProjectTone,
@@ -678,19 +679,25 @@ export async function setHealth(
  * unless they made the move themselves. A record that says "approved by"
  * someone who never saw it is worse than no record; telling them is what
  * makes it one that can be trusted.
+ *
+ * Whether a move must name an approver at all is up to the type of the
+ * stage being entered (1.11): a product's stage gates want one, a manual's
+ * "Draft to Review" does not. The stage may belong to another type than the
+ * one the project is leaving. That is how a project changes type, and it is
+ * the same one row of history.
  */
 export async function changeStage(
   db: ScopedDb,
   actor: TenantUser,
   project: ProjectRow,
   stageId: string,
-  approvedById: string
+  approvedById: string | null
 ): Promise<ProjectRow> {
   if (stageId === project.stageId) throw badRequest("The project is already in that stage.");
 
   const { data, error } = await db
     .from("project_stages")
-    .select("id, name, isDone, archivedAt")
+    .select("id, name, isDone, archivedAt, projectTypeId")
     .in("id", [project.stageId, stageId]);
   if (error) throw new Error(`Could not load the board's stages: ${error.message}`);
   const stages = (data ?? []) as Array<{
@@ -698,6 +705,7 @@ export async function changeStage(
     name: string;
     isDone: boolean;
     archivedAt: string | null;
+    projectTypeId: string | null;
   }>;
   const from = stages.find((stage) => stage.id === project.stageId);
   const to = stages.find((stage) => stage.id === stageId);
@@ -705,7 +713,10 @@ export async function changeStage(
     throw badRequest("That stage does not exist, or has been archived.", { field: "stageId" });
   }
 
-  await assertEligible(db, [approvedById], "The approver");
+  if (!approvedById && (await needsApprover(db, to.projectTypeId))) {
+    throw badRequest("Say who approved this move.", { field: "approvedById" });
+  }
+  if (approvedById) await assertEligible(db, [approvedById], "The approver");
 
   // A card coming back out of a done stage starts reporting again, with the
   // same grace a new card gets.
@@ -736,33 +747,56 @@ export async function changeStage(
     },
   });
 
-  await sideEffect(
-    notify({
-      tenantId: db.tenantId,
-      userIds: [approvedById],
-      title: `${project.name} moved to ${to.name}`,
-      message:
-        `${nameOf(actor)} recorded you as approving the move of ${project.name}` +
-        `${from ? ` from ${from.name}` : ""} to ${to.name}. ` +
-        `If you did not approve it, say so on the card.`,
-      type: "project",
-      link: projectLink(project.id),
-      refId: project.id,
-      actorId: actor.id,
-    }),
-    `notify the approver of a stage change on ${project.id}`
-  );
+  if (approvedById) {
+    await sideEffect(
+      notify({
+        tenantId: db.tenantId,
+        userIds: [approvedById],
+        title: `${project.name} moved to ${to.name}`,
+        message:
+          `${nameOf(actor)} recorded you as approving the move of ${project.name}` +
+          `${from ? ` from ${from.name}` : ""} to ${to.name}. ` +
+          `If you did not approve it, say so on the card.`,
+        type: "project",
+        link: projectLink(project.id),
+        refId: project.id,
+        actorId: actor.id,
+      }),
+      `notify the approver of a stage change on ${project.id}`
+    );
+  }
 
   return updated;
 }
 
-// ─── Product lines and stages ───────────────────────────────────────────────
-//
-// The board's two editable lists. They behave the same way — named, ordered,
-// coloured, archived rather than deleted — so they share these functions, and
-// each list's routes stay a declaration of who may call them.
+/**
+ * Must a move into a stage of this type name who approved it?
+ *
+ * Yes when the type says so, and yes when it cannot be told: a stage with no
+ * type is one the app before migration 068 added, and every move needed an
+ * approver then.
+ */
+async function needsApprover(db: ScopedDb, typeId: string | null): Promise<boolean> {
+  if (!typeId) return true;
+  const { data, error } = await db
+    .from("project_types")
+    .select("id, stageApproval")
+    .eq("id", typeId)
+    .maybeSingle();
+  if (error) throw new Error(`Could not load the project type: ${error.message}`);
+  return data?.stageApproval !== false;
+}
 
-export type BoardList = "product_lines" | "project_stages";
+// ─── Product lines, project types and stages ────────────────────────────────
+//
+// The board's three editable lists. They behave the same way — named,
+// ordered, coloured, archived rather than deleted — so they share these
+// functions, and each list's routes stay a declaration of who may call them.
+//
+// Two of them are related: a stage belongs to one project type, so a stage's
+// name and its place in the order are both within its type.
+
+export type BoardList = "product_lines" | "project_stages" | "project_types";
 
 const LISTS = {
   product_lines: {
@@ -774,10 +808,18 @@ const LISTS = {
   },
   project_stages: {
     noun: "stage",
-    columns: "id, name, exitCriteria, tone, sortOrder, isDone, archivedAt",
+    columns: "id, name, exitCriteria, tone, sortOrder, isDone, projectTypeId, archivedAt",
     usedBy: "stageId",
     entityType: "project_stage",
     action: "projectstage",
+  },
+  project_types: {
+    noun: "project type",
+    columns: "id, name, tone, sortOrder, stageApproval, archivedAt",
+    // A project points at a stage, never at a type: see `archiveItem`.
+    usedBy: null,
+    entityType: "project_type",
+    action: "projecttype",
   },
 } as const;
 
@@ -791,6 +833,24 @@ export interface BoardListItem {
   exitCriteria?: string | null;
   /** Stages only: cards here need no weekly update. */
   isDone?: boolean;
+  /**
+   * Stages only: the type this stage belongs to. Null only for a stage the
+   * app before migration 068 added, until `loadBoardLists` gives it a home.
+   */
+  projectTypeId?: string | null;
+  /** Types only: must a stage move in this type name who approved it? */
+  stageApproval?: boolean;
+}
+
+/** What a new or edited row may carry, across the three lists. */
+interface ListItemInput {
+  name?: string;
+  tone?: string | null;
+  sortOrder?: number;
+  exitCriteria?: string | null;
+  isDone?: boolean;
+  projectTypeId?: string;
+  stageApproval?: boolean;
 }
 
 export async function listItems(
@@ -808,7 +868,84 @@ export async function listItems(
   );
 }
 
-/** 400 unless this line or stage exists and is live. */
+/**
+ * Everything the board is built from, in one go: its product lines, its
+ * project types and their stages.
+ *
+ * Both pages that draw the board's lists load them here, and this is where
+ * a stage with no type is given one. Such a stage can only come from the app
+ * that was deployed before migration 068, which adds a stage and seeds a new
+ * workspace's five without knowing types exist. Rather than have every
+ * reader cope with a stage that belongs nowhere, the first page load after
+ * the newer app arrives puts them in the workspace's first type, creating
+ * that type if the workspace has none. In a workspace with nothing to
+ * repair this costs nothing: the stages were being loaded anyway.
+ *
+ * Delete the repair when `projectTypeId` is made NOT NULL.
+ */
+export async function loadBoardLists(
+  db: ScopedDb,
+  includeArchived = false
+): Promise<{ lines: BoardListItem[]; types: BoardListItem[]; stages: BoardListItem[] }> {
+  const [lines, types, stages] = await Promise.all([
+    listItems(db, "product_lines"),
+    listItems(db, "project_types", includeArchived),
+    listItems(db, "project_stages", includeArchived),
+  ]);
+  if (stages.every((stage) => stage.projectTypeId)) return { lines, types, stages };
+
+  const home = types.find((type) => !type.archivedAt) ?? (await firstType(db));
+  const { error } = await db
+    .from("project_stages")
+    .update({ projectTypeId: home.id, updatedAt: new Date().toISOString() })
+    .is("projectTypeId", null);
+  if (error) throw new Error(`Could not give the board's stages a type: ${error.message}`);
+  log.warn("stages without a project type were put in the workspace's first type", {
+    tenantId: db.tenantId,
+    route: "project-store.loadBoardLists",
+    typeId: home.id,
+    stages: stages.filter((stage) => !stage.projectTypeId).length,
+  });
+
+  return {
+    lines,
+    types: types.some((type) => type.id === home.id) ? types : [...types, home],
+    stages: stages.map((stage) =>
+      stage.projectTypeId ? stage : { ...stage, projectTypeId: home.id }
+    ),
+  };
+}
+
+/**
+ * The workspace's first live type, made now if it has none. Two page loads
+ * can get here together; the one that loses the insert reads the winner's.
+ */
+async function firstType(db: ScopedDb): Promise<BoardListItem> {
+  const columns = LISTS.project_types.columns;
+  const now = new Date().toISOString();
+  const { data, error } = await db
+    .from("project_types")
+    .insert({
+      id: newId(),
+      name: DEFAULT_PROJECT_TYPE.name,
+      tone: DEFAULT_PROJECT_TYPE.tone,
+      stageApproval: DEFAULT_PROJECT_TYPE.stageApproval,
+      sortOrder: 0,
+      createdAt: now,
+      updatedAt: now,
+    })
+    .select(columns)
+    .single();
+  if (!error) return data as BoardListItem;
+  if (error.code !== "23505") {
+    throw new Error(`Could not create the first project type: ${error.message}`);
+  }
+  const [existing] = await listItems(db, "project_types");
+  if (!existing) throw new Error("Could not create the first project type.");
+  return existing;
+}
+
+/** 400 unless this line, type or stage exists and is live. */
 export async function assertLiveItem(
   db: ScopedDb,
   table: BoardList,
@@ -822,14 +959,20 @@ export async function assertLiveItem(
   }
 }
 
+/**
+ * Is there already a live row of this name? For a stage the question is
+ * asked within its type: two types can each have a "Review".
+ */
 async function nameTaken(
   db: ScopedDb,
   table: BoardList,
   name: string,
-  exceptId?: string
+  scope: { exceptId?: string; typeId?: string | null } = {}
 ): Promise<boolean> {
-  const base = db.from(table).select("id").ilike("name", ilikeExact(name)).is("archivedAt", null);
-  const { data, error } = await (exceptId ? base.neq("id", exceptId) : base).limit(1);
+  let query = db.from(table).select("id").ilike("name", ilikeExact(name)).is("archivedAt", null);
+  if (table === "project_stages" && scope.typeId) query = query.eq("projectTypeId", scope.typeId);
+  if (scope.exceptId) query = query.neq("id", scope.exceptId);
+  const { data, error } = await query.limit(1);
   if (error) throw new Error(`Could not check the name: ${error.message}`);
   return ((data ?? []) as unknown[]).length > 0;
 }
@@ -852,16 +995,38 @@ export async function addItem(
   db: ScopedDb,
   actor: TenantUser,
   table: BoardList,
-  values: { name: string; tone?: string | null; exitCriteria?: string | null; isDone?: boolean }
+  values: ListItemInput & { name: string }
 ): Promise<BoardListItem> {
   const list = LISTS[table];
   const name = values.name.trim();
-  const tone = values.tone == null ? "default" : storedTone(values.tone);
-  if (await nameTaken(db, table, name)) {
-    throw conflict(`There is already a ${list.noun} called ${name}.`);
+  const tone =
+    values.tone == null
+      ? table === "project_types"
+        ? "muted"
+        : "default"
+      : storedTone(values.tone);
+
+  // A stage is added to a type, and is named and ordered within it.
+  const typeId = table === "project_stages" ? values.projectTypeId : undefined;
+  if (table === "project_stages") {
+    if (!typeId) {
+      throw badRequest("Say which project type the stage belongs to.", {
+        field: "projectTypeId",
+      });
+    }
+    await assertLiveItem(db, "project_types", typeId, "projectTypeId");
+  }
+  if (await nameTaken(db, table, name, { typeId })) {
+    throw conflict(
+      typeId
+        ? `This project type already has a stage called ${name}.`
+        : `There is already a ${list.noun} called ${name}.`
+    );
   }
 
-  const live = await listItems(db, table);
+  const live = (await listItems(db, table)).filter(
+    (item) => !typeId || item.projectTypeId === typeId
+  );
   const now = new Date().toISOString();
   const row: Record<string, unknown> = {
     id: newId(),
@@ -874,7 +1039,9 @@ export async function addItem(
   if (table === "project_stages") {
     row.exitCriteria = values.exitCriteria?.trim() || null;
     row.isDone = values.isDone ?? false;
+    row.projectTypeId = typeId;
   }
+  if (table === "project_types") row.stageApproval = values.stageApproval ?? false;
 
   const { data, error } = await db.from(table).insert(row).select(list.columns).single();
   if (error) {
@@ -899,13 +1066,7 @@ export async function editItem(
   actor: TenantUser,
   table: BoardList,
   id: string,
-  changes: {
-    name?: string;
-    tone?: string;
-    sortOrder?: number;
-    exitCriteria?: string | null;
-    isDone?: boolean;
-  }
+  changes: Omit<ListItemInput, "tone" | "projectTypeId"> & { tone?: string }
 ): Promise<BoardListItem> {
   const list = LISTS[table];
   const { data: existing, error: readError } = await db
@@ -920,8 +1081,13 @@ export async function editItem(
   if (changes.name !== undefined) {
     const name = changes.name.trim();
     if (name.toLowerCase() !== String(existing.name).toLowerCase()) {
-      if (await nameTaken(db, table, name, id)) {
-        throw conflict(`There is already a ${list.noun} called ${name}.`);
+      const typeId = table === "project_stages" ? (existing.projectTypeId as string | null) : null;
+      if (await nameTaken(db, table, name, { exceptId: id, typeId })) {
+        throw conflict(
+          typeId
+            ? `This project type already has a stage called ${name}.`
+            : `There is already a ${list.noun} called ${name}.`
+        );
       }
     }
     updates.name = name;
@@ -933,6 +1099,9 @@ export async function editItem(
       updates.exitCriteria = changes.exitCriteria?.trim() || null;
     }
     if (changes.isDone !== undefined) updates.isDone = changes.isDone;
+  }
+  if (table === "project_types" && changes.stageApproval !== undefined) {
+    updates.stageApproval = changes.stageApproval;
   }
   if (Object.keys(updates).length === 0) return existing as BoardListItem;
 
@@ -961,10 +1130,14 @@ export async function editItem(
 }
 
 /**
- * Archive a line or a stage. Never a delete: old cards and the audit log
- * still point at it. Refused while live cards are in it, because a card
- * cannot be without either, and refused for the last stage for the same
- * reason.
+ * Archive a line, a type or a stage. Never a delete: old cards and the audit
+ * log still point at it. Refused while live cards are in it, because a card
+ * cannot be without a line or a stage, and refused for the last stage and
+ * the last type for the same reason.
+ *
+ * A type's cards are the ones in its stages, and archiving it archives those
+ * stages with it: they could not be reached from anywhere, and their names
+ * would stay taken.
  */
 export async function archiveItem(
   db: ScopedDb,
@@ -982,14 +1155,34 @@ export async function archiveItem(
   if (!existing) throw notFound(`That ${list.noun} does not exist`);
   if (existing.archivedAt) return;
 
-  const { count, error: countError } = await db
-    .from("projects")
-    .select("id", { count: "exact", head: true })
-    .eq(list.usedBy, id)
-    .is("archivedAt", null);
-  if (countError)
-    throw new Error(`Could not check what is in ${existing.name}: ${countError.message}`);
-  const inUse = count ?? 0;
+  // The stages whose cards count as "in" this row: a type's own, or nothing
+  // to look up for a line or a stage, which a project points at directly.
+  let typeStageIds: string[] = [];
+  if (table === "project_types") {
+    const { data: own, error: stagesError } = await db
+      .from("project_stages")
+      .select("id")
+      .eq("projectTypeId", id);
+    if (stagesError) {
+      throw new Error(`Could not load the stages of ${existing.name}: ${stagesError.message}`);
+    }
+    typeStageIds = ((own ?? []) as Array<{ id: string }>).map((stage) => stage.id);
+  }
+
+  let inUse = 0;
+  if (list.usedBy || typeStageIds.length > 0) {
+    const live = db
+      .from("projects")
+      .select("id", { count: "exact", head: true })
+      .is("archivedAt", null);
+    const { count, error: countError } = await (list.usedBy
+      ? live.eq(list.usedBy, id)
+      : live.in("stageId", typeStageIds));
+    if (countError) {
+      throw new Error(`Could not check what is in ${existing.name}: ${countError.message}`);
+    }
+    inUse = count ?? 0;
+  }
   if (inUse > 0) {
     throw conflict(
       inUse === 1
@@ -999,13 +1192,33 @@ export async function archiveItem(
     );
   }
 
-  if (table === "project_stages" && (await listItems(db, table)).length <= 1) {
-    throw conflict("A board needs at least one stage. Add another before archiving this one.");
+  if (table !== "product_lines" && (await listItems(db, table)).length <= 1) {
+    throw conflict(
+      `A board needs at least one ${list.noun}. Add another before archiving this one.`
+    );
   }
 
   const now = new Date().toISOString();
   const { error } = await db.from(table).update({ archivedAt: now, updatedAt: now }).eq("id", id);
   if (error) throw new Error(`Could not archive ${existing.name}: ${error.message}`);
+
+  if (table === "project_types") {
+    const { error: stagesError } = await db
+      .from("project_stages")
+      .update({ archivedAt: now, updatedAt: now })
+      .eq("projectTypeId", id)
+      .is("archivedAt", null);
+    // The type is gone from the board either way; its stages only keep their
+    // names taken. Worth knowing about, not worth telling the person to retry.
+    if (stagesError) {
+      log.error("stages of an archived project type were not archived", stagesError, {
+        tenantId: db.tenantId,
+        userId: actor.id,
+        route: "project-store.archiveItem",
+        typeId: id,
+      });
+    }
+  }
 
   await logAudit({
     tenantId: db.tenantId,

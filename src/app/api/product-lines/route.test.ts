@@ -38,6 +38,11 @@ const OTHERS = "44444444-4444-4444-8444-444444444444";
 const DESIGN = "55555555-5555-4555-8555-555555555555";
 const LAUNCHED = "66666666-6666-4666-8666-666666666666";
 const UNKNOWN = "99999999-9999-4999-8999-999999999999";
+// Project types: a stage belongs to one, and is named and ordered within it.
+const PRODUCT = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+const DOCS = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+const RETIRED_TYPE = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+const OTHERS_TYPE = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
 
 const manager = {
   id: "user-mgr",
@@ -113,10 +118,29 @@ beforeEach(() => {
         archivedAt: null,
       },
     ],
+    project_types: [
+      { id: PRODUCT, tenantId: TENANT, name: "Product", sortOrder: 0, archivedAt: null },
+      { id: DOCS, tenantId: TENANT, name: "Documentation", sortOrder: 1, archivedAt: null },
+      {
+        id: RETIRED_TYPE,
+        tenantId: TENANT,
+        name: "Tooling",
+        sortOrder: 2,
+        archivedAt: "2026-11-01T00:00:00.000Z",
+      },
+      {
+        id: OTHERS_TYPE,
+        tenantId: "tenant-OTHER",
+        name: "Product",
+        sortOrder: 0,
+        archivedAt: null,
+      },
+    ],
     project_stages: [
       {
         id: DESIGN,
         tenantId: TENANT,
+        projectTypeId: PRODUCT,
         name: "Design",
         exitCriteria: null,
         tone: "info",
@@ -127,6 +151,7 @@ beforeEach(() => {
       {
         id: LAUNCHED,
         tenantId: TENANT,
+        projectTypeId: PRODUCT,
         name: "Launched",
         exitCriteria: null,
         tone: "success",
@@ -346,9 +371,14 @@ describe("stages", () => {
     expect(body.stages.map((s: { name: string }) => s.name)).toEqual(["Design", "Launched"]);
   });
 
-  it("adds a stage with what leaving it takes", async () => {
+  it("adds a stage to a project type, with what leaving it takes", async () => {
     const res = await ADD_STAGE(
-      req("POST", { name: "Testing", tone: "orange", exitCriteria: "  Test report signed.  " }),
+      req("POST", {
+        name: "Testing",
+        tone: "orange",
+        exitCriteria: "  Test report signed.  ",
+        projectTypeId: PRODUCT,
+      }),
       none
     );
     const body = await res.json();
@@ -359,10 +389,56 @@ describe("stages", () => {
       exitCriteria: "Test report signed.",
       isDone: false,
       sortOrder: 2,
+      projectTypeId: PRODUCT,
     });
     expect(logAudit).toHaveBeenCalledWith(
       expect.objectContaining({ action: "projectstage.add", entityType: "project_stage" })
     );
+  });
+
+  it("will not add a stage that belongs to no type, and says which field is missing", async () => {
+    const res = await ADD_STAGE(req("POST", { name: "Testing" }), none);
+
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(await res.json())).toMatch(/projectTypeId/);
+    expect(stages()).toHaveLength(2);
+  });
+
+  it.each([
+    ["an archived type", RETIRED_TYPE],
+    ["a type that does not exist", UNKNOWN],
+    ["another workspace's type", OTHERS_TYPE],
+  ])("will not add a stage to %s", async (_what, projectTypeId) => {
+    const res = await ADD_STAGE(req("POST", { name: "Testing", projectTypeId }), none);
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).details.field).toBe("projectTypeId");
+    expect(stages()).toHaveLength(2);
+  });
+
+  it("puts a type's first stage first, whatever other types hold", async () => {
+    const res = await ADD_STAGE(req("POST", { name: "Draft", projectTypeId: DOCS }), none);
+
+    expect(await res.json()).toMatchObject({ name: "Draft", sortOrder: 0, projectTypeId: DOCS });
+  });
+
+  it("lets two types each have a stage of the same name, and one type only one", async () => {
+    const other = await ADD_STAGE(req("POST", { name: "Design", projectTypeId: DOCS }), none);
+    expect(other.status).toBe(200);
+
+    const same = await ADD_STAGE(req("POST", { name: "design", projectTypeId: PRODUCT }), none);
+    expect(same.status).toBe(409);
+    expect((await same.json()).error).toMatch(/already has a stage called design/);
+  });
+
+  it("checks a rename against the stage's own type only", async () => {
+    await ADD_STAGE(req("POST", { name: "Review", projectTypeId: DOCS }), none);
+
+    // "Review" is taken in Documentation, not in Product.
+    expect((await EDIT_STAGE(req("PATCH", { name: "Review" }), stage(DESIGN))).status).toBe(200);
+    // "Launched" is taken in Product, which is this stage's type now.
+    const taken = await EDIT_STAGE(req("PATCH", { name: "launched" }), stage(DESIGN));
+    expect(taken.status).toBe(409);
   });
 
   it("gives a stage a colour of the workspace's own too", async () => {

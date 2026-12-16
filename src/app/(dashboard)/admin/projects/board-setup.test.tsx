@@ -6,9 +6,10 @@ import { CUSTOM_COLOUR_START, type ReportingFormState } from "@/lib/projects";
 import type { BoardListItem } from "@/lib/project-store";
 
 /**
- * The board's two lists. What is worth a test: that reordering writes a
+ * The board's lists. What is worth a test: that reordering writes a
  * position only for the rows that moved, that a refused archive says why and
- * keeps the row, and that a stage's extra fields are sent only for stages.
+ * keeps the row, that a stage's extra fields are sent only for stages, and
+ * that a stage is added to the project type it was added under.
  */
 
 const fetchJson = vi.hoisted(() => vi.fn());
@@ -34,10 +35,18 @@ const lines = [
   item("mounting", "Mounting", 1),
   item("grind", "Grinding", 2),
 ];
+const types = [item("product", "Product development", 0, { stageApproval: true })];
 const stages = [
-  item("design", "Design", 0, { exitCriteria: "Drawings checked by the VP.", isDone: false }),
-  item("launched", "Launched", 1, { exitCriteria: null, isDone: true }),
+  item("design", "Design", 0, {
+    projectTypeId: "product",
+    exitCriteria: "Drawings checked by the VP.",
+    isDone: false,
+  }),
+  item("launched", "Launched", 1, { projectTypeId: "product", exitCriteria: null, isDone: true }),
 ];
+// A second kind of work, with one stage of its own.
+const docs = item("docs", "Documentation", 1, { stageApproval: false });
+const draft = item("draft", "Draft", 0, { projectTypeId: "docs" });
 
 const people = [
   { id: "u-raul", fullName: "Raul Gomez" },
@@ -65,11 +74,17 @@ const reporting: ReportingFormState = {
   digestUserIds: [],
 };
 
-const show = (over: Partial<ReportingFormState> = {}, boardLines = lines) =>
+const show = (
+  over: Partial<ReportingFormState> = {},
+  boardLines = lines,
+  boardTypes = types,
+  boardStages = stages
+) =>
   render(
     <BoardSetup
       lines={boardLines}
-      stages={stages}
+      types={boardTypes}
+      stages={boardStages}
       reporting={{ ...reporting, ...over }}
       people={people}
     />
@@ -87,6 +102,13 @@ const order = (title: string) =>
   within(section(title))
     .getAllByRole("button", { name: /^Edit / })
     .map((button) => button.getAttribute("aria-label")!.replace("Edit ", ""));
+/** One project type's block: its own row, then its stages. */
+const typeCard = (name: string) => screen.getByRole("group", { name });
+const stagesOf = (name: string) =>
+  within(typeCard(name))
+    .getAllByRole("button", { name: /^Edit / })
+    .map((button) => button.getAttribute("aria-label")!.replace("Edit ", ""))
+    .filter((stage) => stage !== name);
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -162,14 +184,157 @@ describe("BoardSetup", () => {
     expect(within(dialog).getByLabelText("Colour")).toBeInTheDocument();
     await user.click(within(dialog).getByRole("button", { name: "Add stage" }));
 
-    await waitFor(() => expect(order("Stages")).toEqual(["Design", "Launched", "Pilot"]));
+    await waitFor(() =>
+      expect(stagesOf("Product development")).toEqual(["Design", "Launched", "Pilot"])
+    );
     expect(sent()).toEqual([
       {
         url: "/api/project-stages",
         method: "POST",
-        body: { name: "Pilot", tone: "muted", exitCriteria: "Ten units built.", isDone: false },
+        body: {
+          name: "Pilot",
+          tone: "muted",
+          exitCriteria: "Ten units built.",
+          isDone: false,
+          projectTypeId: "product",
+        },
       },
     ]);
+  });
+});
+
+describe("project types", () => {
+  const showTwo = () => show({}, lines, [...types, docs], [...stages, draft]);
+
+  it("shows each type with its own stages, and what it asks of a stage move", () => {
+    showTwo();
+
+    expect(order("Project types")).toEqual([
+      "Product development",
+      "Design",
+      "Launched",
+      "Documentation",
+      "Draft",
+    ]);
+    expect(stagesOf("Product development")).toEqual(["Design", "Launched"]);
+    expect(stagesOf("Documentation")).toEqual(["Draft"]);
+    expect(
+      within(typeCard("Product development")).getByText("A stage move names who approved it.")
+    ).toBeInTheDocument();
+    expect(
+      within(typeCard("Documentation")).getByText("Stage moves need no approver.")
+    ).toBeInTheDocument();
+  });
+
+  it("adds a type, which starts with no stages and names no approver", async () => {
+    const user = userEvent.setup();
+    fetchJson.mockResolvedValue(
+      item("quality", "Quality improvement", 1, { stageApproval: false })
+    );
+    show();
+
+    await user.click(screen.getByRole("button", { name: "Add project type" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Name"), "Quality improvement");
+    expect(
+      within(dialog).getByRole("checkbox", { name: /A stage move must name who approved it/ })
+    ).not.toBeChecked();
+    await user.click(within(dialog).getByRole("button", { name: "Add project type" }));
+
+    await waitFor(() => expect(typeCard("Quality improvement")).toBeInTheDocument());
+    expect(sent()).toEqual([
+      {
+        url: "/api/project-types",
+        method: "POST",
+        body: { name: "Quality improvement", tone: "muted", stageApproval: false },
+      },
+    ]);
+    expect(within(typeCard("Quality improvement")).getByText(/No stages yet/)).toBeInTheDocument();
+  });
+
+  it("adds a stage to the type it was added under, not to another", async () => {
+    const user = userEvent.setup();
+    fetchJson.mockResolvedValue(item("review", "Review", 1, { projectTypeId: "docs" }));
+    showTwo();
+
+    await user.click(within(typeCard("Documentation")).getByRole("button", { name: "Add stage" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("Name"), "Review");
+    await user.click(within(dialog).getByRole("button", { name: "Add stage" }));
+
+    await waitFor(() => expect(stagesOf("Documentation")).toEqual(["Draft", "Review"]));
+    expect(stagesOf("Product development")).toEqual(["Design", "Launched"]);
+    expect(sent()[0].body).toMatchObject({ name: "Review", projectTypeId: "docs" });
+  });
+
+  it("changes whether a type's stage moves name an approver", async () => {
+    const user = userEvent.setup();
+    fetchJson.mockResolvedValue({ ...docs, stageApproval: true });
+    showTwo();
+
+    await user.click(screen.getByRole("button", { name: "Edit Documentation" }));
+    const dialog = await screen.findByRole("dialog");
+    await user.click(
+      within(dialog).getByRole("checkbox", { name: /A stage move must name who approved it/ })
+    );
+    await user.click(within(dialog).getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(
+        within(typeCard("Documentation")).getByText("A stage move names who approved it.")
+      ).toBeInTheDocument()
+    );
+    expect(sent()).toEqual([
+      {
+        url: "/api/project-types/docs",
+        method: "PATCH",
+        body: { name: "Documentation", tone: "muted", stageApproval: true },
+      },
+    ]);
+  });
+
+  it("reorders a type among types, and a stage among its own type's stages", async () => {
+    const user = userEvent.setup();
+    showTwo();
+
+    await user.click(screen.getByRole("button", { name: "Move Documentation up" }));
+    await user.click(screen.getByRole("button", { name: "Move Launched up" }));
+
+    await waitFor(() => expect(sent()).toHaveLength(4));
+    expect(sent()).toEqual([
+      { url: "/api/project-types/docs", method: "PATCH", body: { sortOrder: 0 } },
+      { url: "/api/project-types/product", method: "PATCH", body: { sortOrder: 1 } },
+      { url: "/api/project-stages/launched", method: "PATCH", body: { sortOrder: 0 } },
+      { url: "/api/project-stages/design", method: "PATCH", body: { sortOrder: 1 } },
+    ]);
+    expect(stagesOf("Product development")).toEqual(["Launched", "Design"]);
+    expect(stagesOf("Documentation")).toEqual(["Draft"]);
+  });
+
+  it("keeps a type that cannot be archived, and says why", async () => {
+    const user = userEvent.setup();
+    fetchJson.mockRejectedValue(
+      new Error("2 projects are still in Documentation. Move them first.")
+    );
+    showTwo();
+
+    await user.click(screen.getByRole("button", { name: "Archive Documentation" }));
+    await user.click(await screen.findByRole("button", { name: "Archive" }));
+
+    await waitFor(() =>
+      expect(toastCalls.error).toHaveBeenCalledWith(
+        "2 projects are still in Documentation. Move them first."
+      )
+    );
+    expect(typeCard("Documentation")).toBeInTheDocument();
+    expect(sent()).toEqual([{ url: "/api/project-types/docs", method: "DELETE", body: undefined }]);
+  });
+
+  it("says what to do on a board with no types at all", () => {
+    show({}, lines, [], []);
+
+    expect(screen.getByText("No project types")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Add project type" })).toBeInTheDocument();
   });
 });
 

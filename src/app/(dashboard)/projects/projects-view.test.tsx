@@ -36,10 +36,20 @@ const entry = (id: string, name: string, sortOrder: number, over = {}): BoardLis
   ...over,
 });
 const lines = [entry("cutting", "Cutting", 0), entry("mounting", "Mounting", 1)];
+// One project type, whose stage moves name an approver: the board as every
+// workspace starts.
+const types = [entry("product", "Product development", 0, { stageApproval: true })];
 const stages = [
-  entry("design", "Design", 0),
-  entry("testing", "Testing", 1),
-  entry("launched", "Launched", 2, { isDone: true }),
+  entry("design", "Design", 0, { projectTypeId: "product" }),
+  entry("testing", "Testing", 1, { projectTypeId: "product" }),
+  entry("launched", "Launched", 2, { projectTypeId: "product", isDone: true }),
+];
+// A second kind of work, with stages of its own and no approver to name.
+const twoTypes = [...types, entry("docs", "Documentation", 1, { stageApproval: false })];
+const twoTypesStages = [
+  ...stages,
+  entry("draft", "Draft", 0, { projectTypeId: "docs" }),
+  entry("review", "Review", 1, { projectTypeId: "docs" }),
 ];
 
 const card = (id: string, name: string, over: Partial<BoardProject> = {}): BoardProject => ({
@@ -98,7 +108,9 @@ beforeEach(() => {
 });
 
 const show = (over: Partial<Parameters<typeof ProjectsView>[0]> = {}) =>
-  render(<ProjectsView lines={lines} stages={stages} initialProjectId={null} {...over} />);
+  render(
+    <ProjectsView lines={lines} types={types} stages={stages} initialProjectId={null} {...over} />
+  );
 
 const column = (name: string) => screen.getByRole("region", { name });
 const cardNames = (name: string) =>
@@ -224,6 +236,159 @@ describe("ProjectsView", () => {
         { url: "/api/projects/table/stage", body: { stageId: "testing", approvedById: "u-raul" } },
       ])
     );
+  });
+
+  describe("with more than one project type", () => {
+    const showTwo = () => show({ types: twoTypes, stages: twoTypesStages });
+    const menuItems = async () =>
+      (await screen.findAllByRole("menuitem")).map((item) => item.textContent);
+
+    beforeEach(() => {
+      board.projects.push(
+        card("manual", "Saw manual", { stageId: "draft", targetDate: "2027-01-10" })
+      );
+    });
+
+    it("says what kind of work each card is, and keeps one kind together", async () => {
+      showTwo();
+      await screen.findByText("Saw manual");
+
+      // Product development first (Design, then Testing), then Documentation.
+      expect(cardNames("Cutting")).toEqual(["X-table", "MEGA cutting arm", "Saw manual"]);
+      expect(within(column("Cutting")).getByText("Documentation")).toBeInTheDocument();
+      expect(within(column("Cutting")).getAllByText("Product development")).toHaveLength(2);
+    });
+
+    it("does not name the type on a board that has only one", async () => {
+      show();
+      await screen.findByText("X-table");
+
+      expect(screen.queryByText("Product development")).not.toBeInTheDocument();
+    });
+
+    it("offers a card the stages of its own type, and the other type under Change type", async () => {
+      const user = userEvent.setup();
+      showTwo();
+
+      await user.click(await screen.findByRole("button", { name: "Move Saw manual to…" }));
+
+      const items = await menuItems();
+      expect(items).toEqual(expect.arrayContaining(["Draft", "Review", "Product development…"]));
+      expect(items).not.toEqual(expect.arrayContaining(["Design"]));
+      expect(items).not.toEqual(expect.arrayContaining(["Documentation…"]));
+    });
+
+    it("moves at once, with nothing to ask, where the type names no approver", async () => {
+      const user = userEvent.setup();
+      const sent: Array<{ url: string; body: unknown }> = [];
+      mutate = async (url, options) => {
+        sent.push({ url, body: options.body });
+        return { stageId: "review" };
+      };
+      showTwo();
+
+      await user.click(await screen.findByRole("button", { name: "Move Saw manual to…" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Review" }));
+
+      await waitFor(() =>
+        expect(sent).toEqual([{ url: "/api/projects/manual/stage", body: { stageId: "review" } }])
+      );
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+
+    it("changes a card's type by asking which of the new type's stages it starts in", async () => {
+      const user = userEvent.setup();
+      const sent: Array<{ url: string; body: unknown }> = [];
+      mutate = async (url, options) => {
+        sent.push({ url, body: options.body });
+        return { stageId: "draft" };
+      };
+      showTwo();
+
+      await user.click(await screen.findByRole("button", { name: "Move X-table to…" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Documentation…" }));
+
+      const dialog = await screen.findByRole("dialog");
+      expect(
+        within(dialog).getByRole("heading", { name: "Change type to Documentation" })
+      ).toBeInTheDocument();
+      // Documentation names no approver, so there is nobody to ask for.
+      expect(within(dialog).queryByLabelText("Approved by")).not.toBeInTheDocument();
+
+      await user.click(within(dialog).getByLabelText("Stage"));
+      await user.click(await screen.findByRole("option", { name: "Review" }));
+      await user.click(within(dialog).getByRole("button", { name: "Move to Review" }));
+
+      await waitFor(() =>
+        expect(sent).toEqual([{ url: "/api/projects/table/stage", body: { stageId: "review" } }])
+      );
+    });
+
+    it("asks who approved a change into a type that names an approver", async () => {
+      const user = userEvent.setup();
+      const sent: Array<{ url: string; body: unknown }> = [];
+      mutate = async (url, options) => {
+        sent.push({ url, body: options.body });
+        return { stageId: "design" };
+      };
+      showTwo();
+
+      await user.click(await screen.findByRole("button", { name: "Move Saw manual to…" }));
+      await user.click(await screen.findByRole("menuitem", { name: "Product development…" }));
+
+      const dialog = await screen.findByRole("dialog");
+      // Starts on the type's first stage; cannot be sent with nobody named.
+      expect(within(dialog).getByRole("button", { name: "Move to Design" })).toBeDisabled();
+      await user.click(within(dialog).getByLabelText("Approved by"));
+      await user.click(await screen.findByRole("option", { name: "Raul Gomez" }));
+      await user.click(within(dialog).getByRole("button", { name: "Move to Design" }));
+
+      await waitFor(() =>
+        expect(sent).toEqual([
+          {
+            url: "/api/projects/manual/stage",
+            body: { stageId: "design", approvedById: "u-raul" },
+          },
+        ])
+      );
+    });
+
+    it("asks a new project for its type, and offers that type's stages", async () => {
+      const user = userEvent.setup();
+      showTwo();
+      await screen.findByText("X-table");
+
+      await user.click(screen.getByRole("button", { name: "New project" }));
+      const dialog = await screen.findByRole("dialog");
+
+      await user.click(within(dialog).getByLabelText("Stage"));
+      expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
+        "Design",
+        "Testing",
+        "Launched",
+      ]);
+      await user.keyboard("{Escape}");
+
+      await user.click(within(dialog).getByLabelText("Type"));
+      await user.click(await screen.findByRole("option", { name: "Documentation" }));
+      await user.click(within(dialog).getByLabelText("Stage"));
+      expect((await screen.findAllByRole("option")).map((o) => o.textContent)).toEqual([
+        "Draft",
+        "Review",
+      ]);
+    });
+
+    it("does not ask a new project for a type when there is only one", async () => {
+      const user = userEvent.setup();
+      show();
+      await screen.findByText("X-table");
+
+      await user.click(screen.getByRole("button", { name: "New project" }));
+      const dialog = await screen.findByRole("dialog");
+
+      expect(within(dialog).queryByLabelText("Type")).not.toBeInTheDocument();
+      expect(within(dialog).getByLabelText("Stage")).toBeInTheDocument();
+    });
   });
 
   it("names every field of the new-project form, dropdowns and the contributor list included", async () => {

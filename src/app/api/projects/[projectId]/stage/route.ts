@@ -10,13 +10,18 @@ import { z, nonEmptyString, uuid } from "@/lib/validation";
  * who is said to have approved it. That is recorded, not enforced — any stage
  * can move to any other — and the person named is told, so the record is one
  * they can contradict (docs/plans/project-board.md, 1.3).
+ *
+ * Whether an approver has to be named is the choice of the project type the
+ * stage belongs to (1.11), so the body cannot require one: the store refuses
+ * a move that needs an approver and has none. The stage may be another
+ * type's, which is how a project changes type.
  */
 
 const ParamsSchema = z.object({ projectId: uuid });
 
 const MoveSchema = z.object({
   stageId: uuid,
-  approvedById: nonEmptyString,
+  approvedById: nonEmptyString.nullable().optional(),
 });
 
 export const POST = withTenant(
@@ -26,6 +31,6 @@ export const POST = withTenant(
     if (project.archivedAt) {
       throw badRequest("This project is archived. Restore it before moving it.");
     }
-    return changeStage(db, tenantUser, project, body.stageId, body.approvedById);
+    return changeStage(db, tenantUser, project, body.stageId, body.approvedById ?? null);
   }
 );

@@ -1,13 +1,14 @@
 import { getCurrentTenantUser } from "@/lib/auth";
 import { createScopedDb } from "@/lib/tenant-db";
-import { eligiblePeople, listItems, loadReportingForm } from "@/lib/project-store";
+import { eligiblePeople, loadBoardLists, loadReportingForm } from "@/lib/project-store";
 import { BoardSetup } from "./board-setup";
 
 export const metadata = { title: "Project Board Setup" };
 
 /**
- * /admin/projects — the project board's two lists: product lines (its
- * columns) and stages (how far along a card is).
+ * /admin/projects — what the project board is built from: product lines
+ * (its columns), and project types, each with the stages a project of that
+ * type moves through.
  *
  * Below them, weekly reporting: the deadline, who is chased and who is told,
  * and the switch that turns the reminders on.
@@ -17,12 +18,13 @@ export const metadata = { title: "Project Board Setup" };
 export default async function ProjectBoardSetupPage() {
   const tenantUser = await getCurrentTenantUser();
   const db = createScopedDb(tenantUser.tenantId);
-  const [lines, stages, reporting, people] = await Promise.all([
-    listItems(db, "product_lines"),
-    listItems(db, "project_stages"),
+  const [{ lines, types, stages }, reporting, people] = await Promise.all([
+    loadBoardLists(db),
     loadReportingForm(db),
     eligiblePeople(db),
   ]);
 
-  return <BoardSetup lines={lines} stages={stages} reporting={reporting} people={people} />;
+  return (
+    <BoardSetup lines={lines} types={types} stages={stages} reporting={reporting} people={people} />
+  );
 }

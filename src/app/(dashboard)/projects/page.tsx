@@ -2,7 +2,7 @@ import { ShieldAlert } from "lucide-react";
 import { getCurrentTenantUser } from "@/lib/auth";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { createScopedDb } from "@/lib/tenant-db";
-import { listItems } from "@/lib/project-store";
+import { loadBoardLists } from "@/lib/project-store";
 import { preloadFetches } from "@/lib/preload-fetches";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageContainer } from "@/components/ui/page-container";
@@ -17,7 +17,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
  * /projects — the project board: a card per engineering project, a column
  * per product line.
  *
- * The page reads the two lists the board is built from (they change rarely
+ * The page reads the lists the board is built from (they change rarely
  * and every card needs them to draw) and starts the card list's request from
  * the document. `?project=<id>` opens that card's drawer, which is how a
  * notification about a card links to it; its request is started here too.
@@ -49,12 +49,11 @@ export default async function ProjectsPage({
   preloadFetches(initialBoardRequests(openProjectId));
 
   const db = createScopedDb(tenantUser.tenantId);
-  const [lines, stages] = await Promise.all([
-    listItems(db, "product_lines"),
-    // Archived stages too: a card's history names the stage it left, and that
-    // stage may since have been archived.
-    listItems(db, "project_stages", true),
-  ]);
+  // Archived types and stages too: a card's history names the stage it left,
+  // and that stage, or its type, may since have been archived.
+  const { lines, types, stages } = await loadBoardLists(db, true);
 
-  return <ProjectsView lines={lines} stages={stages} initialProjectId={openProjectId} />;
+  return (
+    <ProjectsView lines={lines} types={types} stages={stages} initialProjectId={openProjectId} />
+  );
 }

@@ -18,6 +18,7 @@ import { cn } from "@/lib/utils";
 import {
   dateMoved,
   formatDay,
+  stagesOfType,
   updatedLabel,
   type BoardListEntry,
   type BoardPerson,
@@ -35,11 +36,14 @@ import { PeopleAvatars } from "./people-avatars";
  * which the whole card opens.
  *
  * Moving is a menu, not a drag: v1 has no manual order, so a card only ever
- * moves to another product line or another stage.
+ * moves to another product line, another stage of its type, or another type.
+ * The type is named on the card only where there is more than one to tell
+ * apart.
  */
 export function ProjectCard({
   project,
   lines,
+  types,
   stages,
   people,
   now,
@@ -47,10 +51,12 @@ export function ProjectCard({
   onOpen,
   onMoveLine,
   onMoveStage,
+  onChangeType,
 }: {
   project: BoardProject;
-  /** Live product lines and stages: what the card can move to. */
+  /** Live product lines, project types and stages: what the card can move to. */
   lines: readonly BoardListEntry[];
+  types: readonly BoardListEntry[];
   stages: readonly BoardListEntry[];
   people: readonly BoardPerson[];
   now: Date;
@@ -58,9 +64,17 @@ export function ProjectCard({
   onOpen: () => void;
   onMoveLine: (lineId: string) => void;
   onMoveStage: (stageId: string) => void;
+  onChangeType: (typeId: string) => void;
 }) {
   const stage = stages.find((entry) => entry.id === project.stageId);
   const finished = stage?.isDone === true;
+  const type = types.find((entry) => entry.id === stage?.projectTypeId);
+  // A card whose stage has no type the board knows can still go anywhere.
+  const ownStages = type ? stagesOfType(stages, type.id) : stages;
+  // Only a type with a stage in it can take a card.
+  const otherTypes = types.filter(
+    (entry) => entry.id !== type?.id && stagesOfType(stages, entry.id).length > 0
+  );
 
   return (
     <Card size="sm" className="relative transition-shadow hover:shadow-md">
@@ -102,7 +116,7 @@ export function ProjectCard({
                 <DropdownMenuSeparator />
                 <DropdownMenuGroup>
                   <DropdownMenuLabel>Move to stage</DropdownMenuLabel>
-                  {stages.map((entry) => (
+                  {ownStages.map((entry) => (
                     <DropdownMenuItem
                       key={entry.id}
                       disabled={entry.id === project.stageId}
@@ -113,10 +127,27 @@ export function ProjectCard({
                     </DropdownMenuItem>
                   ))}
                 </DropdownMenuGroup>
+                {type && otherTypes.length > 0 && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuGroup>
+                      <DropdownMenuLabel>Change type</DropdownMenuLabel>
+                      {otherTypes.map((entry) => (
+                        <DropdownMenuItem key={entry.id} onClick={() => onChangeType(entry.id)}>
+                          {entry.name}…
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuGroup>
+                  </>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
           )}
         </div>
+
+        {/* The kind of work, in words: only where there is more than one kind
+            to tell apart, and quieter than the stage and health beside it. */}
+        {type && types.length > 1 && <p className="text-xs text-muted-foreground">{type.name}</p>}
 
         <div className="flex flex-wrap items-center gap-1.5">
           <ToneBadge tone={stage?.tone}>{stage?.name ?? "No stage"}</ToneBadge>
@@ -132,7 +163,7 @@ export function ProjectCard({
         </p>
 
         {project.customerName && (
-          <p className="truncate text-xs text-muted-foreground">{project.customerName}</p>
+          <p className="text-xs wrap-break-word text-muted-foreground">{project.customerName}</p>
         )}
 
         <div className="flex items-center justify-between gap-2">

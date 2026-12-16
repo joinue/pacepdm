@@ -124,6 +124,22 @@ export const CUSTOM_COLOUR_START = "#2f6fdd";
  *
  * `isDone` marks a stage whose cards need no weekly update.
  */
+/**
+ * The project type every workspace starts with, holding the stages above
+ * (docs/plans/project-board.md, 1.11). Migration 068 gives it to every
+ * workspace that existed before it, and tenant creation to every new one. A
+ * workspace renames it and adds its own types on the settings page.
+ *
+ * `stageApproval` is on because these are a product's stage gates, which is
+ * what "who approved this move" was asked for. A type a workspace adds later
+ * starts without it.
+ */
+export const DEFAULT_PROJECT_TYPE = {
+  name: "Product development",
+  tone: "muted",
+  stageApproval: true,
+} as const;
+
 export const DEFAULT_PROJECT_STAGES: ReadonlyArray<{
   name: string;
   tone: ProjectTone;

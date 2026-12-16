@@ -40,13 +40,22 @@ export interface ListItemValues {
   tone: string;
   exitCriteria?: string | null;
   isDone?: boolean;
+  /** Types only. */
+  stageApproval?: boolean;
 }
+
+/** What the dialog says under its title, per list. */
+const ABOUT = {
+  line: "A column on the project board.",
+  type: "A kind of work the board tracks. Its stages are added to it afterwards.",
+  stage: "A step a project of this type passes through on its way to done.",
+} as const;
 
 /** The colour list's last entry: the workspace's own colour, not a named one. */
 const CUSTOM = "custom";
 
 /**
- * Add or edit one product line or stage.
+ * Add or edit one product line, project type or stage.
  *
  * The colour is one of the named ones, which follow the theme, or a custom
  * one the workspace picks. The hex field takes the six digits with or
@@ -65,7 +74,7 @@ export function ListItemDialog({
   onClose,
   onSave,
 }: {
-  kind: "line" | "stage";
+  kind: "line" | "type" | "stage";
   noun: string;
   item: BoardListItem | null;
   onClose: () => void;
@@ -76,6 +85,9 @@ export function ListItemDialog({
   const [choice, setChoice] = useState<string>(
     savedCustom ? CUSTOM : toneOf(item?.tone ?? (kind === "line" ? "default" : "muted"))
   );
+  // A new type asks for no approver: that is a product's stage gates, and a
+  // workspace turns it on for the types that have them.
+  const [stageApproval, setStageApproval] = useState(item?.stageApproval === true);
   const [typedColour, setTypedColour] = useState(savedCustom ?? CUSTOM_COLOUR_START);
   const [exitCriteria, setExitCriteria] = useState(item?.exitCriteria ?? "");
   const [isDone, setIsDone] = useState(item?.isDone === true);
@@ -94,7 +106,9 @@ export function ListItemDialog({
       await onSave(
         kind === "stage"
           ? { name: name.trim(), tone, exitCriteria: exitCriteria.trim() || null, isDone }
-          : { name: name.trim(), tone }
+          : kind === "type"
+            ? { name: name.trim(), tone, stageApproval }
+            : { name: name.trim(), tone }
       );
     } catch (err) {
       toast.error(errorMessage(err));
@@ -108,11 +122,7 @@ export function ListItemDialog({
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{item ? `Edit ${item.name}` : `Add a ${noun}`}</DialogTitle>
-          <DialogDescription>
-            {kind === "line"
-              ? "A column on the project board."
-              : "A step a project passes through on its way to done."}
-          </DialogDescription>
+          <DialogDescription>{ABOUT[kind]}</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
           <div className="space-y-2">
@@ -161,7 +171,7 @@ export function ListItemDialog({
                     aria-label="Colour picker"
                     value={customColour ?? CUSTOM_COLOUR_START}
                     onChange={(e) => setTypedColour(e.target.value)}
-                    className="size-8 shrink-0 cursor-pointer rounded-md border border-border bg-transparent p-0.5"
+                    className="size-8 shrink-0 cursor-pointer rounded-md bg-fill p-0.5"
                   />
                   <Input
                     aria-label="Custom colour"
@@ -188,6 +198,22 @@ export function ListItemDialog({
               </>
             )}
           </div>
+          {kind === "type" && (
+            <label className="flex items-start gap-2 text-sm">
+              <Checkbox
+                checked={stageApproval}
+                onCheckedChange={(checked) => setStageApproval(checked === true)}
+                className="mt-0.5"
+              />
+              <span>
+                A stage move must name who approved it
+                <span className="block text-xs text-muted-foreground">
+                  The person named is told, and it is recorded on the project. Leave this off for
+                  work with no sign-off between stages.
+                </span>
+              </span>
+            </label>
+          )}
           {kind === "stage" && (
             <>
               <div className="space-y-2">

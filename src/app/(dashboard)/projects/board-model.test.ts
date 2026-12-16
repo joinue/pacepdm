@@ -8,8 +8,11 @@ import {
   formatDay,
   initials,
   nameIn,
+  needsApprover,
   patchProject,
   sortCards,
+  stagesOfType,
+  typeOfStage,
   updatedLabel,
   type BoardListEntry,
   type BoardProject,
@@ -93,6 +96,68 @@ describe("cardsByLine", () => {
   it("leaves out a card whose line is not on the board", () => {
     const columns = cardsByLine([project("a", { productLineId: "archived" })], lines, stages);
     expect([...columns.values()].flat()).toEqual([]);
+  });
+});
+
+describe("project types", () => {
+  // Two kinds of work. Their stages are listed interleaved, as a workspace's
+  // stages come back: in each type's own order, not grouped by type.
+  const types = [
+    { ...entry("product", 0), stageApproval: true },
+    { ...entry("docs", 1), stageApproval: false },
+  ];
+  const typed = [
+    { ...entry("concept", 0), projectTypeId: "product" },
+    { ...entry("draft", 0), projectTypeId: "docs" },
+    { ...entry("design", 1), projectTypeId: "product" },
+    { ...entry("review", 1), projectTypeId: "docs" },
+  ];
+
+  it("gives one type's stages, in order, and none for a type with none", () => {
+    expect(ids(stagesOfType(typed, "docs"))).toEqual(["draft", "review"]);
+    expect(stagesOfType(typed, "quality")).toEqual([]);
+    expect(stagesOfType(typed, null)).toEqual([]);
+  });
+
+  it("finds a project's type through its stage", () => {
+    expect(typeOfStage("review", typed, types)?.id).toBe("docs");
+    expect(typeOfStage("nowhere", typed, types)).toBeUndefined();
+    // A stage with no type, as the app before migration 068 left them.
+    expect(typeOfStage("concept", stages, types)).toBeUndefined();
+  });
+
+  it("asks for an approver unless the type says it needs none", () => {
+    expect(needsApprover(types[0])).toBe(true);
+    expect(needsApprover(types[1])).toBe(false);
+    // Unknown type: the cautious answer, and the server's.
+    expect(needsApprover(undefined)).toBe(true);
+    expect(needsApprover(entry("untold", 0))).toBe(true);
+  });
+
+  it("keeps one type's cards together, in the types' order, then by stage", () => {
+    const cards = [
+      project("manual", { stageId: "draft", targetDate: "2027-01-01" }),
+      project("saw", { stageId: "design" }),
+      project("guide", { stageId: "review" }),
+      project("arm", { stageId: "concept" }),
+    ];
+    expect(ids(sortCards(cards, typed, types))).toEqual(["arm", "saw", "manual", "guide"]);
+  });
+
+  it("puts a card whose type the board no longer lists after the ones it does", () => {
+    const cards = [project("manual", { stageId: "draft" }), project("saw", { stageId: "design" })];
+    expect(ids(sortCards(cards, typed, [types[0]]))).toEqual(["saw", "manual"]);
+  });
+
+  it("orders exactly as before when the workspace has one type", () => {
+    const one = stages.map((stage) => ({ ...stage, projectTypeId: "product" }));
+    const cards = [
+      project("c", { stageId: "testing" }),
+      project("b", { stageId: "design", targetDate: "2027-06-01" }),
+      project("a", { stageId: "design", targetDate: "2027-02-01" }),
+    ];
+    expect(ids(sortCards(cards, one, [types[0]]))).toEqual(ids(sortCards(cards, stages)));
+    expect(ids(sortCards(cards, one, [types[0]]))).toEqual(["a", "b", "c"]);
   });
 });
 

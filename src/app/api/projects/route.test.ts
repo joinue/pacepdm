@@ -47,6 +47,12 @@ const TESTING = "66666666-6666-4666-8666-666666666666";
 const LAUNCHED = "77777777-7777-4777-8777-777777777777";
 const RETIRED_STAGE = "88888888-8888-4888-8888-888888888888";
 const UPDATE = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+// Project types. The stages above belong to PRODUCT, which asks for an
+// approver on every stage move; DOCS does not.
+const PRODUCT = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+const DOCS = "eeeeeeee-eeee-4eee-8eee-eeeeeeeeeeee";
+const DRAFT = "ffffffff-ffff-4fff-8fff-ffffffffffff";
+const REVIEW = "abababab-abab-4bab-8bab-abababababab";
 
 /** Wednesday 6 January 2027, 10:00 in Phoenix. That week's deadline is Friday the 8th. */
 const WEDNESDAY = new Date("2027-01-06T17:00:00Z");
@@ -135,16 +141,58 @@ beforeEach(() => {
       { id: MOUNTING, tenantId: TENANT, name: "Mounting", archivedAt: null },
       { id: RETIRED_LINE, tenantId: TENANT, name: "Hardness", archivedAt: "2026-11-01T00:00:00Z" },
     ],
+    project_types: [
+      { id: PRODUCT, tenantId: TENANT, name: "Product", stageApproval: true, archivedAt: null },
+      { id: DOCS, tenantId: TENANT, name: "Documentation", stageApproval: false, archivedAt: null },
+    ],
     project_stages: [
-      { id: DESIGN, tenantId: TENANT, name: "Design", isDone: false, archivedAt: null },
-      { id: TESTING, tenantId: TENANT, name: "Testing", isDone: false, archivedAt: null },
-      { id: LAUNCHED, tenantId: TENANT, name: "Launched", isDone: true, archivedAt: null },
+      {
+        id: DESIGN,
+        tenantId: TENANT,
+        projectTypeId: PRODUCT,
+        name: "Design",
+        isDone: false,
+        archivedAt: null,
+      },
+      {
+        id: TESTING,
+        tenantId: TENANT,
+        projectTypeId: PRODUCT,
+        name: "Testing",
+        isDone: false,
+        archivedAt: null,
+      },
+      {
+        id: LAUNCHED,
+        tenantId: TENANT,
+        projectTypeId: PRODUCT,
+        name: "Launched",
+        isDone: true,
+        archivedAt: null,
+      },
       {
         id: RETIRED_STAGE,
         tenantId: TENANT,
+        projectTypeId: PRODUCT,
         name: "Pilot",
         isDone: false,
         archivedAt: "2026-11-01T00:00:00Z",
+      },
+      {
+        id: DRAFT,
+        tenantId: TENANT,
+        projectTypeId: DOCS,
+        name: "Draft",
+        isDone: false,
+        archivedAt: null,
+      },
+      {
+        id: REVIEW,
+        tenantId: TENANT,
+        projectTypeId: DOCS,
+        name: "Review",
+        isDone: false,
+        archivedAt: null,
       },
     ],
     project_settings: [
@@ -723,8 +771,72 @@ describe("POST /api/projects/[projectId]/stage", () => {
     expect(history()).toHaveLength(0);
   });
 
-  it("needs an approver at all", async () => {
+  it("needs an approver where the stage's type asks for one, and says which field", async () => {
+    const res = await MOVE(req("POST", { stageId: TESTING }), card());
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).details.field).toBe("approvedById");
+    expect(theCard().stageId).toBe(DESIGN);
+    expect(history()).toHaveLength(0);
+  });
+
+  it("needs none where the type asks for none: the move is recorded and nobody is told", async () => {
+    theCard().stageId = DRAFT;
+    const res = await MOVE(req("POST", { stageId: REVIEW }), card());
+
+    expect(res.status).toBe(200);
+    expect(theCard().stageId).toBe(REVIEW);
+    expect(history()).toEqual([
+      expect.objectContaining({
+        kind: "STAGE",
+        fromValue: DRAFT,
+        toValue: REVIEW,
+        approvedById: null,
+        changedById: "u-ana",
+      }),
+    ]);
+    expect(notify).not.toHaveBeenCalled();
+    expect(logAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "project.stage_change",
+        details: expect.objectContaining({ from: "Draft", to: "Review" }),
+      })
+    );
+  });
+
+  it("still records and tells an approver who is named where none was asked for", async () => {
+    theCard().stageId = DRAFT;
+    await MOVE(req("POST", { stageId: REVIEW, approvedById: "u-raul" }), card());
+
+    expect(history()[0]).toMatchObject({ approvedById: "u-raul" });
+    expect(notify).toHaveBeenCalledWith(expect.objectContaining({ userIds: ["u-raul"] }));
+  });
+
+  it("changes a project's type by moving it to that type's stage, under that type's rule", async () => {
+    // Product to Documentation: the type being entered asks for no approver.
+    const toDocs = await MOVE(req("POST", { stageId: DRAFT }), card());
+    expect(toDocs.status).toBe(200);
+    expect(theCard().stageId).toBe(DRAFT);
+
+    // And back: Product asks for one.
+    expect((await MOVE(req("POST", { stageId: DESIGN }), card())).status).toBe(400);
+    expect(
+      (await MOVE(req("POST", { stageId: DESIGN, approvedById: "u-raul" }), card())).status
+    ).toBe(200);
+    expect(history().map((row) => [row.fromValue, row.toValue])).toEqual([
+      [DESIGN, DRAFT],
+      [DRAFT, DESIGN],
+    ]);
+  });
+
+  it("asks for an approver on a stage that has no type yet, as every move once did", async () => {
+    // A stage the app before migration 068 added.
+    state.fake.rows("project_stages").find((stage) => stage.id === TESTING)!.projectTypeId = null;
+
     expect((await MOVE(req("POST", { stageId: TESTING }), card())).status).toBe(400);
+    expect(
+      (await MOVE(req("POST", { stageId: TESTING, approvedById: "u-raul" }), card())).status
+    ).toBe(200);
   });
 
   it("refuses the stage the card is already in, an archived stage, and an archived card", async () => {

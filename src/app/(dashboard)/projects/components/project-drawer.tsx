@@ -22,7 +22,10 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -34,6 +37,7 @@ import {
   dateMoved,
   formatDay,
   nameIn,
+  stagesOfType,
   type BoardListEntry,
   type BoardPerson,
   type BoardProject,
@@ -74,6 +78,7 @@ export function ProjectDrawer({
   projectId,
   boardProject,
   lines,
+  types,
   stages,
   names,
   now,
@@ -82,13 +87,15 @@ export function ProjectDrawer({
   onChanged,
   onEdit,
   onMoveStage,
+  onChangeType,
   onArchived,
   onRestored,
 }: {
   projectId: string;
   boardProject: BoardProject | undefined;
   lines: readonly BoardListEntry[];
-  /** Every stage, archived ones too: history names stages that are gone. */
+  /** Every project type and stage, archived ones too: history names ones that are gone. */
+  types: readonly BoardListEntry[];
   stages: readonly BoardListEntry[];
   names: readonly BoardPerson[];
   now: Date;
@@ -98,6 +105,7 @@ export function ProjectDrawer({
   onChanged: (patch: Partial<BoardProject>) => void;
   onEdit: (project: BoardProject) => void;
   onMoveStage: (project: BoardProject, stageId: string) => void;
+  onChangeType: (project: BoardProject, typeId: string) => void;
   onArchived: () => void;
   onRestored: () => void;
 }) {
@@ -138,12 +146,28 @@ export function ProjectDrawer({
 
   const everyone = [...(fresh?.people ?? []), ...names];
   const who = (id: string | null | undefined) => nameIn(everyone, id);
-  const stageName = (id: string | null) =>
-    stages.find((entry) => entry.id === id)?.name ?? "a stage since removed";
+  const typeOf = (stageId: string | null) => {
+    const typeId = stages.find((entry) => entry.id === stageId)?.projectTypeId;
+    return types.find((entry) => entry.id === typeId);
+  };
+  /** A stage by name, with its type when the move it is part of changed type. */
+  const stageName = (id: string | null, other: string | null) => {
+    const name = stages.find((entry) => entry.id === id)?.name ?? "a stage since removed";
+    const type = typeOf(id);
+    return type && type.id !== typeOf(other)?.id ? `${name} (${type.name})` : name;
+  };
   const stage = stages.find((entry) => entry.id === project.stageId);
+  const type = typeOf(project.stageId);
   const line = lines.find((entry) => entry.id === project.productLineId);
   const archived = project.archivedAt !== null;
   const liveStages = stages.filter((entry) => !entry.archivedAt);
+  const liveTypes = types.filter((entry) => !entry.archivedAt);
+  // The stages this project can move to without changing type, and the types
+  // it could change to: only one with a stage in it can take a project.
+  const ownStages = type ? stagesOfType(liveStages, type.id) : liveStages;
+  const otherTypes = liveTypes.filter(
+    (entry) => entry.id !== type?.id && stagesOfType(liveStages, entry.id).length > 0
+  );
 
   async function archive() {
     try {
@@ -177,10 +201,11 @@ export function ProjectDrawer({
 
   return (
     <>
-      <SheetHeader className="border-b pr-12">
+      <SheetHeader className="pr-12">
         <SheetTitle>{project.name}</SheetTitle>
         <SheetDescription>{line?.name ?? "No product line"}</SheetDescription>
         <div className="flex flex-wrap items-center gap-1.5 pt-1">
+          {type && liveTypes.length > 1 && <ToneBadge tone={type.tone}>{type.name}</ToneBadge>}
           <ToneBadge tone={stage?.tone}>{stage?.name ?? "No stage"}</ToneBadge>
           <HealthBadge health={project.health} />
           {project.sourcing === "SOURCED" && <Badge variant="outline">Sourced</Badge>}
@@ -203,7 +228,7 @@ export function ProjectDrawer({
                 }
               />
               <DropdownMenuContent align="start">
-                {liveStages.map((entry) => (
+                {ownStages.map((entry) => (
                   <DropdownMenuItem
                     key={entry.id}
                     disabled={entry.id === project.stageId}
@@ -212,6 +237,22 @@ export function ProjectDrawer({
                     {entry.name}
                   </DropdownMenuItem>
                 ))}
+                {type && otherTypes.length > 0 && (
+                  <>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuGroup>
+                      <DropdownMenuLabel>Change type</DropdownMenuLabel>
+                      {otherTypes.map((entry) => (
+                        <DropdownMenuItem
+                          key={entry.id}
+                          onClick={() => onChangeType(project, entry.id)}
+                        >
+                          {entry.name}…
+                        </DropdownMenuItem>
+                      ))}
+                    </DropdownMenuGroup>
+                  </>
+                )}
               </DropdownMenuContent>
             </DropdownMenu>
             <Button size="sm" variant="ghost" onClick={() => setConfirmArchive(true)}>
@@ -259,7 +300,7 @@ export function ProjectDrawer({
         )}
 
         {stage?.exitCriteria && (
-          <div className="space-y-1 rounded-lg border bg-muted/40 p-3">
+          <div className="space-y-1 rounded-lg bg-fill p-3">
             <p className="text-xs font-medium">To leave {stage.name}</p>
             <p className="text-xs whitespace-pre-line text-muted-foreground">
               {stage.exitCriteria}
@@ -300,7 +341,7 @@ export function ProjectDrawer({
             />
           )}
           {fresh?.updates.map((update) => (
-            <article key={update.id} className="space-y-2 rounded-lg border p-3">
+            <article key={update.id} className="space-y-2 rounded-lg bg-fill p-3">
               <header className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
                 <span className="font-medium text-foreground">{who(update.authorId)}</span>
                 <FormattedDate date={update.createdAt} />
@@ -352,8 +393,10 @@ export function ProjectDrawer({
                 )}
                 {change.kind === "STAGE" && (
                   <>
-                    Moved from {stageName(change.fromValue)} to {stageName(change.toValue)},
-                    approved by {who(change.approvedById)}
+                    Moved from {stageName(change.fromValue, change.toValue)} to{" "}
+                    {stageName(change.toValue, change.fromValue)}
+                    {/* A type that asks for no approver records none. */}
+                    {change.approvedById && <>, approved by {who(change.approvedById)}</>}
                   </>
                 )}
                 <span className="block text-xs text-muted-foreground">

@@ -80,6 +80,7 @@ const LOCKED_TABLES = [
   "project_notices_sent",
   "project_settings",
   "project_stages",
+  "project_types",
   "project_updates",
   "projects",
   "releases",

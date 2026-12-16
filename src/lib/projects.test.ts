@@ -4,6 +4,7 @@ import { join } from "node:path";
 import {
   DEFAULT_HEALTH,
   DEFAULT_PROJECT_STAGES,
+  DEFAULT_PROJECT_TYPE,
   PROJECT_CHANGE_KINDS,
   PROJECT_HEALTH,
   PROJECT_SOURCING,
@@ -127,6 +128,33 @@ describe("custom colours", () => {
 
   it("starts the picker on a colour the board accepts", () => {
     expect(customColourOf(CUSTOM_COLOUR_START)).toBe(CUSTOM_COLOUR_START);
+  });
+});
+
+describe("DEFAULT_PROJECT_TYPE", () => {
+  // Read like MIGRATION above: a constant here and a seed there stay in step
+  // only if a test reads the SQL.
+  const MIGRATION_068 = readFileSync(
+    join(process.cwd(), "supabase", "migrations", "migration-068-project-types.sql"),
+    "utf8"
+  );
+
+  it("has a colour the badge can draw", () => {
+    expect(isProjectTone(DEFAULT_PROJECT_TYPE.tone)).toBe(true);
+  });
+
+  it("is what migration 068 gives every existing workspace", () => {
+    const seed = MIGRATION_068.match(
+      /SELECT gen_random_uuid\(\)::text, t\."id", '([^']+)', '([^']+)', 0, (true|false)/
+    );
+    expect(seed, "the seed row in migration 068").not.toBeNull();
+    expect({ name: seed![1], tone: seed![2], stageApproval: seed![3] === "true" }).toEqual(
+      DEFAULT_PROJECT_TYPE
+    );
+  });
+
+  it("keeps a new type's own default the other way: no approver", () => {
+    expect(MIGRATION_068).toMatch(/"stageApproval" boolean NOT NULL DEFAULT false/);
   });
 });
 

@@ -29,87 +29,70 @@ import { ListItemDialog, type ListItemValues } from "./list-item-dialog";
 import { ReportingSettings } from "./reporting-settings";
 
 /**
- * What the project board is built from: its two lists, edited the same way
- * (named, coloured, ordered, and archived rather than deleted), and below
- * them its weekly reporting.
+ * What the project board is built from: its product lines, its project
+ * types and each type's stages, and below them its weekly reporting.
  *
- * The page uses the full width of the shell, with the two lists beside each
- * other, and a list row is one line unless it has exit criteria to show.
- * Nothing is cut short to fit: a long name or a long criterion wraps.
+ * The three lists are edited the same way (named, coloured, ordered, and
+ * archived rather than deleted), so they share one hook and one set of
+ * dialogs. Stages sit inside the type they belong to, because that is the
+ * only place a stage means anything: a manual's "Review" is not a product's.
+ *
+ * The page uses the full width of the shell, with product lines beside the
+ * types, and a row is one line unless it has exit criteria to show. Nothing
+ * is cut short to fit: a long name or a long criterion wraps. Rows are told
+ * apart by spacing and a tone under the pointer, not by rules between them
+ * (docs/decisions/ios-design.md); a type's stages are set in from its name.
  *
  * Nothing here is specific to one company. A workspace types in its own
- * product lines; stages start as the five every workspace is given.
+ * product lines and types; it starts with one type and the five stages
+ * every workspace is given.
  */
 
 interface ListConfig {
-  kind: "line" | "stage";
+  kind: "line" | "type" | "stage";
   endpoint: string;
   /** The key the list comes back under from a GET. */
-  listKey: "lines" | "stages";
-  title: string;
+  listKey: "lines" | "types" | "stages";
   noun: string;
-  description: string;
-  emptyTitle: string;
-  emptyDescription: string;
+  /** What the archive prompt says happens, after "Archive X?". */
+  archiveNote: string;
+  /** A stage list is one type's: sent with a new stage, and what a reload is cut down to. */
+  projectTypeId?: string;
 }
 
 const LINES: ListConfig = {
   kind: "line",
   endpoint: "/api/product-lines",
   listKey: "lines",
-  title: "Product lines",
   noun: "product line",
-  description:
-    "The board's columns, left to right. A line shows on the board once it has a project in it.",
-  emptyTitle: "No product lines yet",
-  emptyDescription: "A project needs a product line. Add one for each product family.",
+  archiveNote:
+    "It leaves the board and can no longer be chosen. Projects that were in it keep their history. A product line that still has live projects in it cannot be archived until they are moved.",
 };
 
-const STAGES: ListConfig = {
+const TYPES: ListConfig = {
+  kind: "type",
+  endpoint: "/api/project-types",
+  listKey: "types",
+  noun: "project type",
+  archiveNote:
+    "It and its stages can no longer be chosen. Projects that were of this type keep their history. A type that still has live projects cannot be archived until they are moved to another type.",
+};
+
+const stagesOf = (type: BoardListItem): ListConfig => ({
   kind: "stage",
   endpoint: "/api/project-stages",
   listKey: "stages",
-  title: "Stages",
   noun: "stage",
-  description: "How far along a project is, first to last, and what it takes to leave each.",
-  emptyTitle: "No stages",
-  emptyDescription: "A card cannot be created without a stage. Add at least one.",
-};
+  archiveNote:
+    "It can no longer be chosen. Projects that were in it keep their history. A stage that still has live projects in it cannot be archived until they are moved.",
+  projectTypeId: type.id,
+});
 
-export function BoardSetup({
-  lines,
-  stages,
-  reporting,
-  people,
-}: {
-  lines: BoardListItem[];
-  stages: BoardListItem[];
-  reporting: ReportingFormState;
-  /** People who can see the board: the only ones a reporting list can name. */
-  people: Array<{ id: string; fullName: string | null }>;
-}) {
-  return (
-    <PageContainer>
-      <PageHeader
-        title="Project Board Setup"
-        description="The columns and stages of the project board, and its weekly reporting."
-        actions={
-          <Link href="/projects" className={buttonVariants({ variant: "outline", size: "sm" })}>
-            <SquareKanban />
-            Open the board
-          </Link>
-        }
-      />
-      <div className="grid items-start gap-x-8 gap-y-6 lg:grid-cols-2">
-        <BoardList config={LINES} initial={lines} />
-        <BoardList config={STAGES} initial={stages} />
-      </div>
-      <ReportingSettings initial={reporting} people={people} />
-    </PageContainer>
-  );
-}
-
-function BoardList({ config, initial }: { config: ListConfig; initial: BoardListItem[] }) {
+/**
+ * One editable list: its rows as the page shows them, and the four things
+ * that can be done to it. Changes show at once; a refused one says why.
+ */
+function useBoardList(config: ListConfig, initial: BoardListItem[]) {
   const [items, setItems] = useState(initial);
   const [editing, setEditing] = useState<BoardListItem | "new" | null>(null);
   const [archiving, setArchiving] = useState<BoardListItem | null>(null);
@@ -119,7 +102,12 @@ function BoardList({ config, initial }: { config: ListConfig; initial: BoardList
   async function reload() {
     try {
       const data = await fetchJson<Record<string, BoardListItem[]>>(config.endpoint);
-      setItems(data[config.listKey] ?? []);
+      const all = data[config.listKey] ?? [];
+      setItems(
+        config.projectTypeId
+          ? all.filter((item) => item.projectTypeId === config.projectTypeId)
+          : all
+      );
     } catch (err) {
       toast.error(errorMessage(err));
     }
@@ -131,7 +119,7 @@ function BoardList({ config, initial }: { config: ListConfig; initial: BoardList
     if (target === "new") {
       const created = await fetchJson<BoardListItem>(config.endpoint, {
         method: "POST",
-        body: values,
+        body: config.projectTypeId ? { ...values, projectTypeId: config.projectTypeId } : values,
       });
       setItems((prev) => [...prev, created]);
       toast.success(`${created.name} added`);
@@ -192,111 +180,274 @@ function BoardList({ config, initial }: { config: ListConfig; initial: BoardList
     }
   }
 
+  return { config, items, editing, setEditing, archiving, setArchiving, busy, save, move, archive };
+}
+
+type BoardListState = ReturnType<typeof useBoardList>;
+
+export function BoardSetup({
+  lines,
+  types,
+  stages,
+  reporting,
+  people,
+}: {
+  lines: BoardListItem[];
+  types: BoardListItem[];
+  stages: BoardListItem[];
+  reporting: ReportingFormState;
+  /** People who can see the board: the only ones a reporting list can name. */
+  people: Array<{ id: string; fullName: string | null }>;
+}) {
+  return (
+    <PageContainer>
+      <PageHeader
+        title="Project Board Setup"
+        description="What the project board is built from, and its weekly reporting."
+        actions={
+          <Link href="/projects" className={buttonVariants({ variant: "outline", size: "sm" })}>
+            <SquareKanban />
+            Open the board
+          </Link>
+        }
+      />
+      <div className="grid items-start gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <ProductLines initial={lines} />
+        <ProjectTypes initialTypes={types} initialStages={stages} />
+      </div>
+      <ReportingSettings initial={reporting} people={people} />
+    </PageContainer>
+  );
+}
+
+function ProductLines({ initial }: { initial: BoardListItem[] }) {
+  const list = useBoardList(LINES, initial);
   return (
     <section className="space-y-3">
-      <SectionLabel
-        trailing={
-          <Button size="sm" variant="outline" onClick={() => setEditing("new")}>
-            <Plus />
-            Add {config.noun}
-          </Button>
-        }
-      >
-        {config.title}
-      </SectionLabel>
-      <p className="text-sm text-muted-foreground">{config.description}</p>
-
+      <SectionLabel trailing={<AddButton list={list} />}>Product lines</SectionLabel>
+      <p className="text-sm text-muted-foreground">
+        The board&rsquo;s columns, left to right. A line shows on the board once it has a project in
+        it.
+      </p>
       <Card size="sm">
-        <CardContent className="divide-y p-0">
-          {items.length === 0 && (
-            <EmptyState title={config.emptyTitle} description={config.emptyDescription} />
+        <CardContent className="space-y-0.5 px-1.5">
+          {list.items.length === 0 && (
+            <EmptyState
+              title="No product lines yet"
+              description="A project needs a product line. Add one for each product family."
+            />
           )}
-          {items.map((item, index) => (
-            <div key={item.id} className="flex items-start gap-2 px-3 py-2 first:pt-0 last:pb-0">
-              <div className="flex shrink-0">
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  disabled={index === 0 || busy}
-                  onClick={() => move(index, -1)}
-                  aria-label={`Move ${item.name} up`}
-                  title="Move up"
-                >
-                  <ArrowUp />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  disabled={index === items.length - 1 || busy}
-                  onClick={() => move(index, 1)}
-                  aria-label={`Move ${item.name} down`}
-                  title="Move down"
-                >
-                  <ArrowDown />
-                </Button>
-              </div>
-              <div className="min-w-0 flex-1 space-y-1 py-0.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <ToneBadge tone={item.tone}>{item.name}</ToneBadge>
-                  {item.isDone && <Badge variant="outline">Finished: no weekly update</Badge>}
-                </div>
-                {item.exitCriteria && (
-                  <p className="text-xs text-muted-foreground whitespace-pre-line">
-                    {item.exitCriteria}
-                  </p>
-                )}
-              </div>
-              <div className="flex shrink-0 items-center">
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  onClick={() => setEditing(item)}
-                  aria-label={`Edit ${item.name}`}
-                  title="Edit"
-                >
-                  <Pencil />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-xs"
-                  onClick={() => setArchiving(item)}
-                  aria-label={`Archive ${item.name}`}
-                  title="Archive"
-                >
-                  <Archive />
-                </Button>
-              </div>
-            </div>
-          ))}
+          <Rows list={list} />
         </CardContent>
       </Card>
+      <ListDialogs list={list} />
+    </section>
+  );
+}
 
+function ProjectTypes({
+  initialTypes,
+  initialStages,
+}: {
+  initialTypes: BoardListItem[];
+  initialStages: BoardListItem[];
+}) {
+  const list = useBoardList(TYPES, initialTypes);
+  return (
+    <section className="space-y-3">
+      <SectionLabel trailing={<AddButton list={list} />}>Project types</SectionLabel>
+      <p className="text-sm text-muted-foreground">
+        The kinds of work the board tracks. Each has its own stages, first to last, and a project
+        moves through the stages of its type.
+      </p>
+      {list.items.length === 0 && (
+        <Card size="sm">
+          <CardContent>
+            <EmptyState
+              title="No project types"
+              description="A project cannot be created without a type and a stage. Add a type, then its stages."
+            />
+          </CardContent>
+        </Card>
+      )}
+      {list.items.map((type, index) => (
+        <TypeCard
+          // A type's stages are loaded with the page. One added since starts
+          // with none, and keeps its own once it has them.
+          key={type.id}
+          type={type}
+          index={index}
+          list={list}
+          initialStages={initialStages.filter((stage) => stage.projectTypeId === type.id)}
+        />
+      ))}
+      <ListDialogs list={list} />
+    </section>
+  );
+}
+
+/** One project type: its name and rule on the first line, its stages below. */
+function TypeCard({
+  type,
+  index,
+  list,
+  initialStages,
+}: {
+  type: BoardListItem;
+  index: number;
+  list: BoardListState;
+  initialStages: BoardListItem[];
+}) {
+  const stages = useBoardList(stagesOf(type), initialStages);
+  return (
+    <Card size="sm" role="group" aria-label={type.name}>
+      <CardContent className="space-y-0.5 px-1.5">
+        <div className="flex flex-wrap items-center gap-2 px-2 py-1">
+          <MoveButtons list={list} index={index} />
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+            <ToneBadge tone={type.tone}>{type.name}</ToneBadge>
+            <span className="text-xs text-muted-foreground">
+              {type.stageApproval
+                ? "A stage move names who approved it."
+                : "Stage moves need no approver."}
+            </span>
+          </div>
+          <div className="flex shrink-0 items-center gap-1">
+            <Button size="xs" variant="outline" onClick={() => stages.setEditing("new")}>
+              <Plus />
+              Add stage
+            </Button>
+            <RowActions list={list} item={type} />
+          </div>
+        </div>
+        {stages.items.length === 0 && (
+          <p className="px-2 py-1 pl-8 text-xs text-muted-foreground">
+            No stages yet. A project cannot be given this type until it has one.
+          </p>
+        )}
+        <div className="space-y-0.5 pl-6">
+          <Rows list={stages} />
+        </div>
+      </CardContent>
+      <ListDialogs list={stages} />
+    </Card>
+  );
+}
+
+function AddButton({ list }: { list: BoardListState }) {
+  return (
+    <Button size="sm" variant="outline" onClick={() => list.setEditing("new")}>
+      <Plus />
+      Add {list.config.noun}
+    </Button>
+  );
+}
+
+function MoveButtons({ list, index }: { list: BoardListState; index: number }) {
+  const item = list.items[index];
+  return (
+    <div className="flex shrink-0">
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        disabled={index === 0 || list.busy}
+        onClick={() => list.move(index, -1)}
+        aria-label={`Move ${item.name} up`}
+        title="Move up"
+      >
+        <ArrowUp />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        disabled={index === list.items.length - 1 || list.busy}
+        onClick={() => list.move(index, 1)}
+        aria-label={`Move ${item.name} down`}
+        title="Move down"
+      >
+        <ArrowDown />
+      </Button>
+    </div>
+  );
+}
+
+function RowActions({ list, item }: { list: BoardListState; item: BoardListItem }) {
+  return (
+    <div className="flex shrink-0 items-center">
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        onClick={() => list.setEditing(item)}
+        aria-label={`Edit ${item.name}`}
+        title="Edit"
+      >
+        <Pencil />
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        onClick={() => list.setArchiving(item)}
+        aria-label={`Archive ${item.name}`}
+        title="Archive"
+      >
+        <Archive />
+      </Button>
+    </div>
+  );
+}
+
+/** The rows of a list of product lines or stages: one line each, plus exit criteria. */
+function Rows({ list }: { list: BoardListState }) {
+  return list.items.map((item, index) => (
+    <div
+      key={item.id}
+      className="flex items-start gap-2 rounded-lg px-2 py-1.5 transition-colors hover:bg-fill"
+    >
+      <MoveButtons list={list} index={index} />
+      <div className="min-w-0 flex-1 space-y-1 py-0.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <ToneBadge tone={item.tone}>{item.name}</ToneBadge>
+          {item.isDone && <Badge variant="outline">Finished: no weekly update</Badge>}
+        </div>
+        {item.exitCriteria && (
+          <p className="text-xs whitespace-pre-line text-muted-foreground">{item.exitCriteria}</p>
+        )}
+      </div>
+      <RowActions list={list} item={item} />
+    </div>
+  ));
+}
+
+/** The add / edit dialog and the archive prompt of one list. */
+function ListDialogs({ list }: { list: BoardListState }) {
+  const { config, editing, archiving } = list;
+  return (
+    <>
       {editing && (
         <ListItemDialog
           kind={config.kind}
           noun={config.noun}
           item={editing === "new" ? null : editing}
-          onClose={() => setEditing(null)}
-          onSave={save}
+          onClose={() => list.setEditing(null)}
+          onSave={list.save}
         />
       )}
 
-      <AlertDialog open={archiving !== null} onOpenChange={(open) => !open && setArchiving(null)}>
+      <AlertDialog
+        open={archiving !== null}
+        onOpenChange={(open) => !open && list.setArchiving(null)}
+      >
         <AlertDialogContent>
           <AlertDialogHeader>
             <AlertDialogTitle>Archive {archiving?.name}?</AlertDialogTitle>
-            <AlertDialogDescription>
-              It leaves the board and can no longer be chosen. Cards that were in it keep their
-              history. A {config.noun} that still has live cards in it cannot be archived until they
-              are moved.
-            </AlertDialogDescription>
+            <AlertDialogDescription>{config.archiveNote}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={archive}>Archive</AlertDialogAction>
+            <AlertDialogAction onClick={list.archive}>Archive</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-    </section>
+    </>
   );
 }
