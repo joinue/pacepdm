@@ -102,7 +102,7 @@ export const navGroups: NavGroup[] = [
       // beside the board, rather than filed under the team that asked for it.
       {
         name: "Updates",
-        href: "/change-log",
+        href: "/updates",
         icon: UpdatesIcon,
         badge: "changeLog",
         workspaceSection: "changeLog",

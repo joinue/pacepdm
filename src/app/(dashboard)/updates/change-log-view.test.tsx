@@ -67,7 +67,7 @@ beforeEach(() => {
   server.refuseRead = false;
   toastCalls.error.mockReset();
   toastCalls.success.mockReset();
-  window.history.replaceState(null, "", "/change-log");
+  window.history.replaceState(null, "", "/updates");
 
   fetchJson.mockReset();
   fetchJson.mockImplementation(async (url: string, init?: { method?: string }) => {

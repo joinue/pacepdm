@@ -40,10 +40,22 @@ export const POST_COLUMNS =
   "id, body, category, createdAt, editedAt, partId, fileId, ecoId, releaseId, projectId, " +
   "authorId, author:tenant_users!change_log_posts_authorId_fkey(fullName)";
 
-/** `/change-log?project=<id>`: the feed, narrowed to what was said about one project. */
+/**
+ * Where the feed is. People know it as Updates, so that is its address; the
+ * tables, the permission, the API and this file still say change log. The old
+ * address, `/change-log`, redirects here (next.config.ts), because it is in
+ * every notification sent before the move.
+ */
+export const UPDATES_PATH = "/updates";
+
+/** `/updates?project=<id>`: the feed, narrowed to what was said about one project. */
 export const PROJECT_FILTER_PARAM = "project";
 export const updatesAboutProjectHref = (projectId: string) =>
-  `/change-log?${PROJECT_FILTER_PARAM}=${projectId}`;
+  `${UPDATES_PATH}?${PROJECT_FILTER_PARAM}=${projectId}`;
+
+/** `/updates?post=<id>`: the feed, scrolled to one post with its thread open. */
+export const POST_FOCUS_PARAM = "post";
+export const updatesPostHref = (postId: string) => `${UPDATES_PATH}?${POST_FOCUS_PARAM}=${postId}`;
 
 /** How many of a thread's replies show before the rest sit behind "earlier replies". */
 export const THREAD_PREVIEW = 2;

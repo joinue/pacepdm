@@ -129,7 +129,7 @@ describe("POST /api/change-log/[postId]/comments", () => {
     expect(sent.userIds).toEqual(["user-1"]);
     expect(sent).toMatchObject({
       type: "changelog",
-      link: `/change-log?post=${POST_ID}`,
+      link: `/updates?post=${POST_ID}`,
       actorId: "user-2",
     });
     expect(sent.title).toBe("Sam replied on: Bracket now needs the longer screw");
@@ -155,7 +155,7 @@ describe("POST /api/change-log/[postId]/comments", () => {
         entityType: "change_log_comment",
         mentionedById: "user-2",
         comment: "@Priya Nair can you confirm the ship date?",
-        link: `/change-log?post=${POST_ID}`,
+        link: `/updates?post=${POST_ID}`,
       })
     );
   });

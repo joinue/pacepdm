@@ -355,7 +355,7 @@ export const PAGE_KEYWORDS: Record<string, string[]> = {
   "/parts": ["items", "components", "catalog", "numbers"],
   "/vendors": ["suppliers", "manufacturers", "sources"],
   "/boms": ["bill", "materials", "assemblies", "structure"],
-  "/change-log": ["announcements", "news"],
+  "/updates": ["announcements", "news", "change", "log"],
   "/lead-times": ["delivery", "shipping", "turnaround"],
   "/ecos": ["change", "orders", "ecn", "requests"],
   "/approvals": ["review", "sign", "pending"],

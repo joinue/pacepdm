@@ -13,8 +13,10 @@ change-log-routes: 8-->
 
 **Naming, 2026-12-16:** people see the change log as **Updates**. It sits with
 Lead Times in the sidebar's top group, beside Dashboard and Projects. There is
-no "Sales" heading any more, because both pages are for everyone. The route,
-tables, permission and code still say `change-log` / `changelog`.
+no "Sales" heading any more, because both pages are for everyone. The page is
+at `/updates` (`src/app/(dashboard)/updates/`); `/change-log`, where it was,
+redirects there, because notifications sent before the move link to it. The
+API, tables, permission and code still say `change-log` / `changelog`.
 
 **Optional per workspace, 2026-12-16:** Updates and Lead Times each have a
 switch under Admin → Settings → Sections, on by default. Off hides the page,
@@ -196,7 +198,7 @@ Migration 060. A feed engineers post to, that sales reads.
   as for the post; the author edits, the author or an admin withdraws. The
   newest replies always show under the post — a thread behind a click is one
   nobody reads — and the feed subscribes to the table too. A reply's
-  notification links to `/change-log?post=<id>`, which the feed scrolls to,
+  notification links to `/updates?post=<id>`, which the feed scrolls to,
   with that post's whole thread open.
 
 **The feed as a feed, and the project a post is about — 2026-12-16.** The
@@ -233,7 +235,7 @@ company", and he asked that a post could be linked to a project.
   about a post never names the project, because it goes to everyone. In a
   workspace where everyone sees the board, everyone sees the project.
 - **Pressing the project on a post narrows the feed to it**
-  (`/change-log?project=<id>`, filtered on the server so it is not just the
+  (`/updates?project=<id>`, filtered on the server so it is not just the
   newest fifty), with a link on to the card. The card's drawer links back the
   same way. A post written while the feed is narrowed starts out about that
   project.

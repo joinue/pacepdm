@@ -33,7 +33,7 @@ export const WORKSPACE_SECTIONS = {
     label: "Updates",
     setting: "sectionChangeLog",
     description: "The feed of what engineering changed, with its comments and notifications.",
-    pages: ["/change-log"],
+    pages: ["/updates"],
     apis: ["/api/change-log"],
     notificationTypes: ["changelog"],
   },

@@ -84,6 +84,10 @@ const nextConfig: NextConfig = {
     return [
       { source: "/profile", destination: "/settings/profile", permanent: false },
       { source: "/settings", destination: "/settings/profile", permanent: false },
+      // Updates lived at /change-log until people stopped calling it that.
+      // Every notification and email sent before the move links there, some
+      // with ?post= or ?project=, which a redirect carries across.
+      { source: "/change-log", destination: "/updates", permanent: false },
     ];
   },
 

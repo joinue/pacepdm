@@ -123,7 +123,7 @@ describe("POST /api/change-log", () => {
 
     const sent = vi.mocked(notify).mock.calls[0][0];
     expect(sent.userIds.sort()).toEqual(["user-1", "user-2"]);
-    expect(sent).toMatchObject({ type: "changelog", link: "/change-log" });
+    expect(sent).toMatchObject({ type: "changelog", link: "/updates" });
     expect(sent.title).toMatch(/Design change: Bracket now needs the longer screw/);
   });
 

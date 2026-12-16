@@ -137,6 +137,9 @@ const CATEGORY_BY_PREFIX: Array<[string, NotificationCategory]> = [
   ["/parts", "parts"],
   ["/vendors", "vendors"],
   ["/lead-times", "leadTimes"],
+  ["/updates", "changeLog"],
+  // Where Updates was until 16 Dec 2026: notifications sent before then still
+  // carry this link, and it redirects.
   ["/change-log", "changeLog"],
 ];
 

@@ -43,7 +43,7 @@ import { ThemeMenuItems } from "@/components/layout/theme-choice";
 
 // Words that appear as a path segment but are not a page of their own. A page
 // in the sidebar or the admin hub takes its crumb from there instead, so a new
-// page never shows its URL slug ("change-log") in the trail.
+// page never shows its URL slug ("lead-times") in the trail.
 const breadcrumbLabels: Record<string, string> = {
   vault: "Vault",
   search: "Search",

@@ -45,6 +45,7 @@ import {
   attachmentHref,
   attachmentPreviewHref,
   isPicture,
+  updatesPostHref,
 } from "@/lib/change-log";
 import { cn } from "@/lib/utils";
 import { CommentThread } from "./comment-thread";
@@ -180,7 +181,7 @@ export function PostItem({
 
   async function copyLink() {
     try {
-      await navigator.clipboard.writeText(`${window.location.origin}/change-log?post=${post.id}`);
+      await navigator.clipboard.writeText(`${window.location.origin}${updatesPostHref(post.id)}`);
       toast.success("Link copied");
     } catch (err) {
       // The browser's own reason: clipboard access was refused, or the page

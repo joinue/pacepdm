@@ -3,7 +3,7 @@ import { withTenant, notFound } from "@/lib/api-route";
 import { logAudit } from "@/lib/audit";
 import { notify, sideEffect } from "@/lib/notifications";
 import { processMentions } from "@/lib/mentions";
-import { COMMENT_COLUMNS, COMMENT_MAX_LENGTH, postLines } from "@/lib/change-log";
+import { COMMENT_COLUMNS, COMMENT_MAX_LENGTH, postLines, updatesPostHref } from "@/lib/change-log";
 import { z, nonEmptyString, uuid } from "@/lib/validation";
 
 /**
@@ -68,7 +68,7 @@ export const POST = withTenant(
     // notify() leaves out the actor and anyone deactivated.
     const told = [...thread];
 
-    const link = `/change-log?post=${post.id}`;
+    const link = updatesPostHref(post.id);
     const name = tenantUser.fullName ?? "Someone";
     const firstLine = postLines(post.body)[0] ?? "";
 
