@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { ReminderPauseCard } from "./reminder-pause-card";
 
 /**
- * The profile page's reminder pause: offered only to people on the board,
+ * The settings page's reminder pause: offered only to people on the board,
  * saved through the route, and on a refusal the server's reason is shown.
  */
 

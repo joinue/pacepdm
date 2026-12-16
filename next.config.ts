@@ -76,6 +76,17 @@ const nextConfig: NextConfig = {
   //     the native binding into the server bundle via that path too.
   serverExternalPackages: ["@napi-rs/canvas", "pdfjs-dist", "sharp"],
 
+  // The personal settings area replaced the single profile page, and old
+  // links and bookmarks still point there. Temporary on purpose: a permanent
+  // redirect is cached by the browser for good, and these addresses may yet
+  // be wanted for something else.
+  async redirects() {
+    return [
+      { source: "/profile", destination: "/settings/profile", permanent: false },
+      { source: "/settings", destination: "/settings/profile", permanent: false },
+    ];
+  },
+
   headers() {
     return [
       { source: "/:path*", headers: securityHeaders },

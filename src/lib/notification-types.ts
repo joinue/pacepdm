@@ -31,7 +31,7 @@ export type BadgeTone = "info" | "purple" | "orange" | "warning" | "success" | "
 export interface NotificationTypeInfo {
   /** Short label for a tab or a badge. */
   label: string;
-  /** What the person is opting into, on the profile page. */
+  /** What the person is opting into, on the settings page. */
   hint: string;
   /** Whether it goes out by email until the person says otherwise. */
   emailDefault: boolean;

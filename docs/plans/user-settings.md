@@ -1,11 +1,11 @@
 # Personal settings — what each person controls about their own account
 
 **Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stage 1
-in progress: the password change (3.1) is built; the settings area, name
-editing and in-app muting are not. Reviewed against the code on 16 Dec, which
-found the first version wrong in five places and two of its designs unsafe;
-this version folds in the fixes. Section 6 records what was cut and why, so
-nobody re-proposes it without new information.
+in progress: the password change (3.1) and the settings area (3.2) are built;
+name editing and in-app muting are not. Reviewed against the code on 16 Dec,
+which found the first version wrong in five places and two of its designs
+unsafe; this version folds in the fixes. Section 6 records what was cut and
+why, so nobody re-proposes it without new information.
 
 <!-- plan-metrics
 profile-routes: 4-->
@@ -24,11 +24,11 @@ area, fixes a live gap in how passwords are changed, and orders the rest.
 
 ## 1. Where things stand (verified against the code on 2026-12-16)
 
-**The page.** `src/app/(dashboard)/profile/page.tsx` is a single client
-component of stacked cards (it predates the thin-server-page convention). The
-account menu in `src/components/layout/header.tsx` links to it as "Profile".
-Notification emails end with "Manage preferences in your profile", as plain
-text with no link (`src/lib/email/templates.ts`).
+**The page.** `src/app/(dashboard)/settings/`, since 3.2: a layout with the
+title and a section nav, and one segment each for Profile, Notifications and
+Security. The account menu links to it as "Settings"; `/profile` and
+`/settings` redirect to `/settings/profile`. Notification emails end with a
+link to `/settings/notifications`.
 
 **Identity.** The avatar card works. Name, email, role and workspace are shown
 read-only. **Nobody can change the name of an accepted member**, not even an
@@ -163,20 +163,25 @@ What turned out differently from the proposal, and what is left:
 - The card is replaced by one line for anyone with `ssoProvisioned`, and the
   route refuses them.
 
-### 3.2 The settings area
+### ~~3.2 The settings area~~ Done 2026-12-16
 
-- `src/app/(dashboard)/settings/` per 2.4. The existing cards move in
-  unchanged: avatar and account details to Profile; email preferences and the
-  reminder pause to Notifications; password to Security.
-- `profile/components/*` move with them; nothing outside the folder imports
-  them. `PROFILE_AVATAR_URL` in `src/lib/avatars.ts` stays where it is.
-- Account menu entry becomes "Settings". Add the `security` label to the
-  header's breadcrumb map.
-- Email footers change to "Manage notifications in your settings" and become
-  a link to `/settings/notifications`.
-- Update `docs/plans/codebase-hardening.md`, which names `profile/page.tsx`.
-- Read the Next 16 docs in `node_modules/next/dist/docs/` for layouts and
-  redirects before writing this; do not assume the older API.
+Built as 2.4 describes. Worth knowing before touching it:
+
+- **The section nav is the `Tabs` primitive with each tab rendered as a
+  link** (`nativeButton={false}` and `render={<Link />}`), so it looks like
+  every other segmented control and each section still has an address. The
+  selected tab is read from the URL with `useSelectedLayoutSegment`; there is
+  no state to keep in step.
+- **The redirects are in `next.config.ts` and are temporary (307) on
+  purpose.** A permanent one is cached by browsers for good.
+- **A new section is a folder**: `page.tsx`, a `loading.tsx` shaped like it,
+  its own `components/`, and an entry in `SETTINGS_SECTIONS`. What two
+  sections share goes in `settings/components/`.
+- The email footer link is built from the app URL in `send.ts`; with no app
+  URL configured the footer names the place without linking to it.
+- To look at it without signing in, the preview recipe works, but open it on
+  `localhost`, not `127.0.0.1`: Next's dev server refuses its scripts to the
+  latter and the page never hydrates, with nothing in the console to say so.
 
 ### 3.3 Edit your own name
 

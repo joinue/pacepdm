@@ -79,6 +79,9 @@ async function postToResend(apiKey: string, payload: unknown): Promise<Response>
   }
 }
 
+/** Where a person chooses which notifications are emailed to them. */
+export const NOTIFICATION_SETTINGS_PATH = "/settings/notifications";
+
 /** The app's origin for links in emails, without a trailing slash. */
 export function appBaseUrl(): string {
   const url = serverEnv.appUrl || publicEnv.appUrl || "";
@@ -156,6 +159,7 @@ export async function sendNotificationEmail(
     tenantName: tenant?.name || "PACE PDM",
     recipientName: user.fullName,
     sections: params.sections,
+    settingsUrl: appUrl ? `${appUrl}${NOTIFICATION_SETTINGS_PATH}` : undefined,
   });
 
   try {

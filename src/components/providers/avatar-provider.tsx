@@ -18,7 +18,7 @@ import { AVATARS_URL } from "@/lib/avatars";
  * moment later. Everyone else's appears when the list lands; the layout
  * starts that request from the document so it is usually there by then.
  *
- * `setOwn` is what makes a change on the profile page show everywhere at
+ * `setOwn` is what makes a change on the settings page show everywhere at
  * once, before the server has answered.
  */
 

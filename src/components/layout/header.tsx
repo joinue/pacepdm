@@ -26,7 +26,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import {
   LogOut,
-  User,
+  Settings,
   Shield,
   Menu,
   PanelLeft,
@@ -53,6 +53,7 @@ const breadcrumbLabels: Record<string, string> = {
   boms: "BOMs",
   "audit-log": "Audit Log",
   profile: "Profile",
+  security: "Security",
   notifications: "Notifications",
   admin: "Admin",
   users: "Users",
@@ -456,9 +457,9 @@ export function Header({
               </DropdownMenuLabel>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onClick={() => router.push("/profile")}>
-              <User className="w-4 h-4 mr-2" />
-              Profile
+            <DropdownMenuItem onClick={() => router.push("/settings/profile")}>
+              <Settings className="w-4 h-4 mr-2" />
+              Settings
             </DropdownMenuItem>
             {canAdmin && (
               <DropdownMenuItem onClick={() => router.push("/admin")}>

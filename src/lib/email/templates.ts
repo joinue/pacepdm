@@ -30,6 +30,11 @@ interface RenderParams {
   tenantName: string;
   recipientName: string;
   sections?: EmailSection[];
+  /**
+   * Where the recipient chooses what is emailed to them, as an absolute URL.
+   * Without it the footer names the place but cannot link to it.
+   */
+  settingsUrl?: string;
 }
 
 interface Rendered {
@@ -83,6 +88,10 @@ export function renderNotificationEmail(p: RenderParams): Rendered {
     )
     .join("");
 
+  const settingsHtml = p.settingsUrl
+    ? `<a href="${escape(p.settingsUrl)}" style="color:#6b7280">your settings</a>`
+    : "your settings";
+
   const html = `<!doctype html><html><body style="margin:0;padding:0;background:#f6f7f9;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;color:#111827">
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f6f7f9;padding:32px 0"><tr><td align="center">
 <table role="presentation" width="560" cellpadding="0" cellspacing="0" style="background:#ffffff;border-radius:8px;border:1px solid #e5e7eb">
@@ -94,7 +103,7 @@ export function renderNotificationEmail(p: RenderParams): Rendered {
 <p style="margin:0 0 12px 0">Hi ${escape(p.recipientName.split(" ")[0] || p.recipientName)},</p>
 <p style="margin:0">${escape(p.message)}</p>
 ${sectionsHtml}${ctaHtml}
-<p style="margin:24px 0 0 0;font-size:12px;color:#6b7280">You're receiving this because you have email notifications enabled in ${escape(p.tenantName)}. Manage preferences in your profile.</p>
+<p style="margin:24px 0 0 0;font-size:12px;color:#6b7280">You're receiving this because you have email notifications enabled in ${escape(p.tenantName)}. Choose what is emailed to you in ${settingsHtml}.</p>
 </td></tr>
 </table>
 </td></tr></table>
@@ -116,7 +125,9 @@ ${sectionsHtml}${ctaHtml}
     ]),
     p.link ? `${CTA_LABEL[p.type]}: ${p.link}` : "",
     "",
-    "— Manage email preferences in your profile.",
+    p.settingsUrl
+      ? `— Choose what is emailed to you in your settings: ${p.settingsUrl}`
+      : "— Choose what is emailed to you in your settings.",
   ]
     .filter(Boolean)
     .join("\n");

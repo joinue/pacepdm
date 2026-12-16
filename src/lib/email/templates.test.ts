@@ -72,4 +72,22 @@ describe("renderNotificationEmail", () => {
     expect(text).not.toContain("At risk");
     expect(html).toContain("Blocked</h2>");
   });
+
+  it("links the footer to the person's notification settings", () => {
+    const { html, text } = renderNotificationEmail({
+      ...base,
+      settingsUrl: "https://app.example.com/settings/notifications",
+    });
+
+    expect(html).toContain('<a href="https://app.example.com/settings/notifications"');
+    expect(text).toContain("https://app.example.com/settings/notifications");
+  });
+
+  it("still names the place when there is no address to link to", () => {
+    const { html, text } = renderNotificationEmail(base);
+
+    expect(html).toContain("Choose what is emailed to you in your settings.");
+    expect(html).not.toContain("/settings/notifications");
+    expect(text).toContain("Choose what is emailed to you in your settings.");
+  });
 });
