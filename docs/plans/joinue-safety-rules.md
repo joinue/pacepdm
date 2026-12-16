@@ -1,12 +1,12 @@
 # Safety rules adopted from joinue
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** item 1 in progress (every read paged and both lists honest; the decision doc and the lint rule next)
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** item 1 done; items 3 and 8 started; the rest not started
 
 <!-- plan-metrics
-paged-read-files: 42
+paged-read-files: 50
 raw-500-passthrough: 1
-gate-tests: 0
-agents-md-bytes: 16486
+gate-tests: 1
+agents-md-bytes: 16890
 baselined-swallowed-error: 6
 -->
 
@@ -27,112 +27,14 @@ all eight are done.
 
 ---
 
-## 1. PostgREST caps every response silently
+## ~~1. PostgREST caps every response silently~~ Done (2026-12-16)
 
-**Joinue source:** the "Telling many people at once" section of `AGENTS.md`,
-`src/lib/supabase/read.ts` (`fetchAllRows`), `docs/decisions/notification-fanout.md`.
-
-**The bug.** PostgREST returns at most `max_rows` rows and gives no error or
-flag when it stops. **Measured 2026-12-16: the live cap is 1,000** (a request
-for 5,000 `audit_logs` rows returned 1,000). Any read whose row count grows
-with customer data ends early once it passes that, and any count, rollup or
-copy built from it is wrong.
-
-**Where we stand.** No tenant has reached the cap: on 2026-12-16 the largest
-tables held 286 files, 140 parts and 157 folders, and the largest BOM had 22
-lines. `audit_logs` (1,015) is past it, but every read of it is bounded. The
-item-master import in [`cad-erp-integration.md`](cad-erp-integration.md) is
-what will push parts past 1,000, so the rest of this item has to land before
-it does.
-
-**The helper already exists.** `selectAll` and `selectAllIn` in
-[`src/lib/paged-query.ts`](../../src/lib/paged-query.ts) page with `.range()`
-until an empty page, and `selectAllIn` also chunks `.in()` lists that would
-overflow the URL. Do not port joinue's `fetchAllRows`. Every paged query must
-order by something unique (end with `.order("id")`). A route test whose
-hand-written mock lacks `.range()` needs one that slices, or `selectAll` loops
-forever: `src/app/api/boms/[bomId]/revise/route.test.ts` has a mock that also
-caps at 1,000, like the real thing, and a 1,500-line test that fails on an
-unpaged read.
-
-**Done (2026-12-16): the reads whose result is written back or handed out
-whole.** BOM revise (copies the lines), baselines (`bom-snapshot.ts`), the
-release manifest (all six reads in `releases.ts`), the BOM import's part and
-BOM lookups, relink's whole-tenant graph read, the BOM list's
-used-in derivation, the BOM CSV export, and the parts CSV export (which asked
-for `.limit(10000)` and quietly got 1,000).
-
-**Done (2026-12-16): the graph walks.** Every read in `where-used.ts` (both
-facets and the parent-assembly walk), the rollup, ECO BOM impact, BOM
-compare, and both lock checks (`bom-lock.ts`, `eco-content-lock.ts`). Two
-behavior changes came with it, both deliberate: where-used used to ignore
-read errors and answer "used nowhere", and now throws; the lock checks keep
-their "Could not check whether …" message on a failed page. New tests that
-fail on an unpaged read: `where-used.test.ts`, `rollup/route.test.ts`, and the
-1,200-BOM case in `bom-lock.test.ts`.
-
-**Done (2026-12-16): per-record child lists.** The file purge (versions past
-the 1,000th escaped the release-stamp check, so a released file could be
-destroyed, and their blobs were never removed), part detail, file detail and
-revisions, a file's parts and ECOs, ECO items (an ECO over 200 parts was
-refused outright for its URL length), BOM revisions and baselines, part
-packages, the share viewer's BOM, and the checked-out files a deactivated or
-removed user releases (the release is by filter, but the audit rows came from
-the cut-off read). New tests that fail on an unpaged read: the 1,200-version
-purge and the 1,200-item ECO.
-
-**Done (2026-12-16): the last BOM reads.** The items GET (the BOM table
-itself) and `usedItemNumbers` (a line past the cap let its number be reused,
-and the next number collide) are paged. The DRAFT → IN_REVIEW gate counts
-unresolved lines in the database and reads only the five it names. New tests
-that fail on the old code: a 1,200-line BOM in `items/route.test.ts`, and a
-gate reporting 1,400 lines in `[bomId]/route.test.ts`.
-
-**Done (2026-12-16): the notification counts count in the database.**
-Migration 073 adds `notification_unread_counts` and
-`notification_unread_counts_by_ref` (service role only), and the two count
-routes call them. It is live: both totals match a direct row count for every
-user with unread notifications, and anon is refused. PostgREST's own
-aggregates are off on this project (PGRST123) and should stay off, since the
-anon key is public. A set-returning function is capped by `max_rows` like a
-table, so both routes still page the function through `selectAll`, which now
-keeps the error code so `isMissingFunctionError` can tell "not pasted yet"
-from a real failure. The fallback (paged rows) can go once nothing deploys
-without 073.
-
-**Hand-written route mocks need a `.range()` that slices.** Changing a shared
-helper (a lock check, say) breaks every route test whose `makeChain` mock
-lacks one, and a `.range()` that returns everything makes `selectAll` loop
-forever. Seven route tests now carry the same slicing `.range()`; copy it from
-`files/[fileId]/rename/route.test.ts`. A new test should use
-`createFakeSupabase` instead, which already pages and caps at 1,000.
-
-**Next, in order.** The list comes from a rough scan for `.from(...).select(`
-with no `.single`, `.limit`, `.range` or `head: true`. It over-reports (a
-query built in a variable and limited later looks unbounded), so check each
-one before changing it.
-
-1. **Bounded by construction, to confirm and leave:** approvals
-   (`start.ts`, `decide.ts`, `recall-rework.ts`, `queries.ts`), vendors,
-   folders by parent, change-log comments. Also two existence checks that
-   only ask whether any row matches: the rival-BOM check in
-   `boms/[bomId]/route.ts` (BOMs for one part) and the open-revision check in
-   `revise/route.ts` (revisions started from one BOM).
-2. **~~Silent UI caps.~~ Done (2026-12-16).** The BOM list reads every
-   current BOM, paged: `usedIn` is derived from the whole set, so the old
-   `.limit(500)` showed a sub-assembly whose parent was cut off as a product.
-   The parts library has "Load more" (the user's choice): `GET /api/parts`
-   takes `limit` and returns `{ parts, total }`, and the view shows "Showing X
-   of N parts" with a button that grows the limit a page at a time
-   (`useLoadedPages`, which starts again at one page whenever the search or
-   filters change). Growing the limit on the one URL the view fetches, rather
-   than appending pages, is what keeps every loaded page through a refetch
-   after an edit or a realtime refresh.
-3. Then write `docs/decisions/postgrest-row-cap.md` and a conventions rule.
-   The rule is a correctness rule (item 8), so it gets no baseline: land it
-   once the queue above is empty.
-
-Raising `max_rows` is not the fix. It moves the cliff instead of removing it.
+Every server read is bounded, a count, or paged; the parts and BOM lists say
+how much they show; and `unpaged-read` in `lint:conventions` fails the build
+on a new unbounded read, with no baseline. The rule and its reasons are in
+[`../decisions/postgrest-row-cap.md`](../decisions/postgrest-row-cap.md) and
+one line of `AGENTS.md`. Commits: 4ff1acc, 66fb051, 3cf5f41, aef88f6 and the
+one that adds the rule.
 
 ## 2. No database or raw error text reaches a user
 
@@ -180,6 +82,14 @@ per rule, and a test that runs the gate on them and asserts the failures by
 rule id. Decide where the tests live and make sure `npm test` runs them:
 `run-vitest.mjs` covers `src/` today. New gates from this plan ship with their
 fixtures in the same commit.
+
+**Started (2026-12-16).** The pattern is set by `unpaged-read`: its matcher
+lives in `scripts/lib/unpaged-read.mjs` (with a `.d.mts` for types), and
+`src/lib/gates/unpaged-read.test.ts` asserts the shapes it must flag and the
+shapes it must pass, and fails if the matcher is broken (checked by breaking
+it). Gate tests live in `src/lib/gates/` because `npm test` covers `src/`
+only. Still to do: the rest of `lint-conventions`, `lint-tokens` and
+`lint-plans`, whose rules are inline in their scripts and need the same split.
 
 ## 4. Every foreign key declares its delete behavior
 
@@ -270,3 +180,9 @@ a bug wherever it sits. 6 `swallowed-error` violations are frozen today.
 `correctness`, and have the baseline refuse entries for a correctness rule.
 Every new rule from this plan (items 1, 2 and 4) is a correctness rule and
 ships with no baseline.
+
+**Started (2026-12-16).** `CORRECTNESS_RULES` in `scripts/lint-conventions.mjs`
+exists and holds `unpaged-read`: a violation of a rule in it fails even in a
+baselined file, and `--update` refuses to write one. Still to do: fix the 6
+`swallowed-error` entries, then add `swallowed-error` and the
+`unchecked-*` rules to the set.

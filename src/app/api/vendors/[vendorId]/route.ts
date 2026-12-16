@@ -4,6 +4,7 @@ import { logAudit } from "@/lib/audit";
 import { z, optionalString, uuid } from "@/lib/validation";
 import { attachThumbnailUrl } from "@/lib/thumbnails";
 import { normalizeVendorName } from "@/lib/vendors";
+import { selectAll } from "@/lib/paged-query";
 
 const UpdateVendorSchema = z
   .object({
@@ -31,16 +32,23 @@ export const GET = withTenant({ params: ParamsSchema }, async ({ db, tenantUser,
   // part_vendors has no tenantId of its own; it is reached here only after
   // the vendor above resolved through the scoped client, and the joined
   // part's tenant is re-checked below as defense in depth.
-  const { data: links } = await db
-    .from("part_vendors")
-    .select(
-      "id, partId, vendorPartNumber, unitCost, currency, leadTimeDays, isPrimary, part:parts!part_vendors_partId_fkey(id, partNumber, name, tenantId)"
-    )
-    .eq("vendorId", params.vendorId);
+  //
+  // Paged (src/lib/paged-query.ts): one vendor can supply more parts than
+  // one PostgREST response carries.
+  const links = await selectAll<Record<string, unknown>>((from, to) =>
+    db
+      .from("part_vendors")
+      .select(
+        "id, partId, vendorPartNumber, unitCost, currency, leadTimeDays, isPrimary, part:parts!part_vendors_partId_fkey(id, partNumber, name, tenantId)"
+      )
+      .eq("vendorId", params.vendorId)
+      .order("id")
+      .range(from, to)
+  );
 
-  const usedBy = (links || []).filter((row: { part: unknown }) => {
+  const usedBy = links.filter((row) => {
     const part = row.part as { tenantId: string } | null;
-    return part && part.tenantId === tenantUser.tenantId;
+    return part?.tenantId === tenantUser.tenantId;
   });
 
   return { ...(await attachThumbnailUrl(db.storage, vendor)), usedBy };

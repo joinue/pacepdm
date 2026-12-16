@@ -25,6 +25,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix, relative, sep } from "node:path";
 import { loadBaseline, writeBaseline, compare, report } from "./lib/baseline.mjs";
+import { findUnpagedReads } from "./lib/unpaged-read.mjs";
 
 const ROOT = process.cwd();
 const BASELINE_PATH = join(ROOT, "scripts", "conventions.baseline.json");
@@ -112,6 +113,15 @@ function isSuppressed(rawLines, line, ruleId) {
 
 // ─── Rules ──────────────────────────────────────────────────────────────────
 
+/**
+ * Rules that flag a bug wherever it sits, so existing code is never frozen
+ * behind the baseline: a violation fails the build even in a file the
+ * baseline covers, and `--update` refuses to record one. Scope rules (where
+ * code lives, which helper it calls) ratchet; correctness rules do not.
+ * docs/plans/joinue-safety-rules.md, item 8.
+ */
+const CORRECTNESS_RULES = new Set(["unpaged-read"]);
+
 const RULES = [
   {
     id: "raw-fetch",
@@ -198,6 +208,22 @@ const RULES = [
     // Matches only the discarded form; anything binding `{ error }` passes.
     find: (source) =>
       matchAll(source, /(?<!=\s)(?<!\w)await\s+db\s*\.from\([^)]*\)\s*\.update\s*\(/g),
+  },
+  {
+    id: "unpaged-read",
+    message:
+      "read with no bound — PostgREST returns at most 1,000 rows and says nothing when it stops. " +
+      "Page it with selectAll/selectAllIn (src/lib/paged-query.ts), bound it with .limit()/.single(), " +
+      "count it with head: true, or, if the row count is bounded by construction, say why in a " +
+      "lint-conventions-allow comment (docs/decisions/postgrest-row-cap.md)",
+    // Server code only: route handlers, server components and lib. Client
+    // components never hold a database client, and tests read fixtures.
+    applies: (path, source) =>
+      (path.startsWith("src/app/") || path.startsWith("src/lib/")) &&
+      !/\.test\.tsx?$/.test(path) &&
+      !path.includes("/__mocks__/") &&
+      !isClientComponent(path, source),
+    find: (source) => findUnpagedReads(source),
   },
   {
     id: "swallowed-error",
@@ -491,14 +517,29 @@ violations.push(...findUnenforcedPermissions(enforcementSources));
 // of `--list`, so a list cut short reads as debt paid off, and "Plans current"
 // fails at random. It did on 2026-12-15, on content that passed one commit
 // later. Windows writes to pipes synchronously, so it never shows there.
+// Correctness violations are reported apart from the ratchet and always fail.
+const unfreezable = violations.filter((v) => CORRECTNESS_RULES.has(v.rule));
+const ratcheted = violations.filter((v) => !CORRECTNESS_RULES.has(v.rule));
+function reportUnfreezable() {
+  if (unfreezable.length === 0) return 0;
+  console.error(
+    `\nlint:conventions — ${unfreezable.length} violation(s) of a correctness rule. ` +
+      "These are never baselined; fix each one or justify it with a lint-conventions-allow comment.\n"
+  );
+  for (const v of unfreezable) console.error(`  ${v.file}:${v.line}  ${v.rule}  ${v.message}`);
+  return 1;
+}
+
 if (process.argv.includes("--update")) {
-  writeBaseline(BASELINE_PATH, violations);
+  writeBaseline(BASELINE_PATH, ratcheted);
+  process.exitCode = reportUnfreezable();
 } else if (process.argv.includes("--list")) {
   const rule = process.argv[process.argv.indexOf("--list") + 1];
   for (const v of violations) {
     if (!rule || v.rule === rule) console.log(`${v.file}:${v.line}\t${v.rule}\t${v.text}`);
   }
 } else {
-  const result = compare(violations, loadBaseline(BASELINE_PATH));
-  process.exitCode = report("lint:conventions", result, "scripts/conventions.baseline.json");
+  const result = compare(ratcheted, loadBaseline(BASELINE_PATH));
+  const ratchet = report("lint:conventions", result, "scripts/conventions.baseline.json");
+  process.exitCode = reportUnfreezable() || ratchet;
 }

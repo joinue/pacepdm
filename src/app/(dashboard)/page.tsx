@@ -19,6 +19,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { GettingStarted } from "./components/getting-started";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
+import { selectAllIn } from "@/lib/paged-query";
 
 // Checkouts older than this are surfaced as "stale" — long-held checkouts
 // block teammates, so the dashboard nudges the owner to check them back in.
@@ -77,14 +78,18 @@ export default async function DashboardPage() {
     .eq("userId", tenantUser.id);
   const groupIds = (memberships ?? []).map((m) => m.groupId);
 
-  const pendingDecisionsPromise = groupIds.length
-    ? db
-        .from("approval_decisions")
-        .select("createdAt, request:approval_requests!approval_decisions_requestId_fkey(status)")
-        .in("groupId", groupIds)
-        .eq("status", "PENDING")
-        .order("createdAt", { ascending: true })
-    : Promise.resolve({ data: [] as PendingDecisionRow[] });
+  // Paged (src/lib/paged-query.ts): the count and the oldest age are worked
+  // out from every pending decision, and an unpaged read stops at 1,000.
+  const pendingDecisionsPromise = selectAllIn(groupIds, (chunk, from, to) =>
+    db
+      .from("approval_decisions")
+      .select("id, createdAt, request:approval_requests!approval_decisions_requestId_fkey(status)")
+      .in("groupId", chunk)
+      .eq("status", "PENDING")
+      .order("createdAt", { ascending: true })
+      .order("id")
+      .range(from, to)
+  ).then((data) => ({ data: data as unknown as PendingDecisionRow[] }));
 
   const [
     { data: rawPendingDecisions },

@@ -1,5 +1,5 @@
 import { findBomContentLocks } from "@/lib/bom-lock";
-import { selectAllIn } from "@/lib/paged-query";
+import { selectAll, selectAllIn } from "@/lib/paged-query";
 import type { ScopedDb } from "@/lib/tenant-db";
 
 /**
@@ -146,12 +146,19 @@ export async function repointDraftParents(
   // tenantId. Read by a BOM id the caller resolved through the scoped
   // client; the parents found are then read through it, so another tenant's
   // BOM can never be among those updated.
-  const { data: links, error } = await db
-    .from("bom_items")
-    .select("bomId")
-    .eq("linkedBomId", fromBomId);
-  if (error) throw new Error(error.message);
-  const parentIds = [...new Set(((links ?? []) as Array<{ bomId: string }>).map((l) => l.bomId))];
+  //
+  // Paged (src/lib/paged-query.ts): a common sub-assembly can be on more
+  // lines than one response carries, and a parent missed here keeps pointing
+  // at the retired revision.
+  const links = await selectAll<{ bomId: string }>((from, to) =>
+    db
+      .from("bom_items")
+      .select("id, bomId")
+      .eq("linkedBomId", fromBomId)
+      .order("id")
+      .range(from, to)
+  );
+  const parentIds = [...new Set(links.map((l) => l.bomId))];
   if (parentIds.length === 0) return [];
 
   const parents = (await selectAllIn(parentIds, (chunk, from, to) =>

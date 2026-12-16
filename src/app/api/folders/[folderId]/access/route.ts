@@ -50,6 +50,8 @@ export const GET = withTenant(
     // Only rows attached directly to this folder. Inherited rows from
     // ancestors are visible via the UI's "effective access" view, which the
     // client computes by walking up the tree.
+    // lint-conventions-allow: unpaged-read — bounded by construction: the access entries on one
+    // folder, set by hand.
     const { data, error } = await db
       .from("folder_access")
       .select("*, grantedBy:tenant_users!folder_access_grantedById_fkey(id, fullName, email)")

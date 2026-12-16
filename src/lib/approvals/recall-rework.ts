@@ -238,6 +238,8 @@ export async function resubmitAfterRework({
   await markNotificationsReadByRef({ tenantId, userId, refId: requestId });
 
   // Reset all decisions — step 1 to PENDING, rest to WAITING
+  // lint-conventions-allow: unpaged-read — bounded by construction: one request's decisions:
+  // steps × group members, both configured.
   const { data: decisions } = await db
     .from("approval_decisions")
     .select(

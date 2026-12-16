@@ -152,6 +152,8 @@ export const PUT = withTenant(
           .maybeSingle();
         if (!part) throw notFound("Part not found");
 
+        // lint-conventions-allow: unpaged-read — bounded by construction: an existence check:
+        // other current BOMs for one part, which is at most a handful.
         const { data: others } = await db
           .from("boms")
           .select("id, name, revision, previousRevisionId")

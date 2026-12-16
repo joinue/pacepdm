@@ -35,11 +35,18 @@ vi.mock("@/lib/db", () => ({
       }
       if (table === "approval_reminders") {
         return {
+          // Chunked and paged by the route (selectAllIn): `.range()` slices.
           select: () => ({
             in: (_c: string, ids: string[]) => ({
-              eq: async () => ({
-                data: state.reminders.filter((r) => ids.includes(r.decisionId)),
-                error: null,
+              eq: () => ({
+                order: () => ({
+                  range: async (from: number, to: number) => ({
+                    data: state.reminders
+                      .filter((r) => ids.includes(r.decisionId))
+                      .slice(from, to + 1),
+                    error: null,
+                  }),
+                }),
               }),
             }),
           }),

@@ -21,3 +21,4 @@ One file per decision that constrains future work. Each explains the context, th
 | [`self-approval.md`](self-approval.md)                     | An approver may approve their own request by default; a tenant admin can turn it off with one setting.                                 |
 | [`retention-and-formats.md`](retention-and-formats.md)     | Nothing in the trash is destroyed on a timer, neutral-format exports are prompted not required, and production is the dev database.    |
 | [`user-avatars.md`](user-avatars.md)                       | A profile picture is a private object served at a stable address; one list says who has one, and `UserAvatar` draws a person.          |
+| [`postgrest-row-cap.md`](postgrest-row-cap.md)             | A read has a bound, is a count, or pages: PostgREST stops at 1,000 rows silently. Linted, never baselined.                             |

@@ -12,6 +12,7 @@ import {
 } from "@/lib/folder-access";
 import { loadFolder } from "@/lib/folder-access-guards";
 import type { ScopedDb } from "@/lib/tenant-db";
+import { selectAll } from "@/lib/paged-query";
 
 const ListQuerySchema = z.object({
   /** The folder to list. Omit for the top level. */
@@ -123,11 +124,15 @@ async function loadDirectCounts(
 export const GET = withTenant({ query: ListQuerySchema }, async ({ db, tenantUser, query }) => {
   const parentId = query.parentId || null;
 
-  const listing = db.from("folders").select("*").order("name");
-  const { data: folders, error } = await (parentId
-    ? listing.eq("parentId", parentId)
-    : listing.is("parentId", null));
-  if (error) throw new Error(error.message);
+  // Paged (src/lib/paged-query.ts): a folder can hold more subfolders than
+  // one PostgREST response carries (one per part, say).
+  const folders = await selectAll<{ id: string } & Record<string, unknown>>((from, to) => {
+    const listing = db.from("folders").select("*");
+    return (parentId ? listing.eq("parentId", parentId) : listing.is("parentId", null))
+      .order("name")
+      .order("id")
+      .range(from, to);
+  });
 
   // Filter the raw list by the user's folder access scope. This is the
   // single place directory listings get gated — file-level and search

@@ -50,6 +50,10 @@ The wrapper resolves the session (401 if absent), checks the permission (403 if 
 - Never trust a tenant identifier that arrived from the client. The tenant is derived from the session, always.
 - Reading a record by id is not enough. `.eq("id", id)` without `.eq("tenantId", …)` is a cross-tenant read, and this class of bug has already shipped here once (commit `fb6c1cc`).
 
+## Reading rows
+
+- **PostgREST stops at 1,000 rows and says nothing.** A server read either has a bound (`.single()`, `.limit()`), is a count (`head: true`), or pages with `selectAll`/`selectAllIn` from [`src/lib/paged-query.ts`](src/lib/paged-query.ts). `lint:conventions` enforces it (`unpaged-read`, never baselined). See [`docs/decisions/postgrest-row-cap.md`](docs/decisions/postgrest-row-cap.md).
+
 ## Row-level security
 
 - RLS is the backstop against raw PostgREST access, not the app's primary authorization. The anon key ships in the JS bundle, so it is public by definition.

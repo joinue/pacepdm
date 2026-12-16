@@ -637,16 +637,28 @@ async function runForTenant(
   }));
   if (plan.notices.length === 0) return result;
 
-  const { data: claimed, error: claimedError } = await db
-    .from("project_notices_sent")
-    .select("kind, forDate, recipientId")
-    .in("forDate", [...new Set(plan.notices.map((notice) => notice.forDate))]);
-  if (claimedError) {
-    throw new Error(`Could not read what has already been sent: ${claimedError.message}`);
+  // Paged (src/lib/paged-query.ts): every recipient's claim for these dates
+  // across the tenant, and a claim missed here is a notice sent twice.
+  let claimed: Array<{ kind: string; forDate: string; recipientId: string }>;
+  try {
+    claimed = await selectAllIn(
+      [...new Set(plan.notices.map((notice) => notice.forDate))],
+      (chunk, from, to) =>
+        db
+          .from("project_notices_sent")
+          .select("kind, forDate, recipientId")
+          .in("forDate", chunk)
+          .order("forDate")
+          .order("kind")
+          .order("recipientId")
+          .range(from, to)
+    );
+  } catch (err) {
+    throw new Error(
+      `Could not read what has already been sent: ${err instanceof Error ? err.message : String(err)}`
+    );
   }
-  const sentAlready = new Set(
-    ((claimed ?? []) as Array<{ kind: string; forDate: string; recipientId: string }>).map(keyOf)
-  );
+  const sentAlready = new Set(claimed.map(keyOf));
   const pending = plan.notices.filter((notice) => !sentAlready.has(keyOf(notice)));
   result.alreadySent = plan.notices.length - pending.length;
 

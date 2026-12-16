@@ -314,6 +314,8 @@ async function supersedeReworkRequests(
   replacedBy: string
 ): Promise<void> {
   const db = getServiceClient();
+  // lint-conventions-allow: unpaged-read — bounded by construction: requests in REWORK for one
+  // entity and transition, which is at most one or two.
   let query = db
     .from("approval_requests")
     .select("id")

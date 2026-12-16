@@ -1,4 +1,5 @@
 import { withTenant } from "@/lib/api-route";
+import { selectAllIn } from "@/lib/paged-query";
 
 /**
  * Pending approvals assigned to the current user.
@@ -22,10 +23,14 @@ export const GET = withTenant({}, async ({ db, tenantUser }) => {
   // lint-conventions-allow: child-table-direct-query — `groupIds` comes from the
   // membership query above, never from the request, so it cannot name a group
   // outside the caller's tenant.
-  const { data: decisions } = await db
-    .from("approval_decisions")
-    .select(
-      `
+  //
+  // Paged (src/lib/paged-query.ts): this is the approval inbox, and an
+  // unpaged read would end it at 1,000 with nothing to say so.
+  const decisions = await selectAllIn<Record<string, unknown>>(groupIds, (chunk, from, to) =>
+    db
+      .from("approval_decisions")
+      .select(
+        `
         *,
         group:approval_groups!approval_decisions_groupId_fkey(name),
         request:approval_requests!approval_decisions_requestId_fkey(
@@ -33,13 +38,16 @@ export const GET = withTenant({}, async ({ db, tenantUser }) => {
           requestedBy:tenant_users!approval_requests_requestedById_fkey(fullName, email)
         )
       `
-    )
-    .in("groupId", groupIds)
-    .eq("status", "PENDING")
-    .order("createdAt", { ascending: false });
+      )
+      .in("groupId", chunk)
+      .eq("status", "PENDING")
+      .order("createdAt", { ascending: false })
+      .order("id")
+      .range(from, to)
+  );
 
   // Only surface decisions whose parent request is still open.
-  return (decisions || []).filter(
+  return decisions.filter(
     (d: { request?: { status?: string } }) => d.request?.status === "PENDING"
   );
 });

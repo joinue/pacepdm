@@ -110,6 +110,8 @@ export const POST = withTenant(
 
     // An open revision already in flight is the common mistake: two people
     // each start B from A and neither knows about the other.
+    // lint-conventions-allow: unpaged-read — bounded by construction: an existence check:
+    // revisions started from one BOM, which is one, or two when two people raced.
     const { data: openRevisions } = await db
       .from("boms")
       .select("id, revision, status")

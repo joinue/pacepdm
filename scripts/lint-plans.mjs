@@ -201,8 +201,12 @@ const METRICS = {
     )
       ? 1
       : 0,
-  /** Test files that prove a scripts/ gate fails. Goes UP from 0. */
-  "gate-tests": () => countFiles(join(ROOT, "scripts"), (p) => /\.test\.m?[jt]s$/.test(p)),
+  /** Test files that prove a gate fails. They live in src/lib/gates/, where
+   *  `npm test` runs them (it covers src/ only). Goes UP from 0. */
+  "gate-tests": () => {
+    const dir = join(ROOT, "src/lib/gates");
+    return existsSync(dir) ? countFiles(dir, (p) => /\.test\.tsx?$/.test(p)) : 0;
+  },
   /** AGENTS.md size in bytes. Once a budget gate exists it only goes down. */
   "agents-md-bytes": () => statSync(join(ROOT, "AGENTS.md")).size,
   /** Correctness violations frozen in the conventions baseline. Goes to 0: a

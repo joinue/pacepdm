@@ -413,6 +413,8 @@ export const POST = withTenant(
       // number; treating it as absent would send the row down the insert
       // path and fail it with a 23505 the importer can't recover from.
       // Matching it means a re-import revives the row instead.
+      // lint-conventions-allow: unpaged-read — bounded by construction: one chunk of
+      // LOOKUP_CHUNK (100) part numbers, each unique in the tenant, so at most 100 rows.
       const { data: existing, error } = await db
         .from("parts")
         .select("id, partNumber")

@@ -20,6 +20,7 @@
 
 import { withCron } from "@/lib/api-route";
 import { notify } from "@/lib/notifications";
+import { selectAllIn } from "@/lib/paged-query";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -77,12 +78,19 @@ export const GET = withCron({ name: "cron/approval-reminders" }, async ({ db }) 
   // means the step was, including rows claimed one at a time before this
   // grouped per step.
   const ids = pending.map((d) => d.id);
-  const { data: already } = await db
-    .from("approval_reminders")
-    .select("decisionId")
-    .in("decisionId", ids)
-    .eq("kind", "overdue");
-  const alreadySet = new Set((already || []).map((r) => r.decisionId));
+  //
+  // Chunked and paged (src/lib/paged-query.ts): up to 500 ids is past what one
+  // URL carries, and a claim missed here would remind the step twice.
+  const already = await selectAllIn<{ decisionId: string }>(ids, (chunk, from, to) =>
+    db
+      .from("approval_reminders")
+      .select("id, decisionId")
+      .in("decisionId", chunk)
+      .eq("kind", "overdue")
+      .order("id")
+      .range(from, to)
+  );
+  const alreadySet = new Set(already.map((r) => r.decisionId));
 
   const steps = groupByStep(pending).filter(
     (step) => !step.decisionIds.some((id) => alreadySet.has(id))

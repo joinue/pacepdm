@@ -41,6 +41,7 @@ export const POST = withTenant(
     const text = body.body.trim();
 
     // Who is in the thread already, before this reply joins it.
+    // lint-conventions-allow: unpaged-read — bounded by construction: the comments on one post.
     const { data: earlier, error: earlierError } = await db
       .from("change_log_comments")
       .select("authorId")

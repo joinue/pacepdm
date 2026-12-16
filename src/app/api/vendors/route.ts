@@ -5,6 +5,7 @@ import { v4 as uuid } from "uuid";
 import { z, optionalString } from "@/lib/validation";
 import { signThumbnailUrls, withThumbnailUrl } from "@/lib/thumbnails";
 import { normalizeVendorName } from "@/lib/vendors";
+import { selectAllIn } from "@/lib/paged-query";
 
 const ListQuerySchema = z.object({
   q: z.string().optional(),
@@ -46,9 +47,18 @@ export const GET = withTenant({ query: ListQuerySchema }, async ({ db, query }) 
     const ids = vendors.map((v) => v.id);
     // lint-conventions-allow: child-table-direct-query — `ids` come from the scoped
     // vendor query above, never from the request, so this cannot reach another tenant.
-    const { data: links } = await db.from("part_vendors").select("vendorId").in("vendorId", ids);
+    // Chunked and paged (src/lib/paged-query.ts): every part a vendor supplies
+    // is a row here, and an unpaged read undercounted past 1,000.
+    const links = await selectAllIn<{ vendorId: string }>(ids, (chunk, from, to) =>
+      db
+        .from("part_vendors")
+        .select("id, vendorId")
+        .in("vendorId", chunk)
+        .order("id")
+        .range(from, to)
+    );
     const counts = new Map<string, number>();
-    for (const row of links || []) {
+    for (const row of links) {
       counts.set(row.vendorId, (counts.get(row.vendorId) || 0) + 1);
     }
     return vendors.map((v) => ({ ...v, partCount: counts.get(v.id) || 0 }));

@@ -12,6 +12,8 @@ import { ECO_STATUSES_AWAITING_APPROVAL } from "@/lib/status-flows";
 /** Get the approval history timeline for a request */
 export async function getRequestTimeline(requestId: string) {
   const db = getServiceClient();
+  // lint-conventions-allow: unpaged-read — bounded by construction: one request's history: a
+  // few events per step and per rework round.
   const { data } = await db
     .from("approval_history")
     .select("*, user:tenant_users!approval_history_userId_fkey(fullName)")

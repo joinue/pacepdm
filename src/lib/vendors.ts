@@ -1,5 +1,6 @@
 import { v4 as uuid } from "uuid";
 import type { ScopedDb } from "@/lib/tenant-db";
+import { selectAll } from "@/lib/paged-query";
 
 /**
  * Canonicalize a vendor name so "Digi-Key", "digi-key" and "Digi  Key " all
@@ -34,9 +35,12 @@ export function createVendorResolver(db: ScopedDb) {
 
   async function load() {
     // Scoped client → already filtered to the caller's tenant.
-    const { data, error } = await db.from("vendors").select("id, name");
-    if (error) throw new Error(error.message);
-    for (const v of data ?? []) {
+    // Paged (src/lib/paged-query.ts): a vendor past the first 1,000 would not
+    // be found by name, and the import would create it again.
+    const data = await selectAll<{ id: string; name: string }>((from, to) =>
+      db.from("vendors").select("id, name").order("id").range(from, to)
+    );
+    for (const v of data) {
       byName.set(normalizeVendorName(v.name as string).toLowerCase(), v.id as string);
     }
     loaded = true;

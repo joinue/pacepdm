@@ -143,6 +143,8 @@ export async function processDecision({
   const approvalMode = decision.approvalMode || "ANY";
 
   // Get all decisions for this same step
+  // lint-conventions-allow: unpaged-read — bounded by construction: one step of one request: a
+  // row per member of the step's group.
   const { data: stepDecisions } = await db
     .from("approval_decisions")
     .select("*")
@@ -268,6 +270,8 @@ export async function processDecision({
   }
 
   // Step approved — check if there's a next step
+  // lint-conventions-allow: unpaged-read — bounded by construction: one request's decisions:
+  // steps × group members, both configured.
   const { data: allDecisions } = await db
     .from("approval_decisions")
     .select("*, step:approval_workflow_steps!approval_decisions_stepId_fkey(stepOrder)")

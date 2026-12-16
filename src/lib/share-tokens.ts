@@ -4,6 +4,7 @@ import { promisify } from "node:util";
 import { v4 as uuid } from "uuid";
 import { getServiceClient } from "@/lib/db";
 import { log } from "@/lib/log";
+import { selectAllIn } from "@/lib/paged-query";
 
 // Node's scrypt wrapped for async/await. We use scrypt (built in) instead
 // of bcrypt so we don't add a new dependency just for share-link passwords.
@@ -307,6 +308,8 @@ export async function listShareTokensForResource(
   resourceId: string
 ): Promise<ShareTokenRow[]> {
   const db = getServiceClient();
+  // lint-conventions-allow: unpaged-read — bounded by construction: the share links one person
+  // made for one file, part or release.
   const { data, error } = await db
     .from("share_tokens")
     .select("*")
@@ -550,14 +553,17 @@ export async function listShareTokenAccess(
   const fileIds = Array.from(new Set(rows.map((r) => r.fileId).filter((id): id is string => !!id)));
   let fileNames: Map<string, string> = new Map();
   if (fileIds.length > 0) {
-    const { data: files } = await db
-      .from("files")
-      .select("id, name")
-      .eq("tenantId", tenantId)
-      .in("id", fileIds);
-    fileNames = new Map(
-      ((files ?? []) as Array<{ id: string; name: string }>).map((f) => [f.id, f.name])
+    // Chunked and paged (src/lib/paged-query.ts): more ids than one URL carries.
+    const files = await selectAllIn<{ id: string; name: string }>(fileIds, (chunk, from, to) =>
+      db
+        .from("files")
+        .select("id, name")
+        .eq("tenantId", tenantId)
+        .in("id", chunk)
+        .order("id")
+        .range(from, to)
     );
+    fileNames = new Map(files.map((f) => [f.id, f.name]));
   }
 
   return rows.map((r) => ({
