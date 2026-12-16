@@ -51,9 +51,21 @@ export default async function ProjectsPage({
   const db = createScopedDb(tenantUser.tenantId);
   // Archived types and stages too: a card's history names the stage it left,
   // and that stage, or its type, may since have been archived.
-  const { lines, types, stages } = await loadBoardLists(db, true);
+  // Whether there is any card at all, so a board with none shows its empty
+  // state straight away instead of a board of placeholders that collapses.
+  const [{ lines, types, stages }, live] = await Promise.all([
+    loadBoardLists(db, true),
+    db.from("projects").select("id", { count: "exact", head: true }).is("archivedAt", null),
+  ]);
 
   return (
-    <ProjectsView lines={lines} types={types} stages={stages} initialProjectId={openProjectId} />
+    <ProjectsView
+      lines={lines}
+      types={types}
+      stages={stages}
+      initialProjectId={openProjectId}
+      // An unanswered count says nothing; draw the placeholders then.
+      hasProjects={live.count !== 0}
+    />
   );
 }

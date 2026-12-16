@@ -416,6 +416,13 @@ select:not([multiple], [size]) {
 [data-routing] [data-slot="card"]:not(:has([data-slot="skeleton"])) {
   animation: ios-rise 520ms var(--ease-ios) backwards;
 }
+/* An empty state stands where the page's cards would have, so it arrives the
+   same way. Without this it replaced a skeleton in one frame, and a page
+   with nothing in it looked like it had broken rather than loaded. One
+   inside a card already rises with the card. */
+[data-routing] [data-slot="empty-state"]:not([data-slot="card"] *) {
+  animation: ios-rise 520ms var(--ease-ios) backwards;
+}
 [data-routing] [data-slot="card"]:nth-child(2) {
   animation-delay: 40ms;
 }

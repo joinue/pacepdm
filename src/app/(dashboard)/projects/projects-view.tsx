@@ -60,6 +60,7 @@ export function ProjectsView({
   types,
   stages,
   initialProjectId,
+  hasProjects = true,
 }: {
   lines: BoardListEntry[];
   /** Every project type, archived ones included: a card's history may name one. */
@@ -67,6 +68,11 @@ export function ProjectsView({
   /** Every stage, archived ones included, for naming a card's history. */
   stages: BoardListEntry[];
   initialProjectId: string | null;
+  /**
+   * Whether the page found any live card. With none, the board shows its
+   * empty state while the cards' request is out rather than placeholders.
+   */
+  hasProjects?: boolean;
 }) {
   const me = useTenantUser();
   const { can } = usePermissions();
@@ -259,7 +265,7 @@ export function ProjectsView({
             </Button>
           }
         />
-      ) : loading && !data ? (
+      ) : loading && !data && hasProjects ? (
         <BoardSkeleton columns={Math.min(lines.length, 5)} />
       ) : shownLines.length === 0 ? (
         <EmptyState
