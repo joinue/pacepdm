@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ChangeLogView } from "./change-log-view";
 import type { Post } from "./types";
@@ -209,5 +209,84 @@ describe("ChangeLogView — reading", () => {
     expect(within(card).queryByPlaceholderText(/reply/i)).not.toBeInTheDocument();
     await user.click(within(card).getByRole("button", { name: "Reply" }));
     expect(within(card).getByPlaceholderText(/reply/i)).toBeInTheDocument();
+  });
+});
+
+describe("ChangeLogView — what a post carries", () => {
+  const photo = { id: "file-1", fileName: "bracket on the bench.jpg", sizeBytes: 4_200_000 };
+  const weld = { id: "file-2", fileName: "weld.PNG", sizeBytes: 900_000 };
+  const sheet = { id: "file-3", fileName: "price sheet.pdf", sizeBytes: 80_000 };
+
+  it("shows an attached picture in the post, at the size a feed needs", async () => {
+    server.posts = [post({ attachments: [photo, sheet] })];
+    render(<ChangeLogView />);
+
+    const tile = await screen.findByRole("button", { name: "Open bracket on the bench.jpg" });
+    expect(tile.querySelector("img:not([aria-hidden])")).toHaveAttribute(
+      "src",
+      "/api/change-log/attachments/file-1/preview?size=thumb"
+    );
+    // The picture is not also listed by name; the PDF still is.
+    expect(screen.queryByRole("link", { name: /bracket on the bench/ })).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /price sheet\.pdf/ })).toHaveAttribute(
+      "href",
+      "/api/change-log/attachments/file-3"
+    );
+  });
+
+  it("opens a picture when it is pressed, with the post's others beside it", async () => {
+    const user = userEvent.setup();
+    server.posts = [post({ attachments: [photo, weld] })];
+    render(<ChangeLogView />);
+
+    await user.click(await screen.findByRole("button", { name: "Open weld.PNG" }));
+
+    const viewer = screen.getByRole("dialog", { name: "weld.PNG" });
+    expect(within(viewer).getByText("2 of 2")).toBeInTheDocument();
+    expect(within(viewer).getByRole("img", { name: "weld.PNG" })).toHaveAttribute(
+      "src",
+      "/api/change-log/attachments/file-2/preview?size=full"
+    );
+    expect(within(viewer).getByRole("link", { name: "Download weld.PNG" })).toHaveAttribute(
+      "href",
+      "/api/change-log/attachments/file-2"
+    );
+
+    await user.click(within(viewer).getByRole("button", { name: "Previous picture" }));
+    expect(screen.getByRole("dialog", { name: "bracket on the bench.jpg" })).toBeInTheDocument();
+  });
+
+  it("shows four tiles and says how many more there are", async () => {
+    server.posts = [
+      post({
+        attachments: [1, 2, 3, 4, 5].map((n) => ({
+          id: `file-${n}`,
+          fileName: `step ${n}.jpg`,
+          sizeBytes: 1000,
+        })),
+      }),
+    ];
+    render(<ChangeLogView />);
+
+    expect(
+      await screen.findByRole("button", { name: "Open step 4.jpg, and 1 more" })
+    ).toHaveTextContent("+1");
+    expect(screen.queryByRole("button", { name: /step 5/ })).not.toBeInTheDocument();
+  });
+
+  it("lists a picture by name when it will not load, so it can still be opened", async () => {
+    server.posts = [post({ attachments: [photo] })];
+    render(<ChangeLogView />);
+    const tile = await screen.findByRole("button", { name: "Open bracket on the bench.jpg" });
+
+    fireEvent.error(tile.querySelector("img:not([aria-hidden])")!);
+
+    expect(
+      screen.queryByRole("button", { name: "Open bracket on the bench.jpg" })
+    ).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /bracket on the bench\.jpg/ })).toHaveAttribute(
+      "href",
+      "/api/change-log/attachments/file-1"
+    );
   });
 });

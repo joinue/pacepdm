@@ -34,16 +34,24 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+import { ImageViewer } from "@/components/ui/image-viewer";
 import { Textarea } from "@/components/ui/textarea";
 import { AvatarGroup } from "@/components/ui/avatar";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { fetchJson, errorMessage } from "@/lib/api-client";
-import { POST_MAX_LENGTH } from "@/lib/change-log";
+import {
+  POST_MAX_LENGTH,
+  PREVIEW_PIXELS,
+  attachmentHref,
+  attachmentPreviewHref,
+  isPicture,
+} from "@/lib/change-log";
 import { cn } from "@/lib/utils";
 import { CommentThread } from "./comment-thread";
 import { fileKind, fileSize } from "./feed-format";
 import { personName } from "./people";
 import { CategoryMark, PostBody, PostTime } from "./post-parts";
+import { PostPictures } from "./post-pictures";
 import { ProjectPicker } from "./project-picker";
 import type { Post, ProjectRef } from "./types";
 
@@ -92,6 +100,16 @@ export function PostItem({
   const [busy, setBusy] = useState(false);
   const [replyOpen, setReplyOpen] = useState(false);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
+  // The picture that is open in the viewer, and the ones that would not load.
+  const [openPicture, setOpenPicture] = useState<string | null>(null);
+  const [broken, setBroken] = useState<readonly string[]>([]);
+
+  // Pictures are shown in the post; everything else, and a picture that
+  // would not load, is listed by name.
+  const pictures = post.attachments.filter(
+    (file) => isPicture(file.fileName) && !broken.includes(file.id)
+  );
+  const listed = post.attachments.filter((file) => !pictures.includes(file));
 
   const author = personName(post.author) ?? "Someone";
   const own = post.authorId === me.id;
@@ -303,14 +321,41 @@ export function PostItem({
             <PostBody body={post.body} />
           )}
 
-          {post.attachments.length > 0 && (
+          {pictures.length > 0 && (
+            <>
+              <PostPictures
+                pictures={pictures}
+                onOpen={setOpenPicture}
+                onBroken={(id) => setBroken((prev) => (prev.includes(id) ? prev : [...prev, id]))}
+              />
+              <ImageViewer
+                images={pictures.map((file) => {
+                  // A GIF is served as it was uploaded at either size, so
+                  // asking for both would download it twice.
+                  const moving = /\.gif$/i.test(file.fileName);
+                  return {
+                    id: file.id,
+                    name: file.fileName,
+                    src: attachmentPreviewHref(file.id, moving ? "thumb" : "full"),
+                    placeholderSrc: moving ? undefined : attachmentPreviewHref(file.id, "thumb"),
+                    downloadHref: attachmentHref(file.id),
+                  };
+                })}
+                activeId={openPicture}
+                onActiveChange={setOpenPicture}
+                enlargeFrom={PREVIEW_PIXELS.thumb}
+              />
+            </>
+          )}
+
+          {listed.length > 0 && (
             <ul className="flex flex-wrap gap-2">
-              {post.attachments.map((file) => {
+              {listed.map((file) => {
                 const Icon = FILE_ICON[fileKind(file.fileName)];
                 return (
                   <li key={file.id} className="max-w-full min-w-0">
                     <a
-                      href={`/api/change-log/attachments/${file.id}`}
+                      href={attachmentHref(file.id)}
                       title={file.fileName}
                       className="flex max-w-full items-center gap-2 rounded-control bg-fill px-2.5 py-1.5 text-xs transition-colors outline-none hover:bg-fill-hover focus-visible:ring-4 focus-visible:ring-focus-ring sm:max-w-72"
                     >

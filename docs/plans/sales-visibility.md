@@ -6,7 +6,7 @@ an implemented ECO
 
 <!-- plan-metrics
 lead-time-routes: 4
-change-log-routes: 7-->
+change-log-routes: 8-->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them
 > from the codebase and fails the build if this plan has drifted.
@@ -241,6 +241,39 @@ company", and he asked that a post could be linked to a project.
   from the live schema on 16 Dec). The second read that carried the feed until
   then, and the `projectLinks` flag that hid the picker, are gone.
 
+**Pictures in the post — 2026-12-16.** The owner asked that an attached image
+be shown, and opened, instead of listed by name.
+
+- **An attached picture is drawn in the post**; other files stay named chips.
+  One picture is shown whole, with the space beside it filled by the same
+  picture blurred. Two to four are cropped tiles; a fifth is "+1" on the
+  fourth. Every tile has its shape before the picture arrives, so a card does
+  not grow as pictures load. A picture that will not load falls back to a
+  chip.
+- **What is shown is a smaller WebP copy, not the upload**:
+  `GET /api/change-log/attachments/[id]/preview?size=thumb|full` (960 and
+  2048 px on the longest side, `PREVIEW_PIXELS`). The copy is made the first
+  time anyone asks and kept in storage beside the upload
+  (`…/{id}.thumb.webp`), so there is no column and no migration; the route
+  asks storage and makes it when it is not there. The bytes come through the
+  route, cacheable for good, for the reason the avatars route gives: a signed
+  link is a new address every time. A GIF, and anything sharp cannot read,
+  goes out as uploaded.
+- **Pressing a picture opens it** (`components/ui/image-viewer.tsx`): the
+  post's others one arrow or arrow key away, a download of the file itself,
+  and zoom, which is the point: wheel, double click and drag with a mouse;
+  pinch, double tap and one finger on a touch screen; a sideways flick for
+  the next one. The touch handling was taken from the viewer in the owner's
+  other product, Joinue. The rest of that viewer (comments on a photo, saving
+  to the phone's album, pull to dismiss) is tied to that app and was left.
+- **A withdrawn post's files are no longer handed out.** The download route
+  served an attachment by id whether or not its post was still in the feed.
+  Both routes now go through `liveAttachment`, which is a 404 for a withdrawn
+  post.
+- Checked signed in, in the E2E workspace, on a local server: five posts with
+  generated pictures, then withdrawn. Pinch and flick were driven with
+  synthetic touches in Chromium, not on a real phone.
+
 **Not built, and deliberate:** no digest (every post notifies immediately, as
 lead-time changes do), and no read receipts on replies — the post's receipt
 says the change was seen; a reply is a conversation, and "who has read my
@@ -253,9 +286,16 @@ reply" is the chat this is not.
   bitten yet; narrowing to a project is the only way further back today.
 - **The composer cannot name a part, file, ECO or release**, though the API
   accepts all four. The project picker is the pattern to follow.
-- **Pictures are listed, not shown.** An attached image is a named chip like
-  any other file. Showing it in the post needs a way to serve it that is not a
-  fresh signed link per view.
+- **Video cannot be attached.** The type list has none, and it is more than
+  adding one: a phone clip is past the 25 MB limit in seconds, so it needs an
+  upload that goes straight to storage, and a tile needs a still frame.
+- **Zoom stops at the 2048 px copy.** Fine for a photo; a photographed
+  drawing sheet would read better from the upload, which today is the
+  download button. Loading the upload once someone zooms in is the next step.
+- **The composer names the pictures it is about to post** and does not show
+  them.
+- **A project's attachments are still chips.** The viewer is a shared
+  primitive; their own route would need the same smaller copy.
 
 **Later, when ECOs are routine:** "post to the change log" becomes a checkbox
 when a release is created, pre-filled from the ECO — the post's `releaseId`

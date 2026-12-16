@@ -93,6 +93,33 @@ export function attachmentContentType(fileName: string): string | null {
   return ATTACHMENT_TYPES[extension] ?? null;
 }
 
+/** True for an attachment the feed shows as a picture and not as a named file. */
+export function isPicture(fileName: string): boolean {
+  return attachmentContentType(fileName)?.startsWith("image/") ?? false;
+}
+
+/** Where an attachment is downloaded from, as it was uploaded. */
+export const attachmentHref = (attachmentId: string) =>
+  `/api/change-log/attachments/${attachmentId}`;
+
+/**
+ * The longest side, in pixels, of the two sizes a picture is shown at: in the
+ * post, and opened. The post is at most a 2xl column, so `thumb` is sharp on
+ * a 2x screen without being the upload.
+ */
+export const PREVIEW_PIXELS = { thumb: 960, full: 2048 } as const;
+export type PreviewSize = keyof typeof PREVIEW_PIXELS;
+
+/**
+ * Where a picture is shown from. The address is the same for as long as the
+ * attachment exists, so the browser keeps what it gets.
+ *
+ * No image extension on the end, on purpose: `src/proxy.ts` takes a path that
+ * ends in one for a static asset and skips the session for it.
+ */
+export const attachmentPreviewHref = (attachmentId: string, size: PreviewSize) =>
+  `/api/change-log/attachments/${attachmentId}/preview?size=${size}`;
+
 /** 25 MB. A drawing set or a spec sheet fits; a CAD archive belongs in the vault. */
 export const ATTACHMENT_MAX_BYTES = 25 * 1024 * 1024;
 
