@@ -1,14 +1,14 @@
 # Personal settings — what each person controls about their own account
 
 **Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stage 1
-in progress: the password change (3.1) and the settings area (3.2) are built;
-name editing and in-app muting are not. Reviewed against the code on 16 Dec,
-which found the first version wrong in five places and two of its designs
-unsafe; this version folds in the fixes. Section 6 records what was cut and
-why, so nobody re-proposes it without new information.
+in progress: the password change (3.1), the settings area (3.2) and name
+editing (3.3) are built; in-app muting (3.4) is not. Reviewed against the code
+on 16 Dec, which found the first version wrong in five places and two of its
+designs unsafe; this version folds in the fixes. Section 6 records what was
+cut and why, so nobody re-proposes it without new information.
 
 <!-- plan-metrics
-profile-routes: 4-->
+profile-routes: 5-->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them
 > from the codebase and fails the build if this plan has drifted. Stage 1 adds
@@ -30,11 +30,11 @@ Security. The account menu links to it as "Settings"; `/profile` and
 `/settings` redirect to `/settings/profile`. Notification emails end with a
 link to `/settings/notifications`.
 
-**Identity.** The avatar card works. Name, email, role and workspace are shown
-read-only. **Nobody can change the name of an accepted member**, not even an
-admin: `PATCH /api/users/[userId]` accepts only `isActive` and `roleId`, and
-the only other writer is a re-invite of a pending invitee. SSO sign-up infers
-the name once, at creation, and never overwrites it afterwards.
+**Identity.** The avatar card works. A person can change their own name
+(3.3); email, role and workspace are shown read-only. **An admin still cannot
+change someone else's name**: `PATCH /api/users/[userId]` accepts only
+`isActive` and `roleId`. SSO sign-up infers the name once, at creation, and
+never overwrites it afterwards.
 
 **Notifications.** `tenant_users.emailPrefs` holds one boolean per type in
 `NOTIFICATION_TYPES`, read by `src/lib/email/send.ts` as a plain truthiness
@@ -183,15 +183,15 @@ Built as 2.4 describes. Worth knowing before touching it:
   `localhost`, not `127.0.0.1`: Next's dev server refuses its scripts to the
   latter and the page never hydrates, with nothing in the console to say so.
 
-### 3.3 Edit your own name
+### ~~3.3 Edit your own name~~ Done 2026-12-16
 
-- `PATCH /api/profile`, body `{ fullName }` (trimmed, 1 to 120 characters),
-  audited as `user.name_change` with the old and new value.
-- The header shows the name from a server-rendered provider, so the view
-  calls `router.refresh()` after saving.
-- Old audit rows and notification text keep the old name. That is correct;
-  they are history.
-- Allowed for SSO users too, since sign-in never overwrites the name.
+`PATCH /api/profile` and the Account Details card. The name is tidied to one
+line with single spaces (`tidyName` in `src/lib/person-name.ts`, shared by the
+card and the route) before it is measured or compared, audited as
+`user.name_change` with the old and new value, and followed by a
+`router.refresh()` because the header reads the name from the server-rendered
+layout. A route file may only export its handlers, so shared constants live in
+`src/lib/`, not in `route.ts`.
 
 ### 3.4 Mute a notification type in the app
 

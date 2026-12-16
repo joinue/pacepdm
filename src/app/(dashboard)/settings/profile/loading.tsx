@@ -2,7 +2,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CardHeadSkeleton } from "../components/card-head-skeleton";
 
-/** The profile section's two cards: the picture, then the account details. */
+/** The profile section's two cards: the picture, then the name and account details. */
 export default function SettingsProfileLoading() {
   return (
     <div className="space-y-6">
@@ -18,9 +18,17 @@ export default function SettingsProfileLoading() {
       </Card>
       <Card>
         <CardHeadSkeleton />
-        <CardContent>
+        <CardContent className="space-y-4">
+          <div className="space-y-2">
+            <Skeleton className="h-4 w-12" />
+            <div className="flex gap-2">
+              <Skeleton className="h-8 flex-1 rounded-control" />
+              <Skeleton className="h-8 w-16 rounded-control" />
+            </div>
+            <Skeleton className="h-3 w-72" />
+          </div>
           <div className="grid grid-cols-2 gap-y-3">
-            {Array.from({ length: 4 }).map((_, i) => (
+            {Array.from({ length: 3 }).map((_, i) => (
               <div key={i} className="contents">
                 <Skeleton className="h-4 w-20" />
                 <Skeleton className="h-4 w-36" />

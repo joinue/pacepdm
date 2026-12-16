@@ -81,6 +81,7 @@ const ACTION_LABELS: Record<string, string> = {
   "user.activate": "User Activate",
   "user.deactivate": "User Deactivate",
   "user.password_change": "Password Changed",
+  "user.name_change": "Name Changed",
   "role.create": "Role Create",
   "role.update": "Role Update",
   "role.delete": "Role Delete",
