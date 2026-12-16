@@ -41,6 +41,7 @@ interface ShareLink {
   label: string | null;
   accessCount: number;
   lastAccessedAt: string | null;
+  includeWip: boolean;
 }
 
 interface ShareDialogProps {
@@ -104,9 +105,9 @@ export function ShareDialog({
   const [allowDownload, setAllowDownload] = useState(true);
   const [password, setPassword] = useState("");
   const [creating, setCreating] = useState(false);
-  // Part shares only. Off by default and reset on every open — an opt-in
-  // that persists between dialogs is one somebody eventually sends without
-  // meaning to.
+  // Part and file shares. Off by default and reset on every open — an
+  // opt-in that persists between dialogs is one somebody eventually sends
+  // without meaning to.
   const [includeWip, setIncludeWip] = useState(false);
 
   const loadLinks = useCallback(async () => {
@@ -150,6 +151,10 @@ export function ShareDialog({
       : null
   );
 
+  // Parts and files are the two kinds with a released/unreleased line to
+  // draw. Everything else is either history (a release) or a table (a BOM).
+  const hasReleaseState = resourceType === "part" || resourceType === "file";
+
   async function handleCreate() {
     setCreating(true);
     try {
@@ -160,7 +165,7 @@ export function ShareDialog({
         allowDownload,
         password: password.trim() ? password : null,
         label: label.trim() || null,
-        ...(resourceType === "part" ? { includeWip } : {}),
+        ...(hasReleaseState ? { includeWip } : {}),
       };
       const created = await fetchJson<ShareLink>("/api/share-tokens", {
         method: "POST",
@@ -171,6 +176,7 @@ export function ShareDialog({
       setPassword("");
       setExpiry("never");
       setAllowDownload(true);
+      setIncludeWip(false);
       // Copy the new URL immediately — the whole point of opening this
       // dialog is usually "give me a link to paste somewhere."
       try {
@@ -217,19 +223,32 @@ export function ShareDialog({
 
         <div className="text-sm text-muted-foreground -mt-2 mb-2 truncate">{resourceName}</div>
 
-        {/* What a part link will actually contain. Shown before the link
-            is minted, because after it is sent it is too late. */}
-        {resourceType === "part" && (
+        {/* What the link will actually contain. Shown before the link is
+            minted, because after it is sent it is too late. */}
+        {hasReleaseState && (
           <div className="mb-2 space-y-2 rounded-lg bg-fill px-3 py-2 text-xs">
-            <p className="text-muted-foreground">
-              Recipients see the{" "}
-              <strong className="font-medium text-foreground">
-                {includeWip ? "current" : "released"}
-              </strong>{" "}
-              documents for this part, and the link follows future revisions.
-            </p>
+            {resourceType === "part" ? (
+              <p className="text-muted-foreground">
+                Recipients see the{" "}
+                <strong className="font-medium text-foreground">
+                  {includeWip ? "current" : "released"}
+                </strong>{" "}
+                documents for this part, and the link follows future revisions.
+              </p>
+            ) : (
+              <p className="text-muted-foreground">
+                Recipients see the{" "}
+                <strong className="font-medium text-foreground">
+                  {includeWip ? "latest checked-in" : "last released"}
+                </strong>{" "}
+                version of this file, and the link follows future{" "}
+                {includeWip ? "check-ins" : "releases"}.
+                {!includeWip &&
+                  " Edits checked in after a release stay hidden until they are released. If the file has never been released, recipients are told it isn't available yet."}
+              </p>
+            )}
 
-            {pkg && (
+            {resourceType === "part" && pkg && (
               <p>
                 {pkg.files.length === 0 ? (
                   <span className="text-destructive">
@@ -269,13 +288,12 @@ export function ShareDialog({
                 className="mt-0.5"
               />
               <span className="min-w-0">
-                <span className="block font-medium text-foreground">
-                  Include work-in-progress documents
-                </span>
+                <span className="block font-medium text-foreground">Include work in progress</span>
                 <span className="block text-muted-foreground">
                   For quoting before release. Recipients see a{" "}
                   <strong className="font-medium">PRELIMINARY — NOT FOR PRODUCTION</strong> label on
-                  each one, and the download prefixes their filenames. Recorded in the audit log.
+                  anything not released, and downloads prefix its filename. Recorded in the audit
+                  log.
                 </span>
               </span>
             </label>
@@ -330,6 +348,11 @@ export function ShareDialog({
                             )}
                           </span>
                           <span>{link.allowDownload ? "Download allowed" : "View only"}</span>
+                          {link.includeWip && (
+                            <span className="font-medium text-foreground">
+                              Includes work in progress
+                            </span>
+                          )}
                         </div>
                       </div>
                       <Button
@@ -423,20 +446,34 @@ export function ShareDialog({
               />
             </div>
 
-            <div className="col-span-2 flex items-center gap-2">
-              <Checkbox
-                id="share-download"
-                checked={allowDownload}
-                onCheckedChange={(v) => setAllowDownload(v === true)}
-              />
-              <Label htmlFor="share-download" className="text-sm font-normal cursor-pointer">
-                Allow viewers to download{" "}
-                {resourceType === "file"
-                  ? "the file"
-                  : resourceType === "bom"
-                    ? "the BOM as CSV"
-                    : "the release as a ZIP"}
-              </Label>
+            <div className="col-span-2 space-y-1">
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="share-download"
+                  checked={allowDownload}
+                  onCheckedChange={(v) => setAllowDownload(v === true)}
+                />
+                <Label htmlFor="share-download" className="text-sm font-normal cursor-pointer">
+                  Allow viewers to download{" "}
+                  {resourceType === "file"
+                    ? "the file"
+                    : resourceType === "bom"
+                      ? "the BOM as CSV"
+                      : resourceType === "part"
+                        ? "the documents as a ZIP"
+                        : "the release as a ZIP"}
+                </Label>
+              </div>
+              {/* "View only" removes the button. It cannot stop a browser
+                  saving what it was sent to display, and a sender who
+                  believes otherwise may share something they shouldn't. */}
+              {!allowDownload && (resourceType === "file" || resourceType === "part") && (
+                <p className="pl-6 text-xs text-muted-foreground">
+                  View only hides the download button. A viewer can still save a PDF, image or 3D
+                  model their browser displays, so don&apos;t rely on it to keep a file from being
+                  copied.
+                </p>
+              )}
             </div>
           </div>
 

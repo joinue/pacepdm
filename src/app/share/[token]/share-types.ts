@@ -25,6 +25,13 @@ export interface FileContent {
   url?: string;
   downloadUrl?: string;
   allowDownload: boolean;
+  /** Revision and version shown — the released one unless the link opted into WIP. */
+  revision?: string;
+  version?: number;
+  /** Not the released version. Must be stamped PRELIMINARY wherever it renders. */
+  isPreliminary?: boolean;
+  /** Released-only link to a file with nothing released yet: nothing to show. */
+  notReleased?: boolean;
 }
 
 // Mirrors /api/public/share/[token]/content GET response (BOM branch).

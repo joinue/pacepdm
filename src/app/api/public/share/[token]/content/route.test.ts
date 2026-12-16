@@ -95,7 +95,11 @@ const { releaseResult, packageResult } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/db", () => ({
-  getServiceClient: () => ({ from: mockFrom, storage: mockStorage }),
+  getServiceClient: () => ({
+    from: mockFrom,
+    storage: mockStorage,
+    rpc: () => Promise.resolve({ data: null, error: null }),
+  }),
 }));
 
 vi.mock("@/lib/releases", () => ({
@@ -145,12 +149,16 @@ function givenToken(overrides: Record<string, unknown> = {}) {
   tableResults["share_tokens"] = { data: { ...baseToken, ...overrides }, error: null };
 }
 
+/** Released at its current version, so a released-only link shows v3. */
 const pdfFile = {
   id: "file-1",
   tenantId: "tenant-1",
   name: "drawing.pdf",
   fileType: "pdf",
   currentVersion: 3,
+  revision: "B",
+  lifecycleState: "Released",
+  releasedVersion: 3 as number | null | undefined,
   thumbnailKey: null,
 };
 
@@ -169,7 +177,14 @@ beforeEach(() => {
   releaseResult.current = null;
   packageResult.current = null;
   process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key";
-  tableResults["file_versions"] = { data: { storageKey: "vault/tenant-1/file-1/v3" }, error: null };
+  // One storage key per version, so a test can tell which version was signed.
+  tableResults["file_versions"] = (filters) => ({
+    data: {
+      storageKey: `vault/tenant-1/file-1/v${filters.version}`,
+      revision: filters.version === 3 ? "B" : "C",
+    },
+    error: null,
+  });
 });
 
 // ── Token state ─────────────────────────────────────────────────────────────
@@ -311,7 +326,7 @@ describe("file shares", () => {
    * the CAD file — a viewer must not be handed the model itself here.
    */
   it("serves the extracted thumbnail for a SolidWorks file", async () => {
-    givenToken();
+    givenToken({ allowDownload: false });
     givenFile({
       ...pdfFile,
       name: "bracket.sldprt",
@@ -395,12 +410,120 @@ describe("file shares", () => {
     expect((await res.json()).error).toBe("signing_failed");
   });
 
-  it("signs the storage key of the file's current version", async () => {
+  it("signs the storage key of the file's released version", async () => {
     givenToken();
     givenFile(pdfFile);
     await GET(makeRequest(), { params });
     expect(signedUrls.calls.length).toBeGreaterThan(0);
     expect(new Set(signedUrls.calls)).toEqual(new Set(["vault/tenant-1/file-1/v3"]));
+  });
+});
+
+// ── Which version a file link shows ─────────────────────────────────────────
+
+/**
+ * A vendor sent a link to a released drawing must keep seeing that drawing
+ * when an engineer reopens it and checks in an edit. Before migration 074 the
+ * link served whatever was checked in last.
+ */
+describe("file share versions", () => {
+  /** Released at v3, reopened, and checked in twice since: now v5, WIP. */
+  const reopened = { ...pdfFile, lifecycleState: "WIP", currentVersion: 5, releasedVersion: 3 };
+  const neverReleased = { ...pdfFile, lifecycleState: "WIP", releasedVersion: null };
+
+  it("shows the released version, not a later check-in, on a released-only link", async () => {
+    givenToken();
+    givenFile(reopened);
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(new Set(signedUrls.calls)).toEqual(new Set(["vault/tenant-1/file-1/v3"]));
+    expect(body).toMatchObject({ version: 3, revision: "B", isPreliminary: false });
+  });
+
+  it("shows nothing, and says it is not released, when nothing has been released", async () => {
+    givenToken();
+    givenFile(neverReleased);
+    const res = await GET(makeRequest(), { params });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toMatchObject({ kind: "file", notReleased: true, canPreview: false });
+    expect(body.url).toBeUndefined();
+    expect(body.downloadUrl).toBeUndefined();
+    expect(signedUrls.calls).toHaveLength(0);
+  });
+
+  it("never tells the guest what lifecycle state the file is in", async () => {
+    givenToken();
+    givenFile(neverReleased);
+    const text = await (await GET(makeRequest(), { params })).text();
+    expect(text).not.toContain("WIP");
+  });
+
+  it("shows the latest check-in, stamped preliminary, on a link that opted into WIP", async () => {
+    givenToken({ includeWip: true });
+    givenFile(reopened);
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(new Set(signedUrls.calls)).toEqual(new Set(["vault/tenant-1/file-1/v5"]));
+    expect(body).toMatchObject({ version: 5, revision: "C", isPreliminary: true });
+  });
+
+  it("prefixes a preliminary download's filename, as the part zip does", async () => {
+    givenToken({ includeWip: true });
+    givenFile(reopened);
+    await GET(makeRequest(), { params });
+    expect(signedUrls.downloadNames).toEqual([undefined, "PRELIMINARY-drawing.pdf"]);
+  });
+
+  it("does not stamp a WIP link preliminary while its file is released", async () => {
+    givenToken({ includeWip: true });
+    givenFile(pdfFile);
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(body.isPreliminary).toBe(false);
+    expect(signedUrls.downloadNames).toEqual([undefined, "drawing.pdf"]);
+  });
+
+  it("treats a file Released now as released at its current version before migration 074", async () => {
+    givenToken();
+    givenFile({ ...pdfFile, releasedVersion: undefined });
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(body).toMatchObject({ version: 3, isPreliminary: false });
+  });
+
+  it("treats a WIP file as unreleased before migration 074", async () => {
+    givenToken();
+    givenFile({ ...neverReleased, releasedVersion: undefined });
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(body.notReleased).toBe(true);
+  });
+
+  /**
+   * The SolidWorks thumbnail is extracted from the current version. Shown
+   * beside an older released version it would put the unreleased geometry
+   * in front of the guest.
+   */
+  it("does not show the current thumbnail for an older released SolidWorks version", async () => {
+    givenToken({ allowDownload: false });
+    givenFile({
+      ...reopened,
+      name: "bracket.sldprt",
+      fileType: "sldprt",
+      thumbnailKey: "vault/thumbs/bracket.png",
+    });
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(body).toMatchObject({ canPreview: false, version: 3 });
+    expect(signedUrls.calls).not.toContain("vault/thumbs/bracket.png");
+  });
+
+  it("lets a SolidWorks file be downloaded alongside its thumbnail preview", async () => {
+    givenToken({ allowDownload: true });
+    givenFile({
+      ...pdfFile,
+      name: "bracket.sldprt",
+      fileType: "sldprt",
+      thumbnailKey: "vault/thumbs/bracket.png",
+    });
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(body.downloadUrl).toBeDefined();
+    expect(signedUrls.downloadNames).toEqual([undefined, "bracket.sldprt"]);
   });
 });
 

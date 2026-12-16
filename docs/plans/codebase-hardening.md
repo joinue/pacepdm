@@ -4,8 +4,8 @@
 
 <!-- plan-metrics
 routes-total: 149
-routes-wrapped: 111
-unwrapped-route: 167
+routes-wrapped: 115
+unwrapped-route: 160
 raw-fetch: 29
 generic-error-toast: 4
 swallowed-error: 6
@@ -173,7 +173,7 @@ Makes tenant isolation correct by construction rather than by review. Note the r
 node scripts/lint-conventions.mjs --list unwrapped-route
 ```
 
-Remaining by domain: `files` 16, `lifecycle` 5, `workflows` 4, `admin` 4, `public` 3, `approval-groups` 3, then singles. Run the `--list` command above rather than trusting this line; it drifts.
+Remaining by domain (files, 2026-12-16): `files` 12, `lifecycle` 5, `workflows` 4, `admin` 4, `approval-groups` 3, `approvals` 2, then singles. Run the `--list` command above rather than trusting this line; it drifts.
 
 **`folders` is done (2026-12-15)** — all five files, converted while fixing the
 listing's contents counts (a folder organised into subfolders read "0 files").
@@ -234,6 +234,23 @@ checked against the live PostgREST schema:
 - `.neq("parentId", null)` on a text column compares against the string
   `'null'`, which happens to exclude NULL too, so folder search did work. It is
   `.not("parentId", "is", null)` now because that says what it means.
+
+**Share links are done (2026-12-16)**: the three public share routes
+(resolve, unlock, content) moved to `withPublicRoute` and the activity route
+to `withTenant`, while fixing file links (migration 074). `public` is off the
+remaining list. Found on the way, all fixed, and recorded in
+[`../decisions/supplier-access.md`](../decisions/supplier-access.md):
+
+- **A file link served whatever was checked in last**, so a vendor sent a
+  released drawing saw later WIP edits. Links now show `files.releasedVersion`,
+  stamped by a trigger, unless they opted into WIP.
+- **A copied unlock cookie never expired**; the expiry is now signed into it.
+- **Password guessing was limited per instance only**; wrong passwords are
+  now also counted per link from the shared access log.
+- **The access counter lost concurrent visits** (read-modify-write).
+
+Migration 074 has a one-time backfill gated on its own column; until it is
+pasted the routes fall back to the old behaviour rather than failing.
 
 **Finish `ecos` next.** `ecos/[ecoId]/implement`, the only caller of
 `implement_eco`, and `ecos/[ecoId]/items` moved to `withTenant` with AUD-003

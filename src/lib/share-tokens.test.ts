@@ -18,8 +18,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
  * docs/decisions/testing-strategy.md.
  */
 
-const { tableResults, calls, mockFrom } = vi.hoisted(() => {
-  type QueryResult = { data: unknown; error: unknown };
+const { tableResults, calls, mockFrom, rpc } = vi.hoisted(() => {
+  type QueryResult = { data: unknown; error: unknown; count?: number | null };
   type Handler = QueryResult | ((filters: Record<string, unknown>) => QueryResult);
 
   const tableResults: Record<string, Handler> = {};
@@ -40,12 +40,13 @@ const { tableResults, calls, mockFrom } = vi.hoisted(() => {
       return handler ?? { data: null, error: null };
     };
 
-    for (const m of ["select", "eq", "in", "is", "lt", "order", "limit"] as const) {
+    for (const m of ["select", "eq", "in", "is", "lt", "gte", "order", "limit"] as const) {
       chain[m] = (...args: unknown[]) => {
         if (m === "select") calls.push({ table, op: "select", filters });
         if (m === "eq" && args.length === 2) filters[args[0] as string] = args[1];
         if (m === "in" && args.length === 2) filters[args[0] as string] = args[1];
         if (m === "lt" && args.length === 2) filters[`${args[0] as string}<`] = args[1];
+        if (m === "gte" && args.length === 2) filters[`${args[0] as string}>=`] = args[1];
         return chain;
       };
     }
@@ -86,11 +87,25 @@ const { tableResults, calls, mockFrom } = vi.hoisted(() => {
     return chain;
   }
 
-  return { tableResults, calls, mockFrom: (table: string) => makeChain(table) };
+  /** What `db.rpc` answers, and what it was asked. */
+  const rpc = {
+    result: { data: null, error: null } as { data: unknown; error: unknown },
+    throws: null as Error | null,
+    calls: [] as Array<{ fn: string; args: unknown }>,
+  };
+
+  return { tableResults, calls, mockFrom: (table: string) => makeChain(table), rpc };
 });
 
 vi.mock("@/lib/db", () => ({
-  getServiceClient: () => ({ from: mockFrom }),
+  getServiceClient: () => ({
+    from: mockFrom,
+    rpc: (fn: string, args: unknown) => {
+      rpc.calls.push({ fn, args });
+      if (rpc.throws) return Promise.reject(rpc.throws);
+      return Promise.resolve(rpc.result);
+    },
+  }),
 }));
 
 vi.mock("uuid", () => ({ v4: () => "mock-uuid" }));
@@ -110,6 +125,10 @@ import {
   logShareAccess,
   listShareTokenAccess,
   getShareTokenById,
+  pickSharedFileVersion,
+  recentFailedUnlocks,
+  UNLOCK_FAILURE_WINDOW_MS,
+  UNLOCK_TTL_SECONDS,
   type ShareTokenRow,
 } from "./share-tokens";
 
@@ -143,6 +162,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   calls.length = 0;
   for (const key of Object.keys(tableResults)) delete tableResults[key];
+  rpc.result = { data: null, error: null };
+  rpc.throws = null;
+  rpc.calls.length = 0;
   process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key";
 });
 
@@ -271,6 +293,99 @@ describe("unlock cookie", () => {
   it("throws rather than signing with an empty key", () => {
     delete process.env.SUPABASE_SERVICE_ROLE_KEY;
     expect(() => unlockCookieValue(TOKEN)).toThrow(/SUPABASE_SERVICE_ROLE_KEY/);
+  });
+
+  /**
+   * The cookie's maxAge is advice to the browser. A value copied out of the
+   * browser used to unlock the link for as long as the link lived; the
+   * signed expiry is what stops it now.
+   */
+  it("stops working when its signed expiry passes, wherever it is replayed", () => {
+    const issuedAt = Date.UTC(2026, 11, 16, 9, 0, 0);
+    const value = unlockCookieValue(TOKEN, issuedAt);
+    const justBefore = issuedAt + UNLOCK_TTL_SECONDS * 1000 - 1;
+    const atExpiry = issuedAt + UNLOCK_TTL_SECONDS * 1000;
+    expect(verifyUnlockCookie(TOKEN, value, justBefore)).toBe(true);
+    expect(verifyUnlockCookie(TOKEN, value, atExpiry)).toBe(false);
+  });
+
+  it("rejects a value whose expiry was pushed out by hand", () => {
+    const issuedAt = Date.UTC(2026, 11, 16, 9, 0, 0);
+    const [expiry, signature] = unlockCookieValue(TOKEN, issuedAt).split(".");
+    const extended = `${Number(expiry) + 365 * 24 * 3600}.${signature}`;
+    expect(verifyUnlockCookie(TOKEN, extended, issuedAt)).toBe(false);
+  });
+
+  it("rejects the old expiry-less format, so earlier cookies ask for the password again", () => {
+    const legacy = "q9b7Gm1Yc8n3x0Zk2LwTt5Rv4Pj6Hs8Df1Ae3Cb7Uo0";
+    expect(verifyUnlockCookie(TOKEN, legacy)).toBe(false);
+  });
+});
+
+// ── Password lockout ────────────────────────────────────────────────────────
+
+describe("recentFailedUnlocks", () => {
+  it("counts wrong passwords for this link inside the window", async () => {
+    tableResults["share_token_access"] = { data: null, error: null, count: 7 };
+    const now = Date.UTC(2026, 11, 16, 9, 0, 0);
+    expect(await recentFailedUnlocks("tok-1", now)).toBe(7);
+    expect(filtersFor("share_token_access", "select")).toEqual({
+      tokenId: "tok-1",
+      action: "unlock",
+      success: false,
+      "createdAt>=": new Date(now - UNLOCK_FAILURE_WINDOW_MS).toISOString(),
+    });
+  });
+
+  it("fails open when the count cannot be read", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    tableResults["share_token_access"] = { data: null, error: { message: "down" } };
+    expect(await recentFailedUnlocks("tok-1")).toBe(0);
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});
+
+// ── Which version a file link shows ─────────────────────────────────────────
+
+describe("pickSharedFileVersion", () => {
+  const reopened = { currentVersion: 5, lifecycleState: "WIP", releasedVersion: 3 };
+
+  it("gives a released-only link the released version, not the latest check-in", () => {
+    expect(pickSharedFileVersion(reopened, false)).toEqual({ version: 3, isPreliminary: false });
+  });
+
+  it("gives a released-only link nothing when nothing was ever released", () => {
+    expect(
+      pickSharedFileVersion(
+        { currentVersion: 2, lifecycleState: "WIP", releasedVersion: null },
+        false
+      )
+    ).toBeNull();
+  });
+
+  it("gives a WIP link the latest check-in, flagged preliminary", () => {
+    expect(pickSharedFileVersion(reopened, true)).toEqual({ version: 5, isPreliminary: true });
+  });
+
+  it("does not flag a WIP link preliminary while the file sits released", () => {
+    expect(
+      pickSharedFileVersion(
+        { currentVersion: 4, lifecycleState: "Released", releasedVersion: 4 },
+        true
+      )
+    ).toEqual({ version: 4, isPreliminary: false });
+  });
+
+  it("falls back to the lifecycle state before migration 074 adds the column", () => {
+    expect(pickSharedFileVersion({ currentVersion: 4, lifecycleState: "Released" }, false)).toEqual(
+      { version: 4, isPreliminary: false }
+    );
+    expect(pickSharedFileVersion({ currentVersion: 4, lifecycleState: "WIP" }, false)).toBeNull();
+    expect(pickSharedFileVersion({ currentVersion: 4, lifecycleState: "WIP" }, true)).toEqual({
+      version: 4,
+      isPreliminary: true,
+    });
   });
 });
 
@@ -484,19 +599,50 @@ describe("getShareTokenById", () => {
 });
 
 describe("bumpAccessCount", () => {
-  it("increments the stored count and stamps lastAccessedAt", async () => {
-    tableResults["share_tokens"] = { data: { accessCount: 41 }, error: null };
+  /** Two guests opening a link together must count twice: one UPDATE, in SQL. */
+  it("increments in the database rather than read-modify-write", async () => {
     await bumpAccessCount("tok-1");
-    const update = calls.find((c) => c.op === "update")!.data as Record<string, unknown>;
-    expect(update.accessCount).toBe(42);
-    expect(typeof update.lastAccessedAt).toBe("string");
+    expect(rpc.calls).toEqual([{ fn: "share_token_record_access", args: { p_token_id: "tok-1" } }]);
+    expect(calls.find((c) => c.op === "update")).toBeUndefined();
   });
 
-  it("treats a missing row as a count of zero rather than NaN", async () => {
-    tableResults["share_tokens"] = { data: null, error: null };
+  describe("before migration 074 adds the function", () => {
+    beforeEach(() => {
+      rpc.result = { data: null, error: { code: "PGRST202", message: "not found" } };
+    });
+
+    it("falls back to incrementing the stored count and stamping lastAccessedAt", async () => {
+      tableResults["share_tokens"] = { data: { accessCount: 41 }, error: null };
+      await bumpAccessCount("tok-1");
+      const update = calls.find((c) => c.op === "update")!.data as Record<string, unknown>;
+      expect(update.accessCount).toBe(42);
+      expect(typeof update.lastAccessedAt).toBe("string");
+    });
+
+    it("treats a missing row as a count of zero rather than NaN", async () => {
+      tableResults["share_tokens"] = { data: null, error: null };
+      await bumpAccessCount("tok-1");
+      const update = calls.find((c) => c.op === "update")!.data as Record<string, unknown>;
+      expect(update.accessCount).toBe(1);
+    });
+  });
+
+  it("logs any other refusal without falling back", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    rpc.result = { data: null, error: { code: "42501", message: "permission denied" } };
     await bumpAccessCount("tok-1");
-    const update = calls.find((c) => c.op === "update")!.data as Record<string, unknown>;
-    expect(update.accessCount).toBe(1);
+    expect(calls.find((c) => c.op === "update")).toBeUndefined();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  /** Void-called from every public route: a rejection would go unhandled. */
+  it("never rejects, even when the client throws", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    rpc.throws = new Error("socket hang up");
+    await expect(bumpAccessCount("tok-1")).resolves.toBeUndefined();
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
   });
 });
 
@@ -581,7 +727,7 @@ describe("logShareAccess", () => {
     } as never);
 
     await vi.waitFor(() => expect(warn).toHaveBeenCalled());
-    expect(warn.mock.calls[0][0]).toContain("share access log failed");
+    expect(warn.mock.calls[0][0]).toContain("access log insert failed");
     warn.mockRestore();
   });
 });

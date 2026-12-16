@@ -51,10 +51,10 @@ const CreateSchema = z.object({
     .optional()
     .transform((v) => (v && v.length > 0 ? v : null)),
   /**
-   * Part shares only. Include unreleased documents, stamped PRELIMINARY in
-   * the viewer and prefixed in the zip. Defaults false — a caller that does
-   * not mention it gets released-only, which is the behaviour every link
-   * created before migration 050 has.
+   * Part and file shares. Include work in progress, stamped PRELIMINARY in
+   * the viewer and prefixed in downloads. Defaults false — a caller that does
+   * not mention it gets released-only. For a file that means the version the
+   * file was last released at (migration 074), not its latest check-in.
    */
   includeWip: z.boolean().optional().default(false),
 });
@@ -78,12 +78,12 @@ function baseUrlFrom(request: Request): string {
 export const POST = withTenant(
   { permission: PERMISSIONS.SHARE_CREATE, body: CreateSchema },
   async ({ db, tenantUser, body, request }) => {
-    // Only a part package has a released/unreleased distinction to opt out
-    // of. Accepting the flag elsewhere would store a value nothing reads,
-    // which later reads as "this link was allowed to include WIP" when it
-    // never could.
-    if (body.includeWip && body.resourceType !== "part") {
-      throw badRequest("includeWip applies to part shares only");
+    // Only parts and files have a released/unreleased distinction to opt
+    // out of. Accepting the flag elsewhere would store a value nothing
+    // reads, which later reads as "this link was allowed to include WIP"
+    // when it never could.
+    if (body.includeWip && body.resourceType !== "part" && body.resourceType !== "file") {
+      throw badRequest("includeWip applies to part and file shares only");
     }
 
     // Verify the target exists and is visible to *this* caller. Holding

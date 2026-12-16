@@ -47,7 +47,11 @@ const { releaseResult, packageResult } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/db", () => ({
-  getServiceClient: () => ({ from: mockFrom, storage: { from: () => ({}) } }),
+  getServiceClient: () => ({
+    from: mockFrom,
+    storage: { from: () => ({}) },
+    rpc: () => Promise.resolve({ data: null, error: null }),
+  }),
 }));
 
 vi.mock("@/lib/releases", () => ({

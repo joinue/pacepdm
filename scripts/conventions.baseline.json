@@ -141,21 +141,6 @@
     "raw-console": 1,
     "unwrapped-route": 4
   },
-  "src/app/api/public/share/[token]/content/route.ts": {
-    "raw-console": 1,
-    "unwrapped-route": 2
-  },
-  "src/app/api/public/share/[token]/route.ts": {
-    "raw-console": 1,
-    "unwrapped-route": 3
-  },
-  "src/app/api/public/share/[token]/unlock/route.ts": {
-    "raw-console": 1
-  },
-  "src/app/api/share-tokens/[id]/activity/route.ts": {
-    "raw-console": 1,
-    "unwrapped-route": 2
-  },
   "src/app/api/tenants/route.ts": {
     "raw-console": 2,
     "unwrapped-route": 2
@@ -232,9 +217,6 @@
   },
   "src/lib/releases.ts": {
     "raw-console": 1
-  },
-  "src/lib/share-tokens.ts": {
-    "raw-console": 3
   },
   "src/lib/sso-jit.ts": {
     "raw-console": 1

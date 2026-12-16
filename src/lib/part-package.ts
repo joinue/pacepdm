@@ -45,9 +45,9 @@ import {
   type ZipTextEntry,
 } from "@/lib/vault-zip";
 import { selectAll } from "@/lib/paged-query";
-
-/** Lifecycle states whose files are safe to put in front of a supplier. */
-const SHAREABLE_STATES = ["Released"];
+// Lifecycle states whose files are safe to put in front of a supplier. Shared
+// with file links, which apply the same rule.
+import { SHAREABLE_STATES } from "@/lib/share-tokens";
 
 export interface PartPackageFile {
   fileId: string;

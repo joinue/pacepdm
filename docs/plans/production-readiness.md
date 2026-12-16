@@ -8,7 +8,7 @@ preloading-pages: 13
 router-replace-files: 0
 not-found-wired: 1
 instrumentation: 1
-raw-console: 101
+raw-console: 94
 db-types-generated: 0
 -->
 
@@ -254,7 +254,8 @@ engine's logged-not-returned paths all ended that way.
   layout render errors, and any route that lets an error escape.
 - **A `raw-console` conventions rule** stops new bare `console.*` calls in
   `src/lib/` and `src/app/api/`. The 132 existing ones are in the baseline and
-  burn down from here (the `raw-console` metric above). `AGENTS.md` has the
+  burn down from here (the `raw-console` metric above). The share-link
+  routes and `share-tokens.ts` are clear as of 2026-12-16. `AGENTS.md` has the
   rule.
 
 **Decided 2026-12-15: Vercel only, for now.** No tracker is registered, so an

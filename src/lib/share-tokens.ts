@@ -3,6 +3,7 @@ import { randomBytes, scrypt as scryptCb, createHmac, timingSafeEqual } from "no
 import { promisify } from "node:util";
 import { v4 as uuid } from "uuid";
 import { getServiceClient } from "@/lib/db";
+import { log } from "@/lib/log";
 
 // Node's scrypt wrapped for async/await. We use scrypt (built in) instead
 // of bcrypt so we don't add a new dependency just for share-link passwords.
@@ -33,7 +34,7 @@ export interface ShareTokenRow {
   label: string | null;
   accessCount: number;
   lastAccessedAt: string | null;
-  /** Part shares only — include unreleased docs, stamped PRELIMINARY. */
+  /** Part and file shares — include unreleased work, stamped PRELIMINARY. */
   includeWip: boolean;
 }
 
@@ -117,19 +118,30 @@ export async function verifyPassword(password: string, stored: string): Promise<
 //
 // When a visitor submits the correct password for a password-gated
 // share link, we set a short-lived, path-scoped cookie that the content
-// endpoint checks. The cookie value is an HMAC over the token itself,
-// keyed by SUPABASE_SERVICE_ROLE_KEY. We don't store per-unlock state
-// in the DB — the signature is self-validating and the path-scope on
-// the cookie keeps it isolated to that specific share URL.
+// endpoint checks. We don't store per-unlock state in the DB — the
+// signature is self-validating and the path-scope on the cookie keeps it
+// isolated to that specific share URL.
+//
+// The value is `<expiry>.<hmac(token, expiry)>`, keyed by
+// SUPABASE_SERVICE_ROLE_KEY. The expiry is inside the signature because
+// the cookie's maxAge is only advice to the browser: a value signed over
+// the token alone, once copied out of one browser, unlocked the link
+// forever. Now it stops working at the same moment the cookie would have
+// expired, wherever it is replayed from.
 
 const UNLOCK_COOKIE_PREFIX = "share_unlock_";
+
+/** How long a correct password unlocks a link for. Also the cookie maxAge. */
+export const UNLOCK_TTL_SECONDS = 60 * 60;
 
 function getSigningKey(): string {
   return serverEnv.supabaseServiceRoleKey;
 }
 
-function signUnlock(token: string): string {
-  return createHmac("sha256", getSigningKey()).update(token).digest("base64url");
+function signUnlock(token: string, expiresAtSec: number): string {
+  return createHmac("sha256", getSigningKey())
+    .update(`${token}.${expiresAtSec}`)
+    .digest("base64url");
 }
 
 export function unlockCookieName(token: string): string {
@@ -138,16 +150,111 @@ export function unlockCookieName(token: string): string {
   return `${UNLOCK_COOKIE_PREFIX}${token.slice(0, 12)}`;
 }
 
-export function unlockCookieValue(token: string): string {
-  return signUnlock(token);
+export function unlockCookieValue(token: string, nowMs: number = Date.now()): string {
+  const expiresAtSec = Math.floor(nowMs / 1000) + UNLOCK_TTL_SECONDS;
+  return `${expiresAtSec}.${signUnlock(token, expiresAtSec)}`;
 }
 
-export function verifyUnlockCookie(token: string, cookieValue: string | undefined): boolean {
+export function verifyUnlockCookie(
+  token: string,
+  cookieValue: string | undefined,
+  nowMs: number = Date.now()
+): boolean {
   if (!cookieValue) return false;
-  const expected = Buffer.from(signUnlock(token));
-  const actual = Buffer.from(cookieValue);
+  const match = /^(\d{1,12})\.([A-Za-z0-9_-]+)$/.exec(cookieValue);
+  if (!match) return false;
+  const expiresAtSec = Number(match[1]);
+  if (expiresAtSec * 1000 <= nowMs) return false;
+  const expected = Buffer.from(signUnlock(token, expiresAtSec));
+  const actual = Buffer.from(match[2]);
   if (expected.length !== actual.length) return false;
   return timingSafeEqual(expected, actual);
+}
+
+// ─── Password lockout (per link, across every server instance) ────────────
+//
+// The per-IP limiter on the unlock route keeps its buckets in memory, so on
+// several instances the real ceiling is the per-instance cap times the
+// instance count. This counts wrong passwords for the link itself from the
+// access log, which every instance writes to, so the ceiling holds however
+// many instances and IPs an attacker spreads across.
+
+export const UNLOCK_FAILURE_LIMIT = 10;
+export const UNLOCK_FAILURE_WINDOW_MS = 15 * 60_000;
+
+/**
+ * Wrong-password attempts on this link inside the lockout window. Fails open
+ * (0) when the count cannot be read: the per-IP limiter still applies, and a
+ * logging outage should not lock a vendor out of a drawing.
+ */
+export async function recentFailedUnlocks(
+  tokenId: string,
+  nowMs: number = Date.now()
+): Promise<number> {
+  const db = getServiceClient();
+  const since = new Date(nowMs - UNLOCK_FAILURE_WINDOW_MS).toISOString();
+  const { count, error } = await db
+    .from("share_token_access")
+    .select("id", { count: "exact", head: true })
+    .eq("tokenId", tokenId)
+    .eq("action", "unlock")
+    .eq("success", false)
+    .gte("createdAt", since);
+  if (error) {
+    log.warn("share: could not count failed unlocks; allowing the attempt", {
+      route: "recentFailedUnlocks",
+      tokenId,
+      error: error.message,
+    });
+    return 0;
+  }
+  return count ?? 0;
+}
+
+// ─── Which version a file link shows ──────────────────────────────────────
+
+/** Lifecycle states a share may hand over without a PRELIMINARY stamp. */
+export const SHAREABLE_STATES = ["Released"];
+
+export interface ShareableFileFields {
+  currentVersion: number;
+  lifecycleState: string | null;
+  /** Migration 074. Undefined until it is applied; null when never released. */
+  releasedVersion?: number | null;
+}
+
+export interface SharedFileVersion {
+  version: number;
+  /** Not the released version: the viewer must say so. */
+  isPreliminary: boolean;
+}
+
+/**
+ * The version of a file a share link shows, or null when there is nothing
+ * it may show.
+ *
+ * Released-only links get the version that was current when the file was
+ * last Released — not whatever was checked in since. A link that opted into
+ * work in progress gets the current version, flagged preliminary unless it
+ * is that same released version.
+ *
+ * Before migration 074 there is no `releasedVersion`; a file that is
+ * Released now is then the best evidence there is.
+ */
+export function pickSharedFileVersion(
+  file: ShareableFileFields,
+  includeWip: boolean
+): SharedFileVersion | null {
+  const releasedVersion =
+    file.releasedVersion ??
+    (SHAREABLE_STATES.includes(file.lifecycleState ?? "") ? file.currentVersion : null);
+  if (!includeWip) {
+    return releasedVersion === null ? null : { version: releasedVersion, isPreliminary: false };
+  }
+  return {
+    version: file.currentVersion,
+    isPreliminary: releasedVersion !== file.currentVersion,
+  };
 }
 
 // ─── CRUD helpers ─────────────────────────────────────────────────────────
@@ -162,7 +269,7 @@ export interface CreateShareTokenInput {
   password: string | null;
   label: string | null;
   /**
-   * Part shares only. Include unreleased documents, stamped PRELIMINARY.
+   * Part and file shares. Include unreleased work, stamped PRELIMINARY.
    * Defaults false at the column, so omitting it is the safe behaviour.
    */
   includeWip?: boolean;
@@ -185,8 +292,8 @@ export async function createShareToken(input: CreateShareTokenInput): Promise<Sh
     label: input.label,
     accessCount: 0,
     lastAccessedAt: null,
-    // Only ever true for part shares. The creation route refuses it on any
-    // other resource type rather than storing a flag nothing would read.
+    // Only ever true for part and file shares. The creation route refuses it
+    // on any other resource type rather than storing a flag nothing reads.
     includeWip: input.includeWip === true,
   };
   const { data, error } = await db.from("share_tokens").insert(row).select().single();
@@ -251,26 +358,56 @@ export async function resolveToken(token: string): Promise<ResolveResult | Resol
 /**
  * Increment access counter and stamp `lastAccessedAt`. Fire-and-forget
  * from the content endpoint — a failed bump shouldn't block delivery.
+ *
+ * One UPDATE in the database (migration 074), so two guests opening a link
+ * together count twice. Until that migration is pasted the function does not
+ * exist (PGRST202), and the old read-modify-write stands in.
  */
 export async function bumpAccessCount(tokenId: string): Promise<void> {
+  // Void-called by every public route, so it must never reject: an
+  // unhandled rejection there outlives the response that caused it.
+  try {
+    await recordAccess(tokenId);
+  } catch (err) {
+    log.warn("share: could not bump the access count", {
+      route: "bumpAccessCount",
+      tokenId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+async function recordAccess(tokenId: string): Promise<void> {
   const db = getServiceClient();
-  // Read-modify-write — acceptable at expected share-link volumes.
-  // If this becomes hot, swap for an atomic UPDATE ... SET accessCount
-  // = accessCount + 1 via a Postgres RPC.
+  const { error } = await db.rpc("share_token_record_access", { p_token_id: tokenId });
+  if (!error) return;
+  if (error.code !== "PGRST202") {
+    // A counter, not a control — never fail a guest's view over it. But a
+    // share link that reports zero accesses when it has been opened is the
+    // kind of wrong that gets believed.
+    log.warn("share: could not bump the access count", {
+      route: "bumpAccessCount",
+      tokenId,
+      error: error.message,
+    });
+    return;
+  }
+  // Migration 074 not pasted yet: the old read-modify-write stands in.
   const { data } = await db.from("share_tokens").select("accessCount").eq("id", tokenId).single();
   const current = (data?.accessCount as number | undefined) ?? 0;
-  const { error } = await db
+  const { error: updateError } = await db
     .from("share_tokens")
     .update({
       accessCount: current + 1,
       lastAccessedAt: new Date().toISOString(),
     })
     .eq("id", tokenId);
-  // A counter, not a control — never fail a guest's view over it. But a
-  // share link that reports zero accesses when it has been opened is the
-  // kind of wrong that gets believed.
-  if (error) {
-    console.warn(`[share] could not bump the access count for ${tokenId}:`, error.message);
+  if (updateError) {
+    log.warn("share: could not bump the access count", {
+      route: "bumpAccessCount",
+      tokenId,
+      error: updateError.message,
+    });
   }
 }
 
@@ -282,7 +419,13 @@ export async function bumpAccessCount(tokenId: string): Promise<void> {
 
 export type ShareAccessAction = "resolve" | "unlock" | "view-content" | "download" | "zip-download";
 
-export type ShareAccessFailureReason = "revoked" | "expired" | "wrong_password" | "not_allowed";
+export type ShareAccessFailureReason =
+  | "revoked"
+  | "expired"
+  | "wrong_password"
+  | "not_allowed"
+  /** A released-only file link whose file has no released version. */
+  | "not_released";
 
 export interface ShareAccessRow {
   id: string;
@@ -343,14 +486,23 @@ export function logShareAccess(input: LogShareAccessInput): void {
         createdAt: new Date().toISOString(),
       });
       if (error) {
-        console.warn(
-          `share access log failed for token ${input.tokenId} (${input.action}):`,
-          error.message
-        );
+        log.warn("share: access log insert was refused", {
+          route: "logShareAccess",
+          tenantId: input.tenantId,
+          tokenId: input.tokenId,
+          action: input.action,
+          error: error.message,
+        });
       }
     } catch (err) {
       // Logger failure is non-fatal; surface it for server logs.
-      console.warn("share access log failed:", err);
+      log.warn("share: access log insert failed", {
+        route: "logShareAccess",
+        tenantId: input.tenantId,
+        tokenId: input.tokenId,
+        action: input.action,
+        error: err instanceof Error ? err.message : String(err),
+      });
     }
   })();
 }
@@ -398,7 +550,11 @@ export async function listShareTokenAccess(
   const fileIds = Array.from(new Set(rows.map((r) => r.fileId).filter((id): id is string => !!id)));
   let fileNames: Map<string, string> = new Map();
   if (fileIds.length > 0) {
-    const { data: files } = await db.from("files").select("id, name").in("id", fileIds);
+    const { data: files } = await db
+      .from("files")
+      .select("id, name")
+      .eq("tenantId", tenantId)
+      .in("id", fileIds);
     fileNames = new Map(
       ((files ?? []) as Array<{ id: string; name: string }>).map((f) => [f.id, f.name])
     );

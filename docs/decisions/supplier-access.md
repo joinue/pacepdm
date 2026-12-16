@@ -1,7 +1,7 @@
 # Supplier access: shares resolve at view time, and release released work by default
 
 **Status:** active
-**Applies to:** `share_tokens`, `src/lib/part-package.ts`, `src/lib/releases.ts`, `/api/public/share/*`
+**Applies to:** `share_tokens`, `files.releasedVersion`, `src/lib/part-package.ts`, `src/lib/releases.ts`, `/api/public/share/*`
 
 ## The rule
 
@@ -18,7 +18,8 @@ behave like a part share. The opposite choices are the whole point.
 
 A part share contains **released files only** unless the link explicitly opts
 in, and anything it lets through beyond that is stamped PRELIMINARY on every
-surface that renders it. See
+surface that renders it. A single-file share follows the same rule — see
+[File shares show the released version](#file-shares-show-the-released-version). See
 [Why there is a WIP opt-in anyway](#why-there-is-a-wip-opt-in-anyway-and-what-it-must-always-carry).
 
 ## Why a part share resolves at view time
@@ -83,8 +84,9 @@ read. `share_tokens.includeWip` (migration 050) does that:
 - **Persisted on the token, not passed per request**, so "was this supplier
   sent preliminary drawings, and who decided that" is answerable months later.
   `share.create` records it in the audit log too.
-- **Rejected on any non-part resource type** rather than stored and ignored —
-  a stored flag nothing reads later looks like permission that was granted.
+- **Rejected on any resource type but part and file** rather than stored and
+  ignored — a stored flag nothing reads later looks like permission that was
+  granted.
 
 **Every renderer must stamp it.** This is the part to preserve if you change
 anything here, because the opt-in is only safe while the label is unavoidable:
@@ -108,6 +110,68 @@ only the top of the list reads the approved work.
 Widening the default means editing `SHAREABLE_STATES` in
 [`part-package.ts`](../../src/lib/part-package.ts), which should require an
 argument, not a shrug.
+
+## File shares show the released version
+
+A file share used to serve `files.currentVersion`. Send a vendor a released
+drawing, let an engineer reopen it and check in an edit, and the vendor's link
+showed the unfinished edit with nothing to say so. Fixed in migration 074.
+
+A file link now resolves the same two ways a part link does:
+
+| Link           | Shows                                                                                                       |
+| -------------- | ----------------------------------------------------------------------------------------------------------- |
+| Released-only  | `files.releasedVersion` — the version current the last time the file was Released. Nothing at all if never. |
+| Opted into WIP | `currentVersion`, stamped PRELIMINARY unless it _is_ the released version.                                  |
+
+**Why a recorded column, not inferred from history.** `file_versions` has no
+lifecycle state, and the two release paths bump the revision at different
+moments (the transition route on reopen, `implement_eco` at release), so "the
+released version" cannot be read reliably off the version list. A trigger on
+`files` stamps `releasedVersion` whenever a row is written in the Released
+state, so every write path — routes, the approval engine, SQL RPCs — is covered
+without each having to remember. `pickSharedFileVersion` in
+[`share-tokens.ts`](../../src/lib/share-tokens.ts) is the one place that reads
+it.
+
+**Like the part link, it follows releases, not check-ins.** A released-only
+link moves forward when a new revision is released, and never to a check-in in
+between.
+
+**A released-only link to an unreleased file says "not released yet",** not
+404: the link is fine and will start working on release. It does not say what
+state the file is in.
+
+**The SolidWorks thumbnail is only shown for the current version.** It is
+extracted from the current version, so beside an older released version it
+would put the unreleased geometry on screen.
+
+**Existing links were migrated, not broken.** Every PACE file was WIP when this
+shipped, so migration 074 opted live file links to never-released files into
+WIP, once. They keep working and are now honestly stamped. The dialog lists
+"Includes work in progress" on each such link, so a sender can revoke and
+reissue it as released-only.
+
+The PRELIMINARY contract below applies to file links too: banner and badge in
+the viewer, and a `PRELIMINARY-` prefix on the downloaded filename.
+
+## "View only" is not copy protection
+
+`allowDownload: false` withholds the download URL. It cannot withhold the
+preview, and for a PDF, image or STEP file the preview URL _is_ the file, for
+the five minutes it is signed for. The share dialog says so when the box is
+unticked. Do not describe "view only" to customers as preventing copying.
+
+## Password-gated links
+
+- The unlock cookie carries a signed expiry (`<expiry>.<hmac(token, expiry)>`),
+  one hour out. The cookie's `maxAge` alone was only advice to the browser: a
+  value copied out of one unlocked a link until it was revoked.
+- Wrong passwords are counted per link from `share_token_access`, which every
+  server instance writes to: ten in fifteen minutes locks the link for
+  everyone. The per-IP token bucket stays as the first line, but it lives in
+  each instance's memory, so on its own its ceiling grew with the instance
+  count. The count fails open: a logging outage must not lock a vendor out.
 
 ## Consequences for anything you build next
 

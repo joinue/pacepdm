@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { NextRequest } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 
 /**
  * Unlock is the brute-force surface: an unauthenticated POST that accepts a
@@ -12,13 +12,13 @@ import { NextRequest } from "next/server";
  */
 
 const { tableResults, mockFrom } = vi.hoisted(() => {
-  type QueryResult = { data: unknown; error: unknown };
+  type QueryResult = { data: unknown; error: unknown; count?: number | null };
   const tableResults: Record<string, QueryResult> = {};
 
   function makeChain(table: string) {
     const chain: Record<string, (...args: unknown[]) => unknown> = {};
     const resolvable = () => tableResults[table] ?? { data: null, error: null };
-    for (const m of ["select", "eq", "in", "is", "order", "limit"] as const) {
+    for (const m of ["select", "eq", "in", "is", "gte", "order", "limit"] as const) {
       chain[m] = () => chain;
     }
     chain.single = () => resolvable();
@@ -35,7 +35,11 @@ vi.mock("@/lib/db", () => ({
   getServiceClient: () => ({ from: mockFrom }),
 }));
 
-import { POST } from "./route";
+import { POST as handler } from "./route";
+
+/** The wrapper's return type is Response; the route builds a NextResponse. */
+const POST = async (...args: Parameters<typeof handler>) =>
+  (await handler(...args)) as NextResponse;
 import { hashPassword, unlockCookieName, verifyUnlockCookie } from "@/lib/share-tokens";
 
 const TOKEN = "vJk3nQ7pR2sT5uW8xY1zA4bC6dE9fG0h";
@@ -202,6 +206,38 @@ describe("POST /api/public/share/[token]/unlock", () => {
     expect(statuses).toContain(429);
     // The limit must bite inside the first dozen attempts, not at 30.
     expect(statuses.indexOf(429)).toBeLessThanOrEqual(11);
+  });
+
+  /**
+   * The per-IP limiter lives in each instance's memory. The lockout counts
+   * wrong passwords for the link from the shared access log, so it holds
+   * however many instances and addresses a guesser spreads across.
+   */
+  describe("per-link lockout", () => {
+    it("refuses once the link has had too many wrong passwords, even a right one", async () => {
+      await givenGatedToken("hunter2");
+      tableResults["share_token_access"] = { data: null, error: null, count: 10 };
+      const res = await POST(makeRequest({ password: "hunter2" }), { params });
+      expect(res.status).toBe(429);
+      expect(res.headers.get("Retry-After")).toBe("900");
+      expect(res.headers.getSetCookie()).toHaveLength(0);
+    });
+
+    it("still accepts the right password just under the limit", async () => {
+      await givenGatedToken("hunter2");
+      tableResults["share_token_access"] = { data: null, error: null, count: 9 };
+      const res = await POST(makeRequest({ password: "hunter2" }), { params });
+      expect(res.status).toBe(200);
+    });
+
+    it("lets the attempt through when the count cannot be read", async () => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      await givenGatedToken("hunter2");
+      tableResults["share_token_access"] = { data: null, error: { message: "down" } };
+      const res = await POST(makeRequest({ password: "hunter2" }), { params });
+      expect(res.status).toBe(200);
+      warn.mockRestore();
+    });
   });
 
   it("returns 500 with a message when resolving throws", async () => {

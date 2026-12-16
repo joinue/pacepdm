@@ -9,13 +9,16 @@ import { uploadTextFile, vaultFile } from "./helpers";
  *
  *   1. Uploads a small text file.
  *   2. Opens the file's Share dialog and creates a link
- *      (label set, no password, downloads allowed, never expires).
+ *      (no password, downloads allowed, never expires). The upload is
+ *      WIP, and file links show the released version only, so the link
+ *      opts into work in progress (migration 074).
  *   3. Captures the share URL from the link list (it's rendered in a
  *      <code> element).
  *   4. Opens that URL in a fresh anonymous browser context (no cookies,
  *      no storageState) — this is the "anonymous visitor" scenario the
  *      share API must support.
- *   5. Asserts the file name is rendered on the share page.
+ *   5. Asserts the file name is rendered on the share page, stamped
+ *      PRELIMINARY because it is not released.
  *   6. Returns to the share dialog and asserts the activity panel logs
  *      at least one access (the resolve + view-content from step 4).
  *
@@ -48,11 +51,14 @@ test.describe("Share link", () => {
     await moreButton.click();
     await page.getByRole("menuitem", { name: /share link/i }).click();
 
-    // Share dialog opens. Click "Create link" with default options
-    // (no password, never expires, downloads allowed).
+    // Share dialog opens. Opt into work in progress — the upload has never
+    // been released, and a released-only link would show "not released
+    // yet" — then create with the other defaults (no password, never
+    // expires, downloads allowed).
     await expect(page.getByRole("dialog").getByText(/create a new link/i)).toBeVisible({
       timeout: 5000,
     });
+    await page.locator("#share-include-wip").click();
     await page.getByRole("button", { name: /create link/i }).click();
     await expect(page.getByText(/share link created/i)).toBeVisible({
       timeout: 10000,
@@ -74,6 +80,8 @@ test.describe("Share link", () => {
       await anonPage.goto(shareUrl!);
       // The share viewer renders the file name as the page heading.
       await expect(anonPage.getByText(fileName)).toBeVisible({ timeout: 15000 });
+      // Not released, so it must say so before anything else.
+      await expect(anonPage.getByText(/preliminary document/i)).toBeVisible();
       // Text files render with TextPreview component (a <pre>). Loose
       // assertion: confirm something file-content-y rendered.
       await expect(anonPage.locator("pre, object, img").first()).toBeVisible({

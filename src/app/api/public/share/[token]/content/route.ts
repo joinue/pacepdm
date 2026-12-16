@@ -1,11 +1,14 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
+import { NextResponse } from "next/server";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { withPublicRoute } from "@/lib/api-route";
 import {
   resolveToken,
   bumpAccessCount,
   unlockCookieName,
   verifyUnlockCookie,
   logShareAccess,
+  pickSharedFileVersion,
+  type ShareTokenRow,
 } from "@/lib/share-tokens";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getReleaseById, type ReleaseManifest } from "@/lib/releases";
@@ -35,6 +38,16 @@ interface FileContent {
    */
   downloadUrl?: string;
   allowDownload: boolean;
+  /** Revision and version of what is shown — not always the file's latest. */
+  revision?: string;
+  version?: number;
+  /** Not the released version. Only ever true when the link opted into WIP. */
+  isPreliminary?: boolean;
+  /**
+   * A released-only link to a file that has no released version. Nothing is
+   * shown; the viewer explains why. Never says what state the file is in.
+   */
+  notReleased?: boolean;
 }
 
 interface BomContent {
@@ -96,386 +109,188 @@ interface ReleaseContent {
   allowDownload: boolean;
 }
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ token: string }> }
-) {
-  try {
-    const limited = enforceRateLimit(request, "share-content");
-    if (limited) return limited;
+const NO_INDEX = { "X-Robots-Tag": "noindex, nofollow" };
 
-    const { token } = await params;
-    const result = await resolveToken(token);
-    if (!result.ok) {
-      return NextResponse.json(
-        { error: result.reason },
-        { status: 404, headers: { "X-Robots-Tag": "noindex, nofollow" } }
-      );
-    }
+interface AccessContext {
+  ipAddress: string;
+  userAgent: string | null;
+}
 
-    const row = result.token;
-    const ipAddress = getClientIp(request);
-    const userAgent = request.headers.get("user-agent");
+/**
+ * A file share. Shows the file's released version — not whatever was checked
+ * in last — unless the link opted into work in progress, in which case it
+ * shows the current version and says when that is not the released one.
+ * See pickSharedFileVersion and docs/decisions/supplier-access.md.
+ */
+async function fileContent(
+  db: SupabaseClient,
+  row: ShareTokenRow,
+  access: AccessContext
+): Promise<Response> {
+  const { data: file } = await db
+    .from("files")
+    .select("*")
+    .eq("id", row.resourceId)
+    .eq("tenantId", row.tenantId)
+    .is("deletedAt", null)
+    .single();
+  if (!file) {
+    return NextResponse.json({ error: "not_found" }, { status: 404, headers: NO_INDEX });
+  }
 
-    // Password gate: if the token has a password, require the unlock
-    // cookie set by /api/public/share/:token/unlock. Note that the cookie
-    // is path-scoped to /api/public/share/:token so it only rides on
-    // requests to this specific share.
-    if (row.passwordHash) {
-      const cookie = request.cookies.get(unlockCookieName(token))?.value;
-      if (!verifyUnlockCookie(token, cookie)) {
-        return NextResponse.json(
-          { error: "password_required" },
-          { status: 401, headers: { "X-Robots-Tag": "noindex, nofollow" } }
-        );
-      }
-    }
+  const ext = (file.fileType || file.name?.split(".").pop() || "").toLowerCase();
+  const logAccess = (
+    action: "view-content" | "download",
+    extra: { success?: boolean; failureReason?: "not_released" } = {}
+  ) =>
+    logShareAccess({
+      tenantId: row.tenantId,
+      tokenId: row.id,
+      resourceType: row.resourceType,
+      resourceId: row.resourceId,
+      action,
+      fileId: file.id,
+      ...access,
+      ...extra,
+    });
 
-    const db = getServiceClient();
+  const picked = pickSharedFileVersion(file, row.includeWip);
+  if (!picked) {
+    // Released-only link, nothing released. Not a 404: the link is fine and
+    // will start working once the file is released.
+    logAccess("view-content", { success: false, failureReason: "not_released" });
+    const payload: FileContent = {
+      kind: "file",
+      fileName: file.name,
+      canPreview: false,
+      fileType: ext,
+      allowDownload: row.allowDownload,
+      notReleased: true,
+    };
+    return NextResponse.json(payload, { headers: NO_INDEX });
+  }
 
-    if (row.resourceType === "file") {
-      const { data: file } = await db
-        .from("files")
-        .select("*")
-        .eq("id", row.resourceId)
-        .eq("tenantId", row.tenantId)
-        .is("deletedAt", null)
-        .single();
-      if (!file) {
-        return NextResponse.json(
-          { error: "not_found" },
-          { status: 404, headers: { "X-Robots-Tag": "noindex, nofollow" } }
-        );
-      }
+  // file_versions has no tenantId; it is keyed on the file resolved above,
+  // which was looked up inside the token's tenant.
+  const { data: version } = await db
+    .from("file_versions")
+    .select("storageKey, revision")
+    .eq("fileId", file.id)
+    .eq("version", picked.version)
+    .single();
+  if (!version) {
+    return NextResponse.json({ error: "version_missing" }, { status: 404, headers: NO_INDEX });
+  }
 
-      const ext = (file.fileType || file.name?.split(".").pop() || "").toLowerCase();
+  const payload: FileContent = {
+    kind: "file",
+    fileName: file.name,
+    canPreview: false,
+    fileType: ext,
+    allowDownload: row.allowDownload,
+    revision: (version.revision as string | null) ?? (file.revision as string | null) ?? undefined,
+    version: picked.version,
+    isPreliminary: picked.isPreliminary,
+  };
 
-      // SolidWorks files: serve the embedded thumbnail (the CAD viewer
-      // can't render native SW files in-browser, so "preview" means the
-      // extracted bitmap).
-      if (SW_EXTENSIONS.includes(ext) && file.thumbnailKey) {
-        const { data: thumb } = await db.storage
-          .from("vault")
-          .createSignedUrl(file.thumbnailKey, 300);
-        if (thumb) {
-          const payload: FileContent = {
-            kind: "file",
-            fileName: file.name,
-            canPreview: true,
-            previewType: "image",
-            fileType: ext,
-            url: thumb.signedUrl,
-            allowDownload: row.allowDownload,
-          };
-          void bumpAccessCount(row.id);
-          // Thumbnail-only branch: no `download` row — the URL points at
-          // the thumbnail bitmap, not the underlying SW file.
-          logShareAccess({
-            tenantId: row.tenantId,
-            tokenId: row.id,
-            resourceType: row.resourceType,
-            resourceId: row.resourceId,
-            action: "view-content",
-            fileId: file.id,
-            ipAddress,
-            userAgent,
-          });
-          return NextResponse.json(payload, {
-            headers: { "X-Robots-Tag": "noindex, nofollow" },
-          });
-        }
-      }
-
-      const allPreviewable = [
-        "pdf",
-        ...PREVIEWABLE_IMAGES,
-        ...PREVIEWABLE_TEXT,
-        ...PREVIEWABLE_CAD,
-      ];
-      if (!allPreviewable.includes(ext)) {
-        // Unpreviewable file type: still return a response so the
-        // viewer can show the download button (if allowed) and metadata.
-        const payload: FileContent = {
-          kind: "file",
-          fileName: file.name,
-          canPreview: false,
-          fileType: ext,
-          allowDownload: row.allowDownload,
-        };
-        let downloadIssued = false;
-        if (row.allowDownload) {
-          const { data: version } = await db
-            .from("file_versions")
-            .select("storageKey")
-            .eq("fileId", file.id)
-            .eq("version", file.currentVersion)
-            .single();
-          if (version) {
-            const { data: signed } = await db.storage
-              .from("vault")
-              .createSignedUrl(version.storageKey, 300, { download: file.name });
-            if (signed) {
-              payload.downloadUrl = signed.signedUrl;
-              downloadIssued = true;
-            }
-          }
-        }
-        void bumpAccessCount(row.id);
-        logShareAccess({
-          tenantId: row.tenantId,
-          tokenId: row.id,
-          resourceType: row.resourceType,
-          resourceId: row.resourceId,
-          action: "view-content",
-          fileId: file.id,
-          ipAddress,
-          userAgent,
-        });
-        if (downloadIssued) {
-          logShareAccess({
-            tenantId: row.tenantId,
-            tokenId: row.id,
-            resourceType: row.resourceType,
-            resourceId: row.resourceId,
-            action: "download",
-            fileId: file.id,
-            ipAddress,
-            userAgent,
-          });
-        }
-        return NextResponse.json(payload, {
-          headers: { "X-Robots-Tag": "noindex, nofollow" },
-        });
-      }
-
-      const { data: version } = await db
-        .from("file_versions")
-        .select("storageKey")
-        .eq("fileId", file.id)
-        .eq("version", file.currentVersion)
-        .single();
-      if (!version) {
-        return NextResponse.json(
-          { error: "version_missing" },
-          { status: 404, headers: { "X-Robots-Tag": "noindex, nofollow" } }
-        );
-      }
-
-      const { data: signed, error: signErr } = await db.storage
+  if (SW_EXTENSIONS.includes(ext)) {
+    // The CAD viewer can't render native SolidWorks files, so "preview"
+    // means the extracted bitmap. That bitmap is of the *current* version
+    // only, so it is not shown for an older released one — it would put the
+    // newer, unreleased geometry in front of the guest.
+    if (file.thumbnailKey && picked.version === file.currentVersion) {
+      const { data: thumb } = await db.storage
         .from("vault")
-        .createSignedUrl(version.storageKey, 300);
-      if (signErr || !signed) {
-        return NextResponse.json(
-          { error: "signing_failed" },
-          { status: 500, headers: { "X-Robots-Tag": "noindex, nofollow" } }
-        );
+        .createSignedUrl(file.thumbnailKey, 300);
+      if (thumb) {
+        payload.canPreview = true;
+        payload.previewType = "image";
+        payload.url = thumb.signedUrl;
       }
-
-      let previewType: FileContent["previewType"];
-      if (ext === "pdf") previewType = "pdf";
-      else if (PREVIEWABLE_IMAGES.includes(ext)) previewType = "image";
-      else if (PREVIEWABLE_TEXT.includes(ext)) previewType = "text";
-      else previewType = "cad";
-
-      const payload: FileContent = {
-        kind: "file",
-        fileName: file.name,
-        canPreview: true,
-        previewType,
-        fileType: ext,
-        url: signed.signedUrl,
-        allowDownload: row.allowDownload,
-      };
-      if (row.allowDownload) {
-        const { data: download } = await db.storage
-          .from("vault")
-          .createSignedUrl(version.storageKey, 300, { download: file.name });
-        if (download) payload.downloadUrl = download.signedUrl;
-      }
-      void bumpAccessCount(row.id);
-      logShareAccess({
-        tenantId: row.tenantId,
-        tokenId: row.id,
-        resourceType: row.resourceType,
-        resourceId: row.resourceId,
-        action: "view-content",
-        fileId: file.id,
-        ipAddress,
-        userAgent,
-      });
-      // The signed URL is needed to render the preview itself, but it
-      // also lets the guest save the file. When `allowDownload` is true
-      // we count it as a download opportunity. When false, the UI hides
-      // the download button — but a determined viewer can still save
-      // the previewed PDF. That's a separate hardening item; this audit
-      // only logs `download` when downloads are formally permitted.
-      if (row.allowDownload) {
-        logShareAccess({
-          tenantId: row.tenantId,
-          tokenId: row.id,
-          resourceType: row.resourceType,
-          resourceId: row.resourceId,
-          action: "download",
-          fileId: file.id,
-          ipAddress,
-          userAgent,
-        });
-      }
-      return NextResponse.json(payload, {
-        headers: { "X-Robots-Tag": "noindex, nofollow" },
-      });
     }
-
-    if (row.resourceType === "release") {
-      const release = await getReleaseById(db, row.tenantId, row.resourceId);
-      if (!release) {
-        return NextResponse.json(
-          { error: "not_found" },
-          { status: 404, headers: { "X-Robots-Tag": "noindex, nofollow" } }
-        );
-      }
-      const payload: ReleaseContent = {
-        kind: "release",
-        releaseName: release.name,
-        ecoNumber: release.ecoNumber,
-        releasedAt: release.releasedAt,
-        note: release.note,
-        manifest: release.manifest,
-        allowDownload: row.allowDownload,
-      };
-      void bumpAccessCount(row.id);
-      logShareAccess({
-        tenantId: row.tenantId,
-        tokenId: row.id,
-        resourceType: row.resourceType,
-        resourceId: row.resourceId,
-        action: "view-content",
-        ipAddress,
-        userAgent,
-      });
-      return NextResponse.json(payload, {
-        headers: { "X-Robots-Tag": "noindex, nofollow" },
-      });
+  } else if (PREVIEWABLE.includes(ext)) {
+    const { data: signed, error: signErr } = await db.storage
+      .from("vault")
+      .createSignedUrl(version.storageKey, 300);
+    if (signErr || !signed) {
+      return NextResponse.json({ error: "signing_failed" }, { status: 500, headers: NO_INDEX });
     }
+    payload.canPreview = true;
+    payload.previewType = previewTypeFor(ext);
+    payload.url = signed.signedUrl;
+  }
 
-    if (row.resourceType === "part") {
-      // Part branch: the package is resolved now, not when the link was
-      // minted, so a supplier returning after an ECO ships sees the
-      // current revision. See src/lib/part-package.ts.
-      const pkg = await buildPartPackage(db, row.tenantId, row.resourceId, {
-        includeWip: row.includeWip,
-      });
-      if (!pkg) {
-        return NextResponse.json(
-          { error: "not_found" },
-          { status: 404, headers: { "X-Robots-Tag": "noindex, nofollow" } }
-        );
-      }
+  if (row.allowDownload) {
+    // Saved under the file's name; a preliminary copy says so in the name,
+    // because once it is on a vendor's desktop the name is all that is left.
+    const name = picked.isPreliminary ? `PRELIMINARY-${file.name}` : file.name;
+    const { data: download } = await db.storage
+      .from("vault")
+      .createSignedUrl(version.storageKey, 300, { download: name });
+    if (download) payload.downloadUrl = download.signedUrl;
+  }
 
-      // Each released file gets its own short-lived signed URL so the
-      // viewer can preview and (when permitted) save individual documents
-      // without pulling the whole zip.
-      const files = await Promise.all(
-        pkg.files.map(async (f) => {
-          const { data: signed } = await db.storage
-            .from("vault")
-            .createSignedUrl(f.storageKey, 300);
-          const { data: download } = row.allowDownload
-            ? await db.storage
-                .from("vault")
-                .createSignedUrl(f.storageKey, 300, { download: f.fileName })
-            : { data: null };
-          return {
-            fileName: f.fileName,
-            fileType: f.fileType,
-            role: f.role,
-            isPrimary: f.isPrimary,
-            revision: f.revision,
-            version: f.version,
-            // The guest is told a document is preliminary. They are not told
-            // which internal lifecycle state it sits in.
-            isPreliminary: f.isPreliminary,
-            url: signed?.signedUrl,
-            downloadUrl: download?.signedUrl,
-          };
-        })
-      );
+  void bumpAccessCount(row.id);
+  logAccess("view-content");
+  // When downloads are off the guest still receives a preview URL, and for a
+  // PDF, image or STEP file that is the file itself. "View only" hides the
+  // button; it cannot stop a determined guest saving what their browser was
+  // sent, and the share dialog says as much. `download` is logged only when
+  // a download URL was actually issued.
+  if (payload.downloadUrl) logAccess("download");
+  return NextResponse.json(payload, { headers: NO_INDEX });
+}
 
-      // `filesWithheld` is deliberately not forwarded — a supplier has no
-      // business learning that unreleased drawings exist. It is reported
-      // to the internal user in the share dialog instead.
-      const payload: PartContent = {
-        kind: "part",
-        partNumber: pkg.partNumber,
-        name: pkg.name,
-        description: pkg.description,
-        revision: pkg.revision,
-        lifecycleState: pkg.lifecycleState,
-        category: pkg.category,
-        material: pkg.material,
-        unit: pkg.unit,
-        weight: pkg.weight,
-        weightUnit: pkg.weightUnit,
-        files,
-        boms: pkg.boms,
-        containsPreliminary: pkg.preliminaryCount > 0,
-        allowDownload: row.allowDownload,
-      };
-      void bumpAccessCount(row.id);
-      logShareAccess({
-        tenantId: row.tenantId,
-        tokenId: row.id,
-        resourceType: row.resourceType,
-        resourceId: row.resourceId,
-        action: "view-content",
-        ipAddress,
-        userAgent,
-      });
-      return NextResponse.json(payload, {
-        headers: { "X-Robots-Tag": "noindex, nofollow" },
-      });
+function previewTypeFor(ext: string): FileContent["previewType"] {
+  if (ext === "pdf") return "pdf";
+  if (PREVIEWABLE_IMAGES.includes(ext)) return "image";
+  if (PREVIEWABLE_TEXT.includes(ext)) return "text";
+  return "cad";
+}
+
+const PREVIEWABLE = ["pdf", ...PREVIEWABLE_IMAGES, ...PREVIEWABLE_TEXT, ...PREVIEWABLE_CAD];
+
+export const GET = withPublicRoute({}, async ({ request, params, db }) => {
+  const limited = enforceRateLimit(request, "share-content");
+  if (limited) return limited;
+
+  const { token } = params;
+  const result = await resolveToken(token);
+  if (!result.ok) {
+    return NextResponse.json({ error: result.reason }, { status: 404, headers: NO_INDEX });
+  }
+
+  const row = result.token;
+  const ipAddress = getClientIp(request);
+  const userAgent = request.headers.get("user-agent");
+
+  // Password gate: if the token has a password, require the unlock
+  // cookie set by /api/public/share/:token/unlock. Note that the cookie
+  // is path-scoped to /api/public/share/:token so it only rides on
+  // requests to this specific share.
+  if (row.passwordHash) {
+    const cookie = request.cookies.get(unlockCookieName(token))?.value;
+    if (!verifyUnlockCookie(token, cookie)) {
+      return NextResponse.json({ error: "password_required" }, { status: 401, headers: NO_INDEX });
     }
+  }
 
-    // BOM branch: return a flat list of items for the public table.
-    const { data: bom } = await db
-      .from("boms")
-      .select("id, name, revision, status")
-      .eq("id", row.resourceId)
-      .eq("tenantId", row.tenantId)
-      .is("deletedAt", null)
-      .single();
-    if (!bom) {
-      return NextResponse.json(
-        { error: "not_found" },
-        { status: 404, headers: { "X-Robots-Tag": "noindex, nofollow" } }
-      );
+  if (row.resourceType === "file") {
+    return fileContent(db, row, { ipAddress, userAgent });
+  }
+
+  if (row.resourceType === "release") {
+    const release = await getReleaseById(db, row.tenantId, row.resourceId);
+    if (!release) {
+      return NextResponse.json({ error: "not_found" }, { status: 404, headers: NO_INDEX });
     }
-
-    // Paged (src/lib/paged-query.ts): PostgREST stops at 1,000 rows with no error.
-    const items = await selectAll((from, to) =>
-      db
-        .from("bom_items")
-        .select("id, itemNumber, partNumber, name, quantity, unit, material, vendor, sortOrder")
-        .eq("bomId", bom.id)
-        .order("sortOrder")
-        .order("id")
-        .range(from, to)
-    );
-
-    const payload: BomContent = {
-      kind: "bom",
-      bomName: bom.name as string,
-      revision: (bom.revision as string | null) ?? null,
-      status: (bom.status as string | null) ?? null,
-      items: items.map((i) => ({
-        itemNumber: (i.itemNumber as string | null) ?? null,
-        partNumber: (i.partNumber as string | null) ?? null,
-        name: (i.name as string | null) ?? null,
-        quantity: (i.quantity as number | null) ?? null,
-        unit: (i.unit as string | null) ?? null,
-        material: (i.material as string | null) ?? null,
-        vendor: (i.vendor as string | null) ?? null,
-      })),
+    const payload: ReleaseContent = {
+      kind: "release",
+      releaseName: release.name,
+      ecoNumber: release.ecoNumber,
+      releasedAt: release.releasedAt,
+      note: release.note,
+      manifest: release.manifest,
       allowDownload: row.allowDownload,
     };
     void bumpAccessCount(row.id);
@@ -488,12 +303,130 @@ export async function GET(
       ipAddress,
       userAgent,
     });
-    return NextResponse.json(payload, {
-      headers: { "X-Robots-Tag": "noindex, nofollow" },
-    });
-  } catch (err) {
-    console.error("Failed to load shared content:", err);
-    const message = err instanceof Error ? err.message : "Failed to load shared content";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return NextResponse.json(payload, { headers: NO_INDEX });
   }
-}
+
+  if (row.resourceType === "part") {
+    // Part branch: the package is resolved now, not when the link was
+    // minted, so a supplier returning after an ECO ships sees the
+    // current revision. See src/lib/part-package.ts.
+    const pkg = await buildPartPackage(db, row.tenantId, row.resourceId, {
+      includeWip: row.includeWip,
+    });
+    if (!pkg) {
+      return NextResponse.json({ error: "not_found" }, { status: 404, headers: NO_INDEX });
+    }
+
+    // Each released file gets its own short-lived signed URL so the
+    // viewer can preview and (when permitted) save individual documents
+    // without pulling the whole zip.
+    const files = await Promise.all(
+      pkg.files.map(async (f) => {
+        const { data: signed } = await db.storage
+          .from("vault")
+          .createSignedUrl(f.storageKey, 300);
+        const { data: download } = row.allowDownload
+          ? await db.storage
+              .from("vault")
+              .createSignedUrl(f.storageKey, 300, { download: f.fileName })
+          : { data: null };
+        return {
+          fileName: f.fileName,
+          fileType: f.fileType,
+          role: f.role,
+          isPrimary: f.isPrimary,
+          revision: f.revision,
+          version: f.version,
+          // The guest is told a document is preliminary. They are not told
+          // which internal lifecycle state it sits in.
+          isPreliminary: f.isPreliminary,
+          url: signed?.signedUrl,
+          downloadUrl: download?.signedUrl,
+        };
+      })
+    );
+
+    // `filesWithheld` is deliberately not forwarded — a supplier has no
+    // business learning that unreleased drawings exist. It is reported
+    // to the internal user in the share dialog instead.
+    const payload: PartContent = {
+      kind: "part",
+      partNumber: pkg.partNumber,
+      name: pkg.name,
+      description: pkg.description,
+      revision: pkg.revision,
+      lifecycleState: pkg.lifecycleState,
+      category: pkg.category,
+      material: pkg.material,
+      unit: pkg.unit,
+      weight: pkg.weight,
+      weightUnit: pkg.weightUnit,
+      files,
+      boms: pkg.boms,
+      containsPreliminary: pkg.preliminaryCount > 0,
+      allowDownload: row.allowDownload,
+    };
+    void bumpAccessCount(row.id);
+    logShareAccess({
+      tenantId: row.tenantId,
+      tokenId: row.id,
+      resourceType: row.resourceType,
+      resourceId: row.resourceId,
+      action: "view-content",
+      ipAddress,
+      userAgent,
+    });
+    return NextResponse.json(payload, { headers: NO_INDEX });
+  }
+
+  // BOM branch: return a flat list of items for the public table.
+  const { data: bom } = await db
+    .from("boms")
+    .select("id, name, revision, status")
+    .eq("id", row.resourceId)
+    .eq("tenantId", row.tenantId)
+    .is("deletedAt", null)
+    .single();
+  if (!bom) {
+    return NextResponse.json({ error: "not_found" }, { status: 404, headers: NO_INDEX });
+  }
+
+  // Paged (src/lib/paged-query.ts): PostgREST stops at 1,000 rows with no error.
+  const items = await selectAll((from, to) =>
+    db
+      .from("bom_items")
+      .select("id, itemNumber, partNumber, name, quantity, unit, material, vendor, sortOrder")
+      .eq("bomId", bom.id)
+      .order("sortOrder")
+      .order("id")
+      .range(from, to)
+  );
+
+  const payload: BomContent = {
+    kind: "bom",
+    bomName: bom.name as string,
+    revision: (bom.revision as string | null) ?? null,
+    status: (bom.status as string | null) ?? null,
+    items: items.map((i) => ({
+      itemNumber: (i.itemNumber as string | null) ?? null,
+      partNumber: (i.partNumber as string | null) ?? null,
+      name: (i.name as string | null) ?? null,
+      quantity: (i.quantity as number | null) ?? null,
+      unit: (i.unit as string | null) ?? null,
+      material: (i.material as string | null) ?? null,
+      vendor: (i.vendor as string | null) ?? null,
+    })),
+    allowDownload: row.allowDownload,
+  };
+  void bumpAccessCount(row.id);
+  logShareAccess({
+    tenantId: row.tenantId,
+    tokenId: row.id,
+    resourceType: row.resourceType,
+    resourceId: row.resourceId,
+    action: "view-content",
+    ipAddress,
+    userAgent,
+  });
+  return NextResponse.json(payload, { headers: NO_INDEX });
+});
