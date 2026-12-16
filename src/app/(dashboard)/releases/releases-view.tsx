@@ -90,15 +90,17 @@ export function ReleasesView() {
         // it used to swap the list for this skeleton while you typed.
         <ReleaseListSkeleton />
       ) : releases.length === 0 ? (
-        <EmptyState
-          icon={Rocket}
-          title={debounced.trim() ? "No matching releases" : "No releases yet"}
-          description={
-            debounced.trim()
-              ? "No release name or ECO number matches that search."
-              : "A release is captured automatically when an approved ECO is implemented."
-          }
-        />
+        <Card>
+          <EmptyState
+            icon={Rocket}
+            title={debounced.trim() ? "No matching releases" : "No releases yet"}
+            description={
+              debounced.trim()
+                ? "No release name or ECO number matches that search."
+                : "A release is captured automatically when an approved ECO is implemented."
+            }
+          />
+        </Card>
       ) : (
         <ul
           className={cn(

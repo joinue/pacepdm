@@ -463,23 +463,25 @@ export function LeadTimesView() {
           </CardContent>
         </Card>
       ) : shown.length === 0 ? (
-        <EmptyState
-          icon={Clock}
-          title={
-            needsAttention
-              ? "Every lead time is current"
-              : query
-                ? "No equipment matches that"
-                : "No equipment yet"
-          }
-          description={
-            needsAttention
-              ? `Nothing is unset or older than ${LEAD_TIME_STALE_DAYS} days.`
-              : query
-                ? "Try a different model or description."
-                : "Add the machines sales quotes, and their lead times."
-          }
-        />
+        <Card>
+          <EmptyState
+            icon={Clock}
+            title={
+              needsAttention
+                ? "Every lead time is current"
+                : query
+                  ? "No equipment matches that"
+                  : "No equipment yet"
+            }
+            description={
+              needsAttention
+                ? `Nothing is unset or older than ${LEAD_TIME_STALE_DAYS} days.`
+                : query
+                  ? "Try a different model or description."
+                  : "Add the machines sales quotes, and their lead times."
+            }
+          />
+        </Card>
       ) : (
         <div className="overflow-x-auto rounded-card bg-card shadow-soft">
           <Table>

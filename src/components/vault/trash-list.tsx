@@ -6,6 +6,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Trash2, Undo2, Loader2, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import {
@@ -130,16 +131,18 @@ export function TrashList({ onRestored }: { onRestored: () => void }) {
 
   if (error) {
     return (
-      <EmptyState
-        icon={Trash2}
-        title="Could not load deleted files"
-        description={errorMessage(error)}
-        action={
-          <Button variant="outline" size="sm" onClick={() => refetch()}>
-            Try again
-          </Button>
-        }
-      />
+      <Card>
+        <EmptyState
+          icon={Trash2}
+          title="Could not load deleted files"
+          description={errorMessage(error)}
+          action={
+            <Button variant="outline" size="sm" onClick={() => refetch()}>
+              Try again
+            </Button>
+          }
+        />
+      </Card>
     );
   }
 
@@ -148,11 +151,13 @@ export function TrashList({ onRestored }: { onRestored: () => void }) {
 
   if (files.length === 0 && offset === 0) {
     return (
-      <EmptyState
-        icon={Trash2}
-        title="Nothing deleted"
-        description="Deleted files appear here and can be restored to the folder they came from."
-      />
+      <Card>
+        <EmptyState
+          icon={Trash2}
+          title="Nothing deleted"
+          description="Deleted files appear here and can be restored to the folder they came from."
+        />
+      </Card>
     );
   }
 

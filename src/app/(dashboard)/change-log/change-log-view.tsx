@@ -297,15 +297,17 @@ export function ChangeLogView() {
           </CardContent>
         </Card>
       ) : shown.length === 0 ? (
-        <EmptyState
-          icon={Megaphone}
-          title={category === "all" ? "Nothing posted yet" : "Nothing in that category"}
-          description={
-            canPost
-              ? "Post the next change that sales should hear about before a customer asks."
-              : "When engineering posts a change, it appears here."
-          }
-        />
+        <Card>
+          <EmptyState
+            icon={Megaphone}
+            title={category === "all" ? "Nothing posted yet" : "Nothing in that category"}
+            description={
+              canPost
+                ? "Post the next change that sales should hear about before a customer asks."
+                : "When engineering posts a change, it appears here."
+            }
+          />
+        </Card>
       ) : (
         <div className="space-y-6">
           {byDay(shown).map(({ day, posts: ofDay }) => (
