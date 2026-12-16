@@ -229,6 +229,7 @@ export function VendorsView() {
     <PageContainer>
       <PageHeader
         title="Vendors"
+        description="Who supplies your parts, and how to reach them."
         actions={
           <>
             <Button size="sm" onClick={openCreate}>

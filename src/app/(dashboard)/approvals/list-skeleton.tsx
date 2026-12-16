@@ -19,8 +19,8 @@ export function ApprovalListSkeleton({ count = 4 }: { count?: number }) {
   return (
     <div className="space-y-3">
       {Array.from({ length: count }).map((_, i) => (
-        <Card key={i}>
-          <CardContent className="p-4">
+        <Card key={i} size="sm">
+          <CardContent>
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <div className="min-w-0 flex-1 space-y-2">
                 <div className="flex items-center gap-2">

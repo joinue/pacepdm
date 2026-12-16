@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { FormattedDate } from "@/components/ui/formatted-date";
+import { auditActionLabel } from "@/lib/audit-labels";
 import { EmptyState } from "@/components/ui/empty-state";
 import { GettingStarted } from "./components/getting-started";
 import { PageHeader } from "@/components/ui/page-header";
@@ -313,15 +314,21 @@ export default async function DashboardPage() {
           ) : (
             <div className="space-y-3">
               {recentActivity.map((log) => (
-                <div key={log.id} className="flex items-center justify-between text-sm py-1">
-                  <div>
-                    <span className="font-medium">{log.user?.fullName ?? "System"}</span>{" "}
-                    <span className="text-muted-foreground">{log.action}</span>{" "}
-                    <span className="text-muted-foreground">{log.entityType}</span>
-                  </div>
-                  <span className="text-xs text-muted-foreground">
-                    <FormattedDate date={log.createdAt} />
-                  </span>
+                <div
+                  key={log.id}
+                  className="flex items-baseline justify-between gap-4 text-sm py-1"
+                >
+                  <p className="min-w-0 truncate">
+                    <span className="font-medium">{log.user?.fullName ?? "System"}</span>
+                    <span className="text-muted-foreground">
+                      {" · "}
+                      {auditActionLabel(log.action)}
+                    </span>
+                  </p>
+                  <FormattedDate
+                    date={log.createdAt}
+                    className="shrink-0 text-xs tabular-nums text-muted-foreground"
+                  />
                 </div>
               ))}
             </div>

@@ -73,7 +73,7 @@ export function ReleasesView() {
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search releases or ECO number"
+              placeholder="Search by name or ECO"
               aria-label="Search releases"
               className="pl-8"
             />
@@ -83,7 +83,7 @@ export function ReleasesView() {
 
       {error ? (
         <Card>
-          <CardContent className="p-6 text-sm text-destructive">{errorMessage(error)}</CardContent>
+          <CardContent className="text-sm text-destructive">{errorMessage(error)}</CardContent>
         </Card>
       ) : loading && !data ? (
         // First load only: each debounced search keystroke is a refetch, and

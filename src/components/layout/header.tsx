@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { adminItems, visibleAdminItems } from "@/components/layout/nav-items";
+import { adminItems, navGroups, visibleAdminItems } from "@/components/layout/nav-items";
 import { useTenantUser } from "@/components/providers/tenant-provider";
 import { useNotifications } from "@/components/providers/notification-provider";
 import { NOTIFICATION_TYPE_INFO, isNotificationType } from "@/lib/notification-types";
@@ -38,6 +38,9 @@ import Link from "next/link";
 import { GlobalSearch } from "@/components/layout/global-search";
 import { ThemeKnob, ThemeSwitch, useThemeToggle } from "@/components/layout/theme-switch";
 
+// Words that appear as a path segment but are not a page of their own. A page
+// in the sidebar or the admin hub takes its crumb from there instead, so a new
+// page never shows its URL slug ("change-log") in the trail.
 const breadcrumbLabels: Record<string, string> = {
   vault: "Vault",
   search: "Search",
@@ -60,7 +63,12 @@ const breadcrumbLabels: Record<string, string> = {
   sso: "SSO",
 };
 
-const adminLabels = new Map(adminItems.map((item) => [item.href, item.name]));
+const pageLabels = new Map(
+  [...navGroups.flatMap((group) => group.items), ...adminItems].map((item) => [
+    item.href,
+    item.name,
+  ])
+);
 
 // Badge colour and label per type come from the shared list, so a type
 // added there shows up here without a second edit.
@@ -158,12 +166,13 @@ export function Header({
   const crumbs = segments.map((seg, i) => {
     const isLast = i === segments.length - 1;
     const href = "/" + segments.slice(0, i + 1).join("/");
-    // An admin page's crumb uses the hub's name for it, so /admin/projects
-    // reads "Board Setup", the card that led there, not "projects".
+    // A page's crumb uses the name the sidebar or the admin hub gives it, so
+    // /admin/projects reads "Board Setup", the card that led there, not
+    // "projects".
     const label =
       isLast && dynamicSegment?.id === seg && dynamicLabel
         ? dynamicLabel
-        : (adminLabels.get(href) ?? breadcrumbLabels[seg] ?? seg);
+        : (pageLabels.get(href) ?? breadcrumbLabels[seg] ?? seg);
     return {
       label,
       href,
@@ -439,7 +448,7 @@ export function Header({
             <DropdownMenuGroup>
               <DropdownMenuLabel>
                 <div className="flex flex-col">
-                  <span className="text-sm font-medium">{user.fullName}</span>
+                  <span className="text-sm font-medium text-foreground">{user.fullName}</span>
                   <span className="text-xs text-muted-foreground font-normal">{user.email}</span>
                   <span className="text-2xs text-muted-foreground/60 font-normal mt-0.5">
                     {user.role}

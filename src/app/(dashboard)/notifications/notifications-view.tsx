@@ -279,6 +279,7 @@ export function NotificationsView() {
                     {items.map((notif) => (
                       <Card
                         key={notif.id}
+                        size="sm"
                         role="button"
                         tabIndex={0}
                         aria-label={`${notif.isRead ? "" : "Unread: "}${notif.title}. ${notif.message}`}
@@ -291,7 +292,7 @@ export function NotificationsView() {
                           }
                         }}
                       >
-                        <CardContent className="p-4">
+                        <CardContent>
                           <div className="flex items-start gap-3">
                             <div
                               aria-hidden="true"

@@ -328,7 +328,7 @@ export function ChangeLogView() {
                       post.id === focusId && "ring-2 ring-ring/40"
                     )}
                   >
-                    <CardContent className="space-y-3 py-4">
+                    <CardContent className="space-y-3">
                       <div className="flex flex-wrap items-center gap-2">
                         <UserAvatar
                           userId={post.authorId}
@@ -532,7 +532,7 @@ function Composer({ onPosted }: { onPosted: () => void }) {
 
   return (
     <Card>
-      <CardContent className="py-4">
+      <CardContent>
         <form onSubmit={submit} className="space-y-3">
           <Textarea
             value={body}

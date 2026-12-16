@@ -9,6 +9,7 @@
  * these with what came back.
  */
 
+import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
@@ -51,12 +52,7 @@ function HighlightText({ text, query }: { text: string; query: string }) {
 // --- Empty tab state ---
 
 export function EmptyTab({ type }: { type: string }) {
-  return (
-    <div className="text-center py-12">
-      <SearchX className="w-8 h-8 mx-auto mb-2 text-muted-foreground/30" />
-      <p className="text-sm text-muted-foreground">No {type} match your search</p>
-    </div>
-  );
+  return <EmptyState icon={SearchX} title={`No ${type} match your search`} />;
 }
 
 // --- Result Section Header ---

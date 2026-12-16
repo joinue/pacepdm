@@ -134,7 +134,7 @@ export function BomBaselinesPanel({ bomId, canCapture }: BomBaselinesPanelProps)
 
   return (
     <Card>
-      <CardContent className="p-4 space-y-3">
+      <CardContent className="space-y-3">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Archive className="w-4 h-4 text-muted-foreground" />

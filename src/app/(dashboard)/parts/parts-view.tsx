@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useFetch } from "@/hooks/use-fetch";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
@@ -43,6 +44,7 @@ import {
   Trash2,
   Upload,
   Download,
+  SearchX,
 } from "lucide-react";
 import { toast } from "sonner";
 import { fetchJson, errorMessage, uploadFile } from "@/lib/api-client";
@@ -384,6 +386,7 @@ export function PartsView() {
     <PageContainer>
       <PageHeader
         title="Parts Library"
+        description="Every part the workspace builds or buys, with its cost and lifecycle state."
         actions={
           <>
             <div className="flex items-center gap-2">
@@ -494,14 +497,19 @@ export function PartsView() {
           <div className="flex-1 min-w-0">
             {parts.length === 0 ? (
               <Card>
-                <CardContent className="py-12 text-center">
-                  <Package className="w-10 h-10 mx-auto mb-3 text-muted-foreground/30" />
-                  <p className="text-muted-foreground">
-                    {searchQuery || categoryFilter !== "all" || stateFilter !== "all"
-                      ? "No parts match your search."
-                      : 'No parts yet. Click "New Part" to add one.'}
-                  </p>
-                </CardContent>
+                {searchQuery || categoryFilter !== "all" || stateFilter !== "all" ? (
+                  <EmptyState
+                    icon={SearchX}
+                    title="No parts match your search"
+                    description="Try another part number, or clear the category and state filters."
+                  />
+                ) : (
+                  <EmptyState
+                    icon={Package}
+                    title="No parts yet"
+                    description="Add a part to give it a number, a cost and a lifecycle state."
+                  />
+                )}
               </Card>
             ) : (
               <div className="rounded-card bg-card shadow-soft overflow-x-auto">

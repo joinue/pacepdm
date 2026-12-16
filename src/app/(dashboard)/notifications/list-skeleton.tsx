@@ -17,8 +17,8 @@ export function NotificationListSkeleton({ count = 6 }: { count?: number }) {
       <section className="space-y-2">
         <Skeleton className="mx-1 h-4 w-20" />
         {Array.from({ length: count }).map((_, i) => (
-          <Card key={i}>
-            <CardContent className="p-4">
+          <Card key={i} size="sm">
+            <CardContent>
               <div className="flex items-start gap-3">
                 <div className="mt-1.5 size-2 shrink-0" />
                 <Skeleton className="size-8 shrink-0 rounded-full" />

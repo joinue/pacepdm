@@ -405,44 +405,51 @@ export function LeadTimesView() {
         }
       />
 
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="relative flex-1 min-w-0">
-          <Search className="absolute left-2.5 top-2.5 w-4 h-4 text-muted-foreground" />
-          <Input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search by model, description or note..."
-            className="pl-8"
-          />
+      {/* The toolbar and the line that explains its count, kept together: in
+          the page's 24px rhythm the line read as a heading for the table. */}
+      <div className="space-y-2">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative flex-1 min-w-0">
+            <Search className="absolute left-2.5 top-2.5 w-4 h-4 text-muted-foreground" />
+            <Input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Search by model, description or note..."
+              className="pl-8"
+            />
+          </div>
+          {/* One row on a phone too, rather than two full-width bars. */}
+          <div className="flex items-center gap-2">
+            {attentionCount > 0 && (
+              <Button
+                variant={needsAttention ? "default" : "outline"}
+                size="sm"
+                aria-pressed={needsAttention}
+                onClick={() => setNeedsAttention((on) => !on)}
+              >
+                {`${attentionCount} need${attentionCount === 1 ? "s" : ""} attention`}
+              </Button>
+            )}
+            <Button variant="outline" size="sm" onClick={() => exportCsv(shown)}>
+              <Download className="w-4 h-4 mr-2" />
+              Export
+            </Button>
+          </div>
         </div>
-        {attentionCount > 0 && (
-          <Button
-            variant={needsAttention ? "default" : "outline"}
-            size="sm"
-            aria-pressed={needsAttention}
-            onClick={() => setNeedsAttention((on) => !on)}
-          >
-            {`${attentionCount} need${attentionCount === 1 ? "s" : ""} attention`}
-          </Button>
-        )}
-        <Button variant="outline" size="sm" onClick={() => exportCsv(shown)}>
-          <Download className="w-4 h-4 mr-2" />
-          Export
-        </Button>
-      </div>
 
-      {attentionCount > 0 && (
-        <p className="text-xs text-muted-foreground">
-          {[
-            flaggedCount > 0 && `${flaggedCount} flagged for a check`,
-            staleCount > 0 && `${staleCount} older than ${LEAD_TIME_STALE_DAYS} days`,
-            unsetCount > 0 && `${unsetCount} never set`,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
-      )}
+        {attentionCount > 0 && (
+          <p className="text-xs text-muted-foreground">
+            {[
+              flaggedCount > 0 && `${flaggedCount} flagged for a check`,
+              staleCount > 0 && `${staleCount} older than ${LEAD_TIME_STALE_DAYS} days`,
+              unsetCount > 0 && `${unsetCount} never set`,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        )}
+      </div>
 
       {/* First load only. `useFetch` reports every refetch as loading — the
           realtime echo, an add — and the table used to blank to bars for

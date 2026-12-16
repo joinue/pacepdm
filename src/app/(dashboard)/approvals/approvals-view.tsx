@@ -341,8 +341,8 @@ export function ApprovalsView() {
         ) : (
           <div className="space-y-3">
             {pending.map((decision) => (
-              <Card key={decision.id}>
-                <CardContent className="p-4">
+              <Card key={decision.id} size="sm">
+                <CardContent>
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 mb-1 flex-wrap">
@@ -456,10 +456,11 @@ export function ApprovalsView() {
             return (
               <Card
                 key={req.id}
+                size="sm"
                 className="cursor-pointer transition-shadow hover:shadow-lift"
                 onClick={() => loadRequestDetail(req.id)}
               >
-                <CardContent className="p-4">
+                <CardContent>
                   <div className="flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2 mb-1">

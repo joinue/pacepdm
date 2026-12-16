@@ -61,7 +61,7 @@ export function ReleasePageClient({ release }: { release: ReleaseRow }) {
 
         {release.note && (
           <Card>
-            <CardContent className="text-sm p-4">{release.note}</CardContent>
+            <CardContent className="text-sm">{release.note}</CardContent>
           </Card>
         )}
 

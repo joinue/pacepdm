@@ -74,11 +74,12 @@ export function BomRevisionsPanel({ bomId }: { bomId: string }) {
         return (
           <li key={rev.id}>
             <Card
+              size="sm"
               className={
-                isViewing ? "border-foreground/25 bg-muted/40" : "hover:border-foreground/20"
+                isViewing ? "bg-primary-tint" : "transition-shadow duration-200 hover:shadow-lift"
               }
             >
-              <CardContent className="flex items-center gap-3 p-3">
+              <CardContent className="flex items-center gap-3">
                 <div className="flex w-14 shrink-0 items-center gap-1.5">
                   <GitBranch className="w-3.5 h-3.5 text-muted-foreground" aria-hidden="true" />
                   <span className="font-mono text-sm font-medium">{rev.revision}</span>

@@ -7,6 +7,7 @@ import { TableSkeleton } from "@/components/ui/page-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BomListSkeleton, BomHeaderSkeleton } from "./components/bom-skeletons";
 import { BOMS_LIST_URL, BOM_UNREAD_URL, bomItemsUrl, selectedBomIdFrom } from "./initial-requests";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -558,6 +559,7 @@ export function BomsView() {
     <PageContainer>
       <PageHeader
         title="Bill of Materials"
+        description="Assemblies and the parts that go into them."
         actions={
           <>
             <div className="flex gap-2">
@@ -594,15 +596,11 @@ export function BomsView() {
         </Card>
       ) : bomsLoaded && boms.length === 0 && !selectedBomId ? (
         <Card>
-          <CardContent className="py-12 text-center">
-            <Package className="w-10 h-10 mx-auto mb-3 text-muted-foreground/30" />
-            <p className="text-muted-foreground">
-              No BOMs yet. Click &ldquo;New BOM&rdquo; to create one.
-            </p>
-            <p className="text-xs text-muted-foreground mt-1">
-              A BOM is a list of parts and materials needed to build something.
-            </p>
-          </CardContent>
+          <EmptyState
+            icon={Package}
+            title="No BOMs yet"
+            description="A BOM is a list of parts and materials needed to build something."
+          />
         </Card>
       ) : (
         <div className="flex gap-4 flex-col lg:flex-row">
@@ -662,6 +660,7 @@ export function BomsView() {
                     key={`${node.bom.id}@${node.depth}`}
                     node={node}
                     compact={!!selectedBomId}
+                    gutter={tree.subAssemblyCount > 0}
                     expanded={expandedBoms.has(node.bom.id)}
                     onToggle={() => toggleExpanded(node.bom.id)}
                     selectedBomId={selectedBomId}
@@ -681,13 +680,15 @@ export function BomsView() {
           {selectionMissing && (
             <div className="flex-1 min-w-0">
               <Card>
-                <CardContent className="py-12 text-center space-y-3">
-                  <Package className="w-10 h-10 mx-auto text-muted-foreground/30" />
-                  <p className="text-muted-foreground">This BOM no longer exists.</p>
-                  <Button variant="outline" size="sm" onClick={clearSelection}>
-                    Back to BOM list
-                  </Button>
-                </CardContent>
+                <EmptyState
+                  icon={Package}
+                  title="This BOM no longer exists"
+                  action={
+                    <Button variant="outline" size="sm" onClick={clearSelection}>
+                      Back to BOM list
+                    </Button>
+                  }
+                />
               </Card>
             </div>
           )}
@@ -1081,6 +1082,7 @@ export function BomsView() {
 function BomTreeRow({
   node,
   compact,
+  gutter,
   expanded,
   onToggle,
   selectedBomId,
@@ -1094,6 +1096,9 @@ function BomTreeRow({
   node: BomTreeNode;
   /** True when standing beside a selected BOM, i.e. in the narrow sidebar. */
   compact: boolean;
+  /** Whether any row in the list can expand. Without one, no row keeps an
+   *  empty chevron column, so rows line up with the section label. */
+  gutter: boolean;
   expanded: boolean;
   onToggle: () => void;
   selectedBomId: string | null;
@@ -1126,9 +1131,9 @@ function BomTreeRow({
             <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
           )}
         </button>
-      ) : (
+      ) : gutter ? (
         <span className="w-6 shrink-0" aria-hidden="true" />
-      )}
+      ) : null}
 
       <button
         title={bom.name}
@@ -1149,7 +1154,11 @@ function BomTreeRow({
           list row instead — name on the left, the facts you scan down a
           column on the right, aligned across rows.
         */}
-        <div className={compact ? "space-y-1" : "flex items-center justify-between gap-6 min-w-0"}>
+        <div
+          className={
+            compact ? "space-y-1" : "flex items-center justify-between gap-3 sm:gap-6 min-w-0"
+          }
+        >
           <div className="min-w-0 flex-1 flex items-center gap-2.5">
             {/* The picture is what separates one row from the next when a
                 machine brings 25 similarly-named sub-assemblies. Smaller in
@@ -1214,11 +1223,13 @@ function BomTreeRow({
             className={
               compact
                 ? "flex items-center gap-1.5"
-                : "flex items-center gap-6 shrink-0 text-xs text-muted-foreground"
+                : "flex items-center gap-3 sm:gap-6 shrink-0 text-xs text-muted-foreground"
             }
           >
+            {/* Not on a phone: the name needs the room more, and the tree's
+                chevron already says the row has children. */}
             {!compact && (
-              <span className="w-32 text-right tabular-nums">
+              <span className="hidden md:inline w-32 text-right tabular-nums">
                 {hasChildren
                   ? `${descendantCount} sub-assembl${descendantCount === 1 ? "y" : "ies"}`
                   : "—"}
@@ -1251,7 +1262,11 @@ function BomTreeRow({
                 Rev {bom.pendingRevision.revision} in progress
               </span>
             )}
-            <span className={compact ? "text-3xs text-muted-foreground" : "w-14 text-right"}>
+            <span
+              className={
+                compact ? "text-3xs text-muted-foreground" : "w-14 text-right whitespace-nowrap"
+              }
+            >
               Rev {bom.revision}
             </span>
             <StatusBadge
