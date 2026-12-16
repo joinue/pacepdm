@@ -154,21 +154,63 @@ export const GET = withTenant(
       for (const u of users) authorById.set(u.id as string, (u.fullName as string) ?? null);
     }
 
-    return chain.map((c) => ({
-      id: c.id,
-      name: c.name,
-      revision: c.revision,
-      status: c.status,
-      createdAt: c.createdAt,
-      // A released revision's `updatedAt` is when it was released; that is
-      // the date people mean by "when did this revision take effect". Only
-      // meaningful once released, so it is null before that.
-      releasedAt: c.status === "RELEASED" || c.status === "OBSOLETE" ? c.updatedAt : null,
-      createdByName: c.createdById ? (authorById.get(c.createdById) ?? null) : null,
-      supersededById: c.supersededById,
-      isCurrent: c.supersededById === null,
-      isRequested: c.id === params.bomId,
-      eco: ecoByBom.get(c.id) ?? null,
-    }));
+    // When each revision was released. `boms.updatedAt` is not that date: it
+    // is rewritten when the revision is superseded, so a Rev A released in
+    // March read "Released" on the day Rev B replaced it. The baseline taken
+    // at release holds the real moment; the ECO's implementation date stands
+    // in for a revision released before baselines were captured.
+    //
+    // lint-conventions-allow: child-table-direct-query — `bom_snapshots` is
+    // read by the chain's BOM ids, every one resolved through the scoped
+    // client above.
+    const baselines = await selectAllIn<{ bomId: string; snapshotAt: string }>(
+      chain.map((c) => c.id),
+      (chunk, from, to) =>
+        db
+          .from("bom_snapshots")
+          .select("id, bomId, snapshotAt")
+          .in("bomId", chunk)
+          .in("trigger", ["RELEASE", "ECO_IMPLEMENT"])
+          .order("id")
+          .range(from, to)
+    );
+    const releasedAtByBom = new Map<string, string>();
+    for (const b of baselines) {
+      const known = releasedAtByBom.get(b.bomId);
+      // The first release is the date; a later baseline of the same revision
+      // does not move it.
+      if (!known || b.snapshotAt < known) releasedAtByBom.set(b.bomId, b.snapshotAt);
+    }
+
+    // One revision is in effect: the newest released one. A draft Rev B that
+    // has not replaced Rev A yet is not "current", and neither is a revision
+    // that was released and then made obsolete.
+    const inEffect = [...chain]
+      .reverse()
+      .find((c) => c.status === "RELEASED" && c.supersededById === null);
+
+    return chain.map((c) => {
+      const wasReleased = c.status === "RELEASED" || c.status === "OBSOLETE";
+      const eco = ecoByBom.get(c.id) ?? null;
+      return {
+        id: c.id,
+        name: c.name,
+        revision: c.revision,
+        status: c.status,
+        createdAt: c.createdAt,
+        wasReleased,
+        // Null on a released revision means the date is not known, and the
+        // panel then says "Released" without one. It never guesses.
+        releasedAt: wasReleased
+          ? (releasedAtByBom.get(c.id) ??
+            (eco?.status === "IMPLEMENTED" ? eco.implementedAt : null))
+          : null,
+        createdByName: c.createdById ? (authorById.get(c.createdById) ?? null) : null,
+        supersededById: c.supersededById,
+        isCurrent: c.id === inEffect?.id,
+        isRequested: c.id === params.bomId,
+        eco,
+      };
+    });
   }
 );

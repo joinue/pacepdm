@@ -1,7 +1,7 @@
 import { withTenant, badRequest, notFound, forbidden, conflict } from "@/lib/api-route";
 import { PERMISSIONS, hasPermission } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
-import { notify, sideEffect } from "@/lib/notifications";
+import { notify, notifyPermissionHolders, sideEffect } from "@/lib/notifications";
 import { BOM_STATUS_FLOW, BOM_STATUS_LABELS } from "@/lib/status-flows";
 import { captureBomSnapshot } from "@/lib/bom-snapshot";
 import { getBomContentLock } from "@/lib/bom-lock";
@@ -454,6 +454,26 @@ export const PUT = withTenant(
           actorId: tenantUser.id,
         }),
         `notify BOM ${bomId} status change`
+      );
+    }
+
+    // A BOM sent for review used to tell nobody who could act on it: only
+    // its creator, who is usually the person who sent it. Approving and
+    // releasing a BOM takes "Approve ECOs" (GOVERNED_BOM_STATUSES), so the
+    // people holding it are the reviewers.
+    if (updates.status === "IN_REVIEW") {
+      await sideEffect(
+        notifyPermissionHolders({
+          tenantId: tenantUser.tenantId,
+          permission: PERMISSIONS.ECO_APPROVE,
+          title: "BOM waiting for review",
+          message: `${tenantUser.fullName} sent "${existing.name}" Rev ${existing.revision} for review`,
+          type: "approval",
+          link: `/boms/${bomId}`,
+          refId: bomId,
+          actorId: tenantUser.id,
+        }),
+        `notify reviewers that BOM ${bomId} is in review`
       );
     }
 

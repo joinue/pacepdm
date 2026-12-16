@@ -631,10 +631,10 @@ export function BomsView() {
         actions={
           <>
             <div className="flex gap-2">
-              {/* Held while the list loads, disabled: most workspaces have two
-                  BOMs or more, and the header used to grow a button when the
-                  list landed. */}
-              {(!bomsLoaded || boms.length >= 2) && (
+              {/* Held while the list loads, disabled: the header used to grow
+                  a button when the list landed. One BOM is enough to compare:
+                  it may have earlier revisions, which the list leaves out. */}
+              {(!bomsLoaded || boms.length >= 1) && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -1269,7 +1269,12 @@ export function BomsView() {
           onAdded={() => void refreshItems()}
         />
       )}
-      <CompareBomDialog open={showCompare} onOpenChange={setShowCompare} boms={boms} />
+      <CompareBomDialog
+        open={showCompare}
+        onOpenChange={setShowCompare}
+        boms={boms}
+        currentBomId={selectedBomId}
+      />
       {selectedBomId && selectedBomData && (
         <ShareDialog
           open={showShare}

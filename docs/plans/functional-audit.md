@@ -1161,13 +1161,19 @@ workspaces keep all three on.
 
 **Found while building, not fixed**
 
-- `GET /api/parts/[partId]` lists a part's linked file names whatever the
-  caller's folder access.
-- The header breadcrumb shows a raw id on an ECO's page.
+- ~~`GET /api/parts/[partId]` lists a part's linked file names whatever the
+  caller's folder access.~~ **Fixed 2026-12-16.** The part and its where-used
+  list leave out documents in folders the caller cannot open, and the panel
+  says how many were left out.
+- ~~The header breadcrumb shows a raw id on an ECO's page.~~ **Fixed
+  2026-12-16.** The crumb reads the ECO's number, and shows an ellipsis until
+  the name loads, never the id.
 - Ranked search filters parts by state after the SQL limit, so a state filter
   can return fewer rows than exist.
-- The multi-file upload queue starts every file at Rev A; only the single-file
-  dialog takes a starting revision.
+- ~~The multi-file upload queue starts every file at Rev A; only the
+  single-file dialog takes a starting revision.~~ **Fixed 2026-12-16.** The
+  queue takes one starting revision for the batch, with the same
+  reserved-letter check as the single-file dialog.
 - A part cannot be made obsolete by any route, so nothing tells a BOM's
   creator when one is (`bomCreatorsToTell` in `src/lib/eco-release-notices.ts`
   is the function to call when that exists).
@@ -1206,40 +1212,73 @@ before fixing.
   "Remove" is released like any other (`migration-056`).
 - A released part's design fields are locked for non-admins with "raise an
   ECO", but an ECO item carries no field changes (`src/lib/part-lock.ts`).
-- While an approval request is pending, the ECO page still shows Begin Review
-  and Reject, which answer with an error.
+- ~~While an approval request is pending, the ECO page still shows Begin Review
+  and Reject, which answer with an error.~~ **Fixed 2026-12-16.** The ECO page
+  offers no direct transition while a request is pending, and says where the
+  request is decided.
 - With no workflow, "Begin Review" is a second click by the same author that
   decides nothing.
-- "New Part" and "Import CSV" are shown to a Viewer, who gets a 403.
-- The Parts and Search state filters hard-code WIP, In Review, Released and
-  Obsolete although the lifecycle is configurable.
+- ~~"New Part" and "Import CSV" are shown to a Viewer, who gets a 403.~~
+  **Fixed 2026-12-16.** Both, and the empty state's button, need Edit Files.
+- ~~The Parts and Search state filters hard-code WIP, In Review, Released and
+  Obsolete although the lifecycle is configurable.~~ **Fixed 2026-12-16.**
+  Search reads the workspace's lifecycle states (`useLifecycleStateNames`),
+  with the four defaults standing in while that loads. Parts keeps its four,
+  and that is right: a part's state is not configurable. It is created as WIP
+  and moves only when an ECO releases it.
 
 **BOMs**
 
-- Revision history shows "Released {date}" from the row's last-modified time,
+- ~~Revision history shows "Released {date}" from the row's last-modified time,
   which is rewritten when the revision is superseded, and both a released Rev A
-  and a draft Rev B carry "Current".
-- Compare cannot show Rev A against Rev B once B is released, because
-  superseded revisions are not listed.
-- Nobody is assigned or notified when a BOM moves to In Review.
+  and a draft Rev B carry "Current".~~ **Fixed 2026-12-16.** The date is the
+  release baseline's, with the ECO's implementation date behind it; when
+  neither exists the row says "Released" with no date. "Current" is the one
+  released revision in effect.
+- ~~Compare cannot show Rev A against Rev B once B is released, because
+  superseded revisions are not listed.~~ **Fixed 2026-12-16.** Compare offers
+  every revision of the open BOM and starts on the previous revision against
+  it. It is offered with one BOM in the list.
+- ~~Nobody is assigned or notified when a BOM moves to In Review.~~ **Fixed
+  2026-12-16.** Everyone who can approve (Approve ECOs) is notified. Nobody is
+  assigned: a BOM has no approval request of its own, and an ECO is the route
+  that has one.
 
 **Vault**
 
-- "In Review" on a file is a label only: the file can still be checked out and
-  changed, and nobody is notified.
-- Moving or renaming a released file is refused until it is revised
+- ~~"In Review" on a file is a label only: the file can still be checked out
+  and changed, and nobody is notified.~~ **Fixed 2026-12-16.** A file in a
+  review state (not the first state, one step from Released) cannot be checked
+  out, restored or given a new version; it says to send it back first. Entering
+  the state notifies the first approval group of the releasing transition's
+  workflow, or with no workflow everyone who can change file states
+  (`src/lib/file-review-lock.ts`).
+- ~~Moving or renaming a released file is refused until it is revised
   (`files/[fileId]/move/route.ts`, `rename/route.ts`). Moving folders should
-  not cost a revision.
-- Check-in accepts any file as the next version, with no check on name or
-  type. Warn on a mismatch.
-- A downloaded file's name carries no revision. Multi-select and folder ZIPs
-  take current versions whatever their state, with no manifest.
-- On a phone the file view opens on the preview, with revision and state
-  behind a "Details" tab.
+  not cost a revision.~~ **Fixed 2026-12-16.** A released file can be moved,
+  and the move is recorded as made while released. Renaming is still refused:
+  the name is on the released record and on every link to it.
+- ~~Check-in accepts any file as the next version, with no check on name or
+  type. Warn on a mismatch.~~ **Fixed 2026-12-16.** The dialog warns when the
+  chosen file's name differs, and asks for a tick before it will check in a
+  file of a different type (`src/lib/checkin-mismatch.ts`). The server still
+  accepts either: a rename between versions is legitimate.
+- ~~A downloaded file's name carries no revision. Multi-select and folder ZIPs
+  take current versions whatever their state, with no manifest.~~ **Fixed
+  2026-12-16.** A document or neutral format downloads as `name_RevB.pdf`;
+  native CAD keeps its name, because assemblies find their parts by it
+  (`src/lib/download-name.ts`). Every ZIP carries a `MANIFEST.csv` with each
+  file's revision, version and state, and marks a copy that is not released.
+- ~~On a phone the file view opens on the preview, with revision and state
+  behind a "Details" tab.~~ **Fixed 2026-12-16.** The phone header shows
+  revision, version, state and folder above the tabs.
 - Search does not look at custom property values (Drawing Number, Vendor Part
   Number), vendors, releases or BOM lines.
-- The thirteen default custom properties put Vendor, Vendor Part Number, Unit
-  Cost and Lead Time on every file, duplicating what parts hold.
+- ~~The thirteen default custom properties put Vendor, Vendor Part Number, Unit
+  Cost and Lead Time on every file, duplicating what parts hold.~~ **Fixed
+  2026-12-16.** A new workspace gets nine: the four that parts already hold are
+  gone from the seed. Existing workspaces keep theirs and can delete them in
+  Settings.
 
 ## Related
 

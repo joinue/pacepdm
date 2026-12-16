@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -22,12 +22,59 @@ import {
 } from "@/components/ui/dialog";
 import { Loader2 } from "@/components/icons";
 import { fetchJson, errorMessage } from "@/lib/api-client";
+import { useFetch } from "@/hooks/use-fetch";
+import { bomRevisionsUrl } from "../initial-requests";
 import type { BOM, CompareResult } from "../types";
 
 interface CompareBomDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   boms: BOM[];
+  /** The BOM on screen. Its earlier revisions are offered too. */
+  currentBomId?: string | null;
+}
+
+interface RevisionRow {
+  id: string;
+  name: string;
+  revision: string;
+}
+
+interface Choice {
+  id: string;
+  label: string;
+}
+
+/**
+ * What the two pickers offer, and what they start on.
+ *
+ * The BOM list leaves out superseded revisions, so once Rev B was released
+ * Rev A could not be picked and "what changed in this revision" had no
+ * answer. The open BOM's whole lineage is offered beside the list, and the
+ * pickers start on the revision before it against it: the comparison people
+ * open this dialog for.
+ */
+export function compareChoices(
+  boms: Pick<BOM, "id" | "name" | "revision">[],
+  lineage: RevisionRow[],
+  currentBomId: string | null | undefined
+): { revisions: Choice[]; others: Choice[]; a: string; b: string } {
+  const label = (b: { name: string; revision: string }) => `${b.name} (Rev ${b.revision})`;
+  const inLineage = new Set(lineage.map((r) => r.id));
+  const revisions = lineage.length > 1 ? lineage.map((r) => ({ id: r.id, label: label(r) })) : [];
+  const others = boms
+    .filter((b) => revisions.length === 0 || !inLineage.has(b.id))
+    .map((b) => ({ id: b.id, label: label(b) }));
+
+  const at = lineage.findIndex((r) => r.id === currentBomId);
+  if (revisions.length > 0 && at > 0) {
+    return { revisions, others, a: lineage[at - 1].id, b: lineage[at].id };
+  }
+  if (revisions.length > 0 && at === 0) {
+    return { revisions, others, a: lineage[0].id, b: lineage[1].id };
+  }
+  const all = [...revisions, ...others];
+  return { revisions, others, a: all[0]?.id ?? "", b: all[1]?.id ?? "" };
 }
 
 /**
@@ -36,19 +83,63 @@ interface CompareBomDialogProps {
  *
  * Pre-selects the first two BOMs when opened to save a click in the common case.
  */
-export function CompareBomDialog({ open, onOpenChange, boms }: CompareBomDialogProps) {
+export function CompareBomDialog({
+  open,
+  onOpenChange,
+  boms,
+  currentBomId,
+}: CompareBomDialogProps) {
   const [compareA, setCompareA] = useState("");
   const [compareB, setCompareB] = useState("");
   const [result, setResult] = useState<CompareResult | null>(null);
   const [comparing, setComparing] = useState(false);
 
-  // Pre-fill the picker with the first two BOMs each time the dialog opens.
+  // The same request the revisions panel makes, so it is already cached.
+  const { data: lineage } = useFetch<RevisionRow[]>(
+    open && currentBomId ? bomRevisionsUrl(currentBomId) : null
+  );
+  const choices = useMemo(
+    () => compareChoices(boms, lineage ?? [], currentBomId),
+    [boms, lineage, currentBomId]
+  );
+
+  // Pre-fill the pickers each time the dialog opens, and again when the
+  // open BOM's revisions arrive.
   useEffect(() => {
-    if (open && boms.length >= 2) {
-      setCompareA(boms[0].id);
-      setCompareB(boms[1].id);
-    }
-  }, [open, boms]);
+    if (!open) return;
+    setCompareA(choices.a);
+    setCompareB(choices.b);
+  }, [open, choices.a, choices.b]);
+
+  const options = (
+    <>
+      {choices.revisions.length > 0 && (
+        <optgroup label="Revisions of this BOM">
+          {choices.revisions.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
+            </option>
+          ))}
+        </optgroup>
+      )}
+      {choices.revisions.length > 0 && choices.others.length > 0 ? (
+        <optgroup label="Other BOMs">
+          {choices.others.map((c) => (
+            <option key={c.id} value={c.id}>
+              {c.label}
+            </option>
+          ))}
+        </optgroup>
+      ) : (
+        choices.others.map((c) => (
+          <option key={c.id} value={c.id}>
+            {c.label}
+          </option>
+        ))
+      )}
+    </>
+  );
+  const nothingToCompare = choices.revisions.length + choices.others.length < 2;
 
   function close() {
     onOpenChange(false);
@@ -74,7 +165,7 @@ export function CompareBomDialog({ open, onOpenChange, boms }: CompareBomDialogP
         <DialogHeader>
           <DialogTitle>Compare BOMs</DialogTitle>
           <DialogDescription>
-            Select two BOMs to compare their items side by side.
+            Pick two BOMs, or two revisions of one, to see what differs between them.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-4">
@@ -86,11 +177,7 @@ export function CompareBomDialog({ open, onOpenChange, boms }: CompareBomDialogP
                 value={compareA}
                 onChange={(e) => setCompareA(e.target.value)}
               >
-                {boms.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name} (Rev {b.revision})
-                  </option>
-                ))}
+                {options}
               </select>
             </div>
             <div className="space-y-1">
@@ -100,14 +187,15 @@ export function CompareBomDialog({ open, onOpenChange, boms }: CompareBomDialogP
                 value={compareB}
                 onChange={(e) => setCompareB(e.target.value)}
               >
-                {boms.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name} (Rev {b.revision})
-                  </option>
-                ))}
+                {options}
               </select>
             </div>
           </div>
+          {nothingToCompare && (
+            <p className="text-sm text-muted-foreground">
+              There is nothing to compare yet: this is the only BOM, and it has no earlier revision.
+            </p>
+          )}
           <Button
             onClick={handleCompare}
             disabled={comparing || !compareA || !compareB || compareA === compareB}

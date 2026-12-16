@@ -80,8 +80,10 @@ vi.mock("@/lib/auth", () => ({
   getApiTenantUser: () => Promise.resolve(mockTenantUser.current),
 }));
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn().mockResolvedValue(undefined) }));
+const notifyPermissionHolders = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 vi.mock("@/lib/notifications", () => ({
   notify: vi.fn().mockResolvedValue(undefined),
+  notifyPermissionHolders,
   sideEffect: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("@/lib/bom-snapshot", () => ({
@@ -160,6 +162,18 @@ describe("BOM release requires ECO_APPROVE", () => {
     tableResults.boms = { data: { ...approvedBom, status: "DRAFT" }, error: null };
     const res = await PUT(req({ status: "IN_REVIEW" }), { params });
     expect(res.status).not.toBe(403);
+  });
+
+  it("tells the people who can approve when a BOM is sent for review", async () => {
+    // It used to tell only the BOM's creator, who is usually the sender.
+    notifyPermissionHolders.mockClear();
+    mockTenantUser.current = engineer;
+    tableResults.boms = { data: { ...approvedBom, status: "DRAFT" }, error: null };
+    const res = await PUT(req({ status: "IN_REVIEW" }), { params });
+    expect(res.status).toBe(200);
+    expect(notifyPermissionHolders).toHaveBeenCalledWith(
+      expect.objectContaining({ permission: "eco.approve", link: `/boms/${BOM_ID}` })
+    );
   });
 
   it("still allows a rename with only file.edit", async () => {

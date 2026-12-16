@@ -25,13 +25,17 @@ const { mockFrom, rows } = vi.hoisted(() => {
     updatedAt: string;
     createdById: string | null;
   }
-  const rows: { boms: BomRow[] } = { boms: [] };
+  const rows: { boms: BomRow[]; snapshots: { id: string; bomId: string; snapshotAt: string }[] } = {
+    boms: [],
+    snapshots: [],
+  };
 
   function makeChain(table: string) {
     const filters: Record<string, unknown> = {};
     const chain: Record<string, (...args: unknown[]) => unknown> = {};
 
     const resolve = () => {
+      if (table === "bom_snapshots") return { data: rows.snapshots, error: null };
       if (table !== "boms") return { data: [], error: null };
       let out = rows.boms;
       if (filters.id !== undefined) out = out.filter((r) => r.id === filters.id);
@@ -119,6 +123,7 @@ async function call(bomId: string) {
 }
 
 beforeEach(() => {
+  rows.snapshots = [];
   rows.boms = [
     bom({
       id: ID.a,
@@ -184,8 +189,38 @@ describe("BOM revision lineage", () => {
     const { body } = await call(ID.c);
     const draft = body.find((r: { revision: string }) => r.revision === "D");
     expect(draft.releasedAt).toBeNull();
+    // Released, and nothing recorded when: the date is unknown, not guessed.
     const released = body.find((r: { revision: string }) => r.revision === "C");
-    expect(released.releasedAt).toBe("2026-01-02T00:00:00.000Z");
+    expect(released.wasReleased).toBe(true);
+    expect(released.releasedAt).toBeNull();
+  });
+
+  it("dates a release from its baseline, not from the row's last change", async () => {
+    // `updatedAt` moves when a revision is superseded. Rev A below was
+    // released in January and replaced in February; it must still say January.
+    rows.boms[0] = bom({
+      id: ID.a,
+      revision: "A",
+      status: "OBSOLETE",
+      supersededById: ID.b,
+      updatedAt: "2026-02-01T00:00:00.000Z",
+    });
+    rows.snapshots = [
+      { id: "s2", bomId: ID.a, snapshotAt: "2026-01-20T00:00:00.000Z" },
+      { id: "s1", bomId: ID.a, snapshotAt: "2026-01-10T00:00:00.000Z" },
+    ];
+    const { body } = await call(ID.a);
+    expect(body[0].releasedAt).toBe("2026-01-10T00:00:00.000Z");
+  });
+
+  it("does not call a draft revision current while the released one is in effect", async () => {
+    rows.boms = [
+      bom({ id: ID.a, revision: "A", status: "RELEASED" }),
+      bom({ id: ID.b, revision: "B", status: "DRAFT", previousRevisionId: ID.a }),
+    ];
+    const { body } = await call(ID.b);
+    const current = body.filter((r: { isCurrent: boolean }) => r.isCurrent);
+    expect(current.map((r: { revision: string }) => r.revision)).toEqual(["A"]);
   });
 
   it("terminates on a cycle instead of walking forever", async () => {

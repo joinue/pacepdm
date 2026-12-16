@@ -30,6 +30,8 @@ interface RevisionRow {
   revision: string;
   status: string;
   createdAt: string;
+  /** Released or since made obsolete. Older responses omit it. */
+  wasReleased?: boolean;
   releasedAt: string | null;
   createdByName: string | null;
   supersededById: string | null;
@@ -89,9 +91,16 @@ export function BomRevisionsPanel({ bomId }: { bomId: string }) {
                   <div className="flex flex-wrap items-center gap-1.5">
                     <StatusBadge status={rev.status} kind="bom" className="text-4xs" />
                     {rev.isCurrent && (
-                      <Badge variant="secondary" className="text-4xs">
+                      <Badge
+                        variant="secondary"
+                        className="text-4xs"
+                        title="The revision in effect"
+                      >
                         Current
                       </Badge>
+                    )}
+                    {rev.supersededById && (
+                      <span className="text-4xs text-muted-foreground">superseded</span>
                     )}
                     {isViewing && <span className="text-4xs text-muted-foreground">viewing</span>}
                   </div>
@@ -100,6 +109,9 @@ export function BomRevisionsPanel({ bomId }: { bomId: string }) {
                       <>
                         Released <FormattedDate date={rev.releasedAt} />
                       </>
+                    ) : rev.wasReleased ? (
+                      // Released before release dates were recorded.
+                      <>Released</>
                     ) : (
                       <>
                         Started <FormattedDate date={rev.createdAt} />
