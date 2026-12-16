@@ -24,7 +24,7 @@
 --
 -- Typo tolerance: for terms of four letters or more, and only when the text
 -- matches come up short of the limit, rows whose name or code reaches
--- pg_trgm word similarity 0.5 (`<%`, threshold set on the function) fill the
+-- pg_trgm word similarity 0.5 (`<%`, threshold set by the function) fill the
 -- rest, under every text match. That catches a dropped or extra letter
 -- ("bracet" and "mountng" find "Mounting bracket"); trigrams do NOT catch two
 -- swapped letters ("brakcet" scores 0.375), and lowering the threshold far
@@ -81,7 +81,10 @@
 -- is Postgres 17 with pg_trgm, on tables shaped like live, with a test suite
 -- covering ranking order, the limit, tenant isolation, soft deletes, folder
 -- ACLs, filters, LIKE wildcards in the term, typo matches, the JSON shape,
--- grants, and trigram index use on a 200k-row table. Re-runnable: IF NOT EXISTS on the
+-- grants, and trigram index use on a 200k-row table; and re-pasted by a
+-- non-superuser in a fresh session, which is how Supabase's SQL editor runs
+-- it (the first version failed that with 42501; see the threshold note in
+-- search_ranked). Re-runnable: IF NOT EXISTS on the
 -- extension and indexes, CREATE OR REPLACE on the functions, idempotent
 -- REVOKE/GRANT. After pasting, `npm run probe:schema` confirms
 -- `search_ranked` is exposed. Until it is pasted, the route falls back to the
@@ -188,9 +191,11 @@ CREATE OR REPLACE FUNCTION search_ranked(
 )
 RETURNS TABLE ("kind" TEXT, "id" TEXT, "score" REAL, "data" JSONB)
 LANGUAGE plpgsql
-STABLE
+-- VOLATILE, not STABLE: it sets the trigram threshold for the transaction
+-- (below), and a function that changes a setting should not claim it has no
+-- side effects.
+VOLATILE
 SET search_path = public, extensions, pg_temp
-SET pg_trgm.word_similarity_threshold = 0.5
 AS $$
 #variable_conflict use_column
 DECLARE
@@ -208,6 +213,20 @@ BEGIN
   v_esc   := replace(replace(replace(v_q, '\', '\\'), '%', '\%'), '_', '\_');
   v_pat   := '%' || v_esc || '%';
   v_fuzzy := length(v_q) >= 4;
+
+  -- The <% threshold, 0.5 rather than pg_trgm's 0.6 (at 0.6, "bracet" does
+  -- not find "bracket"). Set here, for this transaction only, and NOT as a
+  -- `SET pg_trgm.word_similarity_threshold` clause on the function: that
+  -- setting only exists once the pg_trgm library is loaded in the session,
+  -- and until then Postgres treats it as superuser-only. Supabase's SQL
+  -- editor does not run as a superuser, so re-pasting this migration (its
+  -- indexes already built, so nothing had loaded the library) failed with
+  -- 42501 "permission denied to set parameter". Calling a pg_trgm function
+  -- first loads it, after which any role may set it.
+  IF v_fuzzy THEN
+    PERFORM word_similarity('', '');
+    PERFORM set_config('pg_trgm.word_similarity_threshold', '0.5', true);
+  END IF;
 
   IF p_kinds IS NULL OR 'files' = ANY (p_kinds) THEN
     RETURN QUERY
