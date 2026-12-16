@@ -46,12 +46,16 @@ export const UpdatesIcon = draw(
   </>
 );
 
-/** A flag raised: something that wants looking at. */
+/**
+ * A warning sign: a problem someone has reported. Not a flag: Releases is
+ * the flag, and the two sat one above the other in the sidebar.
+ */
 export const IssuesIcon = draw(
   "Issues",
   <>
-    <path d="M5 21V4" />
-    <path d="M5 4h12l-2.5 4 2.5 4H5" />
+    <path d="M10.3 4.1a2 2 0 0 1 3.4 0l7.6 13.4a2 2 0 0 1-1.7 3H4.4a2 2 0 0 1-1.7-3Z" />
+    <path d="M12 9.5v4.5" />
+    <path d="M12 17.25v.01" />
   </>
 );
 
