@@ -97,6 +97,13 @@ export default defineConfig({
         test: {
           name: "component",
           environment: "jsdom",
+          // The timeout is there to catch a test that hangs, not to time one.
+          // A jsdom test that clicks through a dialog takes one to two seconds
+          // alone, and two to three times that when the whole suite runs in
+          // parallel beside other work on the machine, which put the slowest
+          // past Vitest's 5s default and failed them at random. A hang still
+          // fails, at 15s.
+          testTimeout: 15_000,
           include: ["src/**/*.test.tsx"],
           setupFiles: ["./vitest.setup.ts"],
         },

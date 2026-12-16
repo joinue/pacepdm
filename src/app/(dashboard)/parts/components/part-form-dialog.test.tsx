@@ -179,11 +179,22 @@ describe("PartFormDialog — required fields", () => {
 // ── Payload shaping ─────────────────────────────────────────────────────────
 
 describe("PartFormDialog — what gets sent", () => {
+  /**
+   * Text in a field, in one input event rather than a keystroke at a time:
+   * these tests are about what is sent, and typing every character re-renders
+   * the whole form once per key — slow enough, under a full parallel run, to
+   * time out.
+   */
+  async function fill(user: ReturnType<typeof userEvent.setup>, label: string, text: string) {
+    await user.click(field(label));
+    await user.paste(text);
+  }
+
   async function saveWith(
     user: ReturnType<typeof userEvent.setup>,
     edits: () => Promise<void> = async () => {}
   ) {
-    await user.type(field("Name"), "Motor Housing");
+    await fill(user, "Name", "Motor Housing");
     await edits();
     await user.click(saveButton());
     await waitFor(() => expect(fetchMock).toHaveBeenCalled());
@@ -249,9 +260,9 @@ describe("PartFormDialog — what gets sent", () => {
     const user = userEvent.setup();
     renderDialog();
     await saveWith(user, async () => {
-      await user.type(field("Description"), "Laser cut, formed");
-      await user.type(field("Material"), "AL6061");
-      await user.type(field("Notes"), "Second source approved");
+      await fill(user, "Description", "Laser cut, formed");
+      await fill(user, "Material", "AL6061");
+      await fill(user, "Notes", "Second source approved");
     });
     expect(savedRequest().body).toMatchObject({
       name: "Motor Housing",

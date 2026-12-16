@@ -349,7 +349,8 @@ describe("a colour of the workspace's own", () => {
 
     await user.click(screen.getByRole("button", { name: "Add product line" }));
     const dialog = await screen.findByRole("dialog");
-    await user.type(within(dialog).getByLabelText("Name"), "Instruments");
+    await user.click(within(dialog).getByLabelText("Name"));
+    await user.paste("Instruments");
     expect(within(dialog).queryByLabelText("Custom colour")).not.toBeInTheDocument();
 
     await user.click(within(dialog).getByLabelText("Colour"));
@@ -365,7 +366,7 @@ describe("a colour of the workspace's own", () => {
     expect(add).toBeDisabled();
 
     await user.clear(field);
-    await user.type(field, pasted);
+    await user.paste(pasted);
     expect(add).toBeEnabled();
     await user.click(add);
 
