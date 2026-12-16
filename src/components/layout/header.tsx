@@ -23,6 +23,7 @@ import { adminItems, navGroups, visibleAdminItems } from "@/components/layout/na
 import { useTenantUser } from "@/components/providers/tenant-provider";
 import { useNotifications } from "@/components/providers/notification-provider";
 import { NOTIFICATION_TYPE_INFO, isNotificationType } from "@/lib/notification-types";
+import { formatIssueNumber } from "@/lib/issues";
 import { createClient } from "@/lib/supabase/client";
 import { useRouter, usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -146,6 +147,7 @@ export function Header({
     if (!UUID_RE.test(last)) return null;
     if (parent === "boms") return { id: last, endpoint: `/api/boms/${last}` };
     if (parent === "ecos") return { id: last, endpoint: `/api/ecos/${last}` };
+    if (parent === "issues") return { id: last, endpoint: `/api/issues/${last}` };
     return null;
   }, [pathname]);
 
@@ -157,10 +159,14 @@ export function Header({
     name?: string;
     title?: string;
     ecoNumber?: string;
+    /** An issue's number. Its title is the page's heading, so the crumb is "ISS-0042". */
+    number?: number;
   }>(dynamicSegment?.endpoint ?? null);
   const dynamicLabel =
     dynamicRecord && dynamicRecord.id === dynamicSegment?.id
-      ? dynamicRecord.name || dynamicRecord.title || dynamicRecord.ecoNumber || null
+      ? typeof dynamicRecord.number === "number"
+        ? formatIssueNumber(dynamicRecord.number)
+        : dynamicRecord.name || dynamicRecord.title || dynamicRecord.ecoNumber || null
       : null;
 
   const crumbs = segments.map((seg, i) => {

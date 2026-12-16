@@ -6,15 +6,7 @@ import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { CommentThread } from "@/components/feed/comment-thread";
 import { RecordHistory } from "@/components/history/record-history";
-import {
-  ArrowLeft,
-  FileQuestion,
-  Link2,
-  Loader2,
-  Pencil,
-  RotateCcw,
-  Trash2,
-} from "@/components/icons";
+import { FileQuestion, Link2, Loader2, Pencil, RotateCcw, Trash2 } from "@/components/icons";
 import { useTenantUser, useWorkspaceSections } from "@/components/providers/tenant-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -251,15 +243,6 @@ export function IssueView({
   return (
     <PageContainer width="medium" className="mx-auto">
       <PageHeader
-        breadcrumb={
-          <Link
-            href={ISSUES_PATH}
-            className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-foreground"
-          >
-            <ArrowLeft className="size-3.5" />
-            Issues
-          </Link>
-        }
         title={issue.title}
         badge={<StatusBadge status={display} kind="issue" />}
         description={
