@@ -127,6 +127,11 @@ export function BomItemsTable({
   // A column of identical placeholders says nothing and costs the width Qty
   // needs, so the image column shows only once some line has a picture.
   const showImages = items.some((i) => displayOf(i).thumbnailUrl);
+  // Same for material and vendor: a column of dashes is width taken from the
+  // ones with something to say. Both come back while a line is being edited,
+  // since the vendor override is typed there.
+  const showMaterial = editingItemId !== null || items.some((i) => displayOf(i).material);
+  const showVendor = editingItemId !== null || items.some((i) => displayOf(i).vendor);
 
   function toggleCollapse(itemId: string) {
     setCollapsed((prev) => {
@@ -256,7 +261,8 @@ export function BomItemsTable({
     }
   }
 
-  const columns = 9 + (showImages ? 1 : 0) + (isEditable ? 1 : 0);
+  const columns =
+    7 + (showImages ? 1 : 0) + (showMaterial ? 1 : 0) + (showVendor ? 1 : 0) + (isEditable ? 1 : 0);
 
   return (
     <div className="rounded-card bg-card shadow-soft overflow-x-auto">
@@ -274,8 +280,8 @@ export function BomItemsTable({
             <TableHead className="w-16">Qty</TableHead>
             <TableHead className="w-14">Unit</TableHead>
             <TableHead>Source</TableHead>
-            <TableHead>Material</TableHead>
-            <TableHead>Vendor</TableHead>
+            {showMaterial && <TableHead>Material</TableHead>}
+            {showVendor && <TableHead>Vendor</TableHead>}
             <TableHead className="w-24 text-right">Unit cost</TableHead>
             <TableHead className="w-24 text-right">Ext.</TableHead>
             {isEditable && <TableHead className="w-20"></TableHead>}
@@ -463,44 +469,50 @@ export function BomItemsTable({
                   </TableCell>
 
                   {/* Material */}
-                  <TableCell className="text-sm">
-                    {isEditing && !linked ? (
-                      <Input
-                        value={editValues.material}
-                        onChange={(e) => setEditValues({ ...editValues, material: e.target.value })}
-                        aria-label="Material"
-                        className="h-6 text-xs px-1"
-                      />
-                    ) : (
-                      display.material || "—"
-                    )}
-                  </TableCell>
+                  {showMaterial && (
+                    <TableCell className="text-sm">
+                      {isEditing && !linked ? (
+                        <Input
+                          value={editValues.material}
+                          onChange={(e) =>
+                            setEditValues({ ...editValues, material: e.target.value })
+                          }
+                          aria-label="Material"
+                          className="h-6 text-xs px-1"
+                        />
+                      ) : (
+                        display.material || "—"
+                      )}
+                    </TableCell>
+                  )}
 
                   {/* Vendor: the part's primary vendor, live, unless the line overrides it. */}
-                  <TableCell className="text-sm">
-                    {isEditing ? (
-                      <Input
-                        value={editValues.vendor}
-                        onChange={(e) => setEditValues({ ...editValues, vendor: e.target.value })}
-                        aria-label="Vendor override"
-                        placeholder={
-                          linked
-                            ? item.vendorIsOverride
-                              ? "Part's vendor"
-                              : (display.vendor ?? "None")
-                            : ""
-                        }
-                        className="h-6 text-xs px-1"
-                      />
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5">
-                        {display.vendor || "—"}
-                        {display.vendorIsOverride && linked && (
-                          <OverrideDot label="Vendor typed on this line" />
-                        )}
-                      </span>
-                    )}
-                  </TableCell>
+                  {showVendor && (
+                    <TableCell className="text-sm">
+                      {isEditing ? (
+                        <Input
+                          value={editValues.vendor}
+                          onChange={(e) => setEditValues({ ...editValues, vendor: e.target.value })}
+                          aria-label="Vendor override"
+                          placeholder={
+                            linked
+                              ? item.vendorIsOverride
+                                ? "Part's vendor"
+                                : (display.vendor ?? "None")
+                              : ""
+                          }
+                          className="h-6 text-xs px-1"
+                        />
+                      ) : (
+                        <span className="inline-flex items-center gap-1.5">
+                          {display.vendor || "—"}
+                          {display.vendorIsOverride && linked && (
+                            <OverrideDot label="Vendor typed on this line" />
+                          )}
+                        </span>
+                      )}
+                    </TableCell>
+                  )}
 
                   {/* Unit cost: the resolved figure, and where it came from. */}
                   <TableCell className="text-right font-mono text-sm tabular-nums">
@@ -719,15 +731,17 @@ export function ItemSourceCell({
       <div className="flex flex-col gap-1">
         <div className="flex items-center gap-1.5">
           <Package className="w-3 h-3 text-muted-foreground shrink-0" />
+          {/* The Name column already says which BOM. This cell says which
+              revision of it, and opens it. */}
           <button
             type="button"
-            className="text-xs hover:underline truncate max-w-28"
+            className="text-xs font-mono text-muted-foreground hover:text-foreground hover:underline whitespace-nowrap"
             onClick={() => onNavigateToBom(linked.id)}
+            aria-label={`Open ${linked.name}, Rev ${linked.revision}`}
             title={`Open ${linked.name} · Rev ${linked.revision}`}
           >
-            {linked.name}
+            Rev {linked.revision}
           </button>
-          <span className="text-3xs font-mono text-muted-foreground">Rev {linked.revision}</span>
           <StatusBadge status={linked.status} kind="bom" className="text-4xs px-1 py-0" />
         </div>
         {latest && (
@@ -760,15 +774,17 @@ export function ItemSourceCell({
     return (
       <div className="flex items-center gap-1.5">
         <PartsIcon className="w-3 h-3 text-muted-foreground shrink-0" />
+        {/* The part number is in the Name column; repeating it here was the
+            third copy of the same string on one line. */}
         <button
           type="button"
-          className="text-xs hover:underline truncate max-w-28"
+          className="text-xs font-mono text-muted-foreground hover:text-foreground hover:underline whitespace-nowrap"
           onClick={() => onNavigateToParts(part.id)}
+          aria-label={`Open ${part.partNumber}, Rev ${shownRevision}`}
           title={`${part.name} · Rev ${shownRevision}${releasedRevision !== null ? " when this BOM was released" : ""}`}
         >
-          {part.partNumber}
+          Rev {shownRevision}
         </button>
-        <span className="text-3xs font-mono text-muted-foreground">Rev {shownRevision}</span>
         {movedSince && (
           <span
             className="rounded bg-warning/15 px-1 text-4xs font-medium whitespace-nowrap"

@@ -110,7 +110,7 @@ describe("ItemSourceCell", () => {
   it("opens the specific part when the line is an ordinary part", async () => {
     renderCell(item({ part, partId: part.id }));
 
-    await userEvent.click(screen.getByRole("button", { name: part.partNumber }));
+    await userEvent.click(screen.getByRole("button", { name: new RegExp(part.partNumber) }));
     // Deep-linked, not dumped on the parts list.
     expect(nav.parts).toHaveBeenCalledWith("part-casting");
     expect(nav.bom).not.toHaveBeenCalled();

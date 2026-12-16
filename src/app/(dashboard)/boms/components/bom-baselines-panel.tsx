@@ -136,12 +136,17 @@ export function BomBaselinesPanel({ bomId, canCapture }: BomBaselinesPanelProps)
   return (
     <Card>
       <CardContent className="space-y-3">
-        <div className="flex items-center justify-between">
+        {/* Empty, the panel is one line: what a baseline is and when the
+            first one comes are said there, not in a paragraph and an empty
+            state underneath that took a fifth of the screen to say "none". */}
+        <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2">
             <Archive className="w-4 h-4 text-muted-foreground" />
             <h4 className="text-sm font-semibold">Baselines</h4>
             <span className="text-xs text-muted-foreground">
-              {baselines.length} snapshot{baselines.length === 1 ? "" : "s"}
+              {!loading && baselines.length === 0
+                ? "None yet. One is captured when the BOM is released."
+                : `${baselines.length} snapshot${baselines.length === 1 ? "" : "s"}`}
             </span>
           </div>
           {canCapture && (
@@ -157,19 +162,17 @@ export function BomBaselinesPanel({ bomId, canCapture }: BomBaselinesPanelProps)
           )}
         </div>
 
-        <p className="text-xs text-muted-foreground">
-          Baselines are immutable snapshots of the BOM&rsquo;s exact state at a moment in time. One
-          is captured automatically whenever the BOM is released, and additional snapshots can be
-          taken manually for key handoffs.
-        </p>
+        {!loading && baselines.length > 0 && (
+          <p className="text-xs text-muted-foreground">
+            Baselines are immutable snapshots of the BOM&rsquo;s exact state at a moment in time.
+            One is captured automatically whenever the BOM is released, and more can be taken
+            manually for key handoffs.
+          </p>
+        )}
 
         {loading ? (
           <BomPanelRowsSkeleton />
-        ) : baselines.length === 0 ? (
-          <div className="text-center py-6 text-xs text-muted-foreground">
-            No baselines yet. One will be captured automatically when the BOM is released.
-          </div>
-        ) : (
+        ) : baselines.length === 0 ? null : (
           <div className="space-y-1">
             {baselines.map((b) => (
               <div

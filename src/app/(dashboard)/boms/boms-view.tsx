@@ -602,6 +602,13 @@ export function BomsView() {
     !itemsStale &&
     (selectedBomData?.status === "DRAFT" || selectedBomData?.status === "IN_REVIEW");
 
+  // Lines whose cost is unknown, which make the header's total an
+  // understatement. A sub-assembly's cost is its children's, which the
+  // rollup counts, so it is not missing here.
+  const missingCostCount = items.filter(
+    (i) => i.effectiveUnitCost == null && !i.linkedBomId
+  ).length;
+
   // The path down to this BOM, for the breadcrumb: its first parent, that
   // one's first parent, and so on to a root. A sub-assembly used in two
   // machines shows the first; Browse has the rest.
@@ -750,7 +757,8 @@ export function BomsView() {
     <PageContainer>
       <PageHeader
         title="Bill of Materials"
-        description="Assemblies and the parts that go into them."
+        // With a BOM open the top bar already says where you are.
+        description={selectedBomId ? undefined : "Assemblies and the parts that go into them."}
         actions={
           // The list's actions. With a BOM open they sat on a second row of
           // buttons above that BOM's own, two of them called Import; Compare
@@ -1003,6 +1011,13 @@ export function BomsView() {
                             <span className="whitespace-nowrap tabular-nums">
                               &middot; ${totalCost.toFixed(2)}
                             </span>
+                            {/* Said beside the total it makes too low, once,
+                                instead of in a panel further down. */}
+                            {missingCostCount > 0 && (
+                              <span className="whitespace-nowrap text-warning">
+                                ({missingCostCount} without a cost)
+                              </span>
+                            )}
                           </>
                         ) : (
                           <Skeleton className="h-4 w-28" />
@@ -1211,20 +1226,11 @@ export function BomsView() {
                 </div>
               )}
 
-              {/* Cost summary — flat-only, see rollup panel below for sub-assembly totals */}
-              {items.length > 0 && (
-                <div className="flex justify-end text-sm">
-                  <div className="bg-muted/50 rounded-lg px-4 py-2 text-right">
-                    <span className="text-muted-foreground mr-3">
-                      Flat total ({items.length} items)
-                    </span>
-                    <span className="font-mono font-semibold">${totalCost.toFixed(2)}</span>
-                  </div>
-                </div>
-              )}
-
-              {/* Rollup panel — walks linkedBomId to compute true totals */}
-              {items.length > 0 && (
+              {/* Rollup panel — walks linkedBomId to compute true totals.
+                  Only when there is something to roll up: on a flat BOM it
+                  repeated the table and the header's total. (The flat-total
+                  pill that sat here was a third copy of that figure.) */}
+              {items.some((i) => i.linkedBomId) && (
                 <BomRollupPanel bomId={selectedBomId} refreshKey={items.length} />
               )}
 
