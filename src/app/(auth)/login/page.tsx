@@ -180,7 +180,7 @@ function LoginForm() {
       {/* Branding — takes up top space on mobile, sits above card on desktop */}
       <div className="flex-1 flex flex-col items-center justify-end pb-8 pt-16 sm:flex-none sm:pt-0 sm:pb-8">
         <a href={homepageUrl} className="flex flex-col items-center">
-          <Logo size={52} className="sm:size-11 mb-4 sm:mb-3" />
+          <Logo variant="tile" size={52} className="sm:size-11 mb-4 sm:mb-3" />
           <h1 className="text-2xl sm:text-xl font-semibold tracking-tight">PACE PDM</h1>
         </a>
         <p className="text-sm sm:text-xs text-muted-foreground mt-1">Sign in to your workspace</p>

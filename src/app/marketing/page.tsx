@@ -59,7 +59,7 @@ export default function MarketingPage() {
         <div className="max-w-6xl mx-auto flex items-center justify-between px-6 h-14">
           <Link href="/" className="flex items-center gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/images/ppdm-logo-white.png" alt="PACE PDM" className="h-7 w-7" />
+            <img src="/images/pdm-mark-white.svg" alt="PACE PDM" className="h-7 w-7" />
             <span className="font-semibold text-sm tracking-tight">PACE PDM</span>
           </Link>
           <div className="flex items-center gap-3">
@@ -437,11 +437,7 @@ export default function MarketingPage() {
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
             <div className="flex items-center gap-2.5">
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src="/images/ppdm-logo-white.png"
-                alt="PACE PDM"
-                className="h-5 w-5 opacity-40"
-              />
+              <img src="/images/pdm-mark-white.svg" alt="PACE PDM" className="h-5 w-5 opacity-40" />
               <span className="text-xs text-muted-foreground/70">
                 &copy; {new Date().getFullYear()} Joinue LLC
               </span>

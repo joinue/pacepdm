@@ -6,7 +6,7 @@ import { Logo } from "@/components/layout/logo";
 export default function OnboardingLoading() {
   return (
     <div className="min-h-dvh flex flex-col items-center justify-center bg-background">
-      <Logo size={40} className="mb-4 animate-pulse" />
+      <Logo variant="tile" size={40} className="mb-4 animate-pulse" />
       <p className="text-sm text-muted-foreground">One moment...</p>
     </div>
   );

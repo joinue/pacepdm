@@ -13,7 +13,7 @@ export default function TermsOfUsePage() {
         <div className="max-w-6xl mx-auto flex items-center justify-between px-6 h-14">
           <Link href="/" className="flex items-center gap-2.5">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/images/ppdm-logo-white.png" alt="PACE PDM" className="h-7 w-7" />
+            <img src="/images/pdm-mark-white.svg" alt="PACE PDM" className="h-7 w-7" />
             <span className="font-semibold text-sm tracking-tight">PACE PDM</span>
           </Link>
           <Link
