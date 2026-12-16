@@ -406,8 +406,14 @@ select:not([multiple], [size]) {
 
 /* While a page is first arriving its cards rise in one after another. The
    data-routing window closes once the page settles, so a filter change or a
-   re-render later does not replay it. */
-[data-routing] [data-slot="card"] {
+   re-render later does not replay it.
+
+   Placeholder cards are left out. A client-fetched page mounts its cards
+   three times inside that window: the route's loading.tsx skeleton, the
+   view's own skeleton (same shape, new nodes), then the data. Each set
+   faded in from opacity 0 again, so the page visibly loaded two or three
+   times. Only the real cards rise now, once, when they arrive. */
+[data-routing] [data-slot="card"]:not(:has([data-slot="skeleton"])) {
   animation: ios-rise 520ms var(--ease-ios) backwards;
 }
 [data-routing] [data-slot="card"]:nth-child(2) {
