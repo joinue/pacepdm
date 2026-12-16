@@ -40,7 +40,6 @@ Available metrics live in `METRICS` at the top of [`../../scripts/lint-plans.mjs
 | [`project-board.md`](project-board.md)               | Launch minimum built, with the reporting form; reporting off               |
 | [`issues.md`](issues.md)                             | Designed, not built — reports in, linked to the project or ECO fixing them |
 | [`joinue-safety-rules.md`](joinue-safety-rules.md)   | Paused — items 1 and 2 done; 3 and 8 started; see Where this stopped       |
-| [`product-review.md`](product-review.md)             | Not started — every fix from the 2026-12-16 product review, in stages      |
 | [`user-settings.md`](user-settings.md)               | Stage 1 built and live; next is two-factor, which has its own plan         |
 | [`two-factor.md`](two-factor.md)                     | Proposal, checked against the code and Supabase; nothing built             |
 | [`help-center.md`](help-center.md)                   | Approved — Stage 1 (public pages at pacepdm.com/help) in progress          |

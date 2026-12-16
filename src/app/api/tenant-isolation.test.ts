@@ -691,7 +691,7 @@ describe("Multi-tenant isolation (API routes)", () => {
       expect(res.status).toBe(400);
     });
   });
-  // A record's own history (docs/plans/product-review.md, H1). Each route
+  // A record's own history (docs/decisions/record-history.md). Each route
   // resolves its record through the scoped client before reading a single
   // audit row, so an id from another tenant is a 404 and never a history.
   // They are deliberately not behind `audit.view`: that gates the tenant-wide

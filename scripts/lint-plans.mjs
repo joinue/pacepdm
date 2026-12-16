@@ -242,7 +242,7 @@ const METRICS = {
     return Object.values(baseline).reduce((n, rules) => n + (rules["swallowed-error"] ?? 0), 0);
   },
 
-  // ── Product review (docs/plans/product-review.md) ──
+  // ── From the product review; declared in docs/plans/functional-audit.md ──
 
   /** Source files that ask src/lib/released-version.ts which version of a
    *  file is the released one. Goes UP as Stage R brings the rule inside the

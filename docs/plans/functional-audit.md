@@ -1,11 +1,14 @@
 # Functional audit — what was broken, and what it says about the codebase
 
-**Started:** 2026-08-05 · **Last updated:** 2026-09-15 · **Status:** items 1, 2 and 4–6 closed; item 3 open by nature; second pass items A–G fixed; third pass Stages 1–2 done (Stage 2 not yet verified in a browser); Stage 3 in progress (CHG-1 to CHG-4 done)
+**Started:** 2026-08-05 · **Last updated:** 2026-12-16 · **Status:** items 1, 2 and 4–6 closed; item 3 open by nature; second pass items A–G fixed; third pass Stages 1–2 done (Stage 2 not yet verified in a browser); Stage 3 in progress (CHG-1 to CHG-4 done)
 
 <!-- plan-metrics
 unchecked-delete: 0
 unchecked-insert: 0
-unchecked-update: 0-->
+unchecked-update: 0
+released-version-readers: 13
+part-package-released-version: 1
+history-routes: 4-->
 
 A workflow-by-workflow audit against the **live database**, not against the
 migration files or the tests. Prompted by `eco_items.bomId`: the column, the
@@ -1132,6 +1135,131 @@ instead of a Create Workspace form (with a link to create one anyway).
 for the link to expire (or just resend), and confirm the row reads Invited
 until the password is set, then Active. Sign up with a second address from a
 laptop and open the email on a phone.
+
+## From the product review (2026-12-16): what is still open
+
+The product review's plan (`product-review.md`) is finished and deleted: all 31
+of its items were built. Its decisions live in
+[`../decisions/`](../decisions/) (`revisions.md`, `record-history.md`,
+`released-file-reopen.md`, `supplier-access.md`). What it found and did
+**not** fix is kept here.
+
+**For the owner**
+
+- **Paste `supabase/migrations/migration-081-part-first-release-keeps-revision.sql`**
+  into the Supabase SQL editor (safe to paste twice). It replaces
+  `implement_eco` and contains everything migration 079 does, so 079 need not
+  be pasted on its own. Until it is in, a part's first release still has to
+  name a later revision, and an ECO that releases one of a part's documents
+  still stamps the part's other, untouched documents as "Released by" it. The
+  app works either way: it asks the database which rule is live
+  (`src/lib/eco-capabilities.ts`).
+- **One decision left: should new workspaces start with Projects, Updates and
+  Lead Times switched off?** The switches exist (Admin → Settings → Sections)
+  and everything is on, for every workspace. Recommended: off for new
+  workspaces, unchanged for existing ones. It is one change where a tenant is
+  created (seed the three settings as `false`).
+
+**Not run**
+
+- `e2e/eco-release.spec.ts` was edited to expect the "This ECO has no items"
+  refusal and has not been run against a deployed build.
+- Nothing in the review's notification work (a BOM's creator hearing about a
+  part's new revision; a reopen and its cancellation) has been seen with a
+  second person: the test workspace has one user.
+
+**Found while building, not fixed**
+
+- `GET /api/parts/[partId]` lists a part's linked file names whatever the
+  caller's folder access.
+- The header breadcrumb shows a raw id on an ECO's page.
+- Ranked search filters parts by state after the SQL limit, so a state filter
+  can return fewer rows than exist.
+- The multi-file upload queue starts every file at Rev A; only the single-file
+  dialog takes a starting revision.
+- A part cannot be made obsolete by any route, so nothing tells a BOM's
+  creator when one is (`bomCreatorsToTell` in `src/lib/eco-release-notices.ts`
+  is the function to call when that exists).
+
+**From the review's code traces.** All are **read in code**; confirm each
+before fixing.
+
+**Share links**
+
+- Download links on an open share page are signed for 300 seconds and never
+  refreshed, so Download after reading a drawing may fail
+  (`src/app/api/public/share/[token]/content/route.ts`,
+  `src/app/share/[token]/share-viewer-client.tsx`).
+- Opening a link to a never-released file counts as zero views, and the
+  activity panel shows the raw key `not_released`.
+- "Downloaded" is logged when the share page loads, not when the button is
+  clicked. Per-file downloads on a part link are not logged.
+- Expired links stay under "Active share links". A link row shows no creator
+  and no created date. There is no workspace-wide list of links
+  (`functional-audit.md` Stage 4 lists share-link admin).
+- A BOM link is live, can be made for a Draft, has no explanation in the
+  dialog, and keeps pointing at a revision after it is superseded.
+  `supplier-access.md` says a share is either live or frozen; decide which a
+  BOM link is before changing it.
+- A release package carries BOM header rows without lines, and shows the BOM's
+  cost total to the recipient. Check that against
+  [`../decisions/erp-ownership.md`](../decisions/erp-ownership.md).
+- A "view only" part link shows file names with nothing to open.
+- The public file page showed "PDF preview failed to load." in a headless
+  browser during the review. Check in a real browser before treating it as a
+  bug.
+
+**ECOs and parts**
+
+- An ECO item's Add, Modify or Remove choice is never read: a part added as
+  "Remove" is released like any other (`migration-056`).
+- A released part's design fields are locked for non-admins with "raise an
+  ECO", but an ECO item carries no field changes (`src/lib/part-lock.ts`).
+- While an approval request is pending, the ECO page still shows Begin Review
+  and Reject, which answer with an error.
+- With no workflow, "Begin Review" is a second click by the same author that
+  decides nothing.
+- "New Part" and "Import CSV" are shown to a Viewer, who gets a 403.
+- The Parts and Search state filters hard-code WIP, In Review, Released and
+  Obsolete although the lifecycle is configurable.
+
+**BOMs**
+
+- Revision history shows "Released {date}" from the row's last-modified time,
+  which is rewritten when the revision is superseded, and both a released Rev A
+  and a draft Rev B carry "Current".
+- Compare cannot show Rev A against Rev B once B is released, because
+  superseded revisions are not listed.
+- Nobody is assigned or notified when a BOM moves to In Review.
+
+**Vault**
+
+- "In Review" on a file is a label only: the file can still be checked out and
+  changed, and nobody is notified.
+- Moving or renaming a released file is refused until it is revised
+  (`files/[fileId]/move/route.ts`, `rename/route.ts`). Moving folders should
+  not cost a revision.
+- Check-in accepts any file as the next version, with no check on name or
+  type. Warn on a mismatch.
+- A downloaded file's name carries no revision. Multi-select and folder ZIPs
+  take current versions whatever their state, with no manifest.
+- On a phone the file view opens on the preview, with revision and state
+  behind a "Details" tab.
+- Search does not look at custom property values (Drawing Number, Vendor Part
+  Number), vendors, releases or BOM lines.
+- The thirteen default custom properties put Vendor, Vendor Part Number, Unit
+  Cost and Lead Time on every file, duplicating what parts hold.
+
+## Related
+
+- [`functional-audit.md`](functional-audit.md) — the correctness audit this
+  overlaps with
+- [`change-control.md`](change-control.md) — the earlier workflow review, and
+  two deliberate omissions
+- [`../decisions/supplier-access.md`](../decisions/supplier-access.md) — the
+  rule Stage R extends inside the app
+- [`../decisions/self-approval.md`](../decisions/self-approval.md) — why C2
+  records approval and does not block the author
 
 ## Related
 
