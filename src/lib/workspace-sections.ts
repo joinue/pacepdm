@@ -2,17 +2,23 @@ import type { NotificationType } from "@/lib/notification-types";
 
 /**
  * The parts of the app a workspace can switch off: Projects, Updates (the
- * change log) and Lead Times.
+ * change log), Lead Times and Issues.
  *
- * None of the three links to a part, file, ECO or release, and a small
- * hardware team may use none of them. A section is on unless the workspace's
- * settings say otherwise (Admin → Settings), so nothing changes for a
- * workspace that existed before the switches did; a new workspace is created
- * with all three off (`newWorkspaceSectionSettings`). Off means off
- * everywhere: the sidebar entry,
- * the ⌘K entry, the notification types, the pages and every route under the
- * section. This file is the one list of what "everywhere" is; the route
- * wrapper (`withTenant`) and the navigation both read it.
+ * A small hardware team may use none of them. A section is on unless the
+ * workspace's settings say otherwise (Admin → Settings), so nothing changes
+ * for a workspace that existed before the switches did; a new workspace is
+ * created with every one of them off (`newWorkspaceSectionSettings`). Off
+ * means off everywhere: the sidebar entry, the ⌘K entry, the notification
+ * types, the pages and every route under the section. This file is the one
+ * list of what "everywhere" is; the route wrapper (`withTenant`) and the
+ * navigation both read it.
+ *
+ * The first three link to no part, file, ECO or release. Issues is the one
+ * section a core record links to: an issue names the ECO or project that
+ * answers it. So anything about issues shown on an ECO or a project card is
+ * served from `/api/issues`, where the path gate covers it, and a route
+ * under another prefix that writes a link checks the switch itself
+ * (docs/plans/issues.md).
  *
  * Client-safe: plain data, no server imports.
  */
@@ -47,6 +53,15 @@ export const WORKSPACE_SECTIONS = {
     apis: ["/api/lead-times"],
     notificationTypes: ["leadtime"],
   },
+  issues: {
+    label: "Issues",
+    setting: "sectionIssues",
+    description:
+      "Problems and customer complaints reported to engineering, followed through to the fix.",
+    pages: ["/issues"],
+    apis: ["/api/issues"],
+    notificationTypes: ["issue"],
+  },
 } as const satisfies Record<
   string,
   {
@@ -65,9 +80,9 @@ export type SectionSwitches = Record<SectionId, boolean>;
 export const SECTION_IDS = Object.keys(WORKSPACE_SECTIONS) as SectionId[];
 
 /**
- * The section settings a **new** workspace is created with: all three off.
+ * The section settings a **new** workspace is created with: every one off.
  *
- * Decided by the owner on 2026-12-16. None of the three is part of the core
+ * Decided by the owner on 2026-12-16. None of them is part of the core
  * job (vault, parts, BOMs, change), so a team trying the product starts with
  * a sidebar of Home, Library and Change, and turns a section on when it wants
  * it (Admin → Settings → Sections). Existing workspaces are not touched: a
@@ -84,7 +99,7 @@ export const SECTION_SETTING_KEYS = SECTION_IDS.map((id) => WORKSPACE_SECTIONS[i
 /**
  * Which sections a workspace has on, from its `tenants.settings`. A section
  * is on unless its setting is exactly `false`: a workspace that has never
- * saved the switches has all three.
+ * saved the switches has every one.
  */
 export function enabledSections(settings: unknown): SectionSwitches {
   const stored = (settings && typeof settings === "object" ? settings : {}) as Record<

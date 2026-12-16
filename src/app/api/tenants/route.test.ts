@@ -51,14 +51,21 @@ describe("POST /api/tenants — the sections a new workspace starts with", () =>
       sectionProjects: false,
       sectionChangeLog: false,
       sectionLeadTimes: false,
+      sectionIssues: false,
     });
     expect(enabledSections(tenant.settings)).toEqual({
       projects: false,
       changeLog: false,
       leadTimes: false,
+      issues: false,
     });
-    // A workspace from before the switches existed still has all three.
-    expect(enabledSections({})).toEqual({ projects: true, changeLog: true, leadTimes: true });
+    // A workspace from before the switches existed still has every section.
+    expect(enabledSections({})).toEqual({
+      projects: true,
+      changeLog: true,
+      leadTimes: true,
+      issues: true,
+    });
   });
 });
 

@@ -20,7 +20,7 @@ import { BOM_STATUS_LABELS, ECO_STATUS_LABELS } from "@/lib/status-flows";
  * audit log; they are not part of how the record came to be what it is.
  */
 
-export type HistoryRecordType = "file" | "part" | "eco" | "bom";
+export type HistoryRecordType = "file" | "part" | "eco" | "bom" | "issue";
 
 export interface AuditRow {
   id: string;
@@ -79,6 +79,10 @@ const NOT_HISTORY = new Set([
   "part.thumbnail.delete",
   "bom.thumbnail.update",
   "bom.thumbnail.delete",
+  // An issue's replies are in its thread, on the same page as its history.
+  "issue.comment",
+  "issue.comment_edit",
+  "issue.comment_withdraw",
 ]);
 
 /** How close a release row and its "approval completed" twin are written. */
@@ -367,6 +371,53 @@ function describe(row: AuditRow, ctx: HistoryContext): HistoryLine | null {
       return line(
         `Repaired ${plural(num(d.linesRepaired) ?? 0, "line")} that pointed at an older revision.`
       );
+
+    // ── Issues ───────────────────────────────────────────────────────────
+    case "issue.report": {
+      const customer = str(d.customer);
+      return line(customer ? `Reported, from ${customer}.` : "Reported.");
+    }
+    case "issue.edit":
+      return line("Edited by the person who reported it.");
+    case "issue.withdraw":
+      return line("Withdrawn.");
+    case "issue.acknowledge": {
+      const owner = str(d.ownerId);
+      // Picked up by the person who will own it, or handed to someone else.
+      return line(
+        owner && owner !== row.userId
+          ? `Picked up, and given to ${nameOf(ctx.names.people, owner) ?? "someone else"}.`
+          : "Picked up."
+      );
+    }
+    case "issue.triage": {
+      const owner = str(d.ownerId);
+      if (owner) {
+        return line(`Owner changed to ${nameOf(ctx.names.people, owner) ?? "someone else"}.`);
+      }
+      const changed = Array.isArray(d.changed) ? (d.changed as string[]).map(fieldLabel) : [];
+      return line(changed.length > 0 ? `Changed the ${listOf(changed)}.` : "Updated.");
+    }
+    case "issue.resolve":
+      return line("Resolved.", { detail: str(d.resolution) });
+    case "issue.wont_fix":
+      return line("Closed: won't fix.", { detail: str(d.resolution) });
+    case "issue.reopen":
+      return line("Reopened.", { detail: str(d.reason) });
+    case "issue.link":
+    case "issue.unlink": {
+      const verb = row.action === "issue.link" ? "Linked to" : "Unlinked from";
+      if (str(d.ecoId)) {
+        const { label, link } = ecoLink();
+        return line(`${verb} ${label}.`, { link });
+      }
+      // Never named: this history is open to everyone, and the board is not.
+      return line(`${verb} a project.`);
+    }
+    case "issue.attach":
+      return line(`Attached ${str(d.fileName) ?? "a file"}.`);
+    case "issue.attachment_remove":
+      return line(`Removed ${str(d.fileName) ?? "an attachment"}.`);
   }
 
   // An action nobody has written a sentence for still reads as words.

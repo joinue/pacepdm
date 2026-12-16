@@ -2,11 +2,11 @@
 
 **Status:** active
 **Decided:** 2026-12-16
-**Applies to:** `src/lib/record-history.ts`, `src/lib/record-history-text.ts`, `GET /api/{files,parts,ecos,boms}/[id]/history`, `RecordHistory`
+**Applies to:** `src/lib/record-history.ts`, `src/lib/record-history-text.ts`, `GET /api/{files,parts,ecos,boms,issues}/[id]/history`, `RecordHistory`
 
 ## The rule
 
-1. **Every file, part, ECO and BOM has a History on its own page.** One line an
+1. **Every file, part, ECO, BOM and issue has a History on its own page.** One line an
    event, newest first, in plain words, with a link to the ECO or release
    involved: "Released as Rev B by ECO-0011." "Reopened to start Rev C."
    "Checked in version 4."
@@ -37,12 +37,13 @@ including who downloaded what, stays behind the permission.
 
 Rows are logged against one record, and a record's story involves others:
 
-| Record | Rows                                                                                                  |
-| ------ | ----------------------------------------------------------------------------------------------------- |
-| File   | Its own. Approval requests and decisions for it, and ECO releases of it, are logged against the file. |
-| Part   | Its own, the status changes of the ECOs that carried it, and the state changes of its documents.      |
-| ECO    | Its own. Its items and approval decisions are logged against it.                                      |
-| BOM    | Its own.                                                                                              |
+| Record | Rows                                                                                                                                                                                         |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| File   | Its own. Approval requests and decisions for it, and ECO releases of it, are logged against the file.                                                                                        |
+| Part   | Its own, the status changes of the ECOs that carried it, and the state changes of its documents.                                                                                             |
+| ECO    | Its own. Its items and approval decisions are logged against it.                                                                                                                             |
+| BOM    | Its own.                                                                                                                                                                                     |
+| Issue  | Its own: who picked it up, what was linked, how it closed, whether it came back. Replies stay in its thread, and a linked project is never named, because the board is not open to everyone. |
 
 A row about a related record is prefixed with that record's name
 ("ECO-0011: Approved."). A part's history neither follows nor names a document

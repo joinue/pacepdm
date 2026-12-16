@@ -1,9 +1,9 @@
 # Issues — problems reported to engineering, followed through to the fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** designed, not built; revised the same day after a review against the code
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** steps 1–4 built (report, own, link, close, reopen); nothing links to the page until migration 082 is confirmed live; steps 5–7 not started
 
 <!-- plan-metrics
-issue-routes: 0
+issue-routes: 14
 -->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them
@@ -18,6 +18,32 @@ raised it never hears what happened.
 An issue is that inbound report. In PDM terms it is the problem report that
 comes before a change: it may end in an ECO, in a project, in both, or in
 "won't fix, and here is why".
+
+## Where it stands
+
+**Built (2026-12-16):** the migration, the permission, the routes, the thread
+and attachments, and both pages. A person can report an issue with photos,
+everyone who can manage issues is told, someone picks it up, links the ECO or
+project that answers it, and closes it with the sentence the reporter is sent.
+The reporter can reopen it.
+
+**Not reachable yet.** Migration 082 is hand-applied. Until it is confirmed
+live, the sidebar and ⌘K have no Issues entry, so nothing reads the tables.
+The page is at `/issues` for anyone who types it, and shows the error page
+while the tables are missing. Once 082 is live: add the entry to
+`src/components/layout/nav-items.ts` (with `workspaceSection: "issues"`), the
+⌘K page row, and an `issues` entry in `NOTIFICATION_CATEGORIES` for the
+sidebar badge, then look at both pages signed in.
+
+**Still to build, in this order:**
+
+1. The record picker and the "about" ids (step 5 below). The columns exist;
+   no route accepts them yet.
+2. Starting a project or ECO from an issue, and the reverse markers (step 6).
+3. The prompts when linked work finishes or stops (step 7).
+4. Two workspace settings with no form yet: the severity list
+   (`tenants.settings.issueSeverities`, read and enforced already) and showing
+   or hiding the customer field (always shown today).
 
 ## What it is not
 
@@ -38,9 +64,9 @@ comes before a change: it may end in an ECO, in a project, in both, or in
   Sales Manager were created by migration 063, outside `DEFAULT_ROLES`), and a
   backfill of the system roles would never reach them.
 - **`issue.manage`** covers acknowledging, setting the owner, linking work,
-  resolving and closing as won't fix. It gets a `PERMISSION_INFO` entry and
-  joins `ENGINEER_PERMISSIONS`, so Engineer and Manager hold it and Admin has
-  `*`. The backfill grants it to every existing role that holds `file.edit`,
+  resolving and closing as won't fix. It has a `PERMISSION_INFO` entry and is
+  in `ENGINEER_PERMISSIONS`, so Engineer and Manager hold it and Admin has
+  `*`. Migration 082 grants it to every existing role that holds `file.edit`,
   the way migration 066 granted `project.edit`: by what a role can do, never
   by its name.
 - **The reporter** may edit or withdraw their own issue until it is
@@ -52,30 +78,31 @@ comes before a change: it may end in an ECO, in a project, in both, or in
 
 ## The model
 
-### `issues` (one migration, RLS on in the same file, deny-all)
+### `issues` (migration 082, RLS on in the same file, deny-all)
 
-| Column                                                 | Notes                                                               |
-| ------------------------------------------------------ | ------------------------------------------------------------------- |
-| `id`, `tenantId`, `createdAt`, `updatedAt`, `editedAt` | as everywhere; `editedAt` is shown, as on a post                    |
-| `number`                                               | integer, unique per tenant, shown as `ISS-0042`                     |
-| `title`, `body`                                        | what happened, in the reporter's words                              |
-| `status`                                               | stored: `OPEN`, `ACKNOWLEDGED`, `RESOLVED`, `WONT_FIX` (see Status) |
-| `resolution`                                           | required when closing. This sentence is what the reporter is told.  |
-| `reporterId`, `ownerId`                                | `tenant_users`; no owner until acknowledged                         |
-| `severity`                                             | optional; values from workspace settings                            |
-| `customer`                                             | optional free text: who complained, when it was a customer          |
-| `partId`, `fileId`, `releaseId`, `projectId`           | optional: what the issue is _about_                                 |
-| `clientRequestKey`                                     | idempotent create                                                   |
-| `deletedAt`                                            | withdrawn, not deleted; audit rows stay                             |
+| Column                                                 | Notes                                                                                 |
+| ------------------------------------------------------ | ------------------------------------------------------------------------------------- |
+| `id`, `tenantId`, `createdAt`, `updatedAt`, `editedAt` | as everywhere; `editedAt` is shown, as on a post                                      |
+| `number`                                               | integer, unique per tenant, shown as `ISS-0042`                                       |
+| `title`, `body`                                        | what happened, in the reporter's words                                                |
+| `status`                                               | stored: `OPEN`, `ACKNOWLEDGED`, `RESOLVED`, `WONT_FIX` (see Status)                   |
+| `resolution`, `closedAt`                               | set when closing, cleared when reopened. The resolution is what the reporter is told. |
+| `reporterId`, `ownerId`                                | `tenant_users`; no owner until acknowledged                                           |
+| `severity`                                             | optional; values from workspace settings                                              |
+| `customer`                                             | optional free text: who complained, when it was a customer                            |
+| `partId`, `fileId`, `releaseId`, `projectId`           | optional: what the issue is _about_. Not written by any route yet (step 5).           |
+| `clientRequestKey`                                     | idempotent create                                                                     |
+| `deletedAt`                                            | withdrawn, not deleted; audit rows stay                                               |
 
-`src/app/api/ecos/route.ts` is the reference for creating a numbered record
-idempotently: one past the highest number ever issued, a retry when two
-creates pick the same number, and telling that collision apart from the
-idempotency-key collision. Both are `23505`.
+`POST /api/issues` numbers and deduplicates the way `src/app/api/ecos/route.ts`
+does: one past the highest number ever issued, a retry when two creates pick
+the same number, and telling that collision apart from the idempotency-key
+collision (`isIssueNumberCollision`). Both are `23505`.
 
 ### Status
 
-Four stored states. The flow lives in `src/lib/status-flows.ts`, never inline.
+Four stored states. The flow is `ISSUE_STATUS_FLOW` in
+`src/lib/status-flows.ts`.
 
 - `OPEN` → `ACKNOWLEDGED`, `RESOLVED`, `WONT_FIX`
 - `ACKNOWLEDGED` → `RESOLVED`, `WONT_FIX`
@@ -83,13 +110,13 @@ Four stored states. The flow lives in `src/lib/status-flows.ts`, never inline.
 
 **Reopening** needs a reason, saved as a comment. It lands on `ACKNOWLEDGED`
 when the owner is still active and still holds `issue.manage`. Otherwise it
-lands on `OPEN` with the owner cleared. The earlier resolution stays in the
-history. Without reopen, a reporter who disagrees with "resolved" can only
-file a duplicate.
+lands on `OPEN` with the owner cleared. The earlier resolution is kept in the
+reopen's audit row. Without reopen, a reporter who disagrees with "resolved"
+can only file a duplicate.
 
 **"In progress" is shown, not stored.** An open or acknowledged issue reads
-"In progress" when it has at least one live link. `linkState()` in
-`src/lib/issues.ts` decides:
+"In progress" when it has at least one live link (`displayStatus` in
+`src/lib/issues.ts`):
 
 | Linked to | Live                                          | Finished                | Stopped                |
 | --------- | --------------------------------------------- | ----------------------- | ---------------------- |
@@ -100,9 +127,9 @@ A stored `IN_PROGRESS` could disagree with the facts: unlink the work, reject
 the ECO or archive the project and the issue would still say it. A derived
 label cannot.
 
-The list's tabs filter on the stored column only, so the count endpoint counts
-a column. The "In progress" label is worked out for the page of rows being
-shown, from their links read with `selectAllIn`.
+The list's tabs filter on stored columns only, so the count endpoint counts
+columns. The "In progress" label is worked out for the page of rows being
+shown, from their links (`linksOf` in `src/lib/issue-store.ts`).
 
 ### `issue_links`: the work that answers an issue
 
@@ -127,65 +154,69 @@ the fix".
 Same shape as `change_log_comments` and `change_log_files`. Any member may
 comment or attach a file while the issue is open: a second salesperson's
 photo of the same failure is evidence. Removing an attachment is its
-uploader's alone.
+uploader's alone. A closed issue takes neither; "it is still broken" is a
+reason to reopen it.
 
 ## Every id is checked
 
 An id from the client is resolved through the scoped client before it is
 stored. A foreign key is not a tenant check.
 
-| Id                           | Resolved with                                                                                                                        |
-| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `partId`, `releaseId`        | a scoped read                                                                                                                        |
-| `fileId`                     | `loadFile` (`src/lib/folder-access-guards.ts`), which applies the folder check, so nobody points an issue at a file they cannot open |
-| `projectId`, about or linked | `linkableProject` (`src/lib/project-store.ts`): 403 without `project.view`                                                           |
-| a linked `ecoId`             | a scoped read, not deleted                                                                                                           |
-| `ownerId`                    | active and holding `issue.manage`, with a helper shaped like `assertEligible`                                                        |
+| Id                                     | Resolved with                                                                                                                        | Built  |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | ------ |
+| a linked `ecoId`                       | a scoped read, not deleted                                                                                                           | yes    |
+| a linked `projectId`                   | `linkableProject` (`src/lib/project-store.ts`): 403 without `project.view`; refused when Projects is switched off                    | yes    |
+| `ownerId`                              | active and holding `issue.manage` (`assertCanOwn`)                                                                                   | yes    |
+| `partId`, `releaseId`                  | a scoped read                                                                                                                        | step 5 |
+| `fileId`                               | `loadFile` (`src/lib/folder-access-guards.ts`), which applies the folder check, so nobody points an issue at a file they cannot open | step 5 |
+| `projectId` as what the issue is about | `linkableProject`                                                                                                                    | step 5 |
 
 **On read**, the same boundaries hold per reader:
 
-- A project's name is sent only to a reader who holds `project.view`, through
-  `projectRefs`, as the Updates feed does. Anyone else sees "a project on the
-  board". The link still counts toward "In progress".
-- A file's name is sent only to a reader whose folder access covers it.
-  Anyone else sees that a file is attached to the issue's subject, not which.
+- A linked project's name and address are sent only to a reader who holds
+  `project.view`. Anyone else sees "A project on the board". The link still
+  counts toward "In progress". Its audit row carries the project's id and
+  never its name, because an issue's history is open to everyone.
+- Step 5: a file's name is sent only to a reader whose folder access covers
+  it. Anyone else sees that a file is attached to the issue's subject, not
+  which.
 
 **Updates has this gap today.** `POST /api/change-log` stores `partId`,
 `fileId`, `ecoId` and `releaseId` exactly as sent. Nothing renders them yet,
 so nothing leaks. Close it in the same change that gives Updates the record
-picker (see Shared pieces).
+picker (step 5).
 
 ## What an engineer can do with an issue
 
-1. **Acknowledge it.** They become the owner, or name one. The reporter is
-   told someone has it.
+1. **Acknowledge it** ("Pick up"). They become the owner, or name one in the
+   details dialog. The reporter is told someone has it. **Built.**
 2. **Link an existing project or ECO.** If the issue has no owner, whoever
-   links it becomes the owner and the issue becomes `ACKNOWLEDGED`.
+   links it becomes the owner and the issue becomes `ACKNOWLEDGED`. **Built.**
 3. **Start a project from it.** The button goes to
    `/projects?new=1&issue=<id>`. The board's own form opens with the name,
    description and customer filled in (`projects.customerName` exists). The
    person still picks the product line, stage, lead and target date, which a
    card cannot exist without. The form sends `issueId` to the existing
-   `POST /api/projects`.
+   `POST /api/projects`. **Step 6.**
 4. **Start an ECO from it.** `/ecos?new=1&issue=<id>`; the ECO page already
    opens its dialog on `?new` through `useOpenOnQuery`. Title and description
    are filled in. The reason defaults to `CUSTOMER_REQUEST` when the issue
    names a customer and `DEFECT_FIX` otherwise. The dialog sends `issueId` to
    the existing `POST /api/ecos`, then adds the issue's part as the first
    affected item through the existing items route. If that second call fails
-   the ECO stands and the person is told to add the part by hand.
+   the ECO stands and the person is told to add the part by hand. **Step 6.**
 5. **Resolve it, or close it as won't fix**, with a resolution sentence. The
-   reporter is told, with that sentence.
+   reporter is told, with that sentence. **Built.**
 
 **There is no `/convert` route.** A project needs four fields an issue does
 not have, both create dialogs are private to their route folders, and one
 creation path per record is enough.
 
-The two create routes accept an optional `issueId`. Both call one helper,
-`linkWorkToIssue` in `src/lib/issues.ts`, which the links route also uses. It
-checks that:
+For step 6, the two create routes accept an optional `issueId` and call
+`linkWorkToIssue` in `src/lib/issue-store.ts`, which the links route already
+uses. It checks that:
 
-- the Issues section is on (these routes sit under other prefixes, so the
+- the Issues section is on (those routes sit under other prefixes, so the
   path gate in `withTenant` does not cover them);
 - the caller holds `issue.manage`;
 - the issue is in this tenant and not closed or withdrawn.
@@ -208,10 +239,12 @@ The new record shows the issue it came from, and the pictures stay there.
   rejected. ISS-0042 has no work behind it."
 - **A prompt always reaches someone.** It goes to the owner. With no owner, or
   an owner who is no longer active, it goes to everyone holding
-  `issue.manage`.
+  `issue.manage`. `ownerOrManagers` in `src/lib/issue-store.ts` is that rule;
+  reopening already uses it.
 
-The prompts come from one helper, `tellIssueOwners` in `src/lib/issues.ts`,
-called through `sideEffect` from the routes where a link changes state:
+Step 7: the prompts come from one helper, `tellIssueOwners`, to be added to
+`src/lib/issue-store.ts` and called through `sideEffect` from the routes where
+a link changes state:
 
 - `ecos/[ecoId]/implement/route.ts` (implemented)
 - `ecos/[ecoId]/route.ts` (rejected, deleted)
@@ -224,21 +257,19 @@ sections, and none of these routes is under `/api/issues`.
 
 ## Notifications
 
-A new type, `issue`. It needs an entry in `NOTIFICATION_TYPES` and
-`NOTIFICATION_TYPE_INFO`, **and** the CHECK on `notifications.type` widened in
-the same migration. Migration 066 widened it last: copy its list and add
-`issue`, because an older list would drop `mention` and `project`. Without the
-CHECK every issue notification fails inside `sideEffect`, where it is logged
-and never seen.
+A type of their own, `issue`: in `NOTIFICATION_TYPES` and
+`NOTIFICATION_TYPE_INFO`, and in the CHECK on `notifications.type`, which
+migration 082 widens (066's list plus `issue`). Without the CHECK every issue
+notification fails inside `sideEffect`, where it is logged and never seen.
 
-| Event                           | Who is told                                                                              |
-| ------------------------------- | ---------------------------------------------------------------------------------------- |
-| New issue                       | everyone holding `issue.manage`, found by permission as `POST /api/ecos` finds approvers |
-| Acknowledged                    | the reporter                                                                             |
-| Comment                         | the reporter, the owner and earlier commenters; an @mention as in Updates                |
-| Resolved, or won't fix          | the reporter, with the resolution                                                        |
-| Reopened                        | the owner, or everyone holding `issue.manage` when there is none                         |
-| Linked work finished or stopped | the owner, with the same fallback                                                        |
+| Event                           | Who is told                                                               | Built  |
+| ------------------------------- | ------------------------------------------------------------------------- | ------ |
+| New issue                       | everyone holding `issue.manage`, found by permission (`issueManagers`)    | yes    |
+| Acknowledged                    | the reporter; and the owner, when someone else named them                 | yes    |
+| Comment                         | the reporter, the owner and earlier commenters; an @mention as in Updates | yes    |
+| Resolved, or won't fix          | the reporter, with the resolution                                         | yes    |
+| Reopened                        | the owner, or everyone holding `issue.manage` when there is none          | yes    |
+| Linked work finished or stopped | the owner, with the same fallback                                         | step 7 |
 
 The New tab shows how long each issue has waited, oldest first. There are no
 reminder emails in the first cut.
@@ -247,113 +278,129 @@ reminder emails in the first cut.
 
 Following the project board's rule (optional, per workspace, nothing fixed):
 
-- **A section switch** under Admin → Settings → Sections, `sectionIssues`, on
-  by default. Add an `issues` entry to `src/lib/workspace-sections.ts`: pages
-  `/issues`, APIs `/api/issues`, notification type `issue`.
-- **Issues is the first switchable section a core record links to.** That
-  file's comment says none of them do; update it. With the section off, the
-  ECO page and the project card show no issue markers, the two create routes
-  refuse an `issueId`, and the link rows stay where they are, so switching it
-  back on restores everything.
+- **A section switch** under Admin → Settings → Sections, `sectionIssues`.
+  **Built**: the `issues` entry in `src/lib/workspace-sections.ts` (pages
+  `/issues`, APIs `/api/issues`, notification type `issue`). Like the other
+  sections it is on for a workspace that existed before the switch and off
+  for one created since (`newWorkspaceSectionSettings`).
+- **Issues is the first switchable section a core record links to.** With the
+  section off, the ECO page and the project card must show no issue markers
+  and the two create routes must refuse an `issueId` (step 6); the link rows
+  stay where they are, so switching it back on restores everything.
 - **Severity options**: a list in `tenants.settings.issueSeverities`, empty
-  by default, meaning the field is hidden. Same approach as lead-time options:
-  a free-text column validated against the workspace's list in the route, no
-  CHECK.
-- **Customer field**: shown or hidden per workspace.
+  by default, meaning the field is hidden. The routes validate against it and
+  the dialogs read it. **No form sets it yet.** Same approach as lead-time
+  options: a free-text column validated against the workspace's list in the
+  route, no CHECK.
+- **Customer field**: to be shown or hidden per workspace. Always shown today.
 
 ## Pages and routes
 
 - **`/issues`**: the list. Tabs: New (`OPEN`), Being handled
   (`ACKNOWLEDGED`), Closed, Reported by me, Assigned to me. Fifty at a time
   with "Show more", because Closed grows for ever. Tab counts come from the
-  count endpoint, never `.length` on a list.
+  count endpoint. It opens on New for someone who can manage issues and on
+  Reported by me for everyone else; `?tab=` says otherwise.
 - **`/issues/[issueId]`**: the issue, its linked work, the comment thread and
-  its History, with `not-found.tsx`.
-- A sidebar entry beside Updates, and a ⌘K entry.
-- Each segment gets a `loading.tsx` shaped like its page and an `error.tsx`.
+  its History. No `not-found.tsx`: the page does not look the issue up on the
+  server, for the reason `production-readiness.md` item 12 gives for BOMs and
+  ECOs. The view shows "Issue not found" inside the app when its route
+  answers 404.
+- Each segment has a `loading.tsx` shaped like its page and an `error.tsx`.
+- **Held back:** the sidebar entry beside Updates and the ⌘K entry (see Where
+  it stands).
 
 **History** follows [`record-history.md`](../decisions/record-history.md): it
 is a reading of `audit_logs` through `loadRecordHistory`, not a second table.
-Every issue audit row carries `number` and `title` in `details`, and each
-action gets a sentence in `record-history-text.ts`, with a test. "Who
-acknowledged this, and when" is the follow-through this feature exists to
-show.
+Every issue audit row carries `number`, and each action has a sentence in
+`record-history-text.ts`, with a test. Replies are left to the thread.
 
 Routes under `src/app/api/issues/`, all `withTenant`, every mutation
 `logAudit`:
 
-| Route                                           | Needs                                                                                                                   |
-| ----------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------- |
-| `GET /api/issues`                               | a session. Paged; filters by tab, and by `?eco=` or `?project=` for the reverse view (`?project=` needs `project.view`) |
-| `POST /api/issues`                              | a session. Numbered and idempotent                                                                                      |
-| `GET /api/issues/count`                         | a session                                                                                                               |
-| `GET /api/issues/link-counts`                   | `project.view`. Issues per project, for the whole board in one call                                                     |
-| `GET /api/issues/[issueId]`                     | a session                                                                                                               |
-| `PATCH`, `DELETE /api/issues/[issueId]`         | the reporter, until acknowledged. `DELETE` withdraws                                                                    |
-| `PATCH /api/issues/[issueId]/triage`            | `issue.manage`. Owner, severity, customer                                                                               |
-| `POST /api/issues/[issueId]/status`             | `issue.manage`. Acknowledge, resolve, won't fix                                                                         |
-| `POST /api/issues/[issueId]/reopen`             | the reporter, or `issue.manage`                                                                                         |
-| `POST`, `DELETE /api/issues/[issueId]/links`    | `issue.manage`                                                                                                          |
-| `GET /api/issues/[issueId]/history`             | a session                                                                                                               |
-| comments (two files), attachments (three files) | a session, as laid out under `/api/change-log`                                                                          |
+| Route                                           | Needs                                                |
+| ----------------------------------------------- | ---------------------------------------------------- |
+| `GET /api/issues`                               | a session. One tab, paged by `offset`                |
+| `POST /api/issues`                              | a session. Numbered and idempotent                   |
+| `GET /api/issues/count`                         | a session                                            |
+| `GET /api/issues/owners`                        | `issue.manage`. The people an issue can be given to  |
+| `GET /api/issues/[issueId]`                     | a session                                            |
+| `PATCH`, `DELETE /api/issues/[issueId]`         | the reporter, until acknowledged. `DELETE` withdraws |
+| `PATCH /api/issues/[issueId]/triage`            | `issue.manage`. Owner, severity, customer            |
+| `POST /api/issues/[issueId]/status`             | `issue.manage`. Acknowledge, resolve, won't fix      |
+| `POST /api/issues/[issueId]/reopen`             | the reporter, or `issue.manage`                      |
+| `POST`, `DELETE /api/issues/[issueId]/links`    | `issue.manage`                                       |
+| `GET /api/issues/[issueId]/history`             | a session                                            |
+| comments (two files), attachments (three files) | a session, laid out as under `/api/change-log`       |
 
 `reopen` is the one handler that reads the permission list itself, because
 two different people may call it. The Updates feed does the same for project
 names.
 
-**The reverse markers are served from `/api/issues`**, so the section switch
-covers them. The board calls `link-counts` only when
-`useTenantUser().sections` has Issues on, and the ECO page calls
-`GET /api/issues?eco=<id>`. Neither count is added to `/api/projects` or
-`/api/ecos`.
+**Step 6: the reverse markers are served from `/api/issues`**, so the section
+switch covers them: `GET /api/issues?eco=<id>` and `?project=<id>` (the
+latter needing `project.view`) for a record's own page, and
+`GET /api/issues/link-counts` (`project.view`) for the whole board in one
+call. The board calls it only when `useWorkspaceSections()` has Issues on.
+Neither count is added to `/api/projects` or `/api/ecos`.
 
 ## Shared pieces
 
-Less carries over from Updates than "nearly identical" suggests.
+What Updates and Issues both use now lives outside either route folder:
 
-- **The image viewer** is already shared (`src/components/ui/image-viewer.tsx`).
-- **The comment thread** (`src/app/(dashboard)/updates/comment-thread.tsx`)
-  hardcodes `/api/change-log/${postId}/comments`. Move it to
-  `src/components/` and pass it the base URL.
-- **Pictures and previews** (`post-pictures.tsx`,
-  `src/lib/change-log-attachments.ts`, `src/lib/change-log-preview.ts`) take a
-  storage prefix. Keep the rule that came with them: a withdrawn record's
-  attachments are not handed out by id.
+- **`src/components/feed/comment-thread.tsx`**: the thread. It is handed the
+  address replies go to (`commentsUrl`) and belongs to no page. The project
+  board's comments can use it the same way.
+- **`src/components/feed/attachment-pictures.tsx`**: the picture tiles, handed
+  where a tile's picture comes from.
+- **`src/components/feed/feed-parts.tsx`** and **`src/lib/feed-format.ts`**:
+  the time, clamped text, and file sizes.
+- **`src/lib/attachment-picture.ts`**: serving an attached picture as a kept
+  WebP copy. Each preview route resolves its own attachment and hands it
+  over. `storedAttachmentKey` in `src/lib/change-log.ts` takes the storage
+  prefix (`change-log/`, `issues/`).
+- **`src/lib/joined-person.ts`**: a person as a join returns them.
+- **The image viewer** was already shared.
 - **The composer is not shared.** An issue has a title, a severity and a
   customer. It is a different form.
-- **The record picker** (part, file, release) is built once in
-  `src/components/` and used by both composers. Giving it to Updates closes
-  the gap `sales-visibility.md` lists under "Still to build"; do that in the
-  same change as the id checks on `POST /api/change-log`, and update that
-  plan.
 
-Lift each piece when the issue route that needs it is built. Do not refactor
-Updates ahead of the first issue.
+**Step 5, the record picker** (part, file, release): build it once in
+`src/components/` and use it in both composers. Giving it to Updates closes
+the gap `sales-visibility.md` lists under "Still to build"; do that in the
+same change as the id checks on `POST /api/change-log`, and update that plan.
 
 ## Order of work
 
-1. **Migration.** The four tables with RLS on each, the unique indexes, the
-   widened notification CHECK, and the `issue.manage` backfill.
-   `DEFAULT_ROLES` and `PERMISSION_INFO` change in the same commit. Test-run
-   on a local Postgres cluster, add the tables to `probe:rls` and to
-   `TENANT_SCOPED_TABLES` in `src/lib/tenant-db.ts`. Take the migration
-   number from `origin/main` right before committing; other work claims
-   numbers.
-2. **`src/lib/issues.ts`, the status flow, and the core routes**, with tests:
-   create, list, count, read, edit, withdraw, triage, status, reopen, links,
-   history. The new-issue notification goes in here, not later.
-3. **Comments and attachments**: lift the thread and the pictures, then the
-   routes.
-4. **Pages**: list, detail, section switch, sidebar and ⌘K entries.
-5. **The record picker**, in the issue composer and in Updates, with the id
-   checks on the Updates route.
+1. ~~**Migration.**~~ Built: `migration-082-issues.sql`, test-run twice on a
+   local Postgres with its constraints checked by insert. The tables are in
+   `probe:rls` and `TENANT_SCOPED_TABLES`.
+2. ~~**`src/lib/issues.ts`, the status flow, and the core routes**~~, with
+   tests. Built.
+3. ~~**Comments and attachments.**~~ Built, with the thread and the pictures
+   lifted to `src/components/feed/`.
+4. ~~**Pages.**~~ Built: list, detail, section switch. The sidebar and ⌘K
+   entries wait for 082 to be live.
+5. **The record picker**, in the issue composer and in Updates, with the
+   "about" ids on the issue routes and the id checks on the Updates route.
 6. **Start a project or ECO from an issue**, and the reverse markers on the
    project card and the ECO page.
 7. **Finished and stopped prompts**, from the five routes listed above.
 
-Steps 1–4 are a usable first version: report, be told someone has it, resolve,
-tell the reporter. Steps 6–7 are what make it a PDM feature and not a shared
-inbox.
+Steps 6–7 are what make it a PDM feature and not a shared inbox.
+
+## What would have saved an hour
+
+- **The test fake does not sort.** `order()` is a no-op in
+  `src/lib/__mocks__/fake-supabase.ts`, so "the highest number" read with
+  `order().limit(1)` is the first row inserted. `highestIssueNumber` reads the
+  numbers and takes the maximum, as the ECO route does.
+- **The fake's unique violation carries no index name.** To test the number
+  retry, hand `failNext.insert.issues` the error Postgres really sends, with
+  the index name in `message` and the columns in `details`.
+- **A list this page draws must not blank on refetch.** `useFetch` reports
+  every refetch as loading. The list only refetches on a tab change, where a
+  skeleton is right; the issue page keeps its data and merges what each route
+  answers with.
 
 ## Open questions
 

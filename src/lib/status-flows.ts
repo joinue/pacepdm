@@ -149,6 +149,39 @@ export const PRIORITY_LABELS: Record<string, string> = {
   CRITICAL: "Critical",
 };
 
+// ─── Issue ────────────────────────────────────────────────────────────────
+//
+// Four stored states. "In progress" is not one of them: it is shown when an
+// open issue has live work linked to it (`displayStatus` in lib/issues.ts),
+// because a stored copy could go on saying so after the ECO was rejected or
+// the project archived.
+export const ISSUE_STATUS_FLOW: Record<string, string[]> = {
+  OPEN: ["ACKNOWLEDGED", "RESOLVED", "WONT_FIX"],
+  ACKNOWLEDGED: ["RESOLVED", "WONT_FIX"],
+  // Reopening. Back to its owner when there still is one, otherwise to the
+  // queue. Without a way back, a reporter who disagrees with "resolved" can
+  // only file a duplicate.
+  RESOLVED: ["ACKNOWLEDGED", "OPEN"],
+  WONT_FIX: ["ACKNOWLEDGED", "OPEN"],
+};
+
+export const ISSUE_STATUS_LABELS: Record<string, string> = {
+  OPEN: "New",
+  ACKNOWLEDGED: "Acknowledged",
+  RESOLVED: "Resolved",
+  WONT_FIX: "Won't fix",
+};
+
+export const ISSUE_CLOSED_STATUSES = ["RESOLVED", "WONT_FIX"] as const;
+
+export function issueIsClosed(status: string): boolean {
+  return (ISSUE_CLOSED_STATUSES as readonly string[]).includes(status);
+}
+
+export function issueCanTransition(from: string, to: string): boolean {
+  return (ISSUE_STATUS_FLOW[from] || []).includes(to);
+}
+
 // ─── Approval ─────────────────────────────────────────────────────────────
 export const APPROVAL_STATUS_LABELS: Record<string, string> = {
   PENDING: "Pending",

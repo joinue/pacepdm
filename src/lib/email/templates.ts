@@ -58,6 +58,7 @@ const SUBJECT_PREFIX: Record<EmailType, string> = {
   leadtime: "Lead time update",
   changelog: "Update posted",
   project: "Project board",
+  issue: "Issue",
 };
 
 const CTA_LABEL: Record<EmailType, string> = {
@@ -70,6 +71,7 @@ const CTA_LABEL: Record<EmailType, string> = {
   leadtime: "Open lead times",
   changelog: "Open Updates",
   project: "Open the project",
+  issue: "Open the issue",
 };
 
 export function renderNotificationEmail(p: RenderParams): Rendered {

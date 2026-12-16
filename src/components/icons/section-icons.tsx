@@ -46,6 +46,15 @@ export const UpdatesIcon = draw(
   </>
 );
 
+/** A flag raised: something that wants looking at. */
+export const IssuesIcon = draw(
+  "Issues",
+  <>
+    <path d="M5 21V4" />
+    <path d="M5 4h12l-2.5 4 2.5 4H5" />
+  </>
+);
+
 /** An hourglass, part run through. */
 export const LeadTimesIcon = draw(
   "LeadTimes",

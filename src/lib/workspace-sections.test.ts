@@ -13,8 +13,8 @@ import { visibleAdminItems, visibleNavGroups } from "@/components/layout/nav-ite
  * its notifications.
  */
 describe("enabledSections", () => {
-  it("has all three on for a workspace that has never touched the switches", () => {
-    const all = { projects: true, changeLog: true, leadTimes: true };
+  it("has every section on for a workspace that has never touched the switches", () => {
+    const all = { projects: true, changeLog: true, leadTimes: true, issues: true };
     expect(enabledSections(undefined)).toEqual(all);
     expect(enabledSections(null)).toEqual(all);
     expect(enabledSections({ partNumberMode: "AUTO" })).toEqual(all);
@@ -25,6 +25,7 @@ describe("enabledSections", () => {
       projects: false,
       changeLog: true,
       leadTimes: true,
+      issues: true,
     });
   });
 
@@ -33,6 +34,7 @@ describe("enabledSections", () => {
       "sectionProjects",
       "sectionChangeLog",
       "sectionLeadTimes",
+      "sectionIssues",
     ]);
   });
 });
@@ -52,13 +54,15 @@ describe("sectionForPath", () => {
     expect(sectionForPath("/api/parts")).toBeNull();
     expect(sectionForPath("/api/ecos/1")).toBeNull();
     expect(sectionForPath("/api/projects-archive")).toBeNull();
+    expect(sectionForPath("/issues")).toBe("issues");
+    expect(sectionForPath("/api/issues/abc/links")).toBe("issues");
     expect(sectionForPath("/vault")).toBeNull();
   });
 });
 
-describe("the sidebar with the three sections off", () => {
-  const off = { projects: false, changeLog: false, leadTimes: false };
-  const on = { projects: true, changeLog: true, leadTimes: true };
+describe("the sidebar with every optional section off", () => {
+  const off = { projects: false, changeLog: false, leadTimes: false, issues: false };
+  const on = { projects: true, changeLog: true, leadTimes: true, issues: true };
   const names = (sections: typeof off) =>
     visibleNavGroups(["*"], sections).flatMap((g) => g.items.map((i) => i.name));
 
@@ -86,7 +90,7 @@ describe("the sidebar with the three sections off", () => {
 
 describe("notificationTypeIsOn", () => {
   it("drops a switched-off section's type and keeps every other", () => {
-    const sections = { projects: false, changeLog: true, leadTimes: false };
+    const sections = { projects: false, changeLog: true, leadTimes: false, issues: true };
     expect(notificationTypeIsOn("project", sections)).toBe(false);
     expect(notificationTypeIsOn("leadtime", sections)).toBe(false);
     expect(notificationTypeIsOn("changelog", sections)).toBe(true);

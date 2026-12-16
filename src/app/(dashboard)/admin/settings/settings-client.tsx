@@ -50,6 +50,7 @@ export interface TenantSettings {
   sectionProjects: boolean;
   sectionChangeLog: boolean;
   sectionLeadTimes: boolean;
+  sectionIssues: boolean;
 }
 
 const DEFAULT_SETTINGS: TenantSettings = {
@@ -74,6 +75,7 @@ const DEFAULT_SETTINGS: TenantSettings = {
   sectionProjects: true,
   sectionChangeLog: true,
   sectionLeadTimes: true,
+  sectionIssues: true,
 };
 
 export function SettingsClient({

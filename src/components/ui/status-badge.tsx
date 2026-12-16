@@ -6,6 +6,7 @@ import {
   APPROVAL_STATUS_LABELS,
   PRIORITY_LABELS,
 } from "@/lib/status-flows";
+import { ISSUE_DISPLAY_LABELS, LINK_STATE_LABELS } from "@/lib/issues";
 
 /**
  * The one place that decides what a status looks like.
@@ -67,6 +68,22 @@ const TONES: Record<string, Record<string, Tone>> = {
     HIGH: "orange",
     CRITICAL: "error",
   },
+  // An issue as it reads, which includes "In progress": worked out from the
+  // linked work and never stored (lib/issues.ts). New is the one that asks
+  // for someone; a closed issue recedes.
+  issue: {
+    OPEN: "warning",
+    ACKNOWLEDGED: "info",
+    IN_PROGRESS: "purple",
+    RESOLVED: "success",
+    WONT_FIX: "muted",
+  },
+  // Where a piece of work linked to an issue stands.
+  issueLink: {
+    live: "info",
+    finished: "success",
+    stopped: "error",
+  },
   // Lifecycle states are tenant-configurable, so this maps the defaults and
   // falls back to muted for anything a customer has invented.
   lifecycle: {
@@ -90,6 +107,8 @@ const LABELS: Record<string, Record<string, string>> = {
   eco: ECO_STATUS_LABELS,
   approval: APPROVAL_STATUS_LABELS,
   priority: PRIORITY_LABELS,
+  issue: ISSUE_DISPLAY_LABELS,
+  issueLink: LINK_STATE_LABELS,
   // Tenant-configurable, so there is no fixed label set — the raw state is the
   // label, which is what `categoryLabel`'s fallback already does.
   lifecycle: {},

@@ -73,6 +73,12 @@ export const PERMISSIONS = {
   // schedule. Separate from the `admin.*` family so a Manager — who runs the
   // team, not the tenant — can own their own product list.
   PROJECT_CONFIGURE: "project.configure",
+  // Take an issue on: acknowledge it, name its owner, link the ECO or project
+  // that answers it, and close it. Reporting, reading and commenting need no
+  // permission at all, because the people who report hold read-only roles
+  // that a backfill of the system roles would never reach
+  // (docs/plans/issues.md).
+  ISSUE_MANAGE: "issue.manage",
 } as const;
 
 export function hasPermission(userPermissions: string[], required: string): boolean {
@@ -249,6 +255,11 @@ export const PERMISSION_INFO: Record<string, { label: string; description: strin
     description:
       "Edit the board's product lines and stages, and the reporting schedule: when updates are due and who is told when one is missing.",
   },
+  [PERMISSIONS.ISSUE_MANAGE]: {
+    label: "Manage issues",
+    description:
+      "Acknowledge a reported issue, set its owner, link the ECO or project that answers it, and resolve or close it. Everyone can report an issue, read issues and comment.",
+  },
 };
 
 const ENGINEER_PERMISSIONS: string[] = [
@@ -267,6 +278,7 @@ const ENGINEER_PERMISSIONS: string[] = [
   PERMISSIONS.CHANGELOG_POST,
   PERMISSIONS.PROJECT_VIEW,
   PERMISSIONS.PROJECT_EDIT,
+  PERMISSIONS.ISSUE_MANAGE,
 ];
 
 export const DEFAULT_ROLES = {

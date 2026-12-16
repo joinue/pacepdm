@@ -1,0 +1,501 @@
+/**
+ * Issues, on the database side: reading one, the work linked to it, and who
+ * is told about it.
+ *
+ * Server only. What an issue is (its tabs, its states, its limits) is in
+ * `issues.ts`, which the browser reads too.
+ */
+
+import { v4 as newId } from "uuid";
+import { badRequest, conflict, forbidden, notFound, type TenantUser } from "@/lib/api-route";
+import { logAudit, type AuditValue } from "@/lib/audit";
+import { notify, sideEffect } from "@/lib/notifications";
+import { PERMISSIONS, hasPermission } from "@/lib/permissions";
+import { selectAll, selectAllIn } from "@/lib/paged-query";
+import { eligiblePeople, linkableProject } from "@/lib/project-store";
+import { projectHref } from "@/lib/projects";
+import {
+  displayStatus,
+  ecoLinkState,
+  formatIssueNumber,
+  issueHref,
+  projectLinkState,
+  type IssueDisplayStatus,
+  type LinkState,
+} from "@/lib/issues";
+import { personName, type Person } from "@/lib/joined-person";
+import { issueIsClosed } from "@/lib/status-flows";
+import type { ScopedDb } from "@/lib/tenant-db";
+import { enabledSections, sectionOffMessage } from "@/lib/workspace-sections";
+
+/** The columns an issue is read with, wherever it is read. */
+export const ISSUE_COLUMNS =
+  "id, number, title, body, status, resolution, severity, customer, reporterId, ownerId, " +
+  "createdAt, updatedAt, editedAt, closedAt, " +
+  "reporter:tenant_users!issues_reporterId_fkey(fullName), " +
+  "owner:tenant_users!issues_ownerId_fkey(fullName)";
+
+/** The columns a reply is read with: the thread, the reply route and the edit route agree. */
+export const ISSUE_COMMENT_COLUMNS =
+  "id, issueId, body, createdAt, editedAt, authorId, " +
+  "author:tenant_users!issue_comments_authorId_fkey(fullName)";
+
+export const ISSUE_FILE_COLUMNS = "id, issueId, fileName, sizeBytes, uploadedById, createdAt";
+
+export interface IssueRow {
+  id: string;
+  number: number;
+  title: string;
+  body: string;
+  status: string;
+  resolution: string | null;
+  severity: string | null;
+  customer: string | null;
+  reporterId: string | null;
+  ownerId: string | null;
+  createdAt: string;
+  updatedAt: string;
+  editedAt: string | null;
+  closedAt: string | null;
+  reporter?: Person;
+  owner?: Person;
+}
+
+/** An issue that is still there, or a 404. A withdrawn one is not there. */
+export async function loadIssue(db: ScopedDb, issueId: string): Promise<IssueRow> {
+  const { data: issue } = await db
+    .from("issues")
+    .select(ISSUE_COLUMNS)
+    .eq("id", issueId)
+    .is("deletedAt", null)
+    .maybeSingle();
+  if (!issue) throw notFound("That issue is not here");
+  return issue as IssueRow;
+}
+
+// ─── Linked work ────────────────────────────────────────────────────────────
+
+export interface IssueLink {
+  id: string;
+  issueId: string;
+  kind: "eco" | "project";
+  targetId: string;
+  state: LinkState;
+  /**
+   * "ECO-0012: Longer screw", or a project's name. Null for a project when
+   * the reader cannot see the board: the link still counts, unnamed.
+   */
+  label: string | null;
+  href: string | null;
+  createdAt: string;
+}
+
+interface LinkRow {
+  id: string;
+  issueId: string;
+  ecoId: string | null;
+  projectId: string | null;
+  createdAt: string;
+}
+
+/**
+ * The work linked to these issues, each with where it stands.
+ *
+ * A project's state is read for everyone, because "In progress" is true
+ * whoever is looking. Its name and address are only sent to a reader who
+ * holds `project.view`, the boundary the board keeps and the Updates feed
+ * already honours. ECOs are open to every session, so they are always named.
+ */
+export async function linksOf(
+  db: ScopedDb,
+  permissions: readonly string[],
+  issueIds: readonly string[]
+): Promise<Map<string, IssueLink[]>> {
+  const byIssue = new Map<string, IssueLink[]>();
+  if (issueIds.length === 0) return byIssue;
+
+  const rows = await selectAllIn<LinkRow>(issueIds, (chunk, from, to) =>
+    db
+      .from("issue_links")
+      .select("id, issueId, ecoId, projectId, createdAt")
+      .in("issueId", chunk)
+      .order("createdAt")
+      .range(from, to)
+  );
+  if (rows.length === 0) return byIssue;
+
+  const ids = (key: "ecoId" | "projectId") => [
+    ...new Set(rows.map((row) => row[key]).filter((id): id is string => !!id)),
+  ];
+
+  const [ecos, projects] = await Promise.all([
+    selectAllIn<{
+      id: string;
+      ecoNumber: string | null;
+      title: string | null;
+      status: string;
+      deletedAt: string | null;
+    }>(ids("ecoId"), (chunk, from, to) =>
+      db
+        .from("ecos")
+        .select("id, ecoNumber, title, status, deletedAt")
+        .in("id", chunk)
+        .order("id")
+        .range(from, to)
+    ),
+    selectAllIn<{ id: string; name: string; archivedAt: string | null; stageId: string | null }>(
+      ids("projectId"),
+      (chunk, from, to) =>
+        db
+          .from("projects")
+          .select("id, name, archivedAt, stageId")
+          .in("id", chunk)
+          .order("id")
+          .range(from, to)
+    ),
+  ]);
+  const stageIds = [...new Set(projects.map((p) => p.stageId).filter((id): id is string => !!id))];
+  const stages = await selectAllIn<{ id: string; isDone: boolean }>(stageIds, (chunk, from, to) =>
+    db.from("project_stages").select("id, isDone").in("id", chunk).order("id").range(from, to)
+  );
+
+  const ecoById = new Map(ecos.map((eco) => [eco.id, eco]));
+  const projectById = new Map(projects.map((project) => [project.id, project]));
+  const doneStages = new Set(stages.filter((stage) => stage.isDone).map((stage) => stage.id));
+  const seesProjects = hasPermission([...permissions], PERMISSIONS.PROJECT_VIEW);
+
+  for (const row of rows) {
+    let link: IssueLink;
+    if (row.ecoId) {
+      const eco = ecoById.get(row.ecoId);
+      link = {
+        id: row.id,
+        issueId: row.issueId,
+        kind: "eco",
+        targetId: row.ecoId,
+        // An ECO that is gone altogether is work that will not happen.
+        state: eco ? ecoLinkState(eco) : "stopped",
+        label: eco ? [eco.ecoNumber, eco.title].filter(Boolean).join(": ") : null,
+        href: eco && !eco.deletedAt ? `/ecos/${eco.id}` : null,
+        createdAt: row.createdAt,
+      };
+    } else if (row.projectId) {
+      const project = projectById.get(row.projectId);
+      link = {
+        id: row.id,
+        issueId: row.issueId,
+        kind: "project",
+        targetId: row.projectId,
+        state: project
+          ? projectLinkState({
+              archivedAt: project.archivedAt,
+              stageIsDone: !!project.stageId && doneStages.has(project.stageId),
+            })
+          : "stopped",
+        label: project && seesProjects ? project.name : null,
+        href: project && seesProjects ? projectHref(project.id) : null,
+        createdAt: row.createdAt,
+      };
+    } else {
+      continue;
+    }
+    byIssue.set(row.issueId, [...(byIssue.get(row.issueId) ?? []), link]);
+  }
+  return byIssue;
+}
+
+/** What an issue reads as, given the work linked to it. */
+export function displayOf(issue: { status: string }, links: readonly IssueLink[] = []) {
+  return displayStatus(
+    issue.status,
+    links.map((link) => link.state)
+  ) satisfies IssueDisplayStatus;
+}
+
+// ─── People ─────────────────────────────────────────────────────────────────
+
+/** Everyone active who holds `issue.manage`: who a new issue is for, and who may own one. */
+export async function issueManagers(db: ScopedDb) {
+  return eligiblePeople(db, PERMISSIONS.ISSUE_MANAGE);
+}
+
+/** 400 unless this person is active and holds `issue.manage`. */
+export async function assertCanOwn(db: ScopedDb, ownerId: string): Promise<void> {
+  const managers = await issueManagers(db);
+  if (!managers.some((person) => person.id === ownerId)) {
+    throw badRequest(
+      "An issue's owner must be an active member of this workspace who can manage issues.",
+      { field: "ownerId" }
+    );
+  }
+}
+
+/**
+ * Who hears about something that needs the engineering side to act: the
+ * owner, when there is one who is still active and can still manage issues;
+ * otherwise everyone who can. So it always reaches someone.
+ */
+export async function ownerOrManagers(
+  db: ScopedDb,
+  issue: { ownerId: string | null }
+): Promise<{ ids: string[]; ownerStands: boolean }> {
+  const managers = await issueManagers(db);
+  const ownerStands = !!issue.ownerId && managers.some((person) => person.id === issue.ownerId);
+  return {
+    ids: ownerStands ? [issue.ownerId as string] : managers.map((person) => person.id),
+    ownerStands,
+  };
+}
+
+// ─── Numbering ──────────────────────────────────────────────────────────────
+
+/**
+ * The highest issue number this workspace has ever issued, withdrawn issues
+ * included: a number that has been quoted to a customer is not handed out
+ * again.
+ */
+export async function highestIssueNumber(db: ScopedDb): Promise<number> {
+  // Paged and compared here, the way ECO numbers are: correct however many
+  // issues there are, and one request for the first thousand.
+  const rows = await selectAll<{ number: number | null }>((from, to) =>
+    db.from("issues").select("number").order("id").range(from, to)
+  );
+  let highest = 0;
+  for (const row of rows) highest = Math.max(highest, Number(row.number) || 0);
+  return highest;
+}
+
+/**
+ * Is this the unique index on (tenantId, number), and not the one on the
+ * idempotency key? Both are 23505, and only this one means "take the next
+ * number". Read from the index name and the column list, never from the key
+ * values: those include the client's key, which could be any text.
+ */
+export function isIssueNumberCollision(error: {
+  code?: string;
+  message?: string;
+  details?: string;
+}): boolean {
+  if (error.code !== "23505") return false;
+  const constraint = /unique constraint "([^"]+)"/.exec(error.message ?? "")?.[1] ?? "";
+  const columns = /^Key \(([^)]*)\)=/.exec(error.details ?? "")?.[1] ?? "";
+  return constraint.includes("number") || /(^|[\s,"])number/.test(columns);
+}
+
+// ─── Telling people ─────────────────────────────────────────────────────────
+
+/** A notification about one issue, to these people. Never fails the request. */
+export async function tellAboutIssue(
+  actor: TenantUser,
+  issue: { id: string; number: number },
+  userIds: readonly (string | null | undefined)[],
+  title: string,
+  message: string
+): Promise<void> {
+  const ids = [...new Set(userIds.filter((id): id is string => !!id))];
+  if (ids.length === 0) return;
+  // notify() leaves out the actor and anyone deactivated.
+  await sideEffect(
+    notify({
+      tenantId: actor.tenantId,
+      userIds: ids,
+      title,
+      message,
+      type: "issue",
+      link: issueHref(issue.id),
+      refId: issue.id,
+      actorId: actor.id,
+    }),
+    `notify about ${formatIssueNumber(issue.number)}`
+  );
+}
+
+// ─── Taking an issue on ─────────────────────────────────────────────────────
+
+/**
+ * Make someone the owner of an open issue, which acknowledges it, and tell
+ * the reporter somebody has it. Acknowledging from the status route, naming
+ * an owner in triage and linking work to an unowned issue all come here, so
+ * the reporter hears the same thing whichever way it happened.
+ *
+ * The caller has checked the permission and that the issue is not closed.
+ */
+export async function takeOn(
+  db: ScopedDb,
+  actor: TenantUser,
+  issue: IssueRow,
+  ownerId: string
+): Promise<IssueRow> {
+  if (ownerId !== actor.id) await assertCanOwn(db, ownerId);
+  const wasOpen = issue.status === "OPEN";
+  const previousOwner = issue.ownerId;
+
+  const now = new Date().toISOString();
+  const { data, error } = await db
+    .from("issues")
+    .update({ ownerId, status: "ACKNOWLEDGED", updatedAt: now })
+    .eq("id", issue.id)
+    .select(ISSUE_COLUMNS)
+    .single();
+  if (error) throw new Error(`Could not set the issue's owner: ${error.message}`);
+  const updated = data as IssueRow;
+
+  const label = formatIssueNumber(issue.number);
+  const ownerName = personName(updated.owner) ?? "Someone";
+  if (wasOpen) {
+    await tellAboutIssue(
+      actor,
+      issue,
+      [issue.reporterId],
+      `${label} has been picked up`,
+      `${ownerName} has your issue: ${issue.title.slice(0, 120)}`
+    );
+  }
+  if (ownerId !== actor.id && ownerId !== previousOwner) {
+    await tellAboutIssue(
+      actor,
+      issue,
+      [ownerId],
+      `${label} is yours`,
+      `${actor.fullName ?? "Someone"} made you the owner of: ${issue.title.slice(0, 120)}`
+    );
+  }
+
+  await logAudit({
+    tenantId: actor.tenantId,
+    userId: actor.id,
+    action: wasOpen ? "issue.acknowledge" : "issue.triage",
+    entityType: "issue",
+    entityId: issue.id,
+    details: { number: issue.number, title: issue.title, ownerId },
+  });
+
+  return updated;
+}
+
+// ─── Linking work ───────────────────────────────────────────────────────────
+
+/**
+ * Link an ECO or a project to an issue as the work that answers it.
+ *
+ * The one place a link is written. The links route calls it, and so will the
+ * project and ECO create routes when they are handed an `issueId`; those sit
+ * under other prefixes, where the section gate in `withTenant` does not
+ * reach, which is why the switch and the permission are checked here as well
+ * as on the route.
+ *
+ * An issue nobody owns becomes the linker's: whoever points it at the work is
+ * taking it on.
+ */
+export async function linkWorkToIssue(
+  db: ScopedDb,
+  actor: TenantUser,
+  permissions: readonly string[],
+  issueId: string,
+  target: { ecoId: string } | { projectId: string }
+): Promise<{ issue: IssueRow; linkId: string }> {
+  const sections = enabledSections(actor.tenant?.settings);
+  if (!sections.issues) throw notFound(sectionOffMessage("issues"));
+  if (!hasPermission([...permissions], PERMISSIONS.ISSUE_MANAGE)) {
+    throw forbidden("Linking work to an issue needs the right to manage issues.");
+  }
+
+  let issue = await loadIssue(db, issueId);
+  if (issueIsClosed(issue.status)) {
+    throw conflict("This issue is closed. Reopen it before linking work to it.");
+  }
+
+  let details: Record<string, AuditValue>;
+  let values: { ecoId: string } | { projectId: string };
+  if ("ecoId" in target) {
+    const { data: eco } = await db
+      .from("ecos")
+      .select("id, ecoNumber")
+      .eq("id", target.ecoId)
+      .is("deletedAt", null)
+      .maybeSingle();
+    if (!eco) throw badRequest("That ECO does not exist.", { field: "ecoId" });
+    values = { ecoId: eco.id };
+    details = { ecoId: eco.id, ecoNumber: eco.ecoNumber ?? null };
+  } else {
+    if (!sections.projects) throw badRequest(sectionOffMessage("projects"), { field: "projectId" });
+    // 403 without `project.view`, 400 for a project that is not in this workspace.
+    const project = await linkableProject(db, actor, [...permissions], target.projectId);
+    values = { projectId: project.id };
+    // The id and not the name: an issue's history is open to every member,
+    // and a project's name is not.
+    details = { projectId: project.id };
+  }
+
+  const linkId = newId();
+  const { error } = await db.from("issue_links").insert({
+    id: linkId,
+    issueId: issue.id,
+    ...values,
+    linkedById: actor.id,
+    createdAt: new Date().toISOString(),
+  });
+  if (error) {
+    if (error.code === "23505") throw conflict("That is already linked to this issue.");
+    throw new Error(`Could not link the work: ${error.message}`);
+  }
+
+  await logAudit({
+    tenantId: actor.tenantId,
+    userId: actor.id,
+    action: "issue.link",
+    entityType: "issue",
+    entityId: issue.id,
+    details: { number: issue.number, title: issue.title, ...details },
+  });
+
+  if (!issue.ownerId) issue = await takeOn(db, actor, issue, actor.id);
+  return { issue, linkId };
+}
+
+// ─── Attachments ────────────────────────────────────────────────────────────
+
+export interface StoredIssueFile {
+  id: string;
+  issueId: string;
+  storageKey: string;
+  fileName: string;
+  contentType: string | null;
+  uploadedById: string | null;
+}
+
+/**
+ * An attachment on an issue that is still there, or a 404. A withdrawn issue
+ * keeps its files, but nobody is shown it, so nobody is handed what it
+ * carried either: the rule Updates keeps for a withdrawn post.
+ */
+export async function liveIssueAttachment(
+  db: ScopedDb,
+  attachmentId: string
+): Promise<{ file: StoredIssueFile; issue: IssueRow }> {
+  // lint-conventions-allow: child-table-direct-query — issue_files is
+  // tenant-scoped by the client, so this read cannot cross a tenant.
+  const { data: file } = await db
+    .from("issue_files")
+    .select("id, issueId, storageKey, fileName, contentType, uploadedById")
+    .eq("id", attachmentId)
+    .maybeSingle();
+  if (!file) throw notFound("That attachment is not here");
+
+  const { data: issue } = await db
+    .from("issues")
+    .select(ISSUE_COLUMNS)
+    .eq("id", file.issueId)
+    .is("deletedAt", null)
+    .maybeSingle();
+  if (!issue) throw notFound("That attachment is not here");
+
+  return { file: file as StoredIssueFile, issue: issue as IssueRow };
+}
+
+/** 409 for a closed issue: its thread and its files stand as they were closed. */
+export function assertOpenForAdditions(issue: { status: string; number: number }): void {
+  if (issueIsClosed(issue.status)) {
+    throw conflict(`${formatIssueNumber(issue.number)} is closed. Reopen it to add to it.`);
+  }
+}

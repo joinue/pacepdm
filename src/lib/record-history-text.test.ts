@@ -488,3 +488,68 @@ describe("a BOM's history", () => {
     );
   });
 });
+
+describe("an issue's history", () => {
+  const ISSUE = "issue-1";
+  const onIssue = (action: string, details: Record<string, unknown> | null) =>
+    row(action, details, { entityType: "issue", entityId: ISSUE });
+  const ctx = () => context("issue", ISSUE);
+  const text = (r: AuditRow, c: HistoryContext) => describeHistoryRow(r, c)?.text;
+
+  it("says who it came from when the report names a customer", () => {
+    expect(text(onIssue("issue.report", { number: 42, title: "Cracked bracket" }), ctx())).toBe(
+      "Reported."
+    );
+    expect(text(onIssue("issue.report", { number: 42, customer: "Acme" }), ctx())).toBe(
+      "Reported, from Acme."
+    );
+  });
+
+  it("says who it was given to when that is not the person who picked it up", () => {
+    expect(text(onIssue("issue.acknowledge", { ownerId: "u-ana" }), ctx())).toBe("Picked up.");
+    expect(text(onIssue("issue.acknowledge", { ownerId: "u-ben" }), ctx())).toBe(
+      "Picked up, and given to Ben Okafor."
+    );
+    expect(text(onIssue("issue.triage", { ownerId: "u-ben" }), ctx())).toBe(
+      "Owner changed to Ben Okafor."
+    );
+    expect(text(onIssue("issue.triage", { changed: ["severity", "customer"] }), ctx())).toBe(
+      "Changed the severity and customer."
+    );
+  });
+
+  it("quotes the resolution, and the reason it was reopened", () => {
+    expect(
+      describeHistoryRow(onIssue("issue.resolve", { resolution: "Fixed in Rev C." }), ctx())
+    ).toMatchObject({ text: "Resolved.", detail: "Fixed in Rev C." });
+    expect(
+      describeHistoryRow(onIssue("issue.wont_fix", { resolution: "Out of warranty." }), ctx())
+    ).toMatchObject({ text: "Closed: won't fix.", detail: "Out of warranty." });
+    expect(
+      describeHistoryRow(onIssue("issue.reopen", { reason: "Still cracking." }), ctx())
+    ).toMatchObject({ text: "Reopened.", detail: "Still cracking." });
+  });
+
+  it("links a linked ECO, and never names a linked project", () => {
+    expect(
+      describeHistoryRow(onIssue("issue.link", { ecoId: ECO, ecoNumber: "ECO-0011" }), ctx())
+    ).toMatchObject({
+      text: "Linked to ECO-0011.",
+      link: { href: `/ecos/${ECO}`, label: "ECO-0011" },
+    });
+    expect(describeHistoryRow(onIssue("issue.link", { projectId: "p-1" }), ctx())).toMatchObject({
+      text: "Linked to a project.",
+      link: null,
+    });
+    expect(text(onIssue("issue.unlink", { projectId: "p-1" }), ctx())).toBe(
+      "Unlinked from a project."
+    );
+  });
+
+  it("leaves replies to the thread, and names an attached file", () => {
+    expect(describeHistoryRow(onIssue("issue.comment", { commentId: "c-1" }), ctx())).toBeNull();
+    expect(text(onIssue("issue.attach", { fileName: "crack.jpg" }), ctx())).toBe(
+      "Attached crack.jpg."
+    );
+  });
+});
