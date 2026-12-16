@@ -2,11 +2,12 @@
 
 **Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stage 1
 nearly done: the password change (3.1), the settings area (3.2) and name
-editing (3.3) are live. In-app muting (3.4) waits on migration 076 being
-pasted into Supabase; its code is not on `main` until that is confirmed.
-Reviewed against the code on 16 Dec, which found the first version wrong in
-five places and two of its designs unsafe; this version folds in the fixes.
-Section 6 records what was cut and why, so nobody re-proposes it without new
+editing (3.3) are live. **In-app muting (3.4) is built but not on `main`**: it
+waits on migration 076 being pasted into Supabase, and is parked on a local
+ref until then. Do not rebuild it; section 3.4 says how to land it. Reviewed
+against the code on 16 Dec, which found the first version wrong in five places
+and two of its designs unsafe; this version folds in the fixes. Section 6
+records what was cut and why, so nobody re-proposes it without new
 information.
 
 <!-- plan-metrics
@@ -195,31 +196,46 @@ card and the route) before it is measured or compared, audited as
 layout. A route file may only export its handlers, so shared constants live in
 `src/lib/`, not in `route.ts`.
 
-### 3.4 Mute a notification type in the app
+### 3.4 Mute a notification type in the app — built, parked, waiting on migration 076
 
-- **Migration 076 is written and waiting to be pasted**
-  (`supabase/migrations/migration-076-user-preferences.sql`):
-  `tenant_users.preferences jsonb not null default '{}'`. Run twice on a local
-  PostgreSQL 15. No RLS change; the table is already deny-all. **Nothing that
-  reads or writes the column goes to `main` until the column is confirmed
-  live** (`node scripts/schema-probe.mjs`): `notify()` is on the path of
-  every notification, and a select of a missing column fails.
-- `src/lib/user-preferences.ts`: a client-safe Zod schema with defaults merged
-  on read, the same pattern as `emailPrefs`. First key:
+**Where the code is.** One commit, "You can mute a notification type in the
+app", on the local ref `refs/wip/user-settings-mute` in the owner's checkout
+(`git log -1 refs/wip/user-settings-mute`). It is not pushed, because it reads
+and writes a column that does not exist until migration 076 is pasted.
+
+**To land it:**
+
+1. The owner pastes `supabase/migrations/migration-076-user-preferences.sql`
+   into the Supabase SQL editor. It was run twice on a local PostgreSQL 15.
+2. Confirm the column is live, by asking the database and not the migration
+   file: with the parked commit checked out, `npm run probe:schema` no longer
+   reports `tenant_users.preferences` as missing. On 2026-12-16 it was not
+   live.
+3. Rebase the ref onto `main`, mark this section done, run
+   `npm run lint:plans -- --update`, run the full gate, push.
+
+**What it does, as built:**
+
+- `tenant_users.preferences` (jsonb, default `{}`), read everywhere through
+  `readPreferences` in `src/lib/user-preferences.ts` (client-safe, defaults
+  merged on read, unknown values dropped). First key:
   `mutedInApp: NotificationType[]`.
 - `GET`/`PATCH /api/profile/preferences`. The PATCH merges over what is
-  stored, so an older client never resets a newer key.
+  stored, so a key this build does not know survives a save.
 - **A muted type is still written, already marked read.** `notify()` sets
   `isRead: true` for recipients who muted that type. The row keeps the email
   working, keeps the history on the notifications page, and never raises a
-  badge, with no change to any count endpoint. `notify()` already reads the
-  recipients' member rows in `activeMembers`; widen that select so this costs
-  no extra query.
+  badge, with no change to any count endpoint. The preferences ride on the
+  read `notify()` already made of the recipients' member rows, so a mute costs
+  no query.
 - Every type can be muted, approvals included: the approvals badge and queue
   do not depend on notifications.
-- UI: the Notifications section shows one row per type with two switches,
-  "In app" and "Email". Tests: `notify()` for a muted recipient (row written
-  as read, email still sent), the route, and the view.
+- The Notifications section shows one row per type with two boxes, "In app"
+  and "Email", saved together to their two routes. When the workspace has
+  email turned off (2.6) the email column says so and is disabled.
+- A disabled `Checkbox` now looks disabled. The primitive styled `:disabled`,
+  which its element never matches; it is `data-disabled` now. This also fixes
+  the roles page, where an ungrantable permission looked tickable.
 
 ---
 
