@@ -1,8 +1,8 @@
 # File viewing — see what is in the vault without the authoring tool, at a desk or on a phone
 
 **Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages 0
-to 2 built; Stage 3 (a SOLIDWORKS file opens its PDF or STEP copy) is next. Rewritten on 16 Dec after an adversarial review that checked
-the first draft against the code, the decision docs and the live database.
+to 2 built and live. Paused at the end of 16 Dec; the next step is a check on a
+real iPhone, then Stage 4. See "Where this stopped" below.
 Section 12 lists what was checked and how; section 13 lists what still has to
 be checked while building.
 
@@ -34,19 +34,66 @@ Constraint for every item: **no paid SDK, no hosted conversion service, no
 integration with a CAD vendor.** Only open-source libraries, in the browser
 or in our own functions.
 
-The order of work, and why:
+The order of work, and why. Stages 3 and 4 swapped on 16 Dec (see "Where
+this stopped").
 
-| Stage | What                                                       | Why it is in this place                                                         |
-| ----- | ---------------------------------------------------------- | ------------------------------------------------------------------------------- |
-| 0     | One format table, one viewer component                     | Everything after it would otherwise be built three times                        |
-| 1     | Read the preview picture that is inside SOLIDWORKS files   | Half the vault shows nothing today, and the pictures are already in the files   |
-| 2     | PDFs through pdf.js, at a desk and on a phone              | The most common viewable file; an iPhone shows only page 1 today                |
-| 3     | A SOLIDWORKS file opens its PDF or STEP copy               | Every drawing in the vault already has a same-name PDF beside it                |
-| 4     | Part and release share links get a viewer                  | The share link sourcing uses most has no preview at all                         |
-| 5     | 3D viewer tools                                            | Worth doing, but only 29 files are STEP today                                   |
-| —     | Parked: other formats, search inside PDFs, compare, stamps | No files of those types exist yet, or the idea needs its own decision (see §10) |
+| Stage | What                                                       | State and why it is in this place                                                                           |
+| ----- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| 0     | One format table, one viewer component                     | **Done.** Everything after it would otherwise be built three times                                          |
+| 1     | Read the preview picture that is inside SOLIDWORKS files   | **Done.** Half the vault showed nothing, and the pictures were already in the files                         |
+| 2     | PDFs through pdf.js, at a desk and on a phone              | **Done.** The most common viewable file; an iPhone showed only page 1                                       |
+| 4     | Part and release share links get a viewer                  | **Next.** A supplier on a view-only part link still sees only file names; the route it needs is now on main |
+| 3     | A SOLIDWORKS file opens its PDF or STEP copy               | **Later.** Since Stage 1 a drawing shows its picture, and its PDF is one click away in the same folder      |
+| 5     | 3D viewer tools                                            | **Later.** Worth doing, but only 29 files are STEP today                                                    |
+| —     | Parked: other formats, search inside PDFs, compare, stamps | No files of those types exist yet, or the idea needs its own decision (see §10)                             |
 
 Stages 0 to 2 are done (§4 to §6).
+
+## Where this stopped (2026-12-16)
+
+Stages 0, 1 and 2 are on main and deployed (commits be268c7, c4dba06,
+7a1831d). Pick up here, in this order:
+
+1. **Check PDFs on a real iPhone.** Nothing automated can stand in for it:
+   headless Chromium is not iOS Safari. On the oldest iPhone the team uses,
+   open a large-format drawing (the 10-page "NANO 2000S Base" drawing set in
+   the vault is a good one) from the vault and from a share link, then:
+   - the preview shows page 1 with "N pages · Tap to read" and scrolls with
+     the page;
+   - a tap opens the full window; every page is there; pinch zooms the
+     drawing, not the whole page; Close and the notch/home bar do not
+     collide;
+   - zoom in until a dimension is readable: the page must stay sharp, not
+     blank or blurry. If it goes blank, lower `MAX_CANVAS_PIXELS` in
+     `pdf-viewer.tsx`.
+     If it fails, fixing it comes before Stage 4.
+2. **Stage 4 (§8), on top of the share-link work already on main.** The
+   "product review plan" session built the click-time signing route the
+   stage needs, in d1c09b5: `GET /api/public/share/[token]/file`
+   (`?id=<fileId>` for a document on a part or release link; without
+   `?download=1` it serves the file inline for a viewer and logs
+   "view-content"; it answers with a redirect to a 60-second storage link).
+   Part and release file rows already carry `fileId`, `previewType` and
+   `viewUrl` (`src/app/share/[token]/share-types.ts`). So §8 item 2 is
+   built; what is left is items 1, 3, 4 and 6: a **View** action on each
+   row that opens `FileViewer` full window with `url={viewUrl}`, the
+   PRELIMINARY label, the SOLIDWORKS picture, and a phone check. pdf.js
+   fetches the whole file once, so the 60-second link is enough; pictures
+   and text should ask the route again through `onLinkExpired` rather than
+   reuse an old redirect. Do not touch the share route's rules without
+   reading `docs/decisions/supplier-access.md`.
+3. **Then Stage 3 or Stage 5, whichever people ask for.** Of Stage 3, the
+   part most worth keeping is the staleness warning (§7 rule 2): opening an
+   outdated PDF of a drawing is a real way to make the wrong part.
+
+Smaller loose ends:
+
+- The folder listing fills in the 139 SOLIDWORKS thumbnails three files per
+  visit. If some are still missing in a few days, a one-off backfill (run
+  `generateFileThumbnail` over files with no thumbnail) would finish them.
+- The share content route does not return `fileSize`, so a long text file on
+  a share link says "the first 256 KB" without the total.
+- sharp cannot read BMP (§5), so `.bmp` uploads get no thumbnail.
 
 ---
 
@@ -443,7 +490,7 @@ links. With downloads off they see names only.
 
 1. Each document the viewer can open gets a **View** action that opens the
    full-window viewer (Stage 0's component, Stage 2's PDF viewer).
-2. **The link is signed when View is tapped**, not when the page loads. A
+2. **Built (d1c09b5, by another session): see "Where this stopped".** **The link is signed when View is tapped**, not when the page loads. A
    page of documents read for more than 5 minutes would otherwise hold dead
    links. That means a new public route, wrapped in `withPublicRoute`:
    - rate-limited like the content route
