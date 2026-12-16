@@ -313,7 +313,7 @@ function FilePreview({
       <object
         data={preview.url}
         type="application/pdf"
-        className={`w-full rounded-lg border ${className || ""}`}
+        className={`w-full rounded-lg ${className || ""}`}
         style={{ minHeight: "400px" }}
       >
         <div className="flex flex-col items-center justify-center h-full gap-3 p-4">
@@ -852,7 +852,7 @@ export function FileDetailPanel({
       <TabsContent value="properties" className="flex-1 overflow-auto mt-2">
         <div className="space-y-4">
           {file.isFrozen && (
-            <div className="bg-info/10 border border-info/30 rounded p-2 text-xs text-info">
+            <div className="bg-info/10 rounded-lg p-2 text-xs text-info">
               This file is {file.lifecycleState}. Properties are locked. Use Change State to revise.
             </div>
           )}
@@ -874,7 +874,7 @@ export function FileDetailPanel({
 
           {file.isCheckedOut && file.checkedOutBy && (
             <div
-              className={`border rounded p-2 text-sm ${lockedByOther ? "bg-destructive/10 border-destructive/30 text-destructive" : "bg-warning/10 border-warning/30"}`}
+              className={`rounded-lg p-2 text-sm ${lockedByOther ? "bg-destructive/10 text-destructive" : "bg-warning/10"}`}
             >
               {lockedByOther
                 ? `Locked — checked out by ${file.checkedOutBy.fullName}. Properties are read-only.`
@@ -970,11 +970,11 @@ export function FileDetailPanel({
                     </div>
                   )}
                   {linkPartResults.length > 0 && (
-                    <div className="border rounded-lg max-h-36 overflow-y-auto">
+                    <div className="rounded-lg bg-fill p-1 max-h-36 overflow-y-auto">
                       {linkPartResults.map((p) => (
                         <button
                           key={p.id}
-                          className="w-full text-left px-2.5 py-1.5 text-xs hover:bg-muted/50 transition-colors flex items-center gap-2"
+                          className="w-full text-left px-2.5 py-1.5 text-xs rounded-lg hover:bg-accent transition-colors flex items-center gap-2"
                           onClick={() => handleLinkPart(p.id)}
                         >
                           <Package className="w-3 h-3 text-muted-foreground shrink-0" />
@@ -1057,7 +1057,7 @@ export function FileDetailPanel({
           </div>
 
           <Separator />
-          <p className="text-xs font-semibold text-muted-foreground uppercase">Custom Properties</p>
+          <p className="text-xs font-semibold text-muted-foreground">Custom properties</p>
 
           <div className="space-y-3">
             {metadataFields.map((field) => (
@@ -1106,10 +1106,7 @@ export function FileDetailPanel({
           </div>
 
           {form?.changedElsewhere && (
-            <div
-              role="status"
-              className="bg-warning/10 border border-warning/30 rounded p-2 text-xs space-y-1.5"
-            >
+            <div role="status" className="bg-warning/10 rounded-lg p-2 text-xs space-y-1.5">
               <p>
                 Someone else changed this file&apos;s properties while you were editing. Your
                 unsaved changes are still here; saving will overwrite theirs.
@@ -1185,7 +1182,7 @@ export function FileDetailPanel({
             return (
               <div
                 key={v.id}
-                className={`border rounded p-3 text-sm space-y-1 ${isCurrent ? "border-primary/30 bg-primary/5" : ""}`}
+                className={`rounded-lg p-3 text-sm space-y-1 ${isCurrent ? "bg-primary-tint" : "bg-fill"}`}
               >
                 <div className="flex items-center justify-between">
                   <div className="flex items-center gap-2">
@@ -1262,7 +1259,7 @@ export function FileDetailPanel({
       <>
         <div className="flex flex-col h-full">
           {/* Header */}
-          <div className="flex items-center gap-3 px-4 py-3 border-b shrink-0">
+          <div className="flex items-center gap-3 px-4 py-3 shrink-0">
             <Button variant="ghost" size="sm" onClick={onClose} className="shrink-0">
               <ArrowLeft className="w-4 h-4" />
             </Button>
@@ -1286,7 +1283,7 @@ export function FileDetailPanel({
 
           {/* Preview left, sidebar right */}
           <div className="flex flex-1 min-h-0">
-            <div className="flex-1 min-w-0 p-4 overflow-auto bg-muted/20">
+            <div className="flex-1 min-w-0 p-4 mb-4 ml-4 overflow-auto rounded-xl bg-fill">
               <FilePreview
                 fileId={fileId}
                 className="h-full"
@@ -1296,7 +1293,7 @@ export function FileDetailPanel({
                 }}
               />
             </div>
-            <div className="w-80 lg:w-96 border-l p-4 overflow-auto shrink-0">{sidebarContent}</div>
+            <div className="w-80 lg:w-96 p-4 overflow-auto shrink-0">{sidebarContent}</div>
           </div>
         </div>
         {shareDialog}
@@ -1309,7 +1306,7 @@ export function FileDetailPanel({
     <>
       <div className="flex flex-col h-full">
         {/* Header */}
-        <div className="flex items-center gap-3 px-4 py-3 border-b shrink-0">
+        <div className="flex items-center gap-3 px-4 py-3 shrink-0">
           <Button variant="ghost" size="sm" onClick={onClose} className="shrink-0">
             <X className="w-4 h-4" />
           </Button>

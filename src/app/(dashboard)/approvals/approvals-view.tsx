@@ -405,7 +405,7 @@ export function ApprovalsView() {
                       <Button
                         variant="outline"
                         size="sm"
-                        className="text-chart-4 border-chart-4/30 hover:bg-chart-4/10 dark:hover:bg-chart-4/30"
+                        className="text-chart-4 hover:bg-chart-4/10 dark:hover:bg-chart-4/30"
                         onClick={() => setActionTarget({ decision, action: "REWORK" })}
                       >
                         <RotateCcw className="w-4 h-4 mr-1" />
@@ -414,7 +414,7 @@ export function ApprovalsView() {
                       <Button
                         variant="outline"
                         size="sm"
-                        className="text-destructive border-destructive/30 hover:bg-destructive/10"
+                        className="text-destructive hover:bg-destructive/10"
                         onClick={() => setActionTarget({ decision, action: "REJECTED" })}
                       >
                         <XCircle className="w-4 h-4 mr-1" />
@@ -457,7 +457,7 @@ export function ApprovalsView() {
             return (
               <Card
                 key={req.id}
-                className="cursor-pointer hover:border-foreground/20 transition-colors"
+                className="cursor-pointer transition-shadow hover:shadow-lift"
                 onClick={() => loadRequestDetail(req.id)}
               >
                 <CardContent className="p-4">
@@ -669,8 +669,8 @@ export function ApprovalsView() {
 
                   {/* Steps / Decisions */}
                   <div>
-                    <p className="text-xs font-semibold text-muted-foreground uppercase mb-2">
-                      Approval Steps
+                    <p className="text-xs font-semibold text-muted-foreground mb-2">
+                      Approval steps
                     </p>
                     <div className="space-y-2">
                       {viewRequest.decisions
@@ -681,7 +681,7 @@ export function ApprovalsView() {
                           return (
                             <div
                               key={d.id}
-                              className="flex items-start gap-3 p-2 rounded-md border"
+                              className="flex items-start gap-3 p-2 rounded-lg bg-fill"
                             >
                               {stepNum && (
                                 <div className="w-6 h-6 rounded-full bg-foreground/10 flex items-center justify-center text-xs font-mono font-bold shrink-0">
@@ -734,9 +734,7 @@ export function ApprovalsView() {
                     shared component surfaces a clear message in that
                     case instead of rendering an empty section. */}
                   <div>
-                    <p className="text-xs font-semibold text-muted-foreground uppercase mb-2">
-                      Timeline
-                    </p>
+                    <p className="text-xs font-semibold text-muted-foreground mb-2">Timeline</p>
                     <ApprovalTimeline
                       events={viewRequest.timeline}
                       emptyMessage="No timeline events were recorded. This request was created before timeline tracking was added to the legacy approval path — new requests will populate a full timeline."

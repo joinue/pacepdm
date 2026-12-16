@@ -335,14 +335,14 @@ export function SearchView() {
             <div key={saved.id} className="group flex items-center shrink-0">
               <button
                 onClick={() => applySavedSearch(saved)}
-                className="inline-flex items-center gap-1.5 h-7 px-2.5 text-xs rounded-l-md border border-r-0 border-border/60 bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground transition-colors cursor-pointer"
+                className="inline-flex items-center gap-1.5 h-7 px-2.5 text-xs rounded-l-control bg-fill text-muted-foreground hover:bg-fill-hover hover:text-foreground transition-colors cursor-pointer"
               >
                 {saved.isShared && <Users className="w-3 h-3" />}
                 {saved.name}
               </button>
               <button
                 onClick={() => deleteSavedSearch(saved.id)}
-                className="inline-flex items-center justify-center h-7 w-6 rounded-r-md border border-border/60 bg-muted/40 text-muted-foreground/50 hover:bg-destructive/10 hover:text-destructive hover:border-destructive/30 transition-colors cursor-pointer"
+                className="inline-flex items-center justify-center h-7 w-6 rounded-r-control bg-fill text-muted-foreground/50 hover:bg-destructive/10 hover:text-destructive transition-colors cursor-pointer"
               >
                 <X className="w-3 h-3" />
               </button>
@@ -368,9 +368,11 @@ export function SearchView() {
               <button
                 type="button"
                 onClick={clearSearch}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                tabIndex={-1}
+                aria-label="Clear search"
+                className="absolute right-2.5 top-1/2 grid size-4 -translate-y-1/2 place-content-center rounded-full bg-neutral/70 text-card transition-colors hover:bg-neutral cursor-pointer"
               >
-                <X className="w-3.5 h-3.5" />
+                <X className="size-2.5" strokeWidth={3} />
               </button>
             )}
           </div>
@@ -393,7 +395,7 @@ export function SearchView() {
 
         {/* Advanced filters panel */}
         {showFilters && (
-          <div className="flex flex-wrap items-center gap-3 p-3 rounded-lg border bg-muted/30 animate-in fade-in-0 slide-in-from-top-1 duration-200">
+          <div className="flex flex-wrap items-center gap-3 p-3 rounded-xl bg-fill animate-in fade-in-0 slide-in-from-top-1 duration-200">
             <div className="flex items-center gap-2">
               <Tag className="w-3.5 h-3.5 text-muted-foreground" />
               <Select
@@ -459,7 +461,7 @@ export function SearchView() {
 
       {/* Save search dialog */}
       {showSaveDialog && (
-        <div className="flex items-center gap-2 p-3 rounded-lg border bg-muted/30 animate-in fade-in-0 slide-in-from-top-1 duration-200">
+        <div className="flex items-center gap-2 p-3 rounded-xl bg-fill animate-in fade-in-0 slide-in-from-top-1 duration-200">
           <BookmarkPlus className="w-4 h-4 text-muted-foreground shrink-0" />
           <Input
             placeholder="Name this search..."
@@ -549,11 +551,11 @@ export function SearchView() {
           </p>
           <div className="flex items-center justify-center gap-4 mt-4 text-xs text-muted-foreground/60">
             <span className="inline-flex items-center gap-1">
-              <kbd className="px-1.5 py-0.5 rounded border bg-muted text-3xs font-mono">Ctrl+K</kbd>
+              <kbd className="px-1.5 py-0.5 rounded bg-fill text-3xs font-mono">Ctrl+K</kbd>
               Quick search
             </span>
             <span className="inline-flex items-center gap-1">
-              <kbd className="px-1.5 py-0.5 rounded border bg-muted text-3xs font-mono">/</kbd>
+              <kbd className="px-1.5 py-0.5 rounded bg-fill text-3xs font-mono">/</kbd>
               Focus search
             </span>
           </div>

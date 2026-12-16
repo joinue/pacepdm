@@ -106,7 +106,7 @@ function FileThumb({ file, onRefresh }: { file: FileItem; onRefresh: () => void 
 
   if (file.thumbnailUrl && !imageBroken) {
     return (
-      <div className="relative w-12 h-12 rounded overflow-hidden bg-muted/30 shrink-0">
+      <div className="relative w-12 h-12 rounded-lg overflow-hidden bg-fill shrink-0">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={file.thumbnailUrl}
@@ -420,7 +420,7 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
             <>
               {parentFolder && (
                 <div
-                  className={`flex items-center p-3 rounded-lg cursor-pointer bg-muted/30 hover:bg-info/10 dark:hover:bg-info/20 ${dropTargetId === parentFolder.id ? "ring-2 ring-primary bg-primary/10" : ""}`}
+                  className={`flex items-center p-3 rounded-lg cursor-pointer transition-colors ${dropTargetId === parentFolder.id ? "bg-primary-tint" : "bg-fill hover:bg-fill-hover"}`}
                   onClick={() => vault.navigateToBreadcrumb(vault.breadcrumbs.length - 2)}
                   {...prefetchOn(parentFolder.id)}
                   onDragOver={(e) => vault.handleDragOver(e, parentFolder.id)}
@@ -445,7 +445,7 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
               {folders.map((folder) => (
                 <div
                   key={folder.id}
-                  className={`flex items-center justify-between p-3 rounded-lg cursor-pointer bg-muted/30 hover:bg-info/10 dark:hover:bg-info/20 ${dropTargetId === folder.id ? "ring-2 ring-primary bg-primary/10" : ""}`}
+                  className={`flex items-center justify-between p-3 rounded-lg cursor-pointer transition-colors ${dropTargetId === folder.id ? "bg-primary-tint" : "bg-fill hover:bg-fill-hover"}`}
                   onClick={() => vault.navigateToFolder(folder)}
                   {...prefetchOn(folder.id)}
                   onDragOver={(e) => vault.handleDragOver(e, folder.id)}
@@ -481,7 +481,7 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
                 return (
                   <div
                     key={file.id}
-                    className={`flex items-center justify-between p-3 rounded-lg cursor-pointer ${selectedFile === file.id ? "bg-primary/5" : "hover:bg-muted/50"} ${dragFileId === file.id ? "opacity-50" : ""}`}
+                    className={`flex items-center justify-between p-3 rounded-lg cursor-pointer ${selectedFile === file.id ? "bg-primary-tint" : "hover:bg-accent"} ${dragFileId === file.id ? "opacity-50" : ""}`}
                     onClick={() => vault.selectFile(file.id)}
                     draggable
                     onDragStart={(e) => vault.handleDragStart(e, file.id)}
@@ -531,7 +531,7 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
         </div>
 
         {/* Desktop table view */}
-        <div className="hidden md:block border rounded-lg bg-background">
+        <div className="hidden md:block rounded-card bg-card shadow-soft">
           <Table>
             <TableHeader>
               <TableRow>

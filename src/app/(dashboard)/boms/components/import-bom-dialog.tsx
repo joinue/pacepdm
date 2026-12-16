@@ -178,7 +178,7 @@ export function ImportBomDialog({ open, onOpenChange, onImported }: ImportBomDia
                 accept=".csv,text/csv"
                 onChange={handleFile}
                 disabled={importing}
-                className="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border file:border-border file:bg-muted file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-foreground hover:file:bg-accent disabled:opacity-50"
+                className="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-control file:border-0 file:bg-fill file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-foreground hover:file:bg-fill-hover disabled:opacity-50"
               />
             </div>
           )}
@@ -240,8 +240,8 @@ export function ImportBomDialog({ open, onOpenChange, onImported }: ImportBomDia
                 />
               )}
 
-              <div className="max-h-48 overflow-y-auto rounded-md border border-border">
-                <ul className="divide-y divide-border">
+              <div className="max-h-48 overflow-y-auto rounded-lg bg-fill p-1">
+                <ul>
                   {summary.results.map((r) => (
                     <li
                       key={r.partNumber}
@@ -320,7 +320,7 @@ function StatGrid({ stats }: { stats: { label: string; value: number }[] }) {
  */
 function IssueList({ title, items, footer }: { title: string; items: string[]; footer?: string }) {
   return (
-    <div className="rounded-md border border-warning/40 bg-warning/5 p-3">
+    <div className="rounded-lg bg-warning/10 p-3">
       <p className="flex items-center gap-2 text-sm font-medium text-warning">
         <TriangleAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
         {title}

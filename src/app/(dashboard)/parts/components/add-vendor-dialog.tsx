@@ -146,7 +146,7 @@ export function AddVendorDialog({ open, onOpenChange, partId, onAdded }: AddVend
             <div className="space-y-1">
               <Label className="text-xs">Vendor</Label>
               {selectedVendorId ? (
-                <div className="flex items-center gap-2 border rounded-md px-2 py-1.5 text-sm bg-muted/30">
+                <div className="flex items-center gap-2 rounded-control px-2 py-1.5 text-sm bg-fill">
                   <Building2 className="w-3.5 h-3.5 text-muted-foreground" />
                   <span className="flex-1 truncate">{selectedVendorName}</span>
                   <button
@@ -174,13 +174,13 @@ export function AddVendorDialog({ open, onOpenChange, partId, onAdded }: AddVend
                     <Loader2 className="absolute right-2 top-2 w-4 h-4 animate-spin text-muted-foreground" />
                   )}
                   {vendorResults.length > 0 && (
-                    <div className="absolute z-10 mt-1 w-full border rounded-md bg-popover shadow-md max-h-48 overflow-y-auto">
+                    <div className="absolute z-10 mt-1 w-full rounded-menu bg-popover p-1 shadow-pop max-h-48 overflow-y-auto">
                       {vendorResults.map((v) => (
                         <button
                           key={v.id}
                           type="button"
                           onClick={() => selectVendor(v)}
-                          className="w-full text-left px-2 py-1.5 text-sm hover:bg-muted flex items-center gap-2"
+                          className="w-full text-left px-2 py-1.5 text-sm rounded-lg hover:bg-accent flex items-center gap-2"
                         >
                           <Building2 className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                           <span className="truncate">{v.name}</span>

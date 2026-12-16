@@ -85,10 +85,7 @@ export function EcoItemsTab({
               const isPart = !!item.part;
               const isBom = !!item.bom;
               return (
-                <div
-                  key={item.id}
-                  className="flex items-start gap-3 p-3 rounded-lg border bg-background group"
-                >
+                <div key={item.id} className="flex items-start gap-3 p-3 rounded-lg bg-fill group">
                   {isPart ? (
                     <Package className="w-4 h-4 text-muted-foreground mt-0.5 shrink-0" />
                   ) : isBom ? (

@@ -169,11 +169,11 @@ export function BomBaselinesPanel({ bomId, canCapture }: BomBaselinesPanelProps)
             No baselines yet. One will be captured automatically when the BOM is released.
           </div>
         ) : (
-          <div className="divide-y rounded-md border">
+          <div className="space-y-1">
             {baselines.map((b) => (
               <div
                 key={b.id}
-                className="flex items-center gap-3 p-3 text-sm hover:bg-muted/30 transition-colors"
+                className="flex items-center gap-3 rounded-lg p-3 text-sm hover:bg-accent transition-colors"
               >
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">

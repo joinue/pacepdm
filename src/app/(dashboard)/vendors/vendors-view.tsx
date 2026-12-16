@@ -240,6 +240,7 @@ export function VendorsView() {
       <div className="relative max-w-md">
         <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
         <Input
+          type="search"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Search vendors by name..."
@@ -347,8 +348,8 @@ export function VendorsView() {
       )}
 
       <Sheet open={detailOpen} onOpenChange={setDetailOpen}>
-        <SheetContent className="w-full sm:max-w-xl flex flex-col overflow-hidden">
-          <SheetHeader className="border-b">
+        <SheetContent className="sm:max-w-xl flex flex-col overflow-hidden">
+          <SheetHeader>
             <SheetTitle className="flex items-center gap-2.5">
               <EntityThumbnail src={detailVendor?.thumbnailUrl} kind="vendor" size="sm" />
               {detailVendor?.name || "Vendor"}
@@ -413,9 +414,9 @@ export function VendorsView() {
 
               <div>
                 <div className="flex items-center justify-between mb-2">
-                  <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
+                  <h3 className="text-xs font-semibold text-muted-foreground flex items-center gap-1.5">
                     <Package className="w-3.5 h-3.5" />
-                    Linked Parts
+                    Linked parts
                   </h3>
                   <Badge variant="secondary">{detailVendor.usedBy.length}</Badge>
                 </div>

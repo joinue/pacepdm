@@ -220,7 +220,7 @@ export function VaultBrowser({
         detailProps &&
         (isDesktop ? (
           <div
-            className="border rounded-lg bg-background"
+            className="rounded-card bg-card shadow-soft"
             style={{ height: "calc(100vh - 12rem)" }}
           >
             <ErrorBoundary>
@@ -234,7 +234,7 @@ export function VaultBrowser({
               if (!open) vault.selectFile(null);
             }}
           >
-            <SheetContent side="right" className="w-full max-w-none! p-0" showCloseButton={false}>
+            <SheetContent side="right" className="max-w-none! p-0" showCloseButton={false}>
               <ErrorBoundary>
                 <FileDetailPanel {...detailProps} layout="compact" />
               </ErrorBoundary>

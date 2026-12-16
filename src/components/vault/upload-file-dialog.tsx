@@ -304,7 +304,7 @@ export function UploadFileDialog({
           />
         ) : duplicateFile ? (
           <div className="space-y-4 py-4">
-            <div className="flex items-start gap-3 rounded-lg border border-warning/30 bg-warning/10 p-4 /30">
+            <div className="flex items-start gap-3 rounded-xl bg-warning/10 p-4">
               <AlertTriangle className="h-5 w-5 text-warning shrink-0 mt-0.5" />
               <div className="space-y-1">
                 <p className="text-sm font-medium">
@@ -418,7 +418,7 @@ export function UploadFileDialog({
                   STEP, which is worse than none because it looks current.
                   See docs/decisions/retention-and-formats.md. */}
               {file && needsNeutralExport(file.name) && (
-                <div className="flex items-start gap-2 rounded-lg border border-warning/40 bg-warning/5 p-3">
+                <div className="flex items-start gap-2 rounded-lg bg-warning/10 p-3">
                   <Box className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
                   <div className="space-y-0.5">
                     <p className="text-sm font-medium">This file will not preview in 3D</p>
@@ -505,7 +505,7 @@ export function UploadFileDialog({
               )}
 
               {/* Link to Part section */}
-              <div className="border-t pt-4">
+              <div className="pt-2">
                 <label className="flex items-center gap-2 cursor-pointer">
                   <Checkbox checked={linkToPart} onCheckedChange={(v) => setLinkToPart(!!v)} />
                   <span className="text-sm font-medium">Link this file to a part</span>
@@ -541,6 +541,7 @@ export function UploadFileDialog({
                         <div className="relative">
                           <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                           <Input
+                            type="search"
                             placeholder="Search parts by number or name..."
                             value={partSearchQuery}
                             onChange={(e) => {
@@ -569,12 +570,12 @@ export function UploadFileDialog({
                           </div>
                         )}
                         {!selectedPart && partSearchResults.length > 0 && (
-                          <div className="border rounded-md max-h-40 overflow-y-auto">
+                          <div className="rounded-lg bg-fill p-1 max-h-40 overflow-y-auto">
                             {partSearchResults.map((p) => (
                               <button
                                 key={p.id}
                                 type="button"
-                                className="w-full text-left px-3 py-2 text-sm hover:bg-muted transition-colors flex items-center gap-2"
+                                className="w-full text-left px-3 py-2 text-sm rounded-lg hover:bg-accent transition-colors flex items-center gap-2"
                                 onClick={() => {
                                   setSelectedPart(p);
                                   setPartSearchQuery(p.partNumber);

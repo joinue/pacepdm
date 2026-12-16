@@ -211,9 +211,7 @@ export function ApprovalGroupsClient({ users }: { users: User[] }) {
         <CardContent className="pt-0">
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                Members
-              </p>
+              <p className="text-xs font-semibold text-muted-foreground">Members</p>
               {!archived && (
                 <Button
                   variant="outline"

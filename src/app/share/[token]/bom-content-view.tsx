@@ -53,7 +53,7 @@ export function BomContentView({ content, token }: { content: BomContent; token:
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold truncate">{content.bomName}</h1>
+          <h1 className="text-xl font-semibold tracking-tight truncate">{content.bomName}</h1>
           <p className="text-xs text-muted-foreground mt-0.5">
             {content.revision && <>Rev {content.revision}</>}
             {content.status && <> &middot; {content.status}</>}
@@ -67,7 +67,7 @@ export function BomContentView({ content, token }: { content: BomContent; token:
         )}
       </div>
 
-      <div className="rounded-lg border overflow-auto">
+      <div className="rounded-card bg-card shadow-soft overflow-auto">
         <table className="w-full text-sm">
           <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
             <tr>

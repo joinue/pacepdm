@@ -143,7 +143,7 @@ export function BomItemsTable({ items, bomId, isEditable, onItemsChanged }: BomI
   }
 
   return (
-    <div className="border rounded-lg bg-background overflow-x-auto">
+    <div className="rounded-card bg-card shadow-soft overflow-x-auto">
       <Table>
         <TableHeader>
           <TableRow>

@@ -413,7 +413,7 @@ export default function RolesPage() {
                   if (granted.length === 0) return null;
                   return (
                     <div key={cat} className="space-y-1.5">
-                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                      <p className="text-xs font-semibold text-muted-foreground">
                         {CATEGORY_LABELS[cat] ?? cat}
                       </p>
                       {granted.map((p) => (
@@ -483,7 +483,7 @@ export default function RolesPage() {
                   <Label>Permissions</Label>
                   {CATEGORIES.map((cat) => (
                     <div key={cat} className="space-y-1.5">
-                      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
+                      <p className="text-xs font-semibold text-muted-foreground">
                         {CATEGORY_LABELS[cat] ?? cat}
                       </p>
                       <div className="space-y-1">

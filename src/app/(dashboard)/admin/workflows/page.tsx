@@ -334,9 +334,7 @@ export default function WorkflowsPage() {
               {/* Steps */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                    Steps
-                  </p>
+                  <p className="text-xs font-semibold text-muted-foreground">Steps</p>
                   <Button
                     variant="outline"
                     size="sm"
@@ -362,7 +360,7 @@ export default function WorkflowsPage() {
                             <span className="text-3xs text-muted-foreground">then</span>
                           </div>
                         )}
-                        <div className="flex items-center gap-3 p-2 rounded-md border bg-muted/20 group">
+                        <div className="flex items-center gap-3 p-2 rounded-lg bg-fill group">
                           <div className="w-6 h-6 rounded-full bg-foreground/10 flex items-center justify-center text-xs font-mono font-bold shrink-0">
                             {step.stepOrder}
                           </div>
@@ -404,9 +402,7 @@ export default function WorkflowsPage() {
               {/* Assignments */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                    Trigger Assignments
-                  </p>
+                  <p className="text-xs font-semibold text-muted-foreground">Trigger assignments</p>
                   <Button
                     variant="outline"
                     size="sm"
@@ -432,7 +428,7 @@ export default function WorkflowsPage() {
                     {wf.assignments.map((a) => (
                       <div
                         key={a.id}
-                        className="flex items-center gap-3 p-2 rounded-md border bg-muted/20 group"
+                        className="flex items-center gap-3 p-2 rounded-lg bg-fill group"
                       >
                         <Link2 className="w-4 h-4 text-muted-foreground shrink-0" />
                         <div className="flex-1 min-w-0">

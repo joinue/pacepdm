@@ -1,6 +1,8 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+/* iOS layer: native fields, dropdown list, motion. See the file's header. */
+@import "./ios.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -43,6 +45,29 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-frame: var(--frame);
+  --color-panel: var(--panel);
+  --color-sheet: var(--sheet);
+  --color-fill: var(--fill);
+  --color-fill-hover: var(--fill-hover);
+  --color-field: var(--field);
+  --color-field-hover: var(--field-hover);
+  --color-focus-ring: var(--focus-ring);
+  --color-thumb: var(--thumb);
+  --color-primary-tint: var(--primary-tint);
+  /* iOS layer: shadows, motion curves and the three named radii. Buttons and
+     fields are 10px, cards 18px, sheets and dialogs 22px. */
+  --shadow-soft: var(--ios-shadow);
+  --shadow-lift: var(--ios-shadow-hover);
+  --shadow-pop: var(--ios-shadow-pop);
+  --shadow-sheet: var(--ios-shadow-sheet);
+  --shadow-thumb: var(--ios-shadow-thumb);
+  --ease-ios: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-spring: cubic-bezier(0.34, 1.32, 0.64, 1);
+  --radius-control: 0.625rem; /* 10px */
+  --radius-menu: 0.875rem; /* 14px */
+  --radius-card: 1.125rem; /* 18px */
+  --radius-sheet: 1.375rem; /* 22px */
   /* Type scale below Tailwind's `text-xs` (12px). A data-dense PDM UI needs
      these for table meta text and badges, and without named steps every call
      site invented its own `text-[10px]` — 140 of them, in four sizes. Named
@@ -59,88 +84,138 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
-/* ─── Light mode: clean, minimal, blueprint-inspired ─── */
+/* ─── Light mode: Apple-style neutrals, Pace purple as the one accent ───
+   The same palette as the Pace Management Portal, so the two read as one
+   product. The work sits on a rounded panel inset into a grey frame (the
+   sidebar and top bar), like macOS Mail; cards float on soft two-layer
+   shadows instead of outlines. See docs/decisions/design-tokens.md. */
 :root {
-  --background: oklch(0.98 0.002 250);
-  --foreground: oklch(0.15 0.01 250);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.15 0.01 250);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.15 0.01 250);
-  --primary: oklch(0.45 0.18 260);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.955 0.008 250);
-  --secondary-foreground: oklch(0.2 0.01 250);
-  --muted: oklch(0.955 0.008 250);
-  --muted-foreground: oklch(0.5 0.01 250);
-  --accent: oklch(0.94 0.015 250);
-  --accent-foreground: oklch(0.2 0.01 250);
-  --destructive: oklch(0.55 0.22 25);
+  --frame: #e8e8ed;
+  --panel: #f6f6f9;
+  --background: #f6f6f9;
+  --foreground: #1d1d1f;
+  --card: #ffffff;
+  --card-foreground: #1d1d1f;
+  --popover: #ffffff;
+  --popover-foreground: #1d1d1f;
+  /* A sheet or drawer that floats over the frame: 94% opaque, so the page
+     behind does not smear through it. */
+  --sheet: color-mix(in srgb, #ffffff 94%, transparent);
+  --primary: #7b2d8e;
+  --primary-foreground: #ffffff;
+  --primary-tint: #f3e8f7;
+  --secondary: #ebebf0;
+  --secondary-foreground: #1d1d1f;
+  --muted: #ebebf0;
+  --muted-foreground: #6e6e73;
+  --accent: #ebebf0;
+  --accent-foreground: #1d1d1f;
+  --destructive: #dc2626;
   /* Status tokens. Every state colour in the product resolves to one of these
      four, so "what does Released look like" has exactly one answer and dark
      mode is handled here rather than at 200 call sites.
      See docs/decisions/design-tokens.md. */
-  --success: oklch(0.52 0.15 150);
-  --warning: oklch(0.62 0.15 75);
-  --info: oklch(0.5 0.17 245);
-  --neutral: oklch(0.5 0.01 250);
-  --border: oklch(0.91 0.005 250);
-  --input: oklch(0.91 0.005 250);
-  --ring: oklch(0.45 0.18 260);
-  --chart-1: oklch(0.45 0.18 260);
-  --chart-2: oklch(0.55 0.15 165);
-  --chart-3: oklch(0.6 0.18 45);
-  --chart-4: oklch(0.65 0.15 310);
-  --chart-5: oklch(0.55 0.22 25);
-  --radius: 0.5rem;
-  --sidebar: oklch(0.97 0.003 250);
-  --sidebar-foreground: oklch(0.15 0.01 250);
-  --sidebar-primary: oklch(0.45 0.18 260);
-  --sidebar-primary-foreground: oklch(0.99 0 0);
-  --sidebar-accent: oklch(0.93 0.015 260);
-  --sidebar-accent-foreground: oklch(0.2 0.01 250);
-  --sidebar-border: oklch(0.91 0.005 250);
-  --sidebar-ring: oklch(0.45 0.18 260);
+  --success: #16a34a;
+  --warning: #d97706;
+  --info: #3a7bd5;
+  --neutral: #8e8e93;
+  --border: #e5e5ea;
+  --input: #d1d1d6;
+  --ring: #7b2d8e;
+  /* Fills stand in for outlines: a control is told apart by tone. Translucent,
+     so the same fill reads on a white card and on the grey panel. */
+  --fill: rgb(118 118 128 / 0.12);
+  --fill-hover: rgb(118 118 128 / 0.18);
+  --field: rgb(118 118 128 / 0.1);
+  --field-hover: rgb(118 118 128 / 0.14);
+  --focus-ring: rgb(123 45 142 / 0.22);
+  --thumb: #ffffff;
+  --chart-1: #7b2d8e;
+  --chart-2: #16a34a;
+  --chart-3: #d97706;
+  --chart-4: #3a7bd5;
+  --chart-5: #dc2626;
+  --radius: 0.75rem;
+  --sidebar: #e8e8ed;
+  --sidebar-foreground: #1d1d1f;
+  --sidebar-primary: #7b2d8e;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #ffffff;
+  --sidebar-accent-foreground: #7b2d8e;
+  --sidebar-border: transparent;
+  --sidebar-ring: #7b2d8e;
+  /* Two-layer shadows: a tight contact shadow plus a wide soft one. This is
+     what lets a card float without an outline. */
+  --ios-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.03), 0 1px 2px rgb(0 0 0 / 0.04), 0 4px 14px rgb(0 0 0 / 0.05);
+  --ios-shadow-hover:
+    0 0 0 0.5px rgb(0 0 0 / 0.03), 0 2px 4px rgb(0 0 0 / 0.05), 0 10px 28px rgb(0 0 0 / 0.08);
+  --ios-shadow-pop:
+    0 0 0 0.5px rgb(0 0 0 / 0.06), 0 6px 18px rgb(0 0 0 / 0.1), 0 14px 40px rgb(0 0 0 / 0.1);
+  --ios-shadow-sheet:
+    0 0 0 0.5px rgb(0 0 0 / 0.04), 0 8px 24px rgb(0 0 0 / 0.1), 0 24px 60px rgb(0 0 0 / 0.12);
+  --ios-shadow-thumb: 0 1px 3px rgb(0 0 0 / 0.1), 0 0 0 0.5px rgb(0 0 0 / 0.04);
 }
 
-/* ─── Dark mode: deep, technical, IDE-inspired ─── */
+/* ─── Dark mode: near-black frame, lifted surfaces ───
+   Sheets and menus are lifted to #1C1C1E and above, the way iOS dark mode
+   does it, so they do not vanish into the frame. */
 .dark {
-  --background: oklch(0.14 0.008 260);
-  --foreground: oklch(0.93 0.005 250);
-  --card: oklch(0.19 0.01 260);
-  --card-foreground: oklch(0.93 0.005 250);
-  --popover: oklch(0.19 0.01 260);
-  --popover-foreground: oklch(0.93 0.005 250);
-  --primary: oklch(0.68 0.18 260);
-  --primary-foreground: oklch(0.13 0.01 260);
-  --secondary: oklch(0.24 0.012 260);
-  --secondary-foreground: oklch(0.9 0.005 250);
-  --muted: oklch(0.24 0.012 260);
-  --muted-foreground: oklch(0.65 0.01 250);
-  --accent: oklch(0.27 0.015 260);
-  --accent-foreground: oklch(0.93 0.005 250);
-  --destructive: oklch(0.65 0.2 25);
+  --frame: #08080a;
+  --panel: #141416;
+  --background: #141416;
+  --foreground: #f5f5f7;
+  --card: #1e1e21;
+  --card-foreground: #f5f5f7;
+  --popover: #2c2c2e;
+  --popover-foreground: #f5f5f7;
+  --sheet: color-mix(in srgb, #1c1c1e 94%, transparent);
+  --primary: #a45bc4;
+  --primary-foreground: #ffffff;
+  --primary-tint: #2e1d38;
+  --secondary: #2c2c2e;
+  --secondary-foreground: #f5f5f7;
+  --muted: #2c2c2e;
+  --muted-foreground: #a1a1a6;
+  --accent: #3a3a3c;
+  --accent-foreground: #f5f5f7;
+  --destructive: #e05561;
   /* Lifted for contrast against the dark surface. */
-  --success: oklch(0.72 0.16 150);
-  --warning: oklch(0.79 0.15 78);
-  --info: oklch(0.7 0.16 245);
-  --neutral: oklch(0.65 0.01 250);
-  --border: oklch(0.28 0.012 260);
-  --input: oklch(0.28 0.012 260);
-  --ring: oklch(0.68 0.18 260);
-  --chart-1: oklch(0.68 0.18 260);
-  --chart-2: oklch(0.65 0.15 165);
-  --chart-3: oklch(0.7 0.18 45);
-  --chart-4: oklch(0.7 0.15 310);
-  --chart-5: oklch(0.65 0.22 25);
-  --sidebar: oklch(0.16 0.01 260);
-  --sidebar-foreground: oklch(0.93 0.005 250);
-  --sidebar-primary: oklch(0.68 0.18 260);
-  --sidebar-primary-foreground: oklch(0.13 0.01 260);
-  --sidebar-accent: oklch(0.24 0.015 260);
-  --sidebar-accent-foreground: oklch(0.93 0.005 250);
-  --sidebar-border: oklch(0.28 0.012 260);
-  --sidebar-ring: oklch(0.68 0.18 260);
+  --success: #35b96b;
+  --warning: #d98a2b;
+  --info: #7fb3f5;
+  --neutral: #98989d;
+  --border: #2e2e32;
+  --input: #3a3a3c;
+  --ring: #a45bc4;
+  --fill: rgb(118 118 128 / 0.24);
+  --fill-hover: rgb(118 118 128 / 0.32);
+  --field: rgb(118 118 128 / 0.2);
+  --field-hover: rgb(118 118 128 / 0.26);
+  --focus-ring: rgb(164 91 196 / 0.35);
+  --thumb: #636366;
+  --chart-1: #a45bc4;
+  --chart-2: #35b96b;
+  --chart-3: #d98a2b;
+  --chart-4: #3e82dc;
+  --chart-5: #e05561;
+  --sidebar: #08080a;
+  --sidebar-foreground: #f5f5f7;
+  --sidebar-primary: #a45bc4;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #2c2c30;
+  --sidebar-accent-foreground: #c48bdc;
+  --sidebar-border: transparent;
+  --sidebar-ring: #a45bc4;
+  --ios-shadow:
+    0 0 0 0.5px rgb(255 255 255 / 0.06), 0 1px 2px rgb(0 0 0 / 0.5), 0 4px 14px rgb(0 0 0 / 0.35);
+  --ios-shadow-hover:
+    0 0 0 0.5px rgb(255 255 255 / 0.08), 0 2px 4px rgb(0 0 0 / 0.5), 0 10px 28px rgb(0 0 0 / 0.45);
+  --ios-shadow-pop:
+    0 0 0 0.5px rgb(255 255 255 / 0.1), 0 6px 18px rgb(0 0 0 / 0.5), 0 14px 40px rgb(0 0 0 / 0.45);
+  --ios-shadow-sheet:
+    0 0 0 0.5px rgb(255 255 255 / 0.08), 0 8px 24px rgb(0 0 0 / 0.5), 0 24px 60px rgb(0 0 0 / 0.55);
+  --ios-shadow-thumb: 0 1px 3px rgb(0 0 0 / 0.4);
 }
 
 @layer base {

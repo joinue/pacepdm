@@ -103,7 +103,7 @@ export function OnboardingClient(props: OnboardingClientProps) {
         </div>
 
         <div className="shrink-0 sm:w-full sm:max-w-sm">
-          <div className="w-full px-6 sm:rounded-xl sm:border sm:border-border/50 sm:bg-card sm:p-6 sm:ring-1 sm:ring-foreground/5 space-y-4">
+          <div className="w-full px-6 sm:rounded-sheet sm:bg-card sm:p-6 sm:shadow-sheet space-y-4">
             <p className="text-sm">
               Your account ({props.email}) is no longer active in {names}. An admin of that
               workspace can reactivate you, and nothing you worked on has been lost.
@@ -139,13 +139,13 @@ export function OnboardingClient(props: OnboardingClientProps) {
       <div className="shrink-0 sm:w-full sm:max-w-sm">
         <form
           onSubmit={handleCreateWorkspace}
-          className="w-full px-6 sm:rounded-xl sm:border sm:border-border/50 sm:bg-card sm:p-6 sm:ring-1 sm:ring-foreground/5"
+          className="w-full px-6 sm:rounded-sheet sm:bg-card sm:p-6 sm:shadow-sheet"
         >
           <div className="space-y-5 sm:space-y-4">
             {error && (
               <div
                 role="alert"
-                className="bg-destructive/10 text-destructive text-sm sm:text-xs p-3 sm:p-2.5 rounded-lg border border-destructive/20"
+                className="bg-destructive/10 text-destructive text-sm sm:text-xs p-3 sm:p-2.5 rounded-lg"
               >
                 {error}
               </div>

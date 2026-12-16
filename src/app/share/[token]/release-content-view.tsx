@@ -27,8 +27,8 @@ export function ReleaseContentView({ content, token }: { content: ReleaseContent
     <div className="space-y-6">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 space-y-1">
-          <div className="text-xs uppercase tracking-wide text-muted-foreground">Release</div>
-          <h1 className="text-2xl font-semibold truncate">{content.releaseName}</h1>
+          <div className="text-xs font-semibold text-muted-foreground">Release</div>
+          <h1 className="text-2xl font-semibold tracking-tight truncate">{content.releaseName}</h1>
           <div className="text-sm text-muted-foreground">
             {content.ecoNumber} · released {new Date(content.releasedAt).toLocaleDateString()} ·{" "}
             {totalCounts}
@@ -44,19 +44,21 @@ export function ReleaseContentView({ content, token }: { content: ReleaseContent
         )}
       </div>
 
-      {content.note && <div className="rounded-lg border bg-card p-4 text-sm">{content.note}</div>}
+      {content.note && (
+        <div className="rounded-card bg-card shadow-soft p-4 text-sm">{content.note}</div>
+      )}
 
       {/* Parts */}
       <section className="space-y-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
+        <h2 className="text-sm font-semibold text-muted-foreground flex items-center gap-1.5">
           <Package className="w-4 h-4" /> Parts
         </h2>
         {manifest.parts.length === 0 ? (
-          <div className="text-xs text-muted-foreground py-4 text-center border border-dashed rounded-md">
+          <div className="text-xs text-muted-foreground py-4 text-center bg-fill rounded-lg">
             No parts in this release.
           </div>
         ) : (
-          <div className="rounded-lg border overflow-hidden">
+          <div className="rounded-card bg-card shadow-soft overflow-hidden">
             <table className="w-full text-sm">
               <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
@@ -87,15 +89,15 @@ export function ReleaseContentView({ content, token }: { content: ReleaseContent
 
       {/* Files */}
       <section className="space-y-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
+        <h2 className="text-sm font-semibold text-muted-foreground flex items-center gap-1.5">
           <FileText className="w-4 h-4" /> Files
         </h2>
         {manifest.files.length === 0 ? (
-          <div className="text-xs text-muted-foreground py-4 text-center border border-dashed rounded-md">
+          <div className="text-xs text-muted-foreground py-4 text-center bg-fill rounded-lg">
             No files in this release.
           </div>
         ) : (
-          <div className="rounded-lg border overflow-hidden">
+          <div className="rounded-card bg-card shadow-soft overflow-hidden">
             <table className="w-full text-sm">
               <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
@@ -120,7 +122,7 @@ export function ReleaseContentView({ content, token }: { content: ReleaseContent
                 ))}
               </tbody>
             </table>
-            <div className="text-2xs text-muted-foreground px-3 py-2 border-t bg-muted/20">
+            <div className="text-2xs text-muted-foreground px-3 py-2 bg-fill">
               {content.allowDownload
                 ? "Use the Download ZIP button above to get all files in one archive."
                 : "The sender hasn't enabled downloads on this link."}
@@ -132,10 +134,10 @@ export function ReleaseContentView({ content, token }: { content: ReleaseContent
       {/* BOMs */}
       {manifest.boms.length > 0 && (
         <section className="space-y-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
+          <h2 className="text-sm font-semibold text-muted-foreground flex items-center gap-1.5">
             <Layers className="w-4 h-4" /> BOMs
           </h2>
-          <div className="rounded-lg border overflow-hidden">
+          <div className="rounded-card bg-card shadow-soft overflow-hidden">
             <table className="w-full text-sm">
               <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
@@ -162,7 +164,7 @@ export function ReleaseContentView({ content, token }: { content: ReleaseContent
         </section>
       )}
 
-      <div className="text-2xs text-muted-foreground pt-4 border-t">
+      <div className="text-2xs text-muted-foreground pt-4">
         This release is an immutable snapshot taken when {content.ecoNumber} was implemented.
       </div>
     </div>

@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Sidebar } from "./sidebar";
 import { Header } from "./header";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { useHasMounted } from "@/hooks/use-has-mounted";
+import { usePageMotion } from "@/hooks/use-page-motion";
 import { cn } from "@/lib/utils";
 
 const SIDEBAR_STORAGE_KEY = "pace-pdm:sidebar-open";
@@ -33,7 +34,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // suppress the visible mismatch with the `useHasMounted` flag below.
   const [desktopOpen, setDesktopOpen] = useState(readPersistedSidebarOpen);
   const mounted = useHasMounted();
-  const isDesktop = useMediaQuery("(min-width: 768px)");
+  // The sidebar docks from 1024px; below that it is a drawer over the panel.
+  const isDesktop = useMediaQuery("(min-width: 1024px)");
+  const panelRef = useRef<HTMLElement>(null);
+  const pageRef = useRef<HTMLDivElement>(null);
+  usePageMotion(panelRef, pageRef);
+
+  // Growing the window past the breakpoint drops the drawer version.
+  useEffect(() => {
+    if (isDesktop) queueMicrotask(() => setMobileOpen(false));
+  }, [isDesktop]);
 
   // Persist on change
   useEffect(() => {
@@ -68,9 +78,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
     }
   }, [isDesktop]);
 
+  // The frame: sidebar and top bar are one continuous grey surface, and the
+  // work sits in a single rounded panel inset into it, like macOS Mail. The
+  // panel is the scroll container, so its rounded corners clip what scrolls.
+  // Below 640px the panel runs edge to edge.
   return (
-    <div className="flex h-screen bg-background">
-      {/* Desktop sidebar — always mounted so width can animate.
+    <div className="flex h-dvh bg-frame">
+      {/* Docked sidebar, from 1024px. Always mounted so its width can animate.
           Collapsed = icon rail (w-12), expanded = full nav (w-52).
           During SSR / pre-hydration we render the default (open) regardless
           of any persisted state, so the server output matches the client's
@@ -78,24 +92,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           (which already reflects localStorage) takes effect. */}
       <div
         className={cn(
-          "hidden md:block shrink-0 transition-[width] duration-200 ease-out",
-          mounted && !desktopOpen ? "md:w-12" : "md:w-52"
+          "hidden lg:block shrink-0 transition-[width] duration-420 ease-ios",
+          mounted && !desktopOpen ? "lg:w-12" : "lg:w-52"
         )}
       >
         <Sidebar onNavigate={() => {}} collapsed={mounted && !desktopOpen} />
       </div>
 
-      {/* Mobile sidebar sheet */}
+      {/* Below 1024px: a frosted drawer over a dim scrim. The scrim, Esc and
+          following a link all close it. */}
       <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-        <SheetContent side="left" className="w-52 p-0 border-r-0">
+        <SheetContent
+          side="left"
+          showCloseButton={false}
+          className="gap-0 bg-frame/94 p-0 data-[side=left]:w-56 dark:bg-sheet"
+        >
           <Sidebar onNavigate={() => setMobileOpen(false)} />
         </SheetContent>
       </Sheet>
 
       <div className="flex flex-col flex-1 min-w-0">
         <Header onMenuClick={handleMenuClick} desktopSidebarOpen={desktopOpen} />
-        <main className="flex-1 overflow-y-auto">
-          <div className="md:m-2 md:ml-0 p-4 md:p-6 md:rounded-xl md:bg-card md:border md:border-border min-h-full">
+        <main
+          ref={panelRef}
+          className="relative flex-1 min-h-0 overflow-y-auto bg-panel sm:mx-2.5 sm:mb-2.5 sm:rounded-card lg:ml-0"
+        >
+          <div ref={pageRef} className="min-h-full p-4 sm:p-6 lg:p-7">
             {children}
           </div>
         </main>

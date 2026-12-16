@@ -155,7 +155,7 @@ export function TrashList({ onRestored }: { onRestored: () => void }) {
   }
 
   return (
-    <div className="border rounded-lg bg-background overflow-x-auto">
+    <div className="rounded-card bg-card shadow-soft overflow-x-auto">
       <Table>
         <TableHeader>
           <TableRow>
@@ -223,7 +223,7 @@ export function TrashList({ onRestored }: { onRestored: () => void }) {
           un-deletable. Showing the total is the point as much as the buttons:
           it is how you know there is more. */}
       {(total > files.length || offset > 0) && (
-        <div className="flex items-center justify-between gap-3 border-t px-3 py-2">
+        <div className="flex items-center justify-between gap-3 px-3 py-2">
           <p className="text-xs text-muted-foreground">
             {offset + 1}–{offset + files.length} of {total} deleted file
             {total === 1 ? "" : "s"}

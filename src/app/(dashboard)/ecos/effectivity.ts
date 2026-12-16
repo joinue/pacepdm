@@ -103,10 +103,13 @@ export function formatEffectivity(value: Effectivity): string | null {
       if (!value.effectiveFrom) return null;
       const date = new Date(value.effectiveFrom);
       if (Number.isNaN(date.getTime())) return null;
+      // Stored as UTC midnight of the chosen day (see toDateInputValue), so
+      // read it back in UTC: in local time Arizona would show the day before.
       return `From ${date.toLocaleDateString(undefined, {
         year: "numeric",
         month: "short",
         day: "numeric",
+        timeZone: "UTC",
       })}`;
     }
     case "SERIAL":

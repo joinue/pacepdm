@@ -82,7 +82,7 @@ export function CompareBomDialog({ open, onOpenChange, boms }: CompareBomDialogP
             <div className="space-y-1">
               <Label className="text-xs">BOM A (baseline)</Label>
               <select
-                className="w-full h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
+                className="w-full h-8 rounded-control bg-fill px-2 text-sm"
                 value={compareA}
                 onChange={(e) => setCompareA(e.target.value)}
               >
@@ -96,7 +96,7 @@ export function CompareBomDialog({ open, onOpenChange, boms }: CompareBomDialogP
             <div className="space-y-1">
               <Label className="text-xs">BOM B (compare to)</Label>
               <select
-                className="w-full h-8 rounded-lg border border-input bg-transparent px-2 text-sm"
+                className="w-full h-8 rounded-control bg-fill px-2 text-sm"
                 value={compareB}
                 onChange={(e) => setCompareB(e.target.value)}
               >
@@ -166,7 +166,7 @@ function CompareResultView({ result }: { result: CompareResult }) {
       </div>
 
       {/* Per-item changes table */}
-      <div className="border rounded-lg max-h-64 overflow-y-auto">
+      <div className="rounded-lg bg-fill max-h-64 overflow-y-auto">
         <Table>
           <TableHeader>
             <TableRow>

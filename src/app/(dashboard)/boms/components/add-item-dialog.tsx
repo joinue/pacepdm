@@ -290,7 +290,7 @@ export function AddItemDialog({
             {itemType === "part" && (
               <div className="space-y-3">
                 {selectedPartId ? (
-                  <div className="flex items-center gap-2 border rounded-lg px-3 py-2 bg-muted/30">
+                  <div className="flex items-center gap-2 rounded-lg px-3 py-2 bg-fill">
                     <Cpu className="w-4 h-4 text-muted-foreground shrink-0" />
                     <span className="text-sm flex-1 truncate">{selectedPartName}</span>
                     <Button
@@ -307,6 +307,7 @@ export function AddItemDialog({
                     <div className="relative">
                       <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
                       <Input
+                        type="search"
                         value={partSearch}
                         onChange={(e) => handlePartSearchInput(e.target.value)}
                         placeholder="Search parts by number or name..."
@@ -320,12 +321,12 @@ export function AddItemDialog({
                       </div>
                     )}
                     {partResults.length > 0 && (
-                      <div className="border rounded-lg max-h-40 overflow-y-auto">
+                      <div className="rounded-lg bg-fill p-1 max-h-40 overflow-y-auto">
                         {partResults.map((p) => (
                           <button
                             key={p.id}
                             type="button"
-                            className="w-full text-left px-3 py-2 text-sm hover:bg-muted/50 transition-colors flex items-center gap-2"
+                            className="w-full text-left rounded-md px-3 py-2 text-sm hover:bg-accent transition-colors flex items-center gap-2"
                             onClick={() => selectPart(p)}
                           >
                             {p.thumbnailUrl ? (
@@ -395,7 +396,7 @@ export function AddItemDialog({
                     Link vault file (optional)
                   </Label>
                   {itemFileId ? (
-                    <div className="flex items-center gap-2 border rounded-lg px-3 py-1.5 bg-muted/30">
+                    <div className="flex items-center gap-2 rounded-lg px-3 py-1.5 bg-fill">
                       <FileText className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                       <span className="text-sm flex-1 truncate">{itemFileName}</span>
                       <Button
@@ -412,6 +413,7 @@ export function AddItemDialog({
                       <div className="relative">
                         <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
                         <Input
+                          type="search"
                           value={itemFileSearch}
                           onChange={(e) => handleFileSearchInput(e.target.value)}
                           placeholder="Search vault files..."
@@ -424,12 +426,12 @@ export function AddItemDialog({
                         </div>
                       )}
                       {itemFileResults.length > 0 && (
-                        <div className="border rounded-lg max-h-28 overflow-y-auto">
+                        <div className="rounded-lg bg-fill p-1 max-h-28 overflow-y-auto">
                           {itemFileResults.map((f) => (
                             <button
                               key={f.id}
                               type="button"
-                              className="w-full text-left px-3 py-1.5 text-sm hover:bg-muted/50 flex items-center gap-2"
+                              className="w-full text-left rounded-md px-3 py-1.5 text-sm hover:bg-accent flex items-center gap-2"
                               onClick={() => selectFileForItem(f)}
                             >
                               <FileText className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
@@ -540,7 +542,7 @@ export function AddItemDialog({
             {itemType === "subassembly" && (
               <div className="space-y-3">
                 {selectedLinkedBomId ? (
-                  <div className="flex items-center gap-2 border rounded-lg px-3 py-2 bg-muted/30">
+                  <div className="flex items-center gap-2 rounded-lg px-3 py-2 bg-fill">
                     <Package className="w-4 h-4 text-muted-foreground shrink-0" />
                     <span className="text-sm flex-1 truncate">{selectedLinkedBomName}</span>
                     <Button
@@ -558,7 +560,7 @@ export function AddItemDialog({
                 ) : (
                   <div className="space-y-1">
                     <Label className="text-xs">Select a BOM to nest as a sub-assembly</Label>
-                    <div className="border rounded-lg max-h-40 overflow-y-auto">
+                    <div className="rounded-lg bg-fill p-1 max-h-40 overflow-y-auto">
                       {boms.filter((b) => b.id !== selectedBomId).length === 0 ? (
                         <p className="text-xs text-muted-foreground text-center py-3">
                           No other BOMs available
@@ -570,7 +572,7 @@ export function AddItemDialog({
                             <button
                               key={b.id}
                               type="button"
-                              className="w-full text-left px-3 py-2 text-sm hover:bg-muted/50 transition-colors flex items-center gap-2"
+                              className="w-full text-left rounded-md px-3 py-2 text-sm hover:bg-accent transition-colors flex items-center gap-2"
                               onClick={() => {
                                 setSelectedLinkedBomId(b.id);
                                 setSelectedLinkedBomName(b.name);

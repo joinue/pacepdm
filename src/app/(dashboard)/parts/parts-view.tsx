@@ -423,6 +423,7 @@ export function PartsView() {
         <div className="relative flex-1">
           <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
           <Input
+            type="search"
             value={searchQuery}
             onChange={(e) => handleSearchInput(e.target.value)}
             placeholder="Search by part number, name, or description..."
@@ -494,7 +495,7 @@ export function PartsView() {
                 </CardContent>
               </Card>
             ) : (
-              <div className="border rounded-lg bg-background overflow-x-auto">
+              <div className="rounded-card bg-card shadow-soft overflow-x-auto">
                 <Table>
                   <TableHeader>
                     <TableRow>
@@ -592,7 +593,7 @@ export function PartsView() {
               if (!open) closeDetail();
             }}
           >
-            <SheetContent side="right" className="w-full p-0 sm:max-w-2xl!" showCloseButton={false}>
+            <SheetContent side="right" className="p-0 sm:max-w-2xl!" showCloseButton={false}>
               <SheetTitle className="sr-only">
                 {detail?.partNumber ? `Part ${detail.partNumber}` : "Part details"}
               </SheetTitle>

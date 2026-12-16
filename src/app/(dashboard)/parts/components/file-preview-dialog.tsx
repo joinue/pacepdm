@@ -119,7 +119,7 @@ function FilePreviewInline({ fileId }: { fileId: string }) {
 
   if (preview.previewType === "image") {
     return (
-      <div className="flex items-center justify-center bg-muted/30 rounded-lg p-2">
+      <div className="flex items-center justify-center bg-fill rounded-lg p-2">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={preview.url}
@@ -133,7 +133,7 @@ function FilePreviewInline({ fileId }: { fileId: string }) {
   if (preview.previewType === "pdf") {
     return (
       <div
-        className="w-full rounded-lg border overflow-hidden"
+        className="w-full rounded-lg bg-fill overflow-hidden"
         style={{ height: "60vh", minHeight: "350px" }}
       >
         <object data={preview.url} type="application/pdf" className="w-full h-full">

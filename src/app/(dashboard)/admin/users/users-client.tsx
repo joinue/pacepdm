@@ -244,7 +244,7 @@ export function UsersClient({
         }
       />
 
-      <div className="border rounded-lg bg-background">
+      <div className="rounded-card bg-card shadow-soft overflow-hidden">
         <Table>
           <TableHeader>
             <TableRow>
@@ -442,7 +442,7 @@ export function UsersClient({
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3 py-2">
-            <div className="flex items-start gap-3 rounded-lg border border-warning/30 bg-warning/10 p-3 /30">
+            <div className="flex items-start gap-3 rounded-lg bg-warning/10 p-3">
               <AlertTriangle className="h-4 w-4 text-warning shrink-0 mt-0.5" />
               <div className="text-sm space-y-1">
                 <p>This user will be immediately logged out and unable to sign back in.</p>
@@ -496,7 +496,7 @@ export function UsersClient({
               </p>
             ) : (
               <>
-                <div className="flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3">
+                <div className="flex items-start gap-3 rounded-lg bg-destructive/10 p-3">
                   <AlertTriangle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
                   <div className="text-sm space-y-1">
                     <p>

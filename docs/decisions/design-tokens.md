@@ -17,7 +17,7 @@ Use semantic token utilities. Never raw palette classes, never arbitrary pixel v
 | `h-[72px]`, `text-[13px]`     | `h-18`, `text-sm`                        |
 | `rounded-[10px]`              | `rounded-lg`                             |
 
-The tokens live in `src/app/globals.css` under `@theme inline`, and they are already wired for light and dark through `next-themes`.
+The tokens live in `src/app/globals.css` under `@theme inline`, and they are already wired for light and dark through `next-themes`. The iOS-style layer adds its own tokens there too (frame and panel, fills, shadows, the named radii and motion curves); see [`ios-design.md`](ios-design.md).
 
 ## Status colours
 

@@ -311,10 +311,9 @@ export function ChangeLogView() {
           {byDay(shown).map(({ day, posts: ofDay }) => (
             <section key={day} className="space-y-3">
               <div className="flex items-center gap-3">
-                <h2 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+                <h2 className="text-sm font-semibold tracking-tight text-muted-foreground">
                   {day}
                 </h2>
-                <span aria-hidden className="h-px flex-1 bg-border" />
               </div>
 
               {ofDay.map((post) => {
@@ -325,7 +324,7 @@ export function ChangeLogView() {
                     key={post.id}
                     id={`post-${post.id}`}
                     className={cn(
-                      post.readByMe ? undefined : "border-info/40",
+                      post.readByMe ? undefined : "bg-info/5",
                       post.id === focusId && "ring-2 ring-ring/40"
                     )}
                   >
@@ -379,7 +378,7 @@ export function ChangeLogView() {
                             <a
                               key={file.id}
                               href={`/api/change-log/attachments/${file.id}`}
-                              className="inline-flex items-center gap-1.5 rounded-md border border-border px-2 py-1 text-xs hover:bg-muted"
+                              className="inline-flex items-center gap-1.5 rounded-md bg-fill px-2 py-1 text-xs hover:bg-fill-hover"
                             >
                               <Paperclip className="w-3 h-3" />
                               {file.fileName}
@@ -393,7 +392,7 @@ export function ChangeLogView() {
                         </div>
                       )}
 
-                      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                         <div className="flex items-center gap-2 text-xs text-muted-foreground">
                           <Users className="w-3.5 h-3.5 shrink-0" />
                           {post.readBy.length === 0 ? (
@@ -589,7 +588,7 @@ function Composer({ onPosted }: { onPosted: () => void }) {
               {files.map((file) => (
                 <span
                   key={file.name}
-                  className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs"
+                  className="inline-flex items-center gap-1 rounded-md bg-fill px-2 py-0.5 text-xs"
                 >
                   {file.name}
                   <button

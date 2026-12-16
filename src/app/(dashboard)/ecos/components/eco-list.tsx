@@ -42,10 +42,10 @@ export function EcoList({ ecos, loading, selectedEcoId, onSelect }: EcoListProps
         <div
           key={eco.id}
           onClick={() => onSelect(eco)}
-          className={`border rounded-lg p-3.5 cursor-pointer transition-all ${
+          className={`rounded-xl p-3.5 cursor-pointer shadow-soft transition-[background-color,box-shadow,translate] duration-260 ease-ios ${
             selectedEcoId === eco.id
-              ? "border-primary bg-primary/5 shadow-sm"
-              : "bg-background hover:border-foreground/20 hover:shadow-sm"
+              ? "bg-primary-tint"
+              : "bg-card hover:-translate-y-0.5 hover:shadow-lift"
           }`}
         >
           <div className="flex items-start justify-between gap-3">

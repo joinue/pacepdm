@@ -85,11 +85,11 @@ export function EcoBomImpact({ ecoId }: { ecoId: string }) {
   }
 
   return (
-    <div className="rounded-lg border border-border bg-card/50 overflow-hidden">
+    <div className="rounded-xl bg-fill p-1 overflow-hidden">
       {/* Header summary */}
-      <div className="flex items-center gap-2 px-3 py-2.5 bg-muted/30">
+      <div className="flex items-center gap-2 px-3 py-2.5">
         <Layers className="w-3.5 h-3.5 text-muted-foreground" />
-        <span className="text-xs font-medium">BOM Impact</span>
+        <span className="text-xs font-semibold">BOM impact</span>
         <Badge variant="secondary" className="text-4xs px-1.5 py-0">
           {data.summary.totalBoms} BOM{data.summary.totalBoms !== 1 ? "s" : ""}
         </Badge>
@@ -103,10 +103,10 @@ export function EcoBomImpact({ ecoId }: { ecoId: string }) {
       {data.affectedBoms.map((bom) => {
         const isExpanded = expandedBoms.has(bom.bomId);
         return (
-          <div key={bom.bomId} className="border-t border-border/60">
+          <div key={bom.bomId} className="rounded-lg">
             <button
               onClick={() => toggleBom(bom.bomId)}
-              className="w-full flex items-center gap-2 px-3 py-2 text-left hover:bg-muted/20 transition-colors"
+              className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-accent transition-colors"
             >
               {isExpanded ? (
                 <ChevronDown className="w-3 h-3 text-muted-foreground shrink-0" />

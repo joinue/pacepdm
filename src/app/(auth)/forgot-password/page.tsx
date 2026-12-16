@@ -47,7 +47,7 @@ export default function ForgotPasswordPage() {
       </div>
 
       <div className="shrink-0 sm:w-full sm:max-w-sm">
-        <div className="w-full px-6 sm:rounded-xl sm:border sm:border-border/50 sm:bg-card sm:p-6 sm:ring-1 sm:ring-foreground/5">
+        <div className="w-full px-6 sm:rounded-sheet sm:bg-card sm:p-6 sm:shadow-sheet">
           {sent ? (
             <div className="text-center space-y-4">
               <div className="w-14 h-14 sm:w-12 sm:h-12 bg-primary/10 rounded-full flex items-center justify-center mx-auto">
@@ -63,7 +63,7 @@ export default function ForgotPasswordPage() {
             <form onSubmit={handleReset}>
               <div className="space-y-5 sm:space-y-4">
                 {error && (
-                  <div className="bg-destructive/10 text-destructive text-sm sm:text-xs p-3 sm:p-2.5 rounded-lg border border-destructive/20">
+                  <div className="bg-destructive/10 text-destructive text-sm sm:text-xs p-3 sm:p-2.5 rounded-lg">
                     {error}
                   </div>
                 )}

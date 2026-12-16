@@ -1,5 +1,6 @@
 "use client";
 
+import { parseLocalDate } from "@/lib/local-date";
 import { useEffect, useState, useCallback } from "react";
 import { toast } from "sonner";
 import {
@@ -147,7 +148,9 @@ export function FolderAccessDialog({
           level,
           effect,
           inherited,
-          expiresAt: expiresAt ? new Date(expiresAt).toISOString() : null,
+          // The start of the chosen day where the person is, not UTC midnight
+          // (5pm the day before in Arizona).
+          expiresAt: expiresAt ? (parseLocalDate(expiresAt)?.toISOString() ?? null) : null,
           note: note || null,
         }),
       });
@@ -224,8 +227,8 @@ export function FolderAccessDialog({
             <div
               className={
                 rows.length === 0
-                  ? "flex items-start gap-2 rounded-md border border-info/30 bg-info/10 /50 /30 p-3 text-xs text-info"
-                  : "flex items-start gap-2 rounded-md border border-warning/30 bg-warning/10 /50 /30 p-3 text-xs text-warning"
+                  ? "flex items-start gap-2 rounded-lg bg-info/10 p-3 text-xs text-info"
+                  : "flex items-start gap-2 rounded-lg bg-warning/10 p-3 text-xs text-warning"
               }
             >
               {rows.length === 0 ? (
@@ -257,7 +260,7 @@ export function FolderAccessDialog({
               <p className="text-sm text-muted-foreground text-center py-4">Loading…</p>
             ) : rows.length === 0 ? null : ( // need for a redundant message here. // Banner above already covers the "no direct rules" state — no
               rows.map((row) => (
-                <div key={row.id} className="flex items-start gap-2 p-2.5 border rounded-md">
+                <div key={row.id} className="flex items-start gap-2 p-2.5 bg-fill rounded-lg">
                   <div className="flex flex-wrap items-center gap-1.5 min-w-0 flex-1">
                     <Badge variant={row.effect === "DENY" ? "destructive" : "secondary"}>
                       {row.effect}
@@ -296,7 +299,7 @@ export function FolderAccessDialog({
           {/* Add new row. Single column on mobile, two columns on sm+, with
             related fields (type/principal, level/effect, expires/inherit)
             paired into rows. */}
-          <div className="border-t pt-4 space-y-3">
+          <div className="pt-4 space-y-3">
             <h4 className="text-sm font-semibold">Add rule</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div className="space-y-1.5">
@@ -384,7 +387,7 @@ export function FolderAccessDialog({
                 Expires input on sm+ without a brittle pt-N nudge. */}
               <label
                 htmlFor="inherited"
-                className="flex items-center gap-2 rounded-md border bg-muted/30 px-3 py-2 sm:self-end sm:h-9 cursor-pointer select-none"
+                className="flex items-center gap-2 rounded-control bg-fill px-3 py-2 sm:self-end sm:h-9 cursor-pointer select-none"
               >
                 <input
                   id="inherited"

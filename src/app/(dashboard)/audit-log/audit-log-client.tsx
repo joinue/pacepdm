@@ -1,5 +1,6 @@
 "use client";
 
+import { localDateString, parseLocalDate } from "@/lib/local-date";
 import { useState, useMemo, useCallback } from "react";
 import { Input } from "@/components/ui/input";
 import {
@@ -247,16 +248,12 @@ export function AuditLogClient({ logs }: { logs: AuditEntry[] }) {
       if (entityTypeFilter !== "all" && log.entityType !== entityTypeFilter) return false;
       if (actionFilter !== "all" && log.action !== actionFilter) return false;
       if (userFilter !== "all" && log.user?.email !== userFilter) return false;
-      if (dateFrom) {
-        const from = new Date(dateFrom);
-        from.setHours(0, 0, 0, 0);
-        if (new Date(log.createdAt) < from) return false;
-      }
-      if (dateTo) {
-        const to = new Date(dateTo);
-        to.setHours(23, 59, 59, 999);
-        if (new Date(log.createdAt) > to) return false;
-      }
+      // The pickers give calendar days; read them as local days, not UTC
+      // midnight, or "to 15 Dec" stops at 5pm on the 14th in Arizona.
+      const from = dateFrom ? parseLocalDate(dateFrom) : null;
+      if (from && new Date(log.createdAt) < from) return false;
+      const to = dateTo ? parseLocalDate(dateTo, true) : null;
+      if (to && new Date(log.createdAt) > to) return false;
       if (q) {
         const userName = log.user?.fullName?.toLowerCase() ?? "";
         const userEmail = log.user?.email?.toLowerCase() ?? "";
@@ -368,7 +365,7 @@ export function AuditLogClient({ logs }: { logs: AuditEntry[] }) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `audit-log-${new Date().toISOString().slice(0, 10)}.csv`;
+    a.download = `audit-log-${localDateString()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -382,20 +379,12 @@ export function AuditLogClient({ logs }: { logs: AuditEntry[] }) {
           <div className="relative flex-1">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
             <Input
+              type="search"
               placeholder="Search actions, users, entities, details..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-8 pr-8"
+              className="pl-8"
             />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            )}
           </div>
 
           {/* Filter toggle */}
@@ -429,7 +418,7 @@ export function AuditLogClient({ logs }: { logs: AuditEntry[] }) {
 
         {/* Expandable filter panel */}
         {showFilters && (
-          <div className="flex flex-wrap items-end gap-3 p-3 rounded-lg border bg-muted/30 animate-in fade-in-0 slide-in-from-top-1 duration-200">
+          <div className="flex flex-wrap items-end gap-3 p-3 rounded-xl bg-card shadow-soft animate-in fade-in-0 slide-in-from-top-1 duration-200">
             <FilterSelect
               icon={<Zap className="w-3.5 h-3.5" />}
               label="Action"
@@ -456,27 +445,31 @@ export function AuditLogClient({ logs }: { logs: AuditEntry[] }) {
             />
             <div className="flex items-end gap-2">
               <div className="space-y-1">
-                <span className="text-3xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                <span className="text-xs font-semibold text-muted-foreground flex items-center gap-1">
                   <CalendarRange className="w-3 h-3" />
                   From
                 </span>
                 <Input
+                  id="audit-log-from"
                   type="date"
                   value={dateFrom}
+                  max={dateTo || undefined}
                   onChange={(e) => setDateFrom(e.target.value)}
-                  className="h-7 w-32 text-xs"
+                  className="h-8 w-40 text-xs"
                 />
               </div>
               <div className="space-y-1">
-                <span className="text-3xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+                <span className="text-xs font-semibold text-muted-foreground flex items-center gap-1">
                   <Calendar className="w-3 h-3" />
                   To
                 </span>
                 <Input
+                  id="audit-log-to"
                   type="date"
                   value={dateTo}
+                  min={dateFrom || undefined}
                   onChange={(e) => setDateTo(e.target.value)}
-                  className="h-7 w-32 text-xs"
+                  className="h-8 w-40 text-xs"
                 />
               </div>
             </div>
@@ -497,9 +490,7 @@ export function AuditLogClient({ logs }: { logs: AuditEntry[] }) {
         {/* Active filter chips */}
         {activeFilterCount > 0 && !showFilters && (
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-3xs uppercase tracking-wider text-muted-foreground mr-1">
-              Filters:
-            </span>
+            <span className="text-xs font-semibold text-muted-foreground mr-1">Filters:</span>
             {actionFilter !== "all" && (
               <FilterChip
                 label={actionLabels[actionFilter] || actionFilter}
@@ -545,7 +536,7 @@ export function AuditLogClient({ logs }: { logs: AuditEntry[] }) {
       </div>
 
       {/* Table */}
-      <div className="border rounded-lg bg-background overflow-hidden">
+      <div className="rounded-card bg-card shadow-soft overflow-hidden">
         <Table>
           <TableHeader>
             <TableRow>
@@ -665,14 +656,18 @@ function FilterSelect({
   allLabel: string;
 }) {
   return (
-    <div className="space-y-1">
-      <span className="text-3xs font-medium uppercase tracking-wider text-muted-foreground flex items-center gap-1">
+    <div className="flex flex-col gap-1">
+      <span className="text-xs font-semibold text-muted-foreground flex items-center gap-1">
         {icon}
         {label}
       </span>
       <Select value={value} onValueChange={(v) => onChange(v ?? "all")}>
-        <SelectTrigger className="h-7 w-40 text-xs">
-          <SelectValue />
+        <SelectTrigger className="h-8 w-40 text-xs">
+          <SelectValue>
+            {(v: string) =>
+              v === "all" ? allLabel : (options.find((o) => o.value === v)?.label ?? v)
+            }
+          </SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="all">{allLabel}</SelectItem>
@@ -691,7 +686,7 @@ function FilterSelect({
 
 function FilterChip({ label, onRemove }: { label: string; onRemove: () => void }) {
   return (
-    <span className="inline-flex items-center gap-1 h-6 pl-2 pr-1 rounded-full border border-border/60 bg-muted/50 text-xs text-foreground">
+    <span className="inline-flex items-center gap-1 h-6 pl-2 pr-1 rounded-full bg-primary-tint text-xs text-primary">
       {label}
       <button
         onClick={onRemove}

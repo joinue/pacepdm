@@ -487,10 +487,10 @@ export function PartFormDialog({
                 <Separator />
                 <div className="space-y-2">
                   <div className="flex items-center justify-between">
-                    <Label className="text-xs font-semibold text-muted-foreground uppercase">
-                      Attach File (optional)
+                    <Label className="text-xs font-semibold text-muted-foreground">
+                      Attach file (optional)
                     </Label>
-                    <div className="flex rounded-md border overflow-hidden text-xs">
+                    <div className="flex gap-0.5 rounded-control bg-fill p-0.5 text-xs">
                       <button
                         type="button"
                         onClick={() => {
@@ -500,7 +500,7 @@ export function PartFormDialog({
                           setAttachLinkSearch("");
                           setAttachLinkResults([]);
                         }}
-                        className={`px-2 py-1 transition-colors ${attachMode === "upload" ? "bg-primary text-primary-foreground" : "hover:bg-muted/50"}`}
+                        className={`rounded-lg px-2 py-1 transition-colors ${attachMode === "upload" ? "bg-card text-foreground shadow-soft" : "text-muted-foreground hover:text-foreground"}`}
                       >
                         Upload
                       </button>
@@ -510,7 +510,7 @@ export function PartFormDialog({
                           setAttachMode("link");
                           setAttachFile(null);
                         }}
-                        className={`px-2 py-1 transition-colors ${attachMode === "link" ? "bg-primary text-primary-foreground" : "hover:bg-muted/50"}`}
+                        className={`rounded-lg px-2 py-1 transition-colors ${attachMode === "link" ? "bg-card text-foreground shadow-soft" : "text-muted-foreground hover:text-foreground"}`}
                       >
                         Link from Vault
                       </button>
@@ -520,7 +520,7 @@ export function PartFormDialog({
                   {attachMode === "upload" ? (
                     <>
                       {attachFile ? (
-                        <div className="flex items-center gap-2 border rounded-lg p-2.5">
+                        <div className="flex items-center gap-2 bg-fill rounded-lg p-2.5">
                           <FileText className="w-4 h-4 text-muted-foreground shrink-0" />
                           <div className="min-w-0 flex-1">
                             <p className="text-sm font-medium truncate">{attachFile.name}</p>
@@ -557,7 +557,7 @@ export function PartFormDialog({
                         </div>
                       ) : (
                         <div
-                          className="border-2 border-dashed rounded-lg p-4 text-center cursor-pointer hover:border-primary/50 transition-colors"
+                          className="border-2 border-dashed border-input rounded-lg p-4 text-center cursor-pointer hover:border-primary/50 transition-colors"
                           onClick={() => attachFileRef.current?.click()}
                         >
                           <Upload className="w-5 h-5 mx-auto text-muted-foreground mb-1" />
@@ -579,7 +579,7 @@ export function PartFormDialog({
                   ) : (
                     <div>
                       {attachLinkFileId ? (
-                        <div className="flex items-center gap-2 border rounded-lg p-2.5">
+                        <div className="flex items-center gap-2 bg-fill rounded-lg p-2.5">
                           <FileText className="w-4 h-4 text-muted-foreground shrink-0" />
                           <p className="text-sm font-medium truncate flex-1">
                             {attachLinkFileName}
@@ -619,6 +619,7 @@ export function PartFormDialog({
                           <div className="relative">
                             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
                             <Input
+                              type="search"
                               value={attachLinkSearch}
                               onChange={(e) => {
                                 setAttachLinkSearch(e.target.value);
@@ -629,17 +630,17 @@ export function PartFormDialog({
                             />
                           </div>
                           {attachLinkSearching && (
-                            <div className="flex items-center justify-center py-3 border rounded-lg bg-muted/20">
+                            <div className="flex items-center justify-center py-3 rounded-lg bg-fill">
                               <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
                             </div>
                           )}
                           {!attachLinkSearching && attachLinkResults.length > 0 && (
-                            <div className="border rounded-lg max-h-40 overflow-y-auto bg-background">
+                            <div className="rounded-lg bg-fill p-1 max-h-40 overflow-y-auto">
                               {attachLinkResults.map((f) => (
                                 <button
                                   key={f.id}
                                   type="button"
-                                  className="w-full text-left px-3 py-2 text-sm hover:bg-muted/50 transition-colors flex items-center gap-2"
+                                  className="w-full text-left px-3 py-2 text-sm rounded-lg hover:bg-accent transition-colors flex items-center gap-2"
                                   onClick={() => {
                                     setAttachLinkFileId(f.id);
                                     setAttachLinkFileName(f.name);

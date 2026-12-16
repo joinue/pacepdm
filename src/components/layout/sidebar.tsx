@@ -205,7 +205,12 @@ export function Sidebar({
 
   return (
     <TooltipProvider delay={300}>
-      <div className={cn("flex flex-col h-full", collapsed ? "w-12" : "w-52")}>
+      <div
+        className={cn(
+          "flex flex-col h-full",
+          collapsed ? "w-12" : "w-52 in-data-[slot=sheet-content]:w-full"
+        )}
+      >
         {/* Logo */}
         <div
           className={cn("flex items-center h-12", collapsed ? "justify-center" : "gap-2.5 px-5")}
@@ -235,18 +240,14 @@ export function Sidebar({
                 aria-labelledby={headingId}
                 className={cn(
                   "space-y-0.5",
-                  groupIdx > 0 &&
-                    (collapsed
-                      ? "mt-2 pt-2 border-t border-border/50"
-                      : group.label
-                        ? "mt-4"
-                        : "mt-3 pt-3 border-t border-border/50")
+                  // Sections are told apart by space, not a rule.
+                  groupIdx > 0 && (collapsed ? "mt-3" : "mt-4")
                 )}
               >
                 {group.label && !collapsed && (
                   <p
                     id={headingId}
-                    className="px-2.5 pb-1 text-3xs font-medium text-muted-foreground/60 uppercase tracking-[0.15em]"
+                    className="px-2.5 pb-1 text-xs font-semibold tracking-tight text-muted-foreground"
                   >
                     {group.label}
                   </p>
@@ -264,11 +265,11 @@ export function Sidebar({
                       aria-current={active ? "page" : undefined}
                       aria-label={collapsed ? item.name : undefined}
                       className={cn(
-                        "relative flex items-center rounded-lg text-sm transition-all duration-150",
+                        "relative flex items-center rounded-md text-sm transition-[background-color,color,scale] duration-160 ease-out active:scale-98",
                         collapsed ? "h-9 w-9 justify-center" : "gap-2.5 px-2.5 py-1.5",
                         active
-                          ? "bg-foreground/12 text-foreground font-medium"
-                          : "text-muted-foreground hover:text-foreground hover:bg-foreground/6"
+                          ? "bg-sidebar-accent font-semibold text-sidebar-accent-foreground shadow-xs dark:shadow-none"
+                          : "text-foreground/75 hover:bg-foreground/5 hover:text-foreground dark:hover:bg-foreground/6"
                       )}
                     >
                       <item.icon className="w-3.75 h-3.75 shrink-0" aria-hidden="true" />
@@ -284,7 +285,7 @@ export function Sidebar({
                       {showBadge && collapsed && (
                         <span
                           aria-label={badgeLabel}
-                          className="absolute top-1 right-1 w-2 h-2 rounded-full bg-primary ring-2 ring-background"
+                          className="absolute top-1 right-1 w-2 h-2 rounded-full bg-primary ring-2 ring-frame"
                         />
                       )}
                     </Link>

@@ -1,0 +1,442 @@
+/* ─── iOS layer ───────────────────────────────────────────────────────────
+   The parts of the iOS-style design that a Tailwind class cannot carry:
+   native form controls, the open dropdown list, page and card motion, the
+   theme cross-fade, scrollbars, and the reduced-motion switch-off.
+
+   The rest of the design lives where this codebase keeps design: colours,
+   shadows, radii and curves are tokens in globals.css, and each primitive in
+   src/components/ui owns its own recipe. Matches the Pace Management Portal's
+   css/ios.css (Dec 2026) so the two apps read as one product.
+
+   Element defaults sit in @layer base, so any utility class at a call site
+   still wins: a component that leaves room for an icon keeps its padding.
+   Colours are variables only; the hex values live in globals.css. */
+
+@theme {
+  --animate-ios-fade-up: ios-page-in 260ms var(--ease-ios) backwards;
+
+  @keyframes ios-page-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 10px, 0);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+  @keyframes ios-rise {
+    from {
+      opacity: 0;
+      transform: translate3d(0, 14px, 0) scale(0.985);
+    }
+    to {
+      opacity: 1;
+      transform: none;
+    }
+  }
+}
+
+/* ─── Base ─── */
+@layer base {
+  body {
+    letter-spacing: -0.006em;
+    text-rendering: optimizeLegibility;
+  }
+  h1,
+  h2,
+  h3 {
+    letter-spacing: -0.02em;
+  }
+  ::selection {
+    background: color-mix(in srgb, var(--primary) 20%, transparent);
+  }
+
+  /* Thin overlay-style scrollbars, as on a Mac. */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(120 120 128 / 0.35) transparent;
+  }
+
+  /* ─── Native fields ───
+     The primitives (Input, Textarea, Select) style themselves. These are the
+     defaults for a bare element, so a raw <input> or <select> still matches.
+     Sizing is in :where() so it never outranks a component's own padding. */
+  :where(
+    input:is(
+      [type="text"],
+      [type="password"],
+      [type="email"],
+      [type="number"],
+      [type="date"],
+      [type="tel"],
+      [type="search"],
+      [type="time"],
+      [type="month"],
+      [type="week"],
+      [type="url"],
+      [type="datetime-local"]
+    ),
+    select,
+    textarea
+  ):not([data-slot]) {
+    padding: 0.375rem 0.75rem;
+    border: 1px solid transparent;
+    border-radius: var(--radius-control);
+    background-color: var(--field);
+    color: var(--foreground);
+    font: inherit;
+    transition:
+      background-color 160ms ease-out,
+      border-color 160ms ease-out,
+      box-shadow 260ms ease-out;
+  }
+  :where(input, select, textarea):not([data-slot]):focus-visible {
+    outline: none;
+    border-color: var(--primary);
+    background-color: var(--card);
+    box-shadow: 0 0 0 4px var(--focus-ring);
+  }
+
+  /* Checkboxes and radios: rounded, filled purple with a white mark, and a
+     small spring when ticked. Selectors stay flat so no stronger rule can
+     out-rank :checked and leave a ticked box looking empty. */
+  input[type="checkbox"],
+  input[type="radio"] {
+    appearance: none;
+    flex-shrink: 0;
+    width: 1.125rem;
+    height: 1.125rem;
+    margin: 0;
+    display: inline-grid;
+    place-content: center;
+    vertical-align: middle;
+    border: 1px solid var(--input);
+    border-radius: 0.375rem;
+    background: var(--card);
+    cursor: pointer;
+    transition:
+      background-color 160ms ease-out,
+      border-color 160ms ease-out,
+      scale 160ms ease-out;
+  }
+  input[type="radio"] {
+    border-radius: 50%;
+  }
+  input[type="checkbox"]::before {
+    content: "";
+    width: 0.625rem;
+    height: 0.625rem;
+    scale: 0;
+    background: var(--primary-foreground);
+    clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 24%, 86% 10%, 38% 72%);
+    transition: scale 260ms var(--ease-spring);
+  }
+  input[type="radio"]::before {
+    content: "";
+    width: 0.5rem;
+    height: 0.5rem;
+    border-radius: 50%;
+    scale: 0;
+    background: var(--primary-foreground);
+    transition: scale 260ms var(--ease-spring);
+  }
+  input[type="checkbox"]:checked,
+  input[type="radio"]:checked,
+  input[type="checkbox"]:indeterminate {
+    background: var(--primary);
+    border-color: var(--primary);
+  }
+  input[type="checkbox"]:checked::before,
+  input[type="radio"]:checked::before,
+  input[type="checkbox"]:indeterminate::before {
+    scale: 1;
+  }
+  input[type="checkbox"]:indeterminate::before {
+    clip-path: inset(40% 10%);
+  }
+  input[type="checkbox"]:hover:not(:checked, :disabled),
+  input[type="radio"]:hover:not(:checked, :disabled) {
+    border-color: var(--neutral);
+  }
+  input[type="checkbox"]:active:not(:disabled),
+  input[type="radio"]:active:not(:disabled) {
+    scale: 0.9;
+  }
+  input[type="checkbox"]:disabled,
+  input[type="radio"]:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+  input[type="checkbox"]:focus-visible,
+  input[type="radio"]:focus-visible {
+    outline: none;
+    box-shadow: 0 0 0 4px var(--focus-ring);
+  }
+}
+
+/* Number fields: no spinner arrows (the arrow keys still step). */
+input[type="number"] {
+  appearance: textfield;
+  font-variant-numeric: tabular-nums;
+}
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
+/* Date and time: tabular figures and a quieter picker glyph. */
+input:is([type="date"], [type="time"], [type="month"], [type="week"], [type="datetime-local"]) {
+  font-variant-numeric: tabular-nums;
+}
+::-webkit-calendar-picker-indicator {
+  opacity: 0.45;
+  cursor: pointer;
+  border-radius: 0.375rem;
+  padding: 0.1875rem;
+  transition:
+    opacity 160ms ease-out,
+    background-color 160ms ease-out;
+}
+::-webkit-calendar-picker-indicator:hover {
+  opacity: 0.9;
+  background-color: var(--fill);
+}
+.dark ::-webkit-calendar-picker-indicator {
+  filter: invert(1);
+}
+::-webkit-datetime-edit-text {
+  color: var(--muted-foreground);
+  padding: 0 1px;
+}
+::-webkit-datetime-edit-month-field:focus,
+::-webkit-datetime-edit-day-field:focus,
+::-webkit-datetime-edit-year-field:focus,
+::-webkit-datetime-edit-hour-field:focus,
+::-webkit-datetime-edit-minute-field:focus,
+::-webkit-datetime-edit-ampm-field:focus {
+  background: var(--primary-tint);
+  color: var(--primary);
+  border-radius: 0.25rem;
+}
+
+/* Search fields: a round grey clear button. */
+input[type="search"]::-webkit-search-cancel-button {
+  appearance: none;
+  width: 1rem;
+  height: 1rem;
+  border-radius: 50%;
+  cursor: pointer;
+  background: var(--neutral)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' stroke='white' stroke-width='1.8' stroke-linecap='round'%3E%3Cpath d='M5.5 5.5l5 5M10.5 5.5l-5 5'/%3E%3C/svg%3E")
+    center / 1rem no-repeat;
+  opacity: 0.7;
+}
+input[type="search"]::-webkit-search-cancel-button:hover {
+  opacity: 1;
+}
+
+/* ─── Native dropdowns ───
+   Closed: the iOS up/down chevron instead of the Windows arrow. Open: where
+   the browser allows it (current Chrome and Edge), the list itself becomes an
+   iOS-style menu that pops from the field with a purple tick on the current
+   choice. Older browsers keep the system list. The Select primitive is a
+   Base UI popup and is styled in select.tsx. */
+select:not([multiple], [size]) {
+  appearance: none;
+  padding-right: 2.125rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 16' fill='none' stroke='%238E8E93' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6l3-3 3 3M3 10l3 3 3-3'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 0.625rem 0.875rem;
+  text-overflow: ellipsis;
+}
+@supports (appearance: base-select) {
+  select:not([multiple], [size]),
+  select:not([multiple], [size])::picker(select) {
+    appearance: base-select;
+  }
+  select:not([multiple], [size]) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding-right: 0.75rem;
+    background-image: none;
+  }
+  select:not([multiple], [size])::picker-icon {
+    content: "";
+    margin-left: auto;
+    align-self: center;
+    width: 0.625rem;
+    height: 0.875rem;
+    background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 16' fill='none' stroke='%238E8E93' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 6l3-3 3 3M3 10l3 3 3-3'/%3E%3C/svg%3E")
+      center / 0.625rem 0.875rem no-repeat;
+    transition: scale 260ms var(--ease-ios);
+  }
+  select:open::picker-icon {
+    scale: 0.85;
+  }
+  select:open {
+    border-color: var(--primary);
+    background-color: var(--card);
+    box-shadow: 0 0 0 4px var(--focus-ring);
+  }
+  ::picker(select) {
+    border: none;
+    border-radius: var(--radius-menu);
+    padding: 0.3125rem;
+    margin: 0.375rem 0;
+    min-width: anchor-size(width);
+    max-height: min(22.5rem, 60vh);
+    background: color-mix(in srgb, var(--popover) 92%, transparent);
+    backdrop-filter: saturate(180%) blur(24px);
+    box-shadow: var(--ios-shadow-pop);
+    color: var(--popover-foreground);
+    font-size: 0.875rem;
+    overflow-y: auto;
+    transform-origin: top center;
+    opacity: 0;
+    transform: scale(0.96) translateY(-4px);
+    transition:
+      opacity 180ms ease-out,
+      transform 260ms var(--ease-spring),
+      display 260ms allow-discrete,
+      overlay 260ms allow-discrete;
+  }
+  select:open::picker(select) {
+    opacity: 1;
+    transform: none;
+  }
+  @starting-style {
+    select:open::picker(select) {
+      opacity: 0;
+      transform: scale(0.96) translateY(-4px);
+    }
+  }
+  select option {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2rem;
+    padding: 0.375rem 0.625rem 0.375rem 0.5rem;
+    border-radius: 0.5625rem;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background-color 90ms ease-out;
+  }
+  select option:hover,
+  select option:focus-visible {
+    background: var(--fill);
+    outline: none;
+  }
+  select option:checked {
+    font-weight: 600;
+    background: transparent;
+  }
+  select option:checked:hover,
+  select option:checked:focus-visible {
+    background: var(--fill);
+  }
+  select option::checkmark {
+    content: "";
+    order: 0;
+    width: 0.875rem;
+    height: 0.875rem;
+    flex-shrink: 0;
+    background: var(--primary);
+    clip-path: polygon(14% 52%, 0 66%, 38% 100%, 100% 24%, 86% 10%, 38% 72%);
+    scale: 0.8;
+  }
+  select option:not(:checked)::checkmark {
+    visibility: hidden;
+  }
+  select option:disabled {
+    color: var(--muted-foreground);
+    cursor: default;
+  }
+}
+
+/* ─── Motion ─── */
+
+/* A page fades up as it arrives (ios-motion.tsx sets data-page-enter on each
+   navigation). fill-mode backwards, never both: a transform held after the
+   animation would break position:fixed children inside the page. */
+[data-page-enter] {
+  animation: ios-page-in 420ms var(--ease-ios) backwards;
+}
+
+/* While a page is first arriving its cards rise in one after another. The
+   data-routing window closes once the page settles, so a filter change or a
+   re-render later does not replay it. */
+[data-routing] [data-slot="card"] {
+  animation: ios-rise 520ms var(--ease-ios) backwards;
+}
+[data-routing] [data-slot="card"]:nth-child(2) {
+  animation-delay: 40ms;
+}
+[data-routing] [data-slot="card"]:nth-child(3) {
+  animation-delay: 80ms;
+}
+[data-routing] [data-slot="card"]:nth-child(4) {
+  animation-delay: 120ms;
+}
+[data-routing] [data-slot="card"]:nth-child(5) {
+  animation-delay: 160ms;
+}
+[data-routing] [data-slot="card"]:nth-child(n + 6) {
+  animation-delay: 200ms;
+}
+
+/* Clickable cards lift a little on hover: a desktop pointer's cue in place of
+   the touch a phone would get. */
+[data-slot="card"] {
+  transition:
+    translate 260ms var(--ease-ios),
+    box-shadow 260ms var(--ease-ios),
+    background-color 160ms ease-out;
+}
+:is(a, button, [role="button"]):hover > [data-slot="card"]:only-child,
+[data-slot="card"]:is(a, button, [role="button"], .cursor-pointer):hover {
+  translate: 0 -2px;
+  box-shadow: var(--ios-shadow-hover);
+}
+:is(a, button, [role="button"]):active > [data-slot="card"]:only-child,
+[data-slot="card"]:is(a, button, [role="button"], .cursor-pointer):active {
+  translate: 0 0;
+  scale: 0.985;
+  transition-duration: 90ms;
+}
+
+/* The light/dark switch cross-fades (theme-switch.tsx uses View Transitions). */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 320ms;
+  animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* Honour the system "reduce motion" setting: everything settles at once. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after,
+  ::picker(select) {
+    animation-duration: 1ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 1ms !important;
+  }
+  ::view-transition-group(*),
+  ::view-transition-old(*),
+  ::view-transition-new(*) {
+    animation: none !important;
+  }
+}
+
+@media print {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

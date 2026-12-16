@@ -81,7 +81,7 @@ function ResultSection({
           {count}
         </Badge>
       </div>
-      <div className="border rounded-lg bg-background divide-y divide-border/50">{children}</div>
+      <div className="rounded-card bg-card p-1.5 shadow-soft">{children}</div>
     </div>
   );
 }
@@ -104,7 +104,7 @@ export function FileResults({
       {files.map((file) => (
         <div
           key={file.id}
-          className="flex items-center justify-between p-3 hover:bg-muted/50 cursor-pointer transition-colors group first:rounded-t-lg last:rounded-b-lg"
+          className="flex items-center justify-between rounded-lg p-3 hover:bg-accent cursor-pointer transition-colors group"
           onClick={() => onNavigate(`/vault?folderId=${file.folderId}&fileId=${file.id}`)}
         >
           <div className="min-w-0 flex-1">
@@ -188,7 +188,7 @@ export function ECOResults({
       {ecos.map((eco) => (
         <div
           key={eco.id}
-          className="flex items-center justify-between p-3 hover:bg-muted/50 cursor-pointer transition-colors group first:rounded-t-lg last:rounded-b-lg"
+          className="flex items-center justify-between rounded-lg p-3 hover:bg-accent cursor-pointer transition-colors group"
           onClick={() => onNavigate(`/ecos/${eco.id}`)}
         >
           <div className="min-w-0 flex-1">
@@ -246,7 +246,7 @@ export function PartResults({
       {parts.map((part) => (
         <div
           key={part.id}
-          className="flex items-center justify-between p-3 hover:bg-muted/50 cursor-pointer transition-colors group first:rounded-t-lg last:rounded-b-lg"
+          className="flex items-center justify-between rounded-lg p-3 hover:bg-accent cursor-pointer transition-colors group"
           onClick={() => onNavigate(`/parts?partId=${part.id}`)}
         >
           <div className="min-w-0 flex-1">
@@ -308,7 +308,7 @@ export function BOMResults({
       {boms.map((bom) => (
         <div
           key={bom.id}
-          className="flex items-center justify-between p-3 hover:bg-muted/50 cursor-pointer transition-colors group first:rounded-t-lg last:rounded-b-lg"
+          className="flex items-center justify-between rounded-lg p-3 hover:bg-accent cursor-pointer transition-colors group"
           onClick={() => onNavigate(`/boms/${bom.id}`)}
         >
           <div className="min-w-0 flex-1">
@@ -352,7 +352,7 @@ export function FolderResults({
       {folders.map((folder) => (
         <div
           key={folder.id}
-          className="flex items-center justify-between p-3 hover:bg-muted/50 cursor-pointer transition-colors group first:rounded-t-lg last:rounded-b-lg"
+          className="flex items-center justify-between rounded-lg p-3 hover:bg-accent cursor-pointer transition-colors group"
           onClick={() => onNavigate(`/vault?folderId=${folder.id}`)}
         >
           <div className="min-w-0 flex-1">

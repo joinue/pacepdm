@@ -281,10 +281,10 @@ export function NotificationsView() {
                 <section key={bucket} aria-labelledby={`bucket-${bucket}`}>
                   <h3
                     id={`bucket-${bucket}`}
-                    className="text-3xs font-semibold text-muted-foreground/60 uppercase tracking-[0.15em] mb-2 px-1"
+                    className="text-sm font-semibold tracking-tight text-muted-foreground mb-2 px-1"
                   >
                     {bucket}
-                    <span className="ml-2 text-muted-foreground/40 font-normal normal-case tracking-normal">
+                    <span className="ml-2 text-muted-foreground/60 font-normal tabular-nums">
                       {items.length}
                     </span>
                   </h3>
@@ -295,7 +295,7 @@ export function NotificationsView() {
                         role="button"
                         tabIndex={0}
                         aria-label={`${notif.isRead ? "" : "Unread: "}${notif.title}. ${notif.message}`}
-                        className={`cursor-pointer transition-colors focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none ${!notif.isRead ? "border-primary/30 bg-primary/2" : ""}`}
+                        className={`cursor-pointer transition-shadow hover:shadow-lift focus-visible:ring-2 focus-visible:ring-ring/50 focus-visible:outline-none ${!notif.isRead ? "bg-primary-tint" : ""}`}
                         onClick={() => handleClick(notif)}
                         onKeyDown={(e) => {
                           if (e.key === "Enter" || e.key === " ") {

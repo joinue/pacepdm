@@ -190,13 +190,13 @@ function LoginForm() {
       <div className="shrink-0 sm:w-full sm:max-w-sm">
         <form
           onSubmit={handleLogin}
-          className="w-full px-6 sm:rounded-xl sm:border sm:border-border/50 sm:bg-card sm:p-6 sm:ring-1 sm:ring-foreground/5"
+          className="w-full px-6 sm:rounded-sheet sm:bg-card sm:p-6 sm:shadow-sheet"
         >
           <div className="space-y-5 sm:space-y-4">
             {error && (
               <div
                 role="alert"
-                className="bg-destructive/10 text-destructive text-sm sm:text-xs p-3 sm:p-2.5 rounded-lg border border-destructive/20 space-y-2"
+                className="bg-destructive/10 text-destructive text-sm sm:text-xs p-3 sm:p-2.5 rounded-lg space-y-2"
               >
                 <p>{error}</p>
                 {unconfirmed && (
@@ -216,7 +216,7 @@ function LoginForm() {
             {notice && (
               <div
                 role="status"
-                className="bg-primary/10 text-foreground text-sm sm:text-xs p-3 sm:p-2.5 rounded-lg border border-primary/20"
+                className="bg-primary/10 text-foreground text-sm sm:text-xs p-3 sm:p-2.5 rounded-lg"
               >
                 {notice}
               </div>
@@ -284,10 +284,10 @@ function LoginForm() {
               {loading ? "Signing in..." : "Sign In"}
             </Button>
 
-            <div className="flex items-center gap-3 text-3xs uppercase tracking-widest text-muted-foreground/60">
-              <span className="flex-1 h-px bg-border" />
+            <div className="flex items-center gap-3 text-xs text-muted-foreground">
+              <span className="flex-1" />
               or
-              <span className="flex-1 h-px bg-border" />
+              <span className="flex-1" />
             </div>
 
             <Button

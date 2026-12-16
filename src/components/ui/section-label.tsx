@@ -1,7 +1,8 @@
 import { cn } from "@/lib/utils";
 
 /**
- * The small uppercase label that heads a group of fields or rows.
+ * The small label that heads a group of fields or rows. Sentence case, in
+ * the iOS manner, rather than tiny tracked capitals.
  *
  * One recipe, so the tracking and weight are the same everywhere. Renders as
  * an <h2> by default; pass `as="h3"` when it sits under another heading, so
@@ -23,7 +24,7 @@ export function SectionLabel({
   const label = (
     <Tag
       className={cn(
-        "text-xs font-medium uppercase tracking-wider text-muted-foreground",
+        "text-sm font-semibold tracking-tight text-muted-foreground",
         !trailing && className
       )}
       {...props}

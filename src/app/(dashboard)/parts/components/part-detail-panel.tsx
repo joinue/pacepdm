@@ -132,7 +132,7 @@ export function PartDetailPanel({
           tell you which parts you sell. See
           docs/decisions/bom-structure.md.
         */}
-        <label className="flex items-start gap-2.5 rounded-md border border-border/60 p-2.5 cursor-pointer hover:bg-foreground/5">
+        <label className="flex items-start gap-2.5 rounded-lg bg-fill p-2.5 cursor-pointer hover:bg-fill-hover">
           <Checkbox
             checked={detail.isEndItem === true}
             onCheckedChange={(checked) => onToggleEndItem(checked === true)}
@@ -216,7 +216,7 @@ export function PartDetailPanel({
           <>
             <Separator />
             <div>
-              <p className="text-xs font-semibold text-muted-foreground uppercase mb-1">Notes</p>
+              <p className="text-xs font-semibold text-muted-foreground mb-1">Notes</p>
               <p className="text-sm text-muted-foreground">{detail.notes}</p>
             </div>
           </>
@@ -248,7 +248,7 @@ function LinkedFilesSection({
   return (
     <div>
       <div className="flex items-center justify-between mb-2">
-        <p className="text-xs font-semibold text-muted-foreground uppercase">Files</p>
+        <p className="text-xs font-semibold text-muted-foreground">Files</p>
         <Button variant="ghost" size="icon-xs" onClick={onShowLinkFile}>
           <Plus className="w-3 h-3" />
         </Button>
@@ -302,7 +302,7 @@ function VendorsSection({
   return (
     <div>
       <div className="flex items-center justify-between mb-2">
-        <p className="text-xs font-semibold text-muted-foreground uppercase">Vendors</p>
+        <p className="text-xs font-semibold text-muted-foreground">Vendors</p>
         <Button variant="ghost" size="icon-xs" onClick={onShowAddVendor}>
           <Plus className="w-3 h-3" />
         </Button>
@@ -312,7 +312,7 @@ function VendorsSection({
       ) : (
         <div className="space-y-2">
           {vendors.map((v) => (
-            <div key={v.id} className="text-sm border rounded-md p-2 group relative">
+            <div key={v.id} className="text-sm bg-fill rounded-lg p-2 group relative">
               <div className="flex items-center gap-1.5">
                 <Building2 className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                 <span className="font-medium">{v.vendor?.name ?? "(unknown vendor)"}</span>

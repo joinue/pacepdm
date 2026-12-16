@@ -180,9 +180,7 @@ export default function SsoAdminPage() {
       </Card>
 
       <div className="space-y-4">
-        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-          Domains
-        </h3>
+        <h3 className="text-sm font-semibold tracking-tight text-muted-foreground">Domains</h3>
         {loading ? (
           <div className="flex items-center justify-center py-6">
             <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
@@ -327,7 +325,7 @@ function DomainCard({ domain, onChange }: { domain: SsoDomain; onChange: () => v
                 Add this TXT record at your DNS provider. Once it propagates (usually a few
                 minutes), click Verify.
               </p>
-              <div className="rounded-lg border bg-muted/30 p-3 space-y-2 text-xs font-mono">
+              <div className="rounded-lg bg-fill p-3 space-y-2 text-xs font-mono">
                 <div className="flex items-center gap-2">
                   <span className="text-muted-foreground shrink-0">Type:</span>
                   <span>TXT</span>
@@ -373,7 +371,7 @@ function DomainCard({ domain, onChange }: { domain: SsoDomain; onChange: () => v
                 etc.). Provide either a public URL Supabase can fetch, or paste the XML directly.
               </p>
               {domain.existingUserCount > 0 && (
-                <div className="mb-3 rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs text-warning flex gap-2">
+                <div className="mb-3 rounded-lg bg-warning/10 p-3 text-xs text-warning flex gap-2">
                   <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
                   <div>
                     <p className="font-medium">

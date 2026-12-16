@@ -421,7 +421,7 @@ export function EcosView({ selectedEcoId }: { selectedEcoId: string | null }) {
 
       {/* Right: Missing-selection empty state */}
       {selectionMissing && (
-        <div className="flex-1 min-w-0 lg:border-l lg:pl-6 lg:ml-6">
+        <div className="flex-1 min-w-0 lg:pl-8 lg:ml-6">
           <div className="flex flex-col items-center justify-center h-full gap-3 text-center py-12">
             <p className="text-muted-foreground">This ECO no longer exists.</p>
             <Button variant="outline" size="sm" onClick={clearSelection}>
@@ -439,7 +439,7 @@ export function EcosView({ selectedEcoId }: { selectedEcoId: string | null }) {
           window — and narrower again whenever the shell's sidebar is expanded,
           which no viewport breakpoint can see.
         */
-        <div className="@container flex-1 min-w-0 lg:border-l lg:pl-6 lg:ml-6">
+        <div className="@container flex-1 min-w-0 lg:pl-8 lg:ml-6">
           {/* Header. Survives today only because the action cluster is three
               icon buttons; the BOM pane had the same shape and broke as soon
               as it grew labelled ones. Stacking below @2xl means adding one
@@ -465,7 +465,7 @@ export function EcosView({ selectedEcoId }: { selectedEcoId: string | null }) {
               {releaseIdForSelected && (
                 <Link
                   href={`/releases/${releaseIdForSelected}`}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-full border border-border bg-background hover:bg-muted text-[0.8rem] font-medium px-3"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-control bg-fill hover:bg-fill-hover text-sm font-semibold tracking-tight px-3 transition-colors"
                 >
                   <Package className="w-3.5 h-3.5" /> View release
                 </Link>

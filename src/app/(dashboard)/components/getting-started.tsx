@@ -41,8 +41,7 @@ export function GettingStarted({ hasFiles, hasParts, hasBoms, hasEcos }: Getting
   }
 
   return (
-    <Card className="relative overflow-hidden border-primary/30 bg-linear-to-br from-primary/8 via-primary/3 to-transparent shadow-sm shadow-primary/5">
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-0.5 bg-linear-to-r from-primary/20 via-primary/60 to-primary/20" />
+    <Card className="relative overflow-hidden bg-primary-tint">
       <CardHeader className="flex flex-row items-start justify-between pb-3">
         <div className="flex items-center gap-2">
           <Rocket className="w-4 h-4 text-primary" />
@@ -61,10 +60,8 @@ export function GettingStarted({ hasFiles, hasParts, hasBoms, hasEcos }: Getting
             <Link
               key={step.href}
               href={step.href}
-              className={`flex items-center gap-3 rounded-lg border p-3 transition-colors ${
-                step.done
-                  ? "bg-muted/30 border-muted"
-                  : "hover:border-primary/30 hover:bg-primary/5"
+              className={`flex items-center gap-3 rounded-lg p-3 transition-shadow ${
+                step.done ? "bg-fill" : "bg-card shadow-soft hover:shadow-lift"
               }`}
             >
               <div

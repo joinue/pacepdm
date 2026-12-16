@@ -119,7 +119,7 @@ export function CommentThread({
   }
 
   return (
-    <div className="space-y-3 border-t border-border pt-3">
+    <div className="space-y-3 pt-1">
       {comments.length > 0 && (
         <p className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
           <MessageSquare className="w-3.5 h-3.5" aria-hidden />

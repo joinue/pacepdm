@@ -96,10 +96,10 @@ export function ReleasesView() {
           }
         />
       ) : (
-        <ul className="divide-y rounded-lg border">
+        <ul className="space-y-1 rounded-card bg-card p-2 shadow-soft">
           {releases.map((release) => (
             <li key={release.id}>
-              <div className="flex items-center gap-4 px-4 py-3 hover:bg-muted/50">
+              <div className="flex items-center gap-4 rounded-lg px-3 py-3 transition-colors hover:bg-accent">
                 <Link href={`/releases/${release.id}`} className="min-w-0 flex-1">
                   <div className="flex min-w-0 items-center gap-2">
                     <span className="truncate font-medium">{release.name}</span>

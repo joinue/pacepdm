@@ -21,8 +21,8 @@ export function ReleasePageClient({ release }: { release: ReleaseRow }) {
         {/* ── Header ─────────────────────────────────────────────── */}
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0 space-y-1">
-            <div className="text-xs uppercase tracking-wide text-muted-foreground">Release</div>
-            <h1 className="text-2xl font-semibold truncate">{release.name}</h1>
+            <div className="text-xs font-semibold text-muted-foreground">Release</div>
+            <h1 className="text-2xl font-semibold tracking-tight truncate">{release.name}</h1>
             <div className="text-sm text-muted-foreground flex items-center gap-3 flex-wrap">
               <Link
                 href={`/ecos/${release.ecoId}`}
@@ -67,15 +67,15 @@ export function ReleasePageClient({ release }: { release: ReleaseRow }) {
 
         {/* ── Parts ──────────────────────────────────────────────── */}
         <section className="space-y-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
+          <h2 className="text-sm font-semibold tracking-tight text-muted-foreground flex items-center gap-1.5">
             <Package className="w-4 h-4" /> Parts ({manifest.parts.length})
           </h2>
           {manifest.parts.length === 0 ? (
-            <div className="text-xs text-muted-foreground py-4 text-center border border-dashed rounded-md">
+            <div className="text-xs text-muted-foreground py-4 text-center rounded-lg bg-fill">
               No parts in this release.
             </div>
           ) : (
-            <div className="rounded-lg border overflow-hidden">
+            <div className="rounded-card bg-card shadow-soft overflow-hidden">
               <table className="w-full text-sm">
                 <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
                   <tr>
@@ -112,15 +112,15 @@ export function ReleasePageClient({ release }: { release: ReleaseRow }) {
 
         {/* ── Files ──────────────────────────────────────────────── */}
         <section className="space-y-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
+          <h2 className="text-sm font-semibold tracking-tight text-muted-foreground flex items-center gap-1.5">
             <FileText className="w-4 h-4" /> Files ({manifest.files.length})
           </h2>
           {manifest.files.length === 0 ? (
-            <div className="text-xs text-muted-foreground py-4 text-center border border-dashed rounded-md">
+            <div className="text-xs text-muted-foreground py-4 text-center rounded-lg bg-fill">
               No files in this release.
             </div>
           ) : (
-            <div className="rounded-lg border overflow-hidden">
+            <div className="rounded-card bg-card shadow-soft overflow-hidden">
               <table className="w-full text-sm">
                 <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
                   <tr>
@@ -161,10 +161,10 @@ export function ReleasePageClient({ release }: { release: ReleaseRow }) {
         {/* ── BOMs ──────────────────────────────────────────────── */}
         {manifest.boms.length > 0 && (
           <section className="space-y-2">
-            <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
+            <h2 className="text-sm font-semibold tracking-tight text-muted-foreground flex items-center gap-1.5">
               <Layers className="w-4 h-4" /> BOMs ({manifest.boms.length})
             </h2>
-            <div className="rounded-lg border overflow-hidden">
+            <div className="rounded-card bg-card shadow-soft overflow-hidden">
               <table className="w-full text-sm">
                 <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
                   <tr>

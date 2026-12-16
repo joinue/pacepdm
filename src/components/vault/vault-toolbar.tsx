@@ -187,6 +187,7 @@ export function VaultToolbar({ vault }: VaultToolbarProps) {
           <div className="relative flex-1">
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
+              type="search"
               placeholder="Search files by name or part number..."
               value={vault.searchQuery}
               onChange={(e) => vault.setSearchQuery(e.target.value)}

@@ -280,7 +280,7 @@ export function CadViewer({
 
   return (
     <div
-      className={`relative rounded-lg border bg-background overflow-hidden ${className ?? ""}`}
+      className={`relative rounded-xl bg-fill overflow-hidden ${className ?? ""}`}
       style={{ minHeight: 400 }}
     >
       <div ref={mountRef} className="absolute inset-0" />

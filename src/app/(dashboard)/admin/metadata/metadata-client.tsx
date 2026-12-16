@@ -125,7 +125,7 @@ export function MetadataClient({ fields: initialFields }: { fields: Field[] }) {
         }
       />
 
-      <div className="border rounded-lg bg-background">
+      <div className="rounded-card bg-card shadow-soft overflow-hidden">
         <Table>
           <TableHeader>
             <TableRow>

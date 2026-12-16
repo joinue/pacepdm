@@ -82,10 +82,10 @@ export default function AcceptInvitePage() {
 
       <div className="shrink-0 sm:w-full sm:max-w-sm">
         {ready && noSession ? (
-          <div className="w-full px-6 sm:rounded-xl sm:border sm:border-border/50 sm:bg-card sm:p-6 sm:ring-1 sm:ring-foreground/5 space-y-4">
+          <div className="w-full px-6 sm:rounded-sheet sm:bg-card sm:p-6 sm:shadow-sheet space-y-4">
             <div
               role="alert"
-              className="bg-destructive/10 text-destructive text-sm sm:text-xs p-3 sm:p-2.5 rounded-lg border border-destructive/20 space-y-1"
+              className="bg-destructive/10 text-destructive text-sm sm:text-xs p-3 sm:p-2.5 rounded-lg space-y-1"
             >
               <p className="font-medium">This invitation link is invalid or has expired.</p>
               <p>
@@ -102,13 +102,13 @@ export default function AcceptInvitePage() {
         ) : (
           <form
             onSubmit={handleAccept}
-            className="w-full px-6 sm:rounded-xl sm:border sm:border-border/50 sm:bg-card sm:p-6 sm:ring-1 sm:ring-foreground/5"
+            className="w-full px-6 sm:rounded-sheet sm:bg-card sm:p-6 sm:shadow-sheet"
           >
             <div className="space-y-5 sm:space-y-4">
               {error && (
                 <div
                   role="alert"
-                  className="bg-destructive/10 text-destructive text-sm sm:text-xs p-3 sm:p-2.5 rounded-lg border border-destructive/20"
+                  className="bg-destructive/10 text-destructive text-sm sm:text-xs p-3 sm:p-2.5 rounded-lg"
                 >
                   {error}
                 </div>

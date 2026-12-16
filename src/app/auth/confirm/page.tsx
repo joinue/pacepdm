@@ -63,12 +63,12 @@ function ConfirmInner() {
       </div>
 
       <div className="shrink-0 sm:w-full sm:max-w-sm">
-        <div className="w-full px-6 sm:rounded-xl sm:border sm:border-border/50 sm:bg-card sm:p-6 sm:ring-1 sm:ring-foreground/5">
+        <div className="w-full px-6 sm:rounded-sheet sm:bg-card sm:p-6 sm:shadow-sheet">
           <div className="space-y-4">
             {failure && (
               <div
                 role="alert"
-                className="bg-destructive/10 text-destructive text-sm sm:text-xs p-3 sm:p-2.5 rounded-lg border border-destructive/20 space-y-1"
+                className="bg-destructive/10 text-destructive text-sm sm:text-xs p-3 sm:p-2.5 rounded-lg space-y-1"
               >
                 <p className="font-medium">{failure.message}</p>
                 {failure.hint && <p>{failure.hint}</p>}

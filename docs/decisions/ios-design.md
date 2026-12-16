@@ -1,0 +1,43 @@
+# The iOS-style design layer
+
+**Status:** active (December 2026)
+**Applies to:** every screen, and every new primitive or feature component
+
+## The choice
+
+PACE PDM uses the same iOS-inspired desktop design as the Pace Management Portal, so the two read as one product. It is tuned for a desktop screen first: a polished Mac app, not a bouncy phone app.
+
+- **Palette.** Apple neutrals (frame `#E8E8ED`, panel `#F6F6F9`, text `#1D1D1F`, greys `#E5E5EA` / `#D1D1D6` / `#8E8E93` / `#6E6E73`) with Pace purple (`#7B2D8E`, `#A45BC4` in dark) as the one accent. The status colours match the portal's.
+- **The frame.** The sidebar and top bar are one continuous grey surface (`bg-frame`). The work sits in a single rounded panel inset into it (`bg-panel`), like macOS Mail. The panel is the scroll container, so its own corners clip what scrolls under them. The sidebar docks from 1024px and becomes a frosted drawer below that; below 640px the panel runs edge to edge.
+- **Few lines.** Things are separated by spacing, background tone and shadow, not borders: no rules under card headers, between list rows, between sidebar sections, or around dialog headers and footers. `Separator` draws nothing and only keeps its place. Cards float on a two-layer shadow (`shadow-soft`).
+- **No one-sided colour stripes.** Where a colour means something, tint the whole box (`bg-warning/10`, `bg-primary-tint`). Where a badge already says it, drop the colour.
+- **Sentence-case labels**, not tiny tracked capitals (`SectionLabel`).
+- **Tables are not restyled**: headers, row rules and cell padding stay as they are. The box _around_ a table is a card.
+
+## Where it lives
+
+This codebase already keeps design in tokens and primitives, so the layer is spread across the same homes rather than bolted on as an override sheet:
+
+| What                                                                                                                                                        | Where                                                           |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Colours, shadows (`shadow-soft`, `shadow-lift`, `shadow-pop`, `shadow-sheet`), radii (`rounded-control`/`card`/`sheet`), curves (`ease-ios`, `ease-spring`) | `src/app/globals.css`                                           |
+| Native fields, the open dropdown list (`appearance: base-select`), checkboxes, page and card motion, reduced motion                                         | `src/app/ios.css` (element defaults sit in `@layer base`)       |
+| Buttons, fields, select, tabs (segmented, sliding thumb), cards, dialogs, sheets, menus, toasts                                                             | each primitive in `src/components/ui/`                          |
+| Pop-up form behaviour: focus the first field, Enter saves, Esc asks before discarding typing                                                                | `src/components/ui/popup-form.ts`, used by `Dialog` and `Sheet` |
+| Page-wide form behaviour: no native submit reloads, number fields ignore the wheel, start/end pairs                                                         | `src/components/providers/form-qol.tsx`                         |
+| Page fade-up and the one-time card rise                                                                                                                     | `src/hooks/use-page-motion.ts`                                  |
+
+Undoing it is a revert of the commit that introduced it, not deleting a stylesheet.
+
+## Rules for new work
+
+- Compose from the primitives. A new bordered box is almost always wrong: reach for `bg-card shadow-soft rounded-card` (a panel) or `bg-fill rounded-lg` (an inset group).
+- Motion is 160 to 420ms on `ease-ios`; `ease-spring` only for things that pop (menus, checkmarks, the theme knob). `prefers-reduced-motion` switches it all off in `ios.css`; keep it that way.
+- Entrance animations use fill-mode `backwards`, never `both`: a transform held after an animation breaks `position: fixed` children.
+- Element defaults for raw `<input>`/`<select>` belong in `@layer base` inside `:where()`, so a component that reserves room for an icon keeps its padding.
+- Pairs of start/end fields get matching ids (`…-start`/`…-end`, `…-from`/`…-to`) and `form-qol.tsx` keeps them consistent.
+- A field that is a calendar day goes through `src/lib/local-date.ts`. `new Date("2026-12-15")` and `toISOString().slice(0, 10)` are UTC, which in Arizona is the wrong day after 5pm.
+
+## Alternatives rejected
+
+- **A removable override stylesheet loaded last**, as the portal does. The portal has hand-written CSS to override; this app has Tailwind utilities in cascade layers, so an unlayered override sheet would outrank every call site's layout classes, and the hex colours it needs are banned outside `globals.css` by `lint:tokens`.

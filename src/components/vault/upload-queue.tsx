@@ -148,7 +148,10 @@ export function UploadQueue({
         . Categories are detected from each file&rsquo;s extension.
       </p>
 
-      <ul className="max-h-80 overflow-y-auto divide-y rounded-lg border" aria-label="Upload queue">
+      <ul
+        className="max-h-80 overflow-y-auto space-y-0.5 rounded-lg bg-fill p-1"
+        aria-label="Upload queue"
+      >
         {rows.map((row) => (
           <QueueLine
             key={row.key}
@@ -225,7 +228,7 @@ function QueueLine({
     !(existing.isCheckedOut && existing.checkedOutById !== userId);
 
   return (
-    <li className="px-3 py-2 text-sm space-y-1">
+    <li className="rounded-lg px-3 py-2 text-sm space-y-1">
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
           <p className="truncate">

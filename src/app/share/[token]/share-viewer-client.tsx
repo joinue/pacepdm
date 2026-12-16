@@ -89,10 +89,10 @@ export function ShareViewerClient({ token }: { token: string }) {
           ? "part"
           : "file";
   const header = (
-    <header className="border-b bg-card/60 backdrop-blur">
+    <header className="bg-card/60 backdrop-blur">
       <div className="max-w-5xl mx-auto px-6 py-3 flex items-center gap-3">
         <div className="font-semibold text-sm tracking-tight">PACE PDM</div>
-        <div className="h-4 w-px bg-border" />
+        <div className="size-1 rounded-full bg-muted-foreground/40" />
         <div className="text-xs text-muted-foreground">
           Shared {resourceLabel}
           {metadata?.sharedByTenantName && <> &middot; from {metadata.sharedByTenantName}</>}
@@ -166,7 +166,7 @@ export function ShareViewerClient({ token }: { token: string }) {
         <div className="flex-1 flex items-center justify-center p-6">
           <form
             onSubmit={handleUnlock}
-            className="w-full max-w-sm space-y-4 rounded-lg border bg-card p-6"
+            className="w-full max-w-sm space-y-4 rounded-sheet bg-card p-6 shadow-sheet"
           >
             <div className="flex items-center gap-2 text-sm font-semibold">
               <Lock className="w-4 h-4" />
@@ -207,7 +207,7 @@ export function ShareViewerClient({ token }: { token: string }) {
         {content?.kind === "release" && <ReleaseContentView content={content} token={token} />}
         {content?.kind === "part" && <PartContentView content={content} token={token} />}
       </main>
-      <footer className="border-t text-center py-3 text-2xs text-muted-foreground">
+      <footer className="text-center py-3 text-2xs text-muted-foreground">
         Powered by <span className="font-semibold">PACE PDM</span>
       </footer>
     </div>

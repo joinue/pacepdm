@@ -20,7 +20,7 @@ export function FileContentView({ content }: { content: FileContent }) {
     <div className="space-y-4">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold truncate">{content.fileName}</h1>
+          <h1 className="text-xl font-semibold tracking-tight truncate">{content.fileName}</h1>
           {content.fileType && (
             <p className="text-xs text-muted-foreground uppercase tracking-wide mt-0.5">
               {content.fileType}
@@ -38,7 +38,7 @@ export function FileContentView({ content }: { content: FileContent }) {
         )}
       </div>
 
-      <div className="rounded-lg border bg-muted/20 min-h-[60vh] flex items-center justify-center overflow-hidden">
+      <div className="rounded-card bg-card shadow-soft min-h-[60vh] flex items-center justify-center overflow-hidden">
         {!content.canPreview || !content.url ? (
           <div className="text-center text-sm text-muted-foreground p-8">
             Preview isn&apos;t available for this file type.

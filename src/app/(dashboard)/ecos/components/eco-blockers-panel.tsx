@@ -37,10 +37,7 @@ export function EcoBlockersPanel({
   const count = blockers.length === 1 ? "One thing stops" : `${blockers.length} things stop`;
 
   return (
-    <div
-      role="alert"
-      className="mb-5 flex items-start gap-3 rounded-lg border border-destructive/30 bg-destructive/5 p-3"
-    >
+    <div role="alert" className="mb-5 flex items-start gap-3 rounded-lg bg-destructive/10 p-3">
       <AlertTriangle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
       <div className="min-w-0 flex-1 space-y-2 text-sm">
         <p className="font-medium">

@@ -1,5 +1,6 @@
 "use client";
 
+import { localDateString } from "@/lib/local-date";
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
@@ -149,7 +150,7 @@ function exportCsv(rows: LeadTimeRow[]) {
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = `lead-times-${new Date().toISOString().slice(0, 10)}.csv`;
+  link.download = `lead-times-${localDateString()}.csv`;
   link.click();
   URL.revokeObjectURL(url);
 }
@@ -406,6 +407,7 @@ export function LeadTimesView() {
         <div className="relative flex-1 min-w-0">
           <Search className="absolute left-2.5 top-2.5 w-4 h-4 text-muted-foreground" />
           <Input
+            type="search"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search by model, description or note..."
@@ -830,7 +832,7 @@ function HistorySheet({ row, onClose }: { row: LeadTimeRow | null; onClose: () =
             </p>
           ) : (
             changes.map((change) => (
-              <div key={change.id} className="rounded-lg border border-border p-3 text-sm">
+              <div key={change.id} className="rounded-lg bg-fill p-3 text-sm">
                 <div className="flex items-center gap-2">
                   <span className="text-muted-foreground line-through">
                     {change.fromLeadTime ?? "Not set"}

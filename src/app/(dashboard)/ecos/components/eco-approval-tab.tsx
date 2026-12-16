@@ -120,9 +120,7 @@ export function EcoApprovalTab({ approval, loading }: EcoApprovalTabProps) {
 
         {/* Decision steps */}
         <div>
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2.5">
-            Approval Steps
-          </p>
+          <p className="text-xs font-semibold text-muted-foreground mb-2.5">Approval steps</p>
           <div className="space-y-2">
             {sortedDecisions.map((d) => (
               <DecisionRow key={d.id} decision={d} />
@@ -135,9 +133,7 @@ export function EcoApprovalTab({ approval, loading }: EcoApprovalTabProps) {
         {/* Timeline — uses the shared renderer so the approvals-page
             dialog and the ECO tab stay visually in lock-step. */}
         <div>
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-2.5">
-            Timeline
-          </p>
+          <p className="text-xs font-semibold text-muted-foreground mb-2.5">Timeline</p>
           <ApprovalTimeline events={approval.timeline || []} />
         </div>
       </div>
@@ -156,7 +152,7 @@ function DecisionRow({ decision: d }: { decision: ApprovalDecision }) {
   const isOverdue = d.deadlineAt && d.status === "PENDING" && new Date(d.deadlineAt) < new Date();
 
   return (
-    <div className="flex items-start gap-3 p-3 rounded-lg border">
+    <div className="flex items-start gap-3 p-3 rounded-lg bg-fill">
       {stepNum && (
         <div
           className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${stepIconBg(d.status)}`}

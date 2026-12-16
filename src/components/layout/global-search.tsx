@@ -187,11 +187,11 @@ export function GlobalSearch() {
       {/* Pill trigger button */}
       <button
         onClick={() => setOpen(true)}
-        className="hidden sm:flex items-center gap-2 h-7 pl-2.5 pr-2 rounded-full border border-border/50 bg-muted/50 text-muted-foreground text-xs hover:bg-muted hover:border-border hover:text-foreground transition-all duration-150 cursor-pointer"
+        className="hidden sm:flex items-center gap-2 h-7 pl-2.5 pr-2 rounded-full bg-fill text-muted-foreground text-xs hover:bg-fill-hover hover:text-foreground transition-colors duration-160 cursor-pointer"
       >
         <Search className="w-3 h-3" />
         <span>Search...</span>
-        <kbd className="pointer-events-none ml-1 inline-flex h-4.5 items-center gap-0.5 rounded border border-border/60 bg-background/80 px-1 font-mono text-3xs font-medium text-muted-foreground/70">
+        <kbd className="pointer-events-none ml-1 inline-flex h-4.5 items-center gap-0.5 rounded bg-card/80 px-1 font-mono text-3xs font-medium text-muted-foreground/70">
           <span className="text-2xs">⌘</span>K
         </kbd>
       </button>

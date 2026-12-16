@@ -314,9 +314,7 @@ export function EcoDetailsTab({ eco, onUpdated }: EcoDetailsTabProps) {
       ) : (
         <div className="space-y-5 pr-1">
           <div>
-            <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1.5">
-              Description
-            </p>
+            <p className="text-xs font-semibold text-muted-foreground mb-1.5">Description</p>
             {eco.description ? (
               <p className="text-sm leading-relaxed whitespace-pre-wrap">{eco.description}</p>
             ) : (
@@ -333,14 +331,14 @@ export function EcoDetailsTab({ eco, onUpdated }: EcoDetailsTabProps) {
             <MetadataField label="Status">
               <StatusBadge status={eco.status} kind="eco" />
             </MetadataField>
-            <MetadataField label="Reason for Change">
+            <MetadataField label="Reason for change">
               {eco.reason ? (
                 <span className="text-sm">{reasonLabels[eco.reason] || eco.reason}</span>
               ) : (
                 <span className="text-sm text-muted-foreground/60 italic">Not set</span>
               )}
             </MetadataField>
-            <MetadataField label="Change Type">
+            <MetadataField label="Change type">
               {eco.changeType ? (
                 <span className="text-sm">
                   {changeTypeLabelsEco[eco.changeType] || eco.changeType}
@@ -349,7 +347,7 @@ export function EcoDetailsTab({ eco, onUpdated }: EcoDetailsTabProps) {
                 <span className="text-sm text-muted-foreground/60 italic">Not set</span>
               )}
             </MetadataField>
-            <MetadataField label="Cost Impact">
+            <MetadataField label="Cost impact">
               {eco.costImpact ? (
                 <span className="text-sm">
                   {costImpactLabels[eco.costImpact] || eco.costImpact}
@@ -390,16 +388,14 @@ export function EcoDetailsTab({ eco, onUpdated }: EcoDetailsTabProps) {
                 <FormattedDate date={eco.createdAt} />
               </span>
             </MetadataField>
-            <MetadataField label="Last Updated">
+            <MetadataField label="Last updated">
               <span className="text-sm">
                 <FormattedDate date={eco.updatedAt} />
               </span>
             </MetadataField>
             {eco.createdBy && (
               <div className="col-span-2">
-                <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">
-                  Created By
-                </p>
+                <p className="text-xs font-semibold text-muted-foreground mb-1">Created by</p>
                 <p className="text-sm">
                   {eco.createdBy.fullName}{" "}
                   <span className="text-muted-foreground">({eco.createdBy.email})</span>
@@ -426,9 +422,7 @@ export function EcoDetailsTab({ eco, onUpdated }: EcoDetailsTabProps) {
 function MetadataField({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-1">
-        {label}
-      </p>
+      <p className="text-xs font-semibold text-muted-foreground mb-1">{label}</p>
       {children}
     </div>
   );

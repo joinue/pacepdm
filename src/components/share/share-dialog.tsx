@@ -220,7 +220,7 @@ export function ShareDialog({
         {/* What a part link will actually contain. Shown before the link
             is minted, because after it is sent it is too late. */}
         {resourceType === "part" && (
-          <div className="mb-2 space-y-2 rounded-md border bg-muted/40 px-3 py-2 text-xs">
+          <div className="mb-2 space-y-2 rounded-lg bg-fill px-3 py-2 text-xs">
             <p className="text-muted-foreground">
               Recipients see the{" "}
               <strong className="font-medium text-foreground">
@@ -284,13 +284,11 @@ export function ShareDialog({
 
         {/* ── Existing links ─────────────────────────────────────── */}
         <div className="space-y-2">
-          <Label className="text-xs uppercase tracking-wide text-muted-foreground">
-            Active share links
-          </Label>
+          <Label className="text-xs font-semibold text-muted-foreground">Active share links</Label>
           {loading ? (
             <div className="text-sm text-muted-foreground py-4 text-center">Loading…</div>
           ) : links.length === 0 ? (
-            <div className="text-sm text-muted-foreground py-4 text-center border border-dashed rounded-md">
+            <div className="text-sm text-muted-foreground py-4 text-center bg-fill rounded-lg">
               No active share links yet.
             </div>
           ) : (
@@ -298,7 +296,7 @@ export function ShareDialog({
               {links.map((link) => {
                 const isExpanded = expandedId === link.id;
                 return (
-                  <li key={link.id} className="rounded-md border bg-card">
+                  <li key={link.id} className="rounded-lg bg-fill">
                     <div className="flex items-center gap-2 px-3 py-2">
                       <div className="flex-1 min-w-0 overflow-hidden">
                         <div className="flex items-center gap-2">
@@ -361,7 +359,7 @@ export function ShareDialog({
                       </Button>
                     </div>
                     {isExpanded && (
-                      <div className="border-t px-3 py-2">
+                      <div className="px-3 pb-2">
                         <ShareActivityPanel tokenId={link.id} />
                       </div>
                     )}
@@ -376,9 +374,7 @@ export function ShareDialog({
 
         {/* ── Create a new link ──────────────────────────────────── */}
         <div className="space-y-3">
-          <Label className="text-xs uppercase tracking-wide text-muted-foreground">
-            Create a new link
-          </Label>
+          <Label className="text-xs font-semibold text-muted-foreground">Create a new link</Label>
 
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2">

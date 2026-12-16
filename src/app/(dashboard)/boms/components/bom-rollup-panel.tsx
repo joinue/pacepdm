@@ -94,11 +94,11 @@ export function BomRollupPanel({
   }, [open, data, loading, error, load]);
 
   return (
-    <div className="border rounded-lg">
+    <div className="rounded-card bg-card shadow-soft overflow-hidden">
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
-        className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-muted/40 transition-colors"
+        className="w-full flex items-center justify-between px-4 py-3 text-left hover:bg-accent transition-colors"
       >
         <div className="flex items-center gap-2">
           <Layers className="w-4 h-4 text-muted-foreground" />
@@ -113,7 +113,7 @@ export function BomRollupPanel({
       </button>
 
       {open && (
-        <div className="border-t p-4 space-y-4">
+        <div className="px-4 pb-4 pt-1 space-y-4">
           {loading && (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <Loader2 className="w-4 h-4 animate-spin" />
@@ -138,13 +138,13 @@ export function BomRollupPanel({
               {/* Aggregate totals */}
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-sm">
                 <Stat
-                  label={data.optionItemCount > 0 ? "Base Cost" : "Total Cost"}
+                  label={data.optionItemCount > 0 ? "Base cost" : "Total cost"}
                   value={`$${data.totalCost.toFixed(2)}`}
                 />
-                <Stat label="Leaf Items" value={data.leafItemCount.toString()} />
-                <Stat label="Total Lines" value={data.totalLineCount.toString()} />
+                <Stat label="Leaf items" value={data.leafItemCount.toString()} />
+                <Stat label="Total lines" value={data.totalLineCount.toString()} />
                 <Stat
-                  label="Max Depth"
+                  label="Max depth"
                   value={data.maxDepth === 0 ? "Flat" : `${data.maxDepth + 1} levels`}
                 />
               </div>
@@ -187,7 +187,7 @@ export function BomRollupPanel({
 
               {/* Flattened tree walk */}
               {data.lines.length > 0 && (
-                <div className="border rounded overflow-hidden">
+                <div className="rounded-lg bg-fill overflow-hidden">
                   <table className="w-full text-xs">
                     <thead className="bg-muted/40">
                       <tr className="text-left">
@@ -264,9 +264,9 @@ export function BomRollupPanel({
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="bg-muted/30 rounded px-3 py-2">
-      <p className="text-3xs uppercase tracking-wide text-muted-foreground">{label}</p>
-      <p className="font-mono font-semibold">{value}</p>
+    <div className="bg-fill rounded-lg px-3 py-2">
+      <p className="text-xs font-semibold text-muted-foreground">{label}</p>
+      <p className="font-mono font-semibold tabular-nums">{value}</p>
     </div>
   );
 }

@@ -123,6 +123,7 @@ export function LinkFileDialog({
             <div className="relative">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
               <Input
+                type="search"
                 value={fileSearch}
                 onChange={(e) => setFileSearch(e.target.value)}
                 placeholder="Search vault files..."
@@ -135,11 +136,11 @@ export function LinkFileDialog({
               </div>
             )}
             {fileResults.length > 0 && (
-              <div className="border rounded-lg max-h-40 overflow-y-auto">
+              <div className="rounded-lg bg-fill p-1 max-h-40 overflow-y-auto">
                 {fileResults.map((f) => (
                   <button
                     key={f.id}
-                    className="w-full text-left px-3 py-2 text-sm hover:bg-muted/50 transition-colors flex items-center gap-2"
+                    className="w-full text-left px-3 py-2 text-sm rounded-lg hover:bg-accent transition-colors flex items-center gap-2"
                     onClick={() => handleLinkFile(f.id)}
                   >
                     <FileText className="w-3.5 h-3.5 text-muted-foreground shrink-0" />

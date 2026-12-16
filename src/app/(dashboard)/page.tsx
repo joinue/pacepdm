@@ -244,7 +244,7 @@ export default async function DashboardPage() {
             </CardDescription>
           </CardHeader>
           <CardContent className="pt-0">
-            <ul className="divide-y">
+            <ul className="space-y-0.5">
               {checkoutRows.slice(0, 6).map((file) => {
                 const age = daysSince(file.checkedOutAt);
                 const isStale = age !== null && age >= STALE_CHECKOUT_DAYS;
@@ -255,7 +255,7 @@ export default async function DashboardPage() {
                   <li key={file.id}>
                     <Link
                       href={`/vault?view=checkouts&fileId=${file.id}`}
-                      className="flex items-center gap-3 py-2.5 hover:bg-muted/40 -mx-2 px-2 rounded-md transition-colors"
+                      className="flex items-center gap-3 py-2.5 hover:bg-accent -mx-2 px-2 rounded-lg transition-colors"
                     >
                       <div className="w-8 h-8 rounded-md bg-muted flex items-center justify-center shrink-0">
                         <FileText className="w-4 h-4 text-muted-foreground" />
@@ -300,7 +300,7 @@ export default async function DashboardPage() {
 
       <Card>
         <CardHeader>
-          <CardTitle>Recent Activity</CardTitle>
+          <CardTitle>Recent activity</CardTitle>
           <CardDescription>Latest actions across the vault</CardDescription>
         </CardHeader>
         <CardContent>
@@ -313,10 +313,7 @@ export default async function DashboardPage() {
           ) : (
             <div className="space-y-3">
               {recentActivity.map((log) => (
-                <div
-                  key={log.id}
-                  className="flex items-center justify-between text-sm border-b pb-2 last:border-0"
-                >
+                <div key={log.id} className="flex items-center justify-between text-sm py-1">
                   <div>
                     <span className="font-medium">{log.user?.fullName ?? "System"}</span>{" "}
                     <span className="text-muted-foreground">{log.action}</span>{" "}
@@ -372,7 +369,7 @@ function ForYouCard({
           <Icon className={`w-4 h-4 ${accent}`} />
         </CardHeader>
         <CardContent>
-          <div className={`text-2xl font-bold ${accent}`}>{count}</div>
+          <div className={`text-2xl font-bold tabular-nums ${accent}`}>{count}</div>
           <div className="text-xs text-muted-foreground mt-0.5 min-h-4">
             {count === 0 ? emptyLabel : subtitle}
           </div>

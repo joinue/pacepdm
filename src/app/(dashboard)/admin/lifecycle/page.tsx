@@ -300,9 +300,7 @@ export default function LifecyclePage() {
               {/* States Section */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                    States
-                  </p>
+                  <p className="text-xs font-semibold text-muted-foreground">States</p>
                   <Button
                     variant="outline"
                     size="sm"
@@ -363,9 +361,7 @@ export default function LifecyclePage() {
               {/* Transitions Section */}
               <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                  <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                    Transitions
-                  </p>
+                  <p className="text-xs font-semibold text-muted-foreground">Transitions</p>
                   <Button
                     variant="outline"
                     size="sm"
@@ -399,7 +395,7 @@ export default function LifecyclePage() {
                       return (
                         <div
                           key={t.id}
-                          className="flex items-center gap-3 p-2 rounded-md border bg-muted/20 group"
+                          className="flex items-center gap-3 p-2 rounded-lg bg-fill group"
                         >
                           <ArrowRight className="w-4 h-4 text-muted-foreground shrink-0" />
                           <div className="flex-1 min-w-0">
@@ -518,7 +514,7 @@ export default function LifecyclePage() {
                     type="color"
                     value={stateColor}
                     onChange={(e) => setStateColor(e.target.value)}
-                    className="w-10 h-10 rounded border cursor-pointer"
+                    className="w-10 h-10 rounded-lg cursor-pointer"
                   />
                   <Input
                     value={stateColor}

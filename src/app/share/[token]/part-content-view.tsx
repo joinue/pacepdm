@@ -48,8 +48,10 @@ export function PartContentView({ content, token }: { content: PartContent; toke
     <div className="space-y-6">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 space-y-1">
-          <div className="text-xs uppercase tracking-wide text-muted-foreground">Part</div>
-          <h1 className="text-2xl font-semibold truncate font-mono">{content.partNumber}</h1>
+          <div className="text-xs font-semibold text-muted-foreground">Part</div>
+          <h1 className="text-2xl font-semibold tracking-tight truncate font-mono">
+            {content.partNumber}
+          </h1>
           <div className="text-sm text-muted-foreground">
             {content.name}
             {" · "}rev {content.revision}
@@ -71,7 +73,7 @@ export function PartContentView({ content, token }: { content: PartContent; toke
           and the document table, because a recipient who scrolls straight
           to the download must have passed it. */}
       {content.containsPreliminary && (
-        <div className="rounded-lg border border-destructive/40 bg-destructive/10 p-4">
+        <div className="rounded-xl bg-destructive/10 p-4">
           <div className="flex items-start gap-2.5">
             <AlertTriangle
               className="w-4 h-4 mt-0.5 shrink-0 text-destructive"
@@ -93,14 +95,14 @@ export function PartContentView({ content, token }: { content: PartContent; toke
       )}
 
       {content.description && (
-        <div className="rounded-lg border bg-card p-4 text-sm">{content.description}</div>
+        <div className="rounded-card bg-card shadow-soft p-4 text-sm">{content.description}</div>
       )}
 
       {/* Specs */}
       <section className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         {specs.map(([label, value]) => (
-          <div key={label} className="rounded-lg border p-3">
-            <div className="text-2xs uppercase tracking-wide text-muted-foreground">{label}</div>
+          <div key={label} className="rounded-xl bg-card shadow-soft p-3">
+            <div className="text-xs font-semibold text-muted-foreground">{label}</div>
             <div className="text-sm mt-0.5 capitalize">{value}</div>
           </div>
         ))}
@@ -108,15 +110,15 @@ export function PartContentView({ content, token }: { content: PartContent; toke
 
       {/* Documents */}
       <section className="space-y-2">
-        <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
+        <h2 className="text-sm font-semibold text-muted-foreground flex items-center gap-1.5">
           <FileText className="w-4 h-4" /> Documents
         </h2>
         {content.files.length === 0 ? (
-          <div className="text-xs text-muted-foreground py-4 text-center border border-dashed rounded-md">
+          <div className="text-xs text-muted-foreground py-4 text-center bg-fill rounded-lg">
             No documents are available for this part yet.
           </div>
         ) : (
-          <div className="rounded-lg border overflow-hidden">
+          <div className="rounded-card bg-card shadow-soft overflow-hidden">
             <table className="w-full text-sm">
               <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
@@ -172,10 +174,10 @@ export function PartContentView({ content, token }: { content: PartContent; toke
       {/* BOMs this part heads */}
       {content.boms.length > 0 && (
         <section className="space-y-2">
-          <h2 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground flex items-center gap-1.5">
+          <h2 className="text-sm font-semibold text-muted-foreground flex items-center gap-1.5">
             <Layers className="w-4 h-4" /> Bills of material
           </h2>
-          <div className="rounded-lg border overflow-hidden">
+          <div className="rounded-card bg-card shadow-soft overflow-hidden">
             <table className="w-full text-sm">
               <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
@@ -198,7 +200,7 @@ export function PartContentView({ content, token }: { content: PartContent; toke
         </section>
       )}
 
-      <div className="text-2xs text-muted-foreground pt-4 border-t">
+      <div className="text-2xs text-muted-foreground pt-4">
         This page always shows the current documents for {content.partNumber}. Check back here
         rather than saving a copy — if the part is revised, this link updates.
         {content.containsPreliminary &&
