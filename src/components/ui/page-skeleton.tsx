@@ -68,7 +68,34 @@ export function PageHeaderSkeleton({
  * Count `columns` the way the real table does, including the narrow
  * checkbox, thumbnail and row-action columns.
  */
-export function TableSkeleton({ rows = 8, columns = 4 }: { rows?: number; columns?: number }) {
+export function TableSkeleton({
+  rows = 8,
+  columns = 4,
+  flat = false,
+}: {
+  rows?: number;
+  columns?: number;
+  /** Stands in for a `<Table variant="flat">`: no card, rows as tall as the real ones. */
+  flat?: boolean;
+}) {
+  if (flat) {
+    return (
+      <div>
+        <div className="flex h-9 items-center gap-4 border-b">
+          {Array.from({ length: columns }).map((_, i) => (
+            <Skeleton key={i} className="h-3 flex-1" />
+          ))}
+        </div>
+        {Array.from({ length: rows }).map((_, r) => (
+          <div key={r} className="flex h-12 items-center gap-4 border-b last:border-0">
+            {Array.from({ length: columns }).map((_, c) => (
+              <Skeleton key={c} className="h-4 flex-1" />
+            ))}
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <div className="rounded-card bg-card shadow-soft">
       <div className="flex gap-4 border-b p-3">

@@ -49,12 +49,14 @@ import {
   Phone,
   Plus,
   Search,
+  SearchX,
   Trash2,
   User,
   VendorsIcon,
 } from "@/components/icons";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/page-header";
+import { EmptyState } from "@/components/ui/empty-state";
 import { TableSkeleton } from "@/components/ui/page-skeleton";
 import { cn } from "@/lib/utils";
 import { PageContainer } from "@/components/ui/page-container";
@@ -89,6 +91,21 @@ interface VendorPartLink {
 
 interface VendorDetail extends Vendor {
   usedBy: VendorPartLink[];
+}
+
+/**
+ * "www.mcmaster.com/x" -> { href: "https://www.mcmaster.com/x", domain: "mcmaster.com" }.
+ * A website saved without a scheme would otherwise link relative to this page.
+ */
+function websiteLink(website: string | null): { href: string; domain: string } | null {
+  if (!website) return null;
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(website) ? website : `https://${website}`);
+    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+    return { href: url.href, domain: url.hostname.replace(/^www\./, "") };
+  } catch {
+    return null;
+  }
 }
 
 const EMPTY_FORM = {
@@ -255,13 +272,14 @@ export function VendorsView() {
         }
       />
 
-      <div className="relative max-w-md">
+      <div className="relative w-full sm:max-w-xs">
         <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
         <Input
           type="search"
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Search vendors by name..."
+          placeholder="Search vendors"
+          aria-label="Search vendors by name"
           className="pl-8"
         />
       </div>
@@ -269,82 +287,129 @@ export function VendorsView() {
       {/* First load only: `useFetch` reports every refetch as loading, and
           each search keystroke used to swap the table for a spinner. */}
       {loading && !vendorData ? (
-        <TableSkeleton rows={8} columns={5} />
+        <TableSkeleton rows={8} columns={4} flat />
       ) : error ? (
-        <Card>
-          <CardContent className="py-12 text-center text-destructive text-sm">
-            {errorMessage(error)}
-          </CardContent>
-        </Card>
+        <p className="py-12 text-center text-sm text-destructive">{errorMessage(error)}</p>
       ) : vendors.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center text-muted-foreground">
-            <VendorsIcon className="w-10 h-10 mx-auto mb-3 opacity-50" />
-            <p className="text-sm">No vendors yet.</p>
-            <p className="text-xs mt-1">Add one, then link it to the parts it supplies.</p>
-            <Button size="sm" className="mt-4" onClick={openCreate}>
-              New Vendor
-            </Button>
-          </CardContent>
-        </Card>
+        debouncedQuery ? (
+          <EmptyState
+            icon={SearchX}
+            title="No vendors match your search"
+            description="Try another name."
+          />
+        ) : (
+          <EmptyState
+            icon={VendorsIcon}
+            title="No vendors yet"
+            description="Add one, then link it to the parts it supplies."
+            action={
+              <Button size="sm" onClick={openCreate}>
+                <Plus className="w-4 h-4 mr-2" />
+                New Vendor
+              </Button>
+            }
+          />
+        )
       ) : (
         <div className={cn("transition-opacity duration-150", loading && "opacity-60")}>
-          <div className="overflow-x-auto rounded-card bg-card shadow-soft">
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Contact</TableHead>
-                  <TableHead>Website</TableHead>
-                  <TableHead>Used by</TableHead>
-                  <TableHead className="w-10" />
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {vendors.map((v) => (
+          {/* Fixed widths, so the columns hold still while a search narrows
+              the rows. Contact drops below `sm` and Website below `md`; the
+              name cell then carries the contact on a second line. */}
+          <Table variant="flat" className="table-fixed">
+            <TableHeader>
+              <TableRow>
+                <TableHead>Name</TableHead>
+                <TableHead className="hidden w-64 sm:table-cell">Contact</TableHead>
+                <TableHead className="hidden w-48 md:table-cell">Website</TableHead>
+                <TableHead className="w-20 text-right">Parts</TableHead>
+                <TableHead className="w-10">
+                  <span className="sr-only">Actions</span>
+                </TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {vendors.map((v) => {
+                const site = websiteLink(v.website);
+                const contactLine = v.contactName || v.contactEmail || v.contactPhone;
+                return (
                   <TableRow
                     key={v.id}
-                    className="cursor-pointer hover:bg-muted/40"
+                    className="cursor-pointer"
+                    data-state={detailOpen && detailVendorId === v.id ? "selected" : undefined}
                     onClick={() => openDetail(v)}
                   >
-                    <TableCell className="font-medium">
-                      <div className="flex items-center gap-2.5">
+                    <TableCell>
+                      <div className="flex min-w-0 items-center gap-3">
                         <EntityThumbnail src={v.thumbnailUrl} kind="vendor" size="sm" />
-                        <span className="hover:underline">{v.name}</span>
+                        <div className="min-w-0">
+                          {/* A real button, so the row opens from the keyboard too. */}
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              openDetail(v);
+                            }}
+                            className="block max-w-full truncate text-left font-medium focus-visible:underline focus-visible:outline-none"
+                            title={v.name}
+                          >
+                            {v.name}
+                          </button>
+                          {contactLine && (
+                            <p className="truncate text-xs text-muted-foreground sm:hidden">
+                              {contactLine}
+                            </p>
+                          )}
+                        </div>
                       </div>
                     </TableCell>
-                    <TableCell className="text-sm text-muted-foreground">
-                      {v.contactName || v.contactEmail || v.contactPhone || "—"}
+                    <TableCell className="hidden sm:table-cell">
+                      {contactLine ? (
+                        <div className="min-w-0">
+                          <p className="truncate">{contactLine}</p>
+                          {v.contactName && (v.contactEmail || v.contactPhone) && (
+                            <p className="truncate text-xs text-muted-foreground">
+                              {v.contactEmail || v.contactPhone}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
                     </TableCell>
-                    <TableCell className="text-sm">
-                      {v.website ? (
+                    <TableCell className="hidden md:table-cell">
+                      {site ? (
                         <a
-                          href={v.website}
+                          href={site.href}
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={(e) => e.stopPropagation()}
-                          className="text-primary hover:underline inline-flex items-center gap-1"
+                          className="inline-flex max-w-full items-center gap-1 text-muted-foreground hover:text-foreground"
+                          title={v.website ?? undefined}
                         >
-                          Link <ExternalLink className="w-3 h-3" />
+                          <span className="truncate">{site.domain}</span>
+                          <ExternalLink className="w-3 h-3 shrink-0" />
                         </a>
                       ) : (
                         <span className="text-muted-foreground">—</span>
                       )}
                     </TableCell>
-                    <TableCell>
-                      {v.partCount && v.partCount > 0 ? (
-                        <Badge variant="info">
-                          {v.partCount} part{v.partCount === 1 ? "" : "s"}
-                        </Badge>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">0</span>
+                    <TableCell
+                      className={cn(
+                        "text-right tabular-nums",
+                        !v.partCount && "text-muted-foreground"
                       )}
+                    >
+                      {v.partCount ?? 0}
                     </TableCell>
-                    <TableCell onClick={(e) => e.stopPropagation()}>
+                    <TableCell className="text-right" onClick={(e) => e.stopPropagation()}>
                       <DropdownMenu>
                         <DropdownMenuTrigger
                           render={
-                            <Button variant="ghost" size="icon-xs">
+                            <Button
+                              variant="ghost"
+                              size="icon-xs"
+                              aria-label={`Actions for ${v.name}`}
+                            >
                               <MoreHorizontal className="w-4 h-4" />
                             </Button>
                           }
@@ -368,10 +433,10 @@ export function VendorsView() {
                       </DropdownMenu>
                     </TableCell>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                );
+              })}
+            </TableBody>
+          </Table>
         </div>
       )}
 
