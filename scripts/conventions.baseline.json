@@ -61,26 +61,11 @@
     "raw-console": 2,
     "unwrapped-route": 6
   },
-  "src/app/api/boms/[bomId]/export/route.ts": {
-    "raw-console": 1,
-    "unwrapped-route": 5
-  },
-  "src/app/api/boms/[bomId]/items/route.ts": {
-    "unwrapped-route": 11
-  },
   "src/app/api/boms/[bomId]/revise/route.ts": {
     "raw-console": 1
   },
-  "src/app/api/boms/[bomId]/rollup/route.ts": {
-    "raw-console": 1,
-    "unwrapped-route": 4
-  },
   "src/app/api/boms/[bomId]/route.ts": {
     "raw-console": 3
-  },
-  "src/app/api/boms/compare/route.ts": {
-    "raw-console": 1,
-    "unwrapped-route": 4
   },
   "src/app/api/ecos/[ecoId]/bom-impact/route.ts": {
     "raw-console": 1,

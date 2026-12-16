@@ -119,6 +119,25 @@ way to reason about which the rollup used.
 
 Added by [`migration-052`](../../supabase/migrations/migration-052-estimated-cost.sql).
 
+### One resolver, and no copies
+
+Every screen and export that shows or sums a line's cost uses
+`resolveLineCost` in `src/lib/bom-line-cost.ts`: the items table, the BOM's
+flat total, the rollup, the CSV export, baselines and compare. Before it
+there were three answers on one page.
+
+Adding a line used to copy the part's price onto it, and every reader then
+took the copy for an override, so a part's price change never reached a
+rollup. Nothing copies a price now: `bom_items.unitCost` is set only when a
+person types an override, and the table marks it. Migration 071 cleared the
+copies that still matched the part, which changed no total. The vendor
+column works the same way: the part's primary vendor, live, unless the line
+overrides it.
+
+The export writes a "Cost Basis" column beside "Unit Cost", and the BOM line
+import reads it back, so a round trip through a spreadsheet does not freeze
+live prices as overrides.
+
 ### What the rollup does with all this
 
 Each line's cost resolves in descending order of authority: the override typed

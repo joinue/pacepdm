@@ -1,11 +1,19 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Dialog,
   DialogContent,
@@ -14,638 +22,569 @@ import {
   DialogFooter,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { Plus, Search, Loader2, X, FileText, Cpu, Link2, Package } from "lucide-react";
+import { Search, X, Cpu, Package } from "lucide-react";
 import { fetchJson, errorMessage } from "@/lib/api-client";
-import { useDebounce } from "../utils";
-import {
-  type BOM,
-  type FileSearchResult,
-  type PartSearchResult,
-  type NewItemForm,
-  EMPTY_NEW_ITEM,
-} from "../types";
+import { PART_CATEGORIES } from "@/lib/part-categories";
+import { cn } from "@/lib/utils";
+import { PartPicker } from "./part-picker";
+import { parseOverrideCost, parseQuantity } from "./bom-items-table";
+import type { BOM, BOMItem, PartSearchResult } from "../types";
+
+type Mode = "part" | "new" | "subassembly";
 
 interface AddItemDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   selectedBomId: string;
-  /** Used to compute sortOrder and the default item number for new items. */
-  itemCount: number;
+  /** The part this BOM builds: never offered as one of its own lines. */
+  bomPartId?: string | null;
+  /** The next free item number, read when the dialog opens. */
   initialItemNumber: string;
-  /** All BOMs in the workspace, used by the sub-assembly picker. */
+  /** Every current BOM, for the sub-assembly picker. */
   boms: BOM[];
-  /** Called after a successful add so the parent can reload its item list. */
-  onAdded: () => void;
+  /** Called with the new line once it is saved. */
+  onAdded: (item: BOMItem) => void;
 }
 
-type ItemType = "part" | "new" | "subassembly";
+/**
+ * The BOMs a sub-assembly link from `bomId` could not point at: the BOM
+ * itself, every BOM above it (a link to an ancestor is a cycle), and pending
+ * revisions (until released, their predecessor is the one in effect).
+ * Derived from the list's `usedIn`, so the picker never offers a choice the
+ * server would refuse. Exported for tests.
+ */
+export function unlinkableBoms(bomId: string, boms: BOM[]): Set<string> {
+  const byId = new Map(boms.map((b) => [b.id, b]));
+  const blocked = new Set<string>([bomId]);
+  const stack = [bomId];
+  while (stack.length > 0) {
+    const current = byId.get(stack.pop()!);
+    for (const parent of current?.usedIn ?? []) {
+      if (!blocked.has(parent.id)) {
+        blocked.add(parent.id);
+        stack.push(parent.id);
+      }
+    }
+  }
+  for (const b of boms) if (b.pendingOf) blocked.add(b.id);
+  return blocked;
+}
+
+const newKey = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 
 /**
- * Add Item dialog. Three modes:
+ * Add a line to a BOM. Three ways in, each producing a line the release
+ * check accepts:
  *
- *   1. From parts library — pick an existing part, item is linked by partId
- *   2. New part         — manually enter all fields, optionally link a vault file
- *   3. Sub-assembly     — pick another BOM to nest as a child
+ *   1. **From library**: a part that already exists. If the part has a BOM
+ *      of its own, the server links the line to it as a sub-assembly.
+ *   2. **New part**: creates the part in the library first, then the line.
+ *      It used to make a free-text line labelled "New Part", which could not
+ *      be sent for review and could not be linked afterwards.
+ *   3. **Sub-assembly**: another BOM, searchable, without the choices that
+ *      would close a loop.
  *
- * State for each mode is owned here so the parent doesn't accumulate it.
+ * Cost and vendor are overrides, empty by default: left blank, the line
+ * shows the part's, live. The item number is read when the dialog opens, so
+ * it is the next free one for this BOM, not the one from when it first
+ * mounted. One idempotency key per opening makes a double-click one line.
  */
 export function AddItemDialog({
   open,
   onOpenChange,
   selectedBomId,
-  itemCount,
+  bomPartId,
   initialItemNumber,
   boms,
   onAdded,
 }: AddItemDialogProps) {
-  const [itemType, setItemType] = useState<ItemType>("part");
-  const [newItem, setNewItem] = useState<NewItemForm>({
-    ...EMPTY_NEW_ITEM,
-    itemNumber: initialItemNumber,
+  const [mode, setMode] = useState<Mode>("part");
+  const [itemNumber, setItemNumber] = useState(initialItemNumber);
+  const [quantity, setQuantity] = useState("1");
+  const [costOverride, setCostOverride] = useState("");
+  const [vendorOverride, setVendorOverride] = useState("");
+  const [part, setPart] = useState<PartSearchResult | null>(null);
+  const [subBomId, setSubBomId] = useState<string | null>(null);
+  const [subSearch, setSubSearch] = useState("");
+  const [newPart, setNewPart] = useState({
+    partNumber: "",
+    name: "",
+    description: "",
+    category: "PURCHASED",
+    unit: "EA",
+    material: "",
+    estimatedCost: "",
   });
+  const [submitting, setSubmitting] = useState(false);
+  const idempotencyKey = useRef(newKey());
+  /** A part made by "New part" whose line then failed: retry the line, not the part. */
+  const createdPart = useRef<{ id: string; partNumber: string } | null>(null);
 
-  // Linked vault file (new part mode)
-  const [itemFileId, setItemFileId] = useState<string | null>(null);
-  const [itemFileName, setItemFileName] = useState("");
-  const [itemFileSearch, setItemFileSearch] = useState("");
-  const [itemFileResults, setItemFileResults] = useState<FileSearchResult[]>([]);
-  const [itemFileSearching, setItemFileSearching] = useState(false);
+  // Fresh each time it opens: the next item number for this BOM as it is
+  // now, a new idempotency key, and nothing left over from the last line.
+  useEffect(() => {
+    if (!open) return;
+    setMode("part");
+    setItemNumber(initialItemNumber);
+    setQuantity("1");
+    setCostOverride("");
+    setVendorOverride("");
+    setPart(null);
+    setSubBomId(null);
+    setSubSearch("");
+    setNewPart({
+      partNumber: "",
+      name: "",
+      description: "",
+      category: "PURCHASED",
+      unit: "EA",
+      material: "",
+      estimatedCost: "",
+    });
+    idempotencyKey.current = newKey();
+    createdPart.current = null;
+    // Only on opening: `initialItemNumber` changing while open (the list
+    // refreshing behind the dialog) must not overwrite what was typed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
 
-  // Part picker (parts library mode)
-  const [partSearch, setPartSearch] = useState("");
-  const [partResults, setPartResults] = useState<PartSearchResult[]>([]);
-  const [partSearching, setPartSearching] = useState(false);
-  const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
-  const [selectedPartName, setSelectedPartName] = useState("");
+  const blocked = useMemo(() => unlinkableBoms(selectedBomId, boms), [selectedBomId, boms]);
+  const subOptions = useMemo(() => {
+    const q = subSearch.trim().toLowerCase();
+    return boms
+      .filter((b) => !blocked.has(b.id))
+      .filter((b) => !bomPartId || b.part?.id !== bomPartId)
+      .filter(
+        (b) =>
+          !q ||
+          b.name.toLowerCase().includes(q) ||
+          (b.part?.partNumber ?? "").toLowerCase().includes(q)
+      )
+      .sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+  }, [boms, blocked, bomPartId, subSearch]);
+  const subBom = boms.find((b) => b.id === subBomId) ?? null;
+  const excludeParts = useMemo(() => (bomPartId ? new Set([bomPartId]) : undefined), [bomPartId]);
 
-  // Sub-assembly picker
-  const [selectedLinkedBomId, setSelectedLinkedBomId] = useState<string | null>(null);
-  const [selectedLinkedBomName, setSelectedLinkedBomName] = useState("");
+  const parsedQty = parseQuantity(quantity);
+  const parsedCost = parseOverrideCost(costOverride);
+  const ready =
+    parsedQty !== null &&
+    parsedCost.ok &&
+    !submitting &&
+    (mode === "part"
+      ? !!part
+      : mode === "subassembly"
+        ? !!subBomId
+        : newPart.name.trim().length > 0);
 
-  // Reset dialog when initialItemNumber changes (e.g., after adding multiple items in a row)
-  function resetForm() {
-    setNewItem({ ...EMPTY_NEW_ITEM, itemNumber: initialItemNumber });
-    clearFileForItem();
-    clearPartSelection();
-    setSelectedLinkedBomId(null);
-    setSelectedLinkedBomName("");
-    setItemType("part");
+  async function createPart(): Promise<{ id: string; partNumber: string }> {
+    if (createdPart.current) return createdPart.current;
+    const estimate = parseOverrideCost(newPart.estimatedCost);
+    const created = await fetchJson<{ id: string; partNumber: string }>("/api/parts", {
+      method: "POST",
+      body: {
+        partNumber: newPart.partNumber.trim() || undefined,
+        name: newPart.name.trim(),
+        description: newPart.description.trim() || null,
+        category: newPart.category,
+        unit: newPart.unit.trim() || "EA",
+        material: newPart.material.trim() || null,
+        // An estimate, which is always writable: a part's real unit cost may
+        // belong to the ERP (lib/cost-source.ts).
+        estimatedCost: estimate.ok ? estimate.value : null,
+      },
+    });
+    createdPart.current = created;
+    return created;
   }
 
-  function close() {
-    onOpenChange(false);
-    resetForm();
-  }
-
-  // ─── File search ──────────────────────────────────────────────────────
-  const doFileSearch = useCallback(async (q: string) => {
-    if (q.length < 2) {
-      setItemFileResults([]);
-      setItemFileSearching(false);
-      return;
-    }
-    setItemFileSearching(true);
-    try {
-      const data = await fetchJson<FileSearchResult[]>(`/api/search?q=${encodeURIComponent(q)}`);
-      setItemFileResults(Array.isArray(data) ? data.slice(0, 8) : []);
-    } catch {
-      setItemFileResults([]);
-    } finally {
-      setItemFileSearching(false);
-    }
-  }, []);
-  const debouncedFileSearch = useDebounce(doFileSearch, 300);
-
-  function handleFileSearchInput(q: string) {
-    setItemFileSearch(q);
-    if (q.length < 2) {
-      setItemFileResults([]);
-      return;
-    }
-    setItemFileSearching(true);
-    debouncedFileSearch(q);
-  }
-
-  function selectFileForItem(file: FileSearchResult) {
-    setItemFileId(file.id);
-    setItemFileName(file.name);
-    setItemFileResults([]);
-    setItemFileSearch("");
-    // Auto-populate fields if empty
-    if (file.partNumber && !newItem.partNumber) {
-      setNewItem((prev) => ({ ...prev, partNumber: file.partNumber || prev.partNumber }));
-    }
-    if (!newItem.name) {
-      setNewItem((prev) => ({ ...prev, name: file.name }));
-    }
-  }
-
-  function clearFileForItem() {
-    setItemFileId(null);
-    setItemFileName("");
-    setItemFileSearch("");
-    setItemFileResults([]);
-  }
-
-  // ─── Part search ──────────────────────────────────────────────────────
-  const doPartSearch = useCallback(async (q: string) => {
-    if (q.length < 2) {
-      setPartResults([]);
-      setPartSearching(false);
-      return;
-    }
-    setPartSearching(true);
-    try {
-      const data = await fetchJson<PartSearchResult[]>(`/api/parts?q=${encodeURIComponent(q)}`);
-      setPartResults(Array.isArray(data) ? data.slice(0, 8) : []);
-    } catch {
-      setPartResults([]);
-    } finally {
-      setPartSearching(false);
-    }
-  }, []);
-  const debouncedPartSearch = useDebounce(doPartSearch, 300);
-
-  function handlePartSearchInput(q: string) {
-    setPartSearch(q);
-    if (q.length < 2) {
-      setPartResults([]);
-      return;
-    }
-    setPartSearching(true);
-    debouncedPartSearch(q);
-  }
-
-  function selectPart(part: PartSearchResult) {
-    setSelectedPartId(part.id);
-    setSelectedPartName(`${part.partNumber} — ${part.name}`);
-    setPartResults([]);
-    setPartSearch("");
-    setNewItem((prev) => ({
-      ...prev,
-      partNumber: part.partNumber,
-      name: part.name,
-      unitCost: part.unitCost != null ? String(part.unitCost) : prev.unitCost,
-    }));
-  }
-
-  function clearPartSelection() {
-    setSelectedPartId(null);
-    setSelectedPartName("");
-    setPartSearch("");
-    setPartResults([]);
-  }
-
-  // ─── Submit ───────────────────────────────────────────────────────────
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
+    if (!ready || parsedQty === null || !parsedCost.ok) return;
+    setSubmitting(true);
     try {
-      await fetchJson(`/api/boms/${selectedBomId}/items`, {
+      let partId: string | null = null;
+      let linkedBomId: string | null = null;
+      let name: string | undefined;
+      if (mode === "part") partId = part!.id;
+      if (mode === "subassembly") {
+        linkedBomId = subBomId;
+        name = subBom?.name;
+      }
+      if (mode === "new") partId = (await createPart()).id;
+
+      const line = await fetchJson<BOMItem>(`/api/boms/${selectedBomId}/items`, {
         method: "POST",
+        headers: { "idempotency-key": idempotencyKey.current },
         body: {
-          fileId: itemFileId || null,
-          partId: selectedPartId || null,
-          linkedBomId: selectedLinkedBomId || null,
-          itemNumber: newItem.itemNumber,
-          partNumber: newItem.partNumber || null,
-          name: newItem.name,
-          description: newItem.description || null,
-          quantity: parseFloat(newItem.quantity) || 1,
-          unit: newItem.unit || "EA",
-          material: newItem.material || null,
-          vendor: newItem.vendor || null,
-          unitCost: newItem.unitCost ? parseFloat(newItem.unitCost) : null,
-          sortOrder: itemCount,
+          partId,
+          linkedBomId,
+          name,
+          itemNumber: itemNumber.trim() || undefined,
+          quantity: parsedQty,
+          unitCost: parsedCost.value,
+          vendor: vendorOverride.trim() || null,
         },
       });
-      toast.success("Item added");
-      close();
-      onAdded();
+
+      const label =
+        mode === "subassembly"
+          ? `${subBom?.name ?? "Sub-assembly"} added`
+          : line.linkedBomId
+            ? `${part?.partNumber ?? "Part"} added as a sub-assembly`
+            : mode === "new"
+              ? `${createdPart.current?.partNumber ?? "Part"} created and added`
+              : `${part?.partNumber ?? "Part"} added`;
+      toast.success(label, { description: `Item ${line.itemNumber}` });
+      onOpenChange(false);
+      onAdded(line);
     } catch (err) {
-      toast.error(errorMessage(err) || "Failed to add item");
+      const message = errorMessage(err);
+      // The part exists even if the line failed; say so, so nobody makes it twice.
+      toast.error(
+        mode === "new" && createdPart.current
+          ? `${createdPart.current.partNumber} was created, but the line was not added: ${message}`
+          : message
+      );
+    } finally {
+      setSubmitting(false);
     }
   }
 
-  const submitDisabled =
-    !newItem.name.trim() ||
-    (itemType === "part" && !selectedPartId) ||
-    (itemType === "subassembly" && !selectedLinkedBomId);
+  const partCost = part ? (part.unitCost ?? part.estimatedCost ?? null) : null;
 
   return (
-    <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
-      <DialogContent className="sm:max-w-xl flex flex-col max-h-[85vh] h-155">
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-xl flex max-h-[85vh] flex-col">
         <DialogHeader>
-          <DialogTitle>Add Item</DialogTitle>
+          <DialogTitle>Add item</DialogTitle>
           <DialogDescription>
-            Add from your parts library, enter a new part manually, or link a sub-assembly BOM.
+            Pick a part from the library, create a new one, or nest another BOM.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0">
-          <div className="space-y-4 py-4 flex-1 overflow-y-auto pr-1">
-            {/* Type selector */}
-            <div className="flex gap-1 p-1 bg-muted/50 rounded-lg">
-              {[
-                { key: "part" as const, label: "From Library", icon: Cpu },
-                { key: "new" as const, label: "New Part", icon: Plus },
-                { key: "subassembly" as const, label: "Sub-Assembly", icon: Link2 },
-              ].map(({ key, label, icon: Icon }) => (
-                <button
-                  key={key}
-                  type="button"
-                  className={`flex-1 flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
-                    itemType === key
-                      ? "bg-background shadow-sm text-foreground"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                  onClick={() => {
-                    setItemType(key);
-                    clearPartSelection();
-                    clearFileForItem();
-                    setSelectedLinkedBomId(null);
-                    setSelectedLinkedBomName("");
-                  }}
-                >
-                  <Icon className="w-3.5 h-3.5" />
-                  {label}
-                </button>
+
+        <form onSubmit={handleSubmit} className="flex min-h-0 flex-1 flex-col">
+          <div className="flex-1 space-y-4 overflow-y-auto py-2 pr-1">
+            <Tabs value={mode} onValueChange={(v) => setMode(v as Mode)}>
+              <TabsList className="w-full">
+                <TabsTrigger value="part" className="flex-1">
+                  From library
+                </TabsTrigger>
+                <TabsTrigger value="new" className="flex-1">
+                  New part
+                </TabsTrigger>
+                <TabsTrigger value="subassembly" className="flex-1">
+                  Sub-assembly
+                </TabsTrigger>
+              </TabsList>
+            </Tabs>
+
+            {mode === "part" &&
+              (part ? (
+                <SelectedCard
+                  icon={<Cpu className="h-4 w-4 text-muted-foreground" />}
+                  thumbnailUrl={part.thumbnailUrl}
+                  title={part.partNumber}
+                  subtitle={part.name}
+                  aside={
+                    partCost !== null
+                      ? `$${partCost.toFixed(2)}${part.unitCost === null ? " est." : ""}`
+                      : "No cost"
+                  }
+                  onClear={() => setPart(null)}
+                />
+              ) : (
+                <PartPicker autoFocus excludeIds={excludeParts} onSelect={setPart} />
               ))}
-            </div>
 
-            {/* Item # — always visible */}
-            <div className="space-y-1">
-              <Label htmlFor="item-number" className="text-xs">
-                Item #
-              </Label>
-              <Input
-                id="item-number"
-                value={newItem.itemNumber}
-                onChange={(e) => setNewItem({ ...newItem, itemNumber: e.target.value })}
-                placeholder="001"
-                className="h-8 text-sm"
-                required
-              />
-            </div>
-
-            {/* From parts library */}
-            {itemType === "part" && (
-              <div className="space-y-3">
-                {selectedPartId ? (
-                  <div className="flex items-center gap-2 rounded-lg px-3 py-2 bg-fill">
-                    <Cpu className="w-4 h-4 text-muted-foreground shrink-0" />
-                    <span className="text-sm flex-1 truncate">{selectedPartName}</span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      onClick={clearPartSelection}
-                    >
-                      <X className="w-3 h-3" />
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="space-y-1">
-                    <div className="relative">
-                      <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-                      <Input
-                        type="search"
-                        value={partSearch}
-                        onChange={(e) => handlePartSearchInput(e.target.value)}
-                        placeholder="Search parts by number or name..."
-                        className="pl-8 h-8 text-sm"
-                        autoFocus
-                      />
-                    </div>
-                    {partSearching && (
-                      <div className="flex justify-center py-2">
-                        <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
-                      </div>
-                    )}
-                    {partResults.length > 0 && (
-                      <div className="rounded-lg bg-fill p-1 max-h-40 overflow-y-auto">
-                        {partResults.map((p) => (
-                          <button
-                            key={p.id}
-                            type="button"
-                            className="w-full text-left rounded-md px-3 py-2 text-sm hover:bg-accent transition-colors flex items-center gap-2"
-                            onClick={() => selectPart(p)}
-                          >
-                            {p.thumbnailUrl ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={p.thumbnailUrl}
-                                alt=""
-                                className="w-6 h-6 rounded object-cover shrink-0"
-                              />
-                            ) : (
-                              <Cpu className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                            )}
-                            <span className="font-mono text-xs shrink-0">{p.partNumber}</span>
-                            <span className="truncate">{p.name}</span>
-                            {p.unitCost != null && (
-                              <span className="text-xs text-muted-foreground ml-auto shrink-0">
-                                ${p.unitCost.toFixed(2)}
-                              </span>
-                            )}
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    {partSearch.length >= 2 && !partSearching && partResults.length === 0 && (
-                      <p className="text-xs text-muted-foreground text-center py-1">
-                        No parts found
-                      </p>
-                    )}
-                  </div>
-                )}
+            {mode === "new" && (
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Part number" htmlFor="np-number">
+                  <Input
+                    id="np-number"
+                    value={newPart.partNumber}
+                    onChange={(e) => setNewPart({ ...newPart, partNumber: e.target.value })}
+                    placeholder="Next number"
+                    className="h-8 font-mono text-sm"
+                  />
+                </Field>
+                <Field label="Category" htmlFor="np-category">
+                  <Select
+                    value={newPart.category}
+                    onValueChange={(v) => setNewPart({ ...newPart, category: v ?? "PURCHASED" })}
+                  >
+                    <SelectTrigger id="np-category" className="h-8 text-sm">
+                      <SelectValue>
+                        {(v) => PART_CATEGORIES.find((c) => c.value === v)?.label ?? ""}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {PART_CATEGORIES.map((c) => (
+                        <SelectItem key={c.value} value={c.value}>
+                          {c.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <Field label="Name" htmlFor="np-name" className="col-span-2">
+                  <Input
+                    id="np-name"
+                    value={newPart.name}
+                    onChange={(e) => setNewPart({ ...newPart, name: e.target.value })}
+                    placeholder="e.g. M6 × 20 socket head cap screw"
+                    className="h-8 text-sm"
+                    autoFocus
+                  />
+                </Field>
+                <Field label="Description" htmlFor="np-description" className="col-span-2">
+                  <Input
+                    id="np-description"
+                    value={newPart.description}
+                    onChange={(e) => setNewPart({ ...newPart, description: e.target.value })}
+                    className="h-8 text-sm"
+                  />
+                </Field>
+                <Field label="Material" htmlFor="np-material">
+                  <Input
+                    id="np-material"
+                    value={newPart.material}
+                    onChange={(e) => setNewPart({ ...newPart, material: e.target.value })}
+                    className="h-8 text-sm"
+                  />
+                </Field>
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <Label htmlFor="lib-quantity" className="text-xs">
-                      Quantity
-                    </Label>
+                  <Field label="Unit" htmlFor="np-unit">
                     <Input
-                      id="lib-quantity"
-                      type="number"
-                      value={newItem.quantity}
-                      onChange={(e) => setNewItem({ ...newItem, quantity: e.target.value })}
-                      className="h-8 text-sm"
-                      min="0.001"
-                      step="any"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="lib-unit" className="text-xs">
-                      Unit
-                    </Label>
-                    <Input
-                      id="lib-unit"
-                      value={newItem.unit}
-                      onChange={(e) => setNewItem({ ...newItem, unit: e.target.value })}
-                      placeholder="EA"
+                      id="np-unit"
+                      value={newPart.unit}
+                      onChange={(e) => setNewPart({ ...newPart, unit: e.target.value })}
                       className="h-8 text-sm"
                     />
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {/* New part (manual entry) */}
-            {itemType === "new" && (
-              <div className="space-y-3">
-                <div className="space-y-1">
-                  <Label className="text-xs text-muted-foreground">
-                    Link vault file (optional)
-                  </Label>
-                  {itemFileId ? (
-                    <div className="flex items-center gap-2 rounded-lg px-3 py-1.5 bg-fill">
-                      <FileText className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                      <span className="text-sm flex-1 truncate">{itemFileName}</span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-xs"
-                        onClick={clearFileForItem}
-                      >
-                        <X className="w-3 h-3" />
-                      </Button>
-                    </div>
-                  ) : (
-                    <div className="space-y-1">
-                      <div className="relative">
-                        <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-                        <Input
-                          type="search"
-                          value={itemFileSearch}
-                          onChange={(e) => handleFileSearchInput(e.target.value)}
-                          placeholder="Search vault files..."
-                          className="pl-8 h-8 text-sm"
-                        />
-                      </div>
-                      {itemFileSearching && (
-                        <div className="flex justify-center py-1">
-                          <Loader2 className="w-3 h-3 animate-spin text-muted-foreground" />
-                        </div>
-                      )}
-                      {itemFileResults.length > 0 && (
-                        <div className="rounded-lg bg-fill p-1 max-h-28 overflow-y-auto">
-                          {itemFileResults.map((f) => (
-                            <button
-                              key={f.id}
-                              type="button"
-                              className="w-full text-left rounded-md px-3 py-1.5 text-sm hover:bg-accent flex items-center gap-2"
-                              onClick={() => selectFileForItem(f)}
-                            >
-                              <FileText className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                              <span className="truncate">{f.name}</span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
-                </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="space-y-1">
-                    <Label htmlFor="new-part-number" className="text-xs">
-                      Part Number
-                    </Label>
+                  </Field>
+                  <Field label="Est. cost" htmlFor="np-estimate">
                     <Input
-                      id="new-part-number"
-                      value={newItem.partNumber}
-                      onChange={(e) => setNewItem({ ...newItem, partNumber: e.target.value })}
-                      placeholder="PACE-1001"
-                      className="h-8 text-sm"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="new-name" className="text-xs">
-                      Name
-                    </Label>
-                    <Input
-                      id="new-name"
-                      value={newItem.name}
-                      onChange={(e) => setNewItem({ ...newItem, name: e.target.value })}
-                      placeholder="Motor Housing"
-                      className="h-8 text-sm"
-                      required
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="new-quantity" className="text-xs">
-                      Quantity
-                    </Label>
-                    <Input
-                      id="new-quantity"
-                      type="number"
-                      value={newItem.quantity}
-                      onChange={(e) => setNewItem({ ...newItem, quantity: e.target.value })}
-                      className="h-8 text-sm"
-                      min="0.001"
-                      step="any"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="new-unit" className="text-xs">
-                      Unit
-                    </Label>
-                    <Input
-                      id="new-unit"
-                      value={newItem.unit}
-                      onChange={(e) => setNewItem({ ...newItem, unit: e.target.value })}
-                      placeholder="EA"
-                      className="h-8 text-sm"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="new-material" className="text-xs">
-                      Material
-                    </Label>
-                    <Input
-                      id="new-material"
-                      value={newItem.material}
-                      onChange={(e) => setNewItem({ ...newItem, material: e.target.value })}
-                      placeholder="304 SS"
-                      className="h-8 text-sm"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="new-vendor" className="text-xs">
-                      Vendor
-                    </Label>
-                    <Input
-                      id="new-vendor"
-                      value={newItem.vendor}
-                      onChange={(e) => setNewItem({ ...newItem, vendor: e.target.value })}
-                      placeholder="McMaster"
-                      className="h-8 text-sm"
-                    />
-                  </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="new-unit-cost" className="text-xs">
-                      Unit Cost ($)
-                    </Label>
-                    <Input
-                      id="new-unit-cost"
-                      type="number"
-                      value={newItem.unitCost}
-                      onChange={(e) => setNewItem({ ...newItem, unitCost: e.target.value })}
+                      id="np-estimate"
+                      inputMode="decimal"
+                      value={newPart.estimatedCost}
+                      onChange={(e) => setNewPart({ ...newPart, estimatedCost: e.target.value })}
                       placeholder="0.00"
                       className="h-8 text-sm"
-                      min="0"
-                      step="0.01"
                     />
-                  </div>
+                  </Field>
                 </div>
+                <p className="col-span-2 text-xs text-muted-foreground">
+                  The part is created in the library as work in progress, then added here.
+                </p>
               </div>
             )}
 
-            {/* Sub-assembly */}
-            {itemType === "subassembly" && (
-              <div className="space-y-3">
-                {selectedLinkedBomId ? (
-                  <div className="flex items-center gap-2 rounded-lg px-3 py-2 bg-fill">
-                    <Package className="w-4 h-4 text-muted-foreground shrink-0" />
-                    <span className="text-sm flex-1 truncate">{selectedLinkedBomName}</span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      onClick={() => {
-                        setSelectedLinkedBomId(null);
-                        setSelectedLinkedBomName("");
-                      }}
-                    >
-                      <X className="w-3 h-3" />
-                    </Button>
-                  </div>
-                ) : (
-                  <div className="space-y-1">
-                    <Label className="text-xs">Select a BOM to nest as a sub-assembly</Label>
-                    <div className="rounded-lg bg-fill p-1 max-h-40 overflow-y-auto">
-                      {boms.filter((b) => b.id !== selectedBomId).length === 0 ? (
-                        <p className="text-xs text-muted-foreground text-center py-3">
-                          No other BOMs available
-                        </p>
-                      ) : (
-                        boms
-                          .filter((b) => b.id !== selectedBomId)
-                          .map((b) => (
-                            <button
-                              key={b.id}
-                              type="button"
-                              className="w-full text-left rounded-md px-3 py-2 text-sm hover:bg-accent transition-colors flex items-center gap-2"
-                              onClick={() => {
-                                setSelectedLinkedBomId(b.id);
-                                setSelectedLinkedBomName(b.name);
-                                setNewItem((prev) => ({ ...prev, name: prev.name || b.name }));
-                              }}
-                            >
-                              <Package className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                              <span className="truncate">{b.name}</span>
-                              <StatusBadge
-                                status={b.status}
-                                kind="bom"
-                                className="text-4xs px-1 py-0 ml-auto shrink-0"
-                              />
-                            </button>
-                          ))
-                      )}
-                    </div>
-                  </div>
-                )}
-                <div className="grid grid-cols-2 gap-3">
-                  <div className="col-span-2 space-y-1">
-                    <Label htmlFor="sub-name" className="text-xs">
-                      Name
-                    </Label>
+            {mode === "subassembly" &&
+              (subBom ? (
+                <SelectedCard
+                  icon={<Package className="h-4 w-4 text-muted-foreground" />}
+                  thumbnailUrl={subBom.thumbnailUrl ?? null}
+                  title={subBom.name}
+                  subtitle={subBom.part?.partNumber ?? "No part linked"}
+                  aside={
+                    <span className="inline-flex items-center gap-1.5">
+                      Rev {subBom.revision}
+                      <StatusBadge
+                        status={subBom.status}
+                        kind="bom"
+                        className="text-4xs px-1 py-0"
+                      />
+                    </span>
+                  }
+                  onClear={() => setSubBomId(null)}
+                />
+              ) : (
+                <div className="space-y-1.5">
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
                     <Input
-                      id="sub-name"
-                      value={newItem.name}
-                      onChange={(e) => setNewItem({ ...newItem, name: e.target.value })}
-                      placeholder="Rotor Sub-Assembly"
-                      className="h-8 text-sm"
-                      required
+                      type="search"
+                      value={subSearch}
+                      onChange={(e) => setSubSearch(e.target.value)}
+                      placeholder="Search BOMs by name or part number"
+                      aria-label="Search BOMs"
+                      className="h-8 pl-8 text-sm"
+                      autoFocus
                     />
                   </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="sub-quantity" className="text-xs">
-                      Quantity
-                    </Label>
-                    <Input
-                      id="sub-quantity"
-                      type="number"
-                      value={newItem.quantity}
-                      onChange={(e) => setNewItem({ ...newItem, quantity: e.target.value })}
-                      className="h-8 text-sm"
-                      min="0.001"
-                      step="any"
-                    />
+                  <div className="max-h-56 overflow-y-auto rounded-lg bg-fill p-1">
+                    {subOptions.length === 0 ? (
+                      <p className="py-4 text-center text-xs text-muted-foreground">
+                        {subSearch.trim()
+                          ? "No BOM matches."
+                          : "No other BOM can go in this one without making a loop."}
+                      </p>
+                    ) : (
+                      subOptions.map((b) => (
+                        <button
+                          key={b.id}
+                          type="button"
+                          onClick={() => setSubBomId(b.id)}
+                          className="flex w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm transition-colors duration-160 ease-ios hover:bg-background"
+                        >
+                          <Package className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate">{b.name}</span>
+                            {b.part && (
+                              <span className="block truncate font-mono text-3xs text-muted-foreground">
+                                {b.part.partNumber}
+                              </span>
+                            )}
+                          </span>
+                          <span className="shrink-0 text-3xs text-muted-foreground">
+                            Rev {b.revision}
+                          </span>
+                          <StatusBadge
+                            status={b.status}
+                            kind="bom"
+                            className="shrink-0 text-4xs px-1 py-0"
+                          />
+                        </button>
+                      ))
+                    )}
                   </div>
-                  <div className="space-y-1">
-                    <Label htmlFor="sub-unit" className="text-xs">
-                      Unit
-                    </Label>
-                    <Input
-                      id="sub-unit"
-                      value={newItem.unit}
-                      onChange={(e) => setNewItem({ ...newItem, unit: e.target.value })}
-                      placeholder="EA"
-                      className="h-8 text-sm"
-                    />
-                  </div>
+                  {blocked.size > 1 && (
+                    <p className="px-1 text-3xs text-muted-foreground">
+                      BOMs that contain this one aren&rsquo;t listed: nesting them would make a
+                      loop.
+                    </p>
+                  )}
                 </div>
-              </div>
-            )}
+              ))}
+
+            {/* What belongs to the line, whichever way it came in. */}
+            <div className="grid grid-cols-4 gap-3 rounded-lg bg-fill p-3">
+              <Field label="Item #" htmlFor="line-number">
+                <Input
+                  id="line-number"
+                  value={itemNumber}
+                  onChange={(e) => setItemNumber(e.target.value)}
+                  className="h-8 bg-background font-mono text-sm"
+                />
+              </Field>
+              <Field label="Qty" htmlFor="line-qty">
+                <Input
+                  id="line-qty"
+                  inputMode="decimal"
+                  value={quantity}
+                  onChange={(e) => setQuantity(e.target.value)}
+                  aria-invalid={parsedQty === null}
+                  className="h-8 bg-background text-sm"
+                />
+              </Field>
+              <Field label="Cost override" htmlFor="line-cost">
+                <Input
+                  id="line-cost"
+                  inputMode="decimal"
+                  value={costOverride}
+                  onChange={(e) => setCostOverride(e.target.value)}
+                  aria-invalid={!parsedCost.ok}
+                  placeholder={
+                    mode === "part" && partCost !== null ? partCost.toFixed(2) : "Part's cost"
+                  }
+                  className="h-8 bg-background text-sm"
+                />
+              </Field>
+              <Field label="Vendor override" htmlFor="line-vendor">
+                <Input
+                  id="line-vendor"
+                  value={vendorOverride}
+                  onChange={(e) => setVendorOverride(e.target.value)}
+                  placeholder="Part's vendor"
+                  className="h-8 bg-background text-sm"
+                />
+              </Field>
+              {parsedQty === null && (
+                <p className="col-span-4 text-xs text-destructive">
+                  Quantity must be zero or more.
+                </p>
+              )}
+            </div>
           </div>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={close}>
+
+          <DialogFooter className="pt-3">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={submitDisabled}>
-              Add Item
+            <Button type="submit" disabled={!ready}>
+              {submitting ? "Adding…" : mode === "new" ? "Create and add" : "Add item"}
             </Button>
           </DialogFooter>
         </form>
       </DialogContent>
     </Dialog>
+  );
+}
+
+function Field({
+  label,
+  htmlFor,
+  className,
+  children,
+}: {
+  label: string;
+  htmlFor: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className={cn("space-y-1", className)}>
+      <Label htmlFor={htmlFor} className="text-xs text-muted-foreground">
+        {label}
+      </Label>
+      {children}
+    </div>
+  );
+}
+
+/** The picked part or BOM, as a card with a way to pick again. */
+function SelectedCard({
+  icon,
+  thumbnailUrl,
+  title,
+  subtitle,
+  aside,
+  onClear,
+}: {
+  icon: React.ReactNode;
+  thumbnailUrl: string | null;
+  title: string;
+  subtitle: string;
+  aside: React.ReactNode;
+  onClear: () => void;
+}) {
+  return (
+    <div className="flex items-center gap-3 rounded-lg bg-primary-tint px-3 py-2.5">
+      {thumbnailUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={thumbnailUrl} alt="" className="h-9 w-9 shrink-0 rounded-md object-cover" />
+      ) : (
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-background">
+          {icon}
+        </span>
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate font-mono text-sm">{title}</span>
+        <span className="block truncate text-xs text-muted-foreground">{subtitle}</span>
+      </span>
+      <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{aside}</span>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        onClick={onClear}
+        aria-label="Choose another"
+      >
+        <X className="h-3.5 w-3.5" />
+      </Button>
+    </div>
   );
 }

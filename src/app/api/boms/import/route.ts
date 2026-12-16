@@ -4,6 +4,7 @@ import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { selectAll, selectAllIn } from "@/lib/paged-query";
 import { parseBuildList, collectParts, findNearMissLinks, type ParsedBom } from "@/lib/bom-import";
+import { assemblyBomsForParts } from "@/lib/bom-revision-links";
 
 /**
  * POST /api/boms/import
@@ -33,6 +34,11 @@ import { parseBuildList, collectParts, findNearMissLinks, type ParsedBom } from 
  * Re-running is safe. A BOM whose name already exists is skipped and
  * reported rather than duplicated or silently merged, so a second run of
  * the same file is a no-op that tells you so.
+ *
+ * A line that references a sub-assembly links to its BOM whether that BOM
+ * was created in this run or already existed. Linking only to BOMs made in
+ * the same run flattened every reuse: importing a second machine built from
+ * an existing sub-assembly turned that sub-assembly into a leaf part.
  */
 
 interface BomResult {
@@ -114,10 +120,11 @@ export const POST = withTenant(
       partNumber: string;
       revision: string | null;
       category: string | null;
+      description: string | null;
     }>(partNumbers, (chunk, from, to) =>
       db
         .from("parts")
-        .select("id, partNumber, revision, category")
+        .select("id, partNumber, revision, category, description")
         .in("partNumber", chunk)
         .order("id")
         .range(from, to)
@@ -126,10 +133,13 @@ export const POST = withTenant(
     const partIdByNumber = new Map<string, string>();
     /** The revision each existing part is at, to compare against the file's. */
     const partRevisionByNumber = new Map<string, string | null>();
+    const partDescriptionByNumber = new Map<string, string | null>();
     for (const row of existingParts ?? []) {
       partIdByNumber.set(row.partNumber as string, row.id as string);
       partRevisionByNumber.set(row.partNumber as string, (row.revision as string) ?? null);
+      partDescriptionByNumber.set(row.partNumber as string, row.description ?? null);
     }
+    const newParts: Record<string, unknown>[] = [];
 
     for (const part of partSummaries.values()) {
       // A part referenced at two different revisions in one file is a data
@@ -152,9 +162,8 @@ export const POST = withTenant(
       const existingId = partIdByNumber.get(part.partNumber);
       if (existingId) {
         // Never overwrite a name or description already curated in PACE
-        // with the nothing this file carries for leaf parts.
-        const patch: Record<string, unknown> = { updatedAt: now };
-        if (part.description) patch.description = part.description;
+        // with the nothing this file carries for leaf parts, and skip the
+        // write entirely when nothing would change.
         // The file does not get to re-letter a part that is already here: a
         // part's revision is the release record, set by implementing an ECO
         // (lib/part-lock.ts). Said out loud, since the sheet says otherwise
@@ -167,14 +176,19 @@ export const POST = withTenant(
               `revision changes by implementing an ECO.`
           );
         }
-        const { error } = await db.from("parts").update(patch).eq("id", existingId);
-        if (error) throw new Error(error.message);
-        summary.partsUpdated++;
+        if (part.description && part.description !== partDescriptionByNumber.get(part.partNumber)) {
+          const { error } = await db
+            .from("parts")
+            .update({ description: part.description, updatedAt: now })
+            .eq("id", existingId);
+          if (error) throw new Error(error.message);
+          summary.partsUpdated++;
+        }
         continue;
       }
 
       const id = uuid();
-      const { error } = await db.from("parts").insert({
+      newParts.push({
         id,
         partNumber: part.partNumber,
         name: part.description || part.partNumber,
@@ -185,9 +199,16 @@ export const POST = withTenant(
         createdAt: now,
         updatedAt: now,
       });
-      if (error) throw new Error(error.message);
       partIdByNumber.set(part.partNumber, id);
-      summary.partsCreated++;
+    }
+
+    // New parts in batches rather than one round trip each: a first import
+    // creates a few hundred.
+    for (let i = 0; i < newParts.length; i += 200) {
+      const batch = newParts.slice(i, i + 200);
+      const { error } = await db.from("parts").insert(batch);
+      if (error) throw new Error(error.message);
+      summary.partsCreated += batch.length;
     }
 
     // ── Pass 2: the BOM rows ─────────────────────────────────────────────
@@ -197,13 +218,36 @@ export const POST = withTenant(
     // references sub-assemblies defined 150 lines below it.
     // Paged: every BOM in the tenant, which outgrows one response.
     const existingBoms = await selectAll((from, to) =>
-      db.from("boms").select("id, name").is("deletedAt", null).order("id").range(from, to)
+      db
+        .from("boms")
+        .select("id, name, supersededById, previousRevisionId")
+        .is("deletedAt", null)
+        .order("id")
+        .range(from, to)
     );
 
+    type ExistingBom = {
+      id: string;
+      name: string;
+      supersededById: string | null;
+      previousRevisionId: string | null;
+    };
+    const existingRows = (existingBoms ?? []) as unknown as ExistingBom[];
+    const existingNames = new Set(existingRows.map((b) => b.name));
+    // The revision of each existing BOM a line should link to: the current
+    // one, and not a draft revision whose predecessor is still in effect.
+    const currentIds = new Set(existingRows.filter((b) => !b.supersededById).map((b) => b.id));
+    const existingBomIdByName = new Map<string, string>();
+    for (const b of existingRows) {
+      if (b.supersededById) continue;
+      if (b.previousRevisionId && currentIds.has(b.previousRevisionId)) continue;
+      existingBomIdByName.set(b.name, b.id);
+    }
+
     const bomIdByNumber = new Map<string, string>();
-    const existingNames = new Set(
-      ((existingBoms ?? []) as unknown as Array<{ name: string }>).map((b) => b.name)
-    );
+    // Lines link to a BOM made in this run first, then to one already here.
+    const linkTarget = (partNumber: string) =>
+      bomIdByNumber.get(partNumber) ?? existingBomIdByName.get(partNumber) ?? null;
     const created: ParsedBom[] = [];
 
     for (const bom of parsed.boms) {
@@ -240,6 +284,20 @@ export const POST = withTenant(
       summary.bomsCreated++;
     }
 
+    // An existing BOM found through its part rather than its name: one
+    // renamed since its import, or made by hand and linked to its part.
+    const assemblyByPart = await assemblyBomsForParts(
+      db,
+      created.flatMap((b) => b.items.map((i) => partIdByNumber.get(i.partNumber) ?? null))
+    );
+    const lineTarget = (bomId: string, partNumber: string): string | null => {
+      const partId = partIdByNumber.get(partNumber);
+      const target =
+        linkTarget(partNumber) ?? (partId ? assemblyByPart.get(partId) : undefined) ?? null;
+      // Never a BOM inside itself.
+      return target === bomId ? null : target;
+    };
+
     // ── Pass 3: the item rows ────────────────────────────────────────────
     for (const bom of created) {
       const bomId = bomIdByNumber.get(bom.partNumber)!;
@@ -256,7 +314,7 @@ export const POST = withTenant(
         level: 1,
         // The hierarchy is by reference, not by nesting: a line whose part
         // heads its own BOM links to it, and the rollup walks from there.
-        linkedBomId: bomIdByNumber.get(item.partNumber) ?? null,
+        linkedBomId: lineTarget(bomId, item.partNumber),
         optionGroup: item.optionGroup,
         optionPrompt: item.optionPrompt,
         createdAt: now,
@@ -311,11 +369,11 @@ export const POST = withTenant(
     const unlinked = created
       .flatMap((b) => b.items)
       .filter((i) => partSummaries.get(i.partNumber)?.isSubAssembly)
-      .filter((i) => !bomIdByNumber.has(i.partNumber));
+      .filter((i) => !linkTarget(i.partNumber));
     if (unlinked.length > 0) {
       const names = [...new Set(unlinked.map((i) => i.partNumber))];
       summary.warnings.push(
-        `${unlinked.length} line(s) reference a sub-assembly that was not created in this run ` +
+        `${unlinked.length} line(s) reference a sub-assembly that has no BOM here ` +
           `(${names.join(", ")}); they import as leaf items with no linked BOM.`
       );
     }

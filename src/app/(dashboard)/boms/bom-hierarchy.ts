@@ -56,7 +56,12 @@ function byName(a: BomTreeNode, b: BomTreeNode): number {
   return a.bom.name.localeCompare(b.bom.name, undefined, { sensitivity: "base" });
 }
 
-export function buildBomTree(boms: BOM[]): BomTree {
+export function buildBomTree(all: BOM[]): BomTree {
+  // A pending revision (B drafted while A is still in effect) is shown on
+  // A's row, not as a second BOM of the same name: until B is released, A
+  // is what every parent uses.
+  const listed = new Set(all.map((b) => b.id));
+  const boms = all.filter((b) => !(b.pendingOf && listed.has(b.pendingOf)));
   const byId = new Map(boms.map((b) => [b.id, b]));
 
   // `usedIn` points child → parents. Invert it once so the walk below is a

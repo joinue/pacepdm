@@ -4,11 +4,11 @@
 
 <!-- plan-metrics
 client-pages: 5
-preloading-pages: 12
+preloading-pages: 13
 router-replace-files: 0
 not-found-wired: 1
 instrumentation: 1
-raw-console: 119
+raw-console: 116
 db-types-generated: 0
 -->
 
@@ -451,7 +451,7 @@ Files that do several jobs. Counts are from 2026-12-14:
 | ---------------------------------------------------- | --------- | ------------------------------------------------------------------------------------------- |
 | ~~`src/lib/approval-engine.ts`~~                     | ~~1,757~~ | **Done**, see below                                                                         |
 | `src/components/vault/file-detail-panel.tsx`         | 1,350     | one module per tab of the panel (hardening item 5)                                          |
-| `src/app/(dashboard)/boms/boms-view.tsx`             | 1,157     | list vs detail vs dialogs                                                                   |
+| `src/app/(dashboard)/boms/boms-view.tsx`             | 1,180     | list vs detail vs dialogs                                                                   |
 | ~~`src/app/(dashboard)/search/search-view.tsx`~~     | ~~1,143~~ | **Done**, see below                                                                         |
 | ~~`src/lib/thumbnail.ts`~~                           | ~~1,028~~ | **Done**, see below                                                                         |
 | ~~`src/app/share/[token]/share-viewer-client.tsx`~~  | ~~871~~   | **Done**, see below                                                                         |
@@ -576,6 +576,22 @@ already server pages but preloaded nothing. Each now has an
 `initial-requests.ts` that the page and the view share; both ECO pages
 preload the list. Not converted: ECOs still load the list with a hand-rolled
 `useState` + `fetchJson` rather than `useFetch`.
+
+**Done 2026-12-16: BOMs.** A different shape from the five above, because
+BOMs are a master-detail view. `BomsView` moved from the two pages into
+`boms/layout.tsx`, so it stays mounted between `/boms` and `/boms/<id>`.
+Before, every BOM opened remounted it: the list on screen was refetched, the
+expanded tree collapsed, and the detail panels waited for the list before
+they began. Selecting a BOM now writes the URL with `history.pushState` and
+reads it back through `usePathname`, so there is no server render per click.
+The layout preloads the list, `[bomId]/page.tsx` preloads the opened BOM's
+lines, baselines and revisions, and both build those URLs from
+`boms/initial-requests.ts`. `boms/loading.tsx` is deliberately empty: it is
+the prefetch boundary, and the view draws its own skeletons in place.
+Measured on dev with one BOM: opening a BOM went from about 1.5s, in three
+waves of requests, to one wave of about 0.9s. The same dev check found the
+view's fetches going to the network a second time after the preloads, most
+likely because Strict Mode mounts twice in dev; confirm on a production build.
 
 **Still open: profile and the four admin pages** (lifecycle, workflows, roles,
 sso). They are low-traffic. Convert each when it is next touched, copying

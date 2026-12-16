@@ -8,6 +8,8 @@ import { getBomContentLock } from "@/lib/bom-lock";
 import { z, uuid } from "@/lib/validation";
 import { attachThumbnailUrl } from "@/lib/thumbnails";
 import { nextRevision, usesReservedLetter } from "@/lib/revision";
+import { repointDraftParents } from "@/lib/bom-revision-links";
+import { log } from "@/lib/log";
 
 // Partial-update shape: any of name/status/revision can be supplied. The
 // state-transition rule (only valid next-states allowed) is enforced after
@@ -17,10 +19,22 @@ const UpdateBomSchema = z
     name: z.string().trim().min(1).optional(),
     status: z.string().optional(),
     revision: z.string().optional(),
+    /**
+     * The part this BOM builds. Null unlinks it. Without one a BOM cannot be
+     * designated a product, and a parent that uses it has no item to name.
+     */
+    partId: z.union([uuid, z.null()]).optional(),
   })
-  .refine((v) => v.name !== undefined || v.status !== undefined || v.revision !== undefined, {
-    message: "At least one field is required",
-  });
+  .refine(
+    (v) =>
+      v.name !== undefined ||
+      v.status !== undefined ||
+      v.revision !== undefined ||
+      v.partId !== undefined,
+    {
+      message: "At least one field is required",
+    }
+  );
 
 const ParamsSchema = z.object({ bomId: uuid });
 
@@ -83,7 +97,7 @@ export const PUT = withTenant(
 
     const { data: existing } = await db
       .from("boms")
-      .select("status, name, revision, createdById, previousRevisionId")
+      .select("status, name, revision, createdById, previousRevisionId, partId")
       .eq("id", bomId)
       .is("deletedAt", null)
       .maybeSingle();
@@ -115,6 +129,55 @@ export const PUT = withTenant(
     if (body.name !== undefined && body.name !== existing.name) {
       updates.name = body.name;
       changes.name = body.name;
+    }
+
+    // The part this BOM builds. One BOM family per part: a revision of this
+    // BOM may share it (revising copies it), another BOM may not, or the
+    // structure an ERP reads for that item would be ambiguous.
+    const existingPartId = (existing as { partId?: string | null }).partId ?? null;
+    if (body.partId !== undefined && body.partId !== existingPartId) {
+      const lock = await getBomContentLock(db, tenantUser.tenantId, {
+        id: bomId,
+        status: existing.status,
+      });
+      if (lock?.reason === "eco") throw conflict(lock.message);
+
+      if (body.partId) {
+        const { data: part } = await db
+          .from("parts")
+          .select("id, partNumber")
+          .eq("id", body.partId)
+          .is("deletedAt", null)
+          .maybeSingle();
+        if (!part) throw notFound("Part not found");
+
+        const { data: others } = await db
+          .from("boms")
+          .select("id, name, revision, previousRevisionId")
+          .eq("partId", body.partId)
+          .is("deletedAt", null)
+          .is("supersededById", null)
+          .neq("id", bomId);
+        const family = new Set([bomId, existing.previousRevisionId].filter(Boolean));
+        const rival = (
+          (others ?? []) as Array<{
+            id: string;
+            name: string;
+            revision: string;
+            previousRevisionId: string | null;
+          }>
+        ).find((o) => !family.has(o.id) && !family.has(o.previousRevisionId ?? ""));
+        if (rival) {
+          throw conflict(
+            `${part.partNumber} is already built by ${rival.name} (Rev ${rival.revision}). ` +
+              `A part has one BOM; revise that one instead.`
+          );
+        }
+        changes.partId = part.partNumber as string;
+      } else {
+        changes.partId = null;
+      }
+      updates.partId = body.partId;
     }
 
     // Status transition — guarded by the shared state machine
@@ -243,6 +306,8 @@ export const PUT = withTenant(
     // overwrite the picture. Failures are logged but non-fatal: a missed
     // baseline is a documentation gap, not a correctness problem, and
     // we don't want to block the release on it.
+    /** Draft parents moved onto this revision by its release, for the caller to report. */
+    let movedParents: { id: string; name: string; revision: string }[] = [];
     if (updates.status === "RELEASED") {
       // Releasing a revision retires the one it came from. Done here rather
       // than when the revision is drafted, because until B is released A is
@@ -266,6 +331,28 @@ export const PUT = withTenant(
             `[boms/${bomId}] failed to supersede ${previousRevisionId}:`,
             supersedeError
           );
+        } else {
+          // Parents still being drafted move onto this revision; released
+          // ones stay pinned as-built (lib/bom-revision-links.ts). Non-fatal
+          // like the supersede: the release has committed, and a parent left
+          // behind shows "Rev X released" with a one-click update.
+          try {
+            movedParents = await repointDraftParents(
+              db,
+              tenantUser.tenantId,
+              previousRevisionId,
+              bomId
+            );
+            if (movedParents.length > 0) {
+              changes.parentsMoved = movedParents.map((p) => `${p.name} ${p.revision}`).join(", ");
+            }
+          } catch (err) {
+            log.error("Failed to move draft parents onto a released BOM revision", err, {
+              tenantId: tenantUser.tenantId,
+              bomId,
+              previousRevisionId,
+            });
+          }
         }
       }
 
@@ -317,7 +404,7 @@ export const PUT = withTenant(
       );
     }
 
-    return bom;
+    return movedParents.length > 0 ? { ...bom, parentsMoved: movedParents } : bom;
   }
 );
 

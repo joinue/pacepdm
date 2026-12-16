@@ -1,4 +1,5 @@
 import { parseCsv, unescapeCsvFormula } from "@/lib/csv";
+import { parseCostBasisLabel } from "@/lib/bom-cost-basis";
 
 /**
  * Reading a CSV of lines to append to an existing BOM.
@@ -19,6 +20,10 @@ import { parseCsv, unescapeCsvFormula } from "@/lib/csv";
  *     export — with its File and Part Category columns — be read back in.
  *   - A value that does not parse refuses its row with a reason rather than
  *     being coerced into something that looks deliberate.
+ *   - A Unit Cost is an override on the line it lands on, so a sheet from the
+ *     BOM export, whose "Cost Basis" column says where each cost came from,
+ *     keeps only the costs that were overrides. The rest were the part's live
+ *     price, and importing them would freeze it on every line.
  *
  * Pure, so the rules are testable without a component or a server.
  */
@@ -49,6 +54,9 @@ const HEADER_ALIASES: Record<string, LineField> = {
   unitcost: "unitCost",
   cost: "unitCost",
   level: "level",
+  // Written by the BOM export beside "Unit Cost". Read back so a cost that
+  // was the part's live price is not imported as an override.
+  "cost basis": "costBasis",
 };
 
 type LineField =
@@ -61,6 +69,7 @@ type LineField =
   | "material"
   | "vendor"
   | "unitCost"
+  | "costBasis"
   | "level";
 
 /** One line, shaped for `POST /api/boms/[bomId]/items` `{ items }`. */
@@ -177,7 +186,8 @@ export function parseBomLinesCsv(text: string, options: BomCsvOptions): BomCsvPa
 
     let unitCost: number | null = null;
     const costRaw = cell("unitCost");
-    if (costRaw) {
+    const basis = columns.has("costBasis") ? parseCostBasisLabel(cell("costBasis")) : "line";
+    if (costRaw && basis === "line") {
       const parsed = parseNumberCell(costRaw);
       if (parsed === null || parsed < 0) {
         skip(`Unit cost "${costRaw}" is not a number of 0 or more.`);
@@ -220,8 +230,10 @@ export const MAX_IMPORT_LINES = 1000;
 /** What `POST /api/boms/[bomId]/items` answers to `{ items }`. */
 export interface BulkImportResult {
   inserted: number;
-  /** Lines that ended up linked to a part. */
+  /** Lines that ended up linked to a part or a sub-assembly. */
   linked: number;
+  /** Of those, lines linked to a sub-assembly's BOM because their part has one. */
+  subAssemblies?: number;
   /** Part numbers the tenant has no part for; those lines are free text. */
   unmatchedPartNumbers: string[];
 }

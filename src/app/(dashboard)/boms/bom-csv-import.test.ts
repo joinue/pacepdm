@@ -157,3 +157,23 @@ describe("describeSkippedRows", () => {
     expect(text).toContain("5 more");
   });
 });
+
+describe("parseBomLinesCsv — reading back the BOM's own export", () => {
+  it("keeps a unit cost only where Cost Basis says it was an override", () => {
+    const { lines } = parsed(
+      [
+        "Item #,Part Number,Qty,Unit Cost,Cost Basis",
+        "1,P-1,2,4.00,Part cost",
+        "2,P-2,1,9.50,Override",
+        "3,P-3,1,1.25,Estimate",
+      ].join("\n")
+    );
+    // A live price read back as an override would freeze it on the line.
+    expect(lines.map((l) => l.unitCost)).toEqual([null, 9.5, null]);
+  });
+
+  it("treats Unit Cost as an override in a sheet with no Cost Basis column", () => {
+    const { lines } = parsed("Name,Unit Cost\nBracket,3.00");
+    expect(lines[0].unitCost).toBe(3);
+  });
+});

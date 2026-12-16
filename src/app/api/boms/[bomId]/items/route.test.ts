@@ -85,7 +85,7 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn().mockResolvedValue(undefined) }));
 
-import { POST, PUT, DELETE } from "./route";
+import { GET, POST, PUT, DELETE } from "./route";
 
 const BOM_ID = "11111111-1111-4111-8111-111111111111";
 const ECO_ID = "22222222-2222-4222-8222-222222222222";
@@ -447,5 +447,205 @@ describe("bulk POST — importing lines into an existing BOM", () => {
     expect(res.status).toBe(200);
     expect(insertedRows()).toHaveLength(1);
     expect(insertedRows()[0]).toMatchObject({ name: "Single", quantity: 3 });
+  });
+});
+
+// ── The line rules added with the BOM rebuild ───────────────────────────────
+
+const SUB_BOM = "88888888-8888-4888-8888-888888888888";
+const ASSEMBLY_PART = "99999999-9999-4999-8999-999999999999";
+
+function withAssembly() {
+  state();
+  tables["parts"].push({
+    id: ASSEMBLY_PART,
+    tenantId: "tenant-1",
+    partNumber: "ASM-1",
+    name: "Frame assembly",
+    unitCost: null,
+    estimatedCost: 40,
+    deletedAt: null,
+  });
+  tables["boms"].push({
+    id: SUB_BOM,
+    tenantId: "tenant-1",
+    name: "Frame assembly",
+    revision: "A",
+    status: "RELEASED",
+    partId: ASSEMBLY_PART,
+    previousRevisionId: null,
+    supersededById: null,
+    deletedAt: null,
+  });
+}
+
+describe("item numbers", () => {
+  it("refuses a number already used on the BOM", async () => {
+    state();
+    const res = await POST(req("POST", { partId: OWN_PART, itemNumber: "1" }), { params });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/item 1 is already used/i);
+    expect(bomItemWrites()).toHaveLength(0);
+  });
+
+  it("gives a line with no number the next free one", async () => {
+    state();
+    const res = await POST(req("POST", { partId: OWN_PART }), { params });
+    expect(res.status).toBe(200);
+    expect(bomItemWrites()[0].data).toMatchObject({ itemNumber: "002" });
+  });
+
+  it("refuses a CSV batch that repeats a number within itself", async () => {
+    state();
+    const res = await POST(
+      req("POST", {
+        items: [
+          { name: "A", itemNumber: "10" },
+          { name: "B", itemNumber: "10" },
+        ],
+      }),
+      { params }
+    );
+    expect(res.status).toBe(409);
+    expect(bomItemWrites()).toHaveLength(0);
+  });
+
+  it("lets a line keep its own number on edit", async () => {
+    state();
+    const res = await PUT(req("PUT", { itemId: ITEM_ID, itemNumber: "1", quantity: 3 }), {
+      params,
+    });
+    expect(res.status).toBe(200);
+  });
+});
+
+describe("retries", () => {
+  it("returns the line already made for a repeated idempotency key, without a second insert", async () => {
+    state();
+    tables["bom_items"].push({
+      id: "already-made",
+      bomId: BOM_ID,
+      itemNumber: "2",
+      name: "Bracket",
+      clientRequestKey: "key-1",
+    });
+    const res = await POST(
+      new NextRequest(`http://localhost/api/boms/${BOM_ID}/items`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "idempotency-key": "key-1" },
+        body: JSON.stringify({ partId: OWN_PART }),
+      }),
+      { params }
+    );
+    expect(res.status).toBe(200);
+    expect((await res.json()).id).toBe("already-made");
+    expect(bomItemWrites()).toHaveLength(0);
+  });
+});
+
+describe("assemblies link as sub-assemblies", () => {
+  it("links a library part that has a BOM to that BOM", async () => {
+    withAssembly();
+    const res = await POST(req("POST", { partId: ASSEMBLY_PART }), { params });
+    expect(res.status).toBe(200);
+    expect(bomItemWrites()[0].data).toMatchObject({
+      partId: ASSEMBLY_PART,
+      linkedBomId: SUB_BOM,
+    });
+  });
+
+  it("names the assembly's part on a line that picked the BOM directly", async () => {
+    withAssembly();
+    const res = await POST(req("POST", { linkedBomId: SUB_BOM }), { params });
+    expect(res.status).toBe(200);
+    expect(bomItemWrites()[0].data).toMatchObject({
+      linkedBomId: SUB_BOM,
+      partId: ASSEMBLY_PART,
+    });
+  });
+
+  it("refuses the part the BOM itself builds", async () => {
+    withAssembly();
+    tables["boms"][0].partId = OWN_PART;
+    const res = await POST(req("POST", { partId: OWN_PART }), { params });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/the part this BOM builds/);
+  });
+
+  it("refuses a BOM inside itself", async () => {
+    state();
+    const res = await POST(req("POST", { linkedBomId: BOM_ID }), { params });
+    expect(res.status).toBe(400);
+  });
+});
+
+describe("cost and vendor are live", () => {
+  it("does not copy the part's cost or vendor onto a new line", async () => {
+    state();
+    tables["part_vendors"] = [{ partId: OWN_PART, isPrimary: true, vendor: { name: "Acme" } }];
+    const res = await POST(req("POST", { partId: OWN_PART }), { params });
+    expect(res.status).toBe(200);
+    expect(bomItemWrites()[0].data).toMatchObject({ unitCost: null, vendor: null });
+  });
+
+  it("drops a vendor that is just the part's primary vendor", async () => {
+    state();
+    tables["part_vendors"] = [{ partId: OWN_PART, isPrimary: true, vendor: { name: "Acme" } }];
+    await POST(req("POST", { partId: OWN_PART, vendor: "Acme" }), { params });
+    expect(bomItemWrites()[0].data).toMatchObject({ vendor: null });
+  });
+
+  it("keeps a typed cost as an override", async () => {
+    state();
+    await POST(req("POST", { partId: OWN_PART, unitCost: 1.5 }), { params });
+    expect(bomItemWrites()[0].data).toMatchObject({ unitCost: 1.5 });
+  });
+
+  it("serves the resolved cost: the override, else the part's", async () => {
+    state();
+    mockTenantUser.current = { ...engineer, role: { permissions: ["file.view"] } };
+    tables["bom_items"] = [
+      { id: "l1", bomId: BOM_ID, partId: OWN_PART, unitCost: null, vendor: null, sortOrder: 0 },
+      { id: "l2", bomId: BOM_ID, partId: OWN_PART, unitCost: 5, vendor: "Typed", sortOrder: 1 },
+    ];
+    tables["part_vendors"] = [{ partId: OWN_PART, isPrimary: true, vendor: { name: "Acme" } }];
+    const res = await GET(new NextRequest(`http://localhost/api/boms/${BOM_ID}/items`), {
+      params,
+    });
+    const rows = (await res.json()) as Array<Record<string, unknown>>;
+    expect(rows[0]).toMatchObject({
+      effectiveUnitCost: 2,
+      costBasis: "part",
+      effectiveVendor: "Acme",
+      vendorIsOverride: false,
+    });
+    expect(rows[1]).toMatchObject({
+      effectiveUnitCost: 5,
+      costBasis: "line",
+      effectiveVendor: "Typed",
+      vendorIsOverride: true,
+    });
+  });
+});
+
+describe("linking a free-text line to a part", () => {
+  it("links it and brings the part's identity", async () => {
+    state();
+    tables["bom_items"] = [
+      { id: ITEM_ID, bomId: BOM_ID, name: "typed", partId: null, linkedBomId: null },
+    ];
+    const res = await PUT(req("PUT", { itemId: ITEM_ID, partId: OWN_PART }), { params });
+    expect(res.status).toBe(200);
+    expect(bomItemWrites()[0].data).toMatchObject({ partId: OWN_PART, partNumber: "P-1" });
+  });
+
+  it("makes it a sub-assembly when the part has a BOM", async () => {
+    withAssembly();
+    tables["bom_items"] = [
+      { id: ITEM_ID, bomId: BOM_ID, name: "typed", partId: null, linkedBomId: null },
+    ];
+    const res = await PUT(req("PUT", { itemId: ITEM_ID, partId: ASSEMBLY_PART }), { params });
+    expect(res.status).toBe(200);
+    expect(bomItemWrites()[0].data).toMatchObject({ partId: ASSEMBLY_PART, linkedBomId: SUB_BOM });
   });
 });

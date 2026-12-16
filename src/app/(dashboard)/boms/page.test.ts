@@ -13,7 +13,6 @@ const redirect = vi.hoisted(() =>
   })
 );
 vi.mock("next/navigation", () => ({ redirect }));
-vi.mock("./boms-view", () => ({ BomsView: () => null }));
 
 import BomsListPage from "./page";
 
@@ -29,9 +28,9 @@ describe("/boms", () => {
     await expect(render({ bomId: "bom-3" })).rejects.toMatchObject({ url: "/boms/bom-3" });
   });
 
-  it("shows the list with no selection otherwise", async () => {
+  it("leaves the list to the layout otherwise", async () => {
     const page = await render({});
     expect(redirect).not.toHaveBeenCalled();
-    expect(page.props).toEqual({ selectedBomId: null });
+    expect(page).toBeNull();
   });
 });

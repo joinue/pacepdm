@@ -91,11 +91,41 @@ Everything else is nested under its parents, collapsed by default.
   under "Top level" until someone marks the machines — which is the honest
   state, not a bug.
 - **A BOM with no `partId` cannot be designated.** It has no item to carry
-  the flag. The importer sets `partId`; `POST /api/boms` does not, so
-  hand-made BOMs need a part linked before they can be products.
+  the flag. The importer sets `partId`; the New BOM dialog asks for it, and
+  the detail header links or changes it (`PUT /api/boms/[bomId]` with
+  `partId`). It stays optional, so a structure can be sketched first.
+- **One BOM per part.** A part is built by one BOM family (its revisions
+  share the `partId`). A second BOM for the same part is refused: the
+  structure an ERP reads for that item would be ambiguous.
+- **A line that names an assembly links to its BOM.** Adding a part that a
+  current BOM builds, whether picked from the library, matched by part
+  number in a CSV, or linked on edit, makes the line a sub-assembly of that
+  BOM (`assemblyBomsForParts` in `src/lib/bom-revision-links.ts`). A line
+  that picks a BOM directly also names the BOM's part. Structure therefore
+  stays whole however a line was entered.
 - **Do not read `usedIn.length === 0` as "product".** That was the original
   mistake. It means "nothing references this", which is a different and much
   weaker claim.
+
+## Revisions in the structure
+
+A line links to one revision of a sub-assembly. Releasing revision B of a
+sub-assembly retires A, and then:
+
+- **Draft parents move to B.** A parent still in DRAFT and not carried by an
+  in-flight ECO is being worked on, so the sub-assembly it means is the
+  current one (`repointDraftParents`, run at release).
+- **Released parents stay on A.** That is the as-built record: the parent
+  was released with A and changes only through its own revision. The items
+  table shows "Rev B released", with a one-click update where the parent is
+  editable.
+- **The tree follows the current revision.** `GET /api/boms` counts a link
+  to A as a link to B, so the sub-assembly never drops out of its parent's
+  tree. A draft revision whose predecessor is still in effect shows as a
+  chip on the predecessor's row, not as a second BOM of the same name.
+
+This is how SolidWorks PDM and Windchill treat references: as-built for
+what is released, latest for what is being worked on.
 
 ## Related
 

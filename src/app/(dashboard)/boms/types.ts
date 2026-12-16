@@ -41,6 +41,13 @@ export interface BOM {
   previousRevisionId?: string | null;
   /** Set on a retired revision once its successor is released. */
   supersededById?: string | null;
+  /**
+   * The next revision, being drafted while this one stays in effect. The list
+   * shows it on this row rather than as a second BOM of the same name.
+   */
+  pendingRevision?: { id: string; revision: string; status: string } | null;
+  /** Set on a pending revision: the id of the revision still in effect. */
+  pendingOf?: string | null;
 }
 
 export interface BOMItem {
@@ -54,8 +61,21 @@ export interface BOMItem {
   level: number;
   parentItemId: string | null;
   material: string | null;
+  /** A vendor typed on this line, overriding the part's primary vendor. */
   vendor: string | null;
+  /** A cost typed on this line, overriding the part's. Null means "use the part's". */
   unitCost: number | null;
+  /**
+   * What one of this line costs, resolved on the server the one way every
+   * screen resolves it (lib/bom-line-cost.ts): the override, else the part's
+   * cost, else its estimate. Read this, never `unitCost`, to show or sum.
+   */
+  effectiveUnitCost: number | null;
+  /** Where `effectiveUnitCost` came from: "line" (override), "part", "estimate", or null. */
+  costBasis: "line" | "part" | "estimate" | null;
+  /** The vendor the line shows: its override, else the part's primary vendor. */
+  effectiveVendor: string | null;
+  vendorIsOverride: boolean;
   sortOrder: number;
   partId: string | null;
   linkedBomId: string | null;
@@ -97,6 +117,12 @@ export interface BOMItem {
     revision: string;
     status: string;
     thumbnailUrl: string | null;
+    /**
+     * Set when the linked revision has been superseded: the revision in
+     * effect now. A released parent stays on what it was released with; an
+     * editable one is offered the newer revision.
+     */
+    latest: { id: string; revision: string; status: string } | null;
   } | null;
 }
 
@@ -113,7 +139,9 @@ export interface PartSearchResult {
   partNumber: string;
   name: string;
   category: string;
+  revision?: string;
   unitCost: number | null;
+  estimatedCost?: number | null;
   thumbnailUrl: string | null;
 }
 
@@ -131,7 +159,8 @@ export interface CompareResult {
 
 /**
  * Form fields for the Add Item dialog. Strings (not numbers) so the inputs
- * stay controlled even when temporarily empty during editing.
+ * stay controlled even when temporarily empty during editing. `unitCost` and
+ * `vendor` are overrides: left empty, the line shows the part's, live.
  */
 export interface NewItemForm {
   itemNumber: string;

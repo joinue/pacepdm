@@ -26,6 +26,22 @@ const { inserts, updates, tableResults, mockFrom, insertOrder } = vi.hoisted(() 
       chain[m] = () => chain;
     }
 
+    // Pages the way PostgREST does, so `selectAll` reaches an empty page and stops.
+    chain.range = (from: unknown, to: unknown) => {
+      const resolveAll = chain.then as unknown as (r: (v: unknown) => void) => void;
+      return {
+        then: (r: (v: unknown) => void) =>
+          resolveAll((v) => {
+            const res = v as { data: unknown; error: unknown };
+            r(
+              Array.isArray(res.data)
+                ? { ...res, data: res.data.slice(from as number, (to as number) + 1) }
+                : res
+            );
+          }),
+      };
+    };
+
     chain.insert = (rows: unknown) => {
       const list = Array.isArray(rows) ? rows : [rows];
       inserts[table] = (inserts[table] ?? []).concat(list as Record<string, unknown>[]);
@@ -49,21 +65,6 @@ const { inserts, updates, tableResults, mockFrom, insertOrder } = vi.hoisted(() 
       return c;
     };
 
-    // Pages the way PostgREST does, so `selectAll` reaches an empty page and stops.
-    chain.range = (from: unknown, to: unknown) => {
-      const resolveAll = chain.then as unknown as (r: (v: unknown) => void) => void;
-      return {
-        then: (r: (v: unknown) => void) =>
-          resolveAll((v) => {
-            const res = v as { data: unknown; error: unknown };
-            r(
-              Array.isArray(res.data)
-                ? { ...res, data: res.data.slice(from as number, (to as number) + 1) }
-                : res
-            );
-          }),
-      };
-    };
     chain.then = ((resolve: (v: unknown) => void) => resolve(resolvable())) as never;
     return chain;
   }
@@ -240,11 +241,31 @@ describe("POST /api/boms/import", () => {
     expect(inserts["boms"].map((b) => b.name)).toEqual(["TOP-1"]);
   });
 
-  it("warns when a line points at a sub-assembly that was not created", async () => {
-    tableResults["boms"] = { data: [{ id: "existing-1", name: "SUB-1" }], error: null };
+  it("links a line to a sub-assembly BOM that already exists, instead of flattening it", async () => {
+    // SUB-1 is already here, so it is skipped rather than duplicated. The
+    // parent's line used to import as a leaf with no link; it now points at
+    // the existing BOM.
+    tableResults["boms"] = {
+      data: [{ id: "existing-1", name: "SUB-1", supersededById: null, previousRevisionId: null }],
+      error: null,
+    };
     const body = await (await POST(makeRequest())).json();
-    expect(body.warnings.join(" ")).toMatch(/SUB-1/);
-    expect(body.warnings.join(" ")).toMatch(/leaf items/);
+    const line = inserts["bom_items"].find((i) => i.partNumber === "SUB-1")!;
+    expect(line.linkedBomId).toBe("existing-1");
+    expect(body.warnings.join(" ")).not.toMatch(/leaf items/);
+  });
+
+  it("links to the current revision of an existing sub-assembly, not a retired one", async () => {
+    tableResults["boms"] = {
+      data: [
+        { id: "sub-rev-a", name: "SUB-1", supersededById: "sub-rev-b", previousRevisionId: null },
+        { id: "sub-rev-b", name: "SUB-1", supersededById: null, previousRevisionId: "sub-rev-a" },
+      ],
+      error: null,
+    };
+    await POST(makeRequest());
+    const line = inserts["bom_items"].find((i) => i.partNumber === "SUB-1")!;
+    expect(line.linkedBomId).toBe("sub-rev-b");
   });
 
   it("updates an existing part instead of inserting a duplicate", async () => {
@@ -254,7 +275,8 @@ describe("POST /api/boms/import", () => {
     };
 
     const body = await (await POST(makeRequest())).json();
-    expect(body.partsUpdated).toBe(1);
+    // Nothing about LEAF-2 changed, so nothing was written to it.
+    expect(body.partsUpdated).toBe(0);
     expect(inserts["parts"].some((p) => p.partNumber === "LEAF-2")).toBe(false);
     // The line still resolves to the pre-existing part.
     const line = inserts["bom_items"].find((i) => i.partNumber === "LEAF-2")!;
@@ -271,8 +293,9 @@ describe("POST /api/boms/import", () => {
 
     const body = await (await POST(makeRequest())).json();
 
-    const partUpdate = updates.find((u) => u.table === "parts")!;
-    expect(partUpdate.data).not.toHaveProperty("revision");
+    for (const u of updates.filter((u) => u.table === "parts")) {
+      expect(u.data).not.toHaveProperty("revision");
+    }
     expect(body.warnings.join(" ")).toMatch(
       /LEAF-1 is at revision R1 here and R2 in the file.*not imported/
     );

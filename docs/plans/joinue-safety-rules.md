@@ -3,7 +3,7 @@
 **Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** item 1 in progress (child lists done; counts and UI caps next)
 
 <!-- plan-metrics
-paged-read-files: 37
+paged-read-files: 39
 raw-500-passthrough: 1
 gate-tests: 0
 agents-md-bytes: 16486

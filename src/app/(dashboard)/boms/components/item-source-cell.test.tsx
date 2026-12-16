@@ -22,6 +22,7 @@ const linkedBom = {
   revision: "A",
   status: "DRAFT",
   thumbnailUrl: null,
+  latest: null,
 };
 
 const part = {
@@ -78,13 +79,14 @@ const nav = {
   bom: vi.fn(),
 };
 
-function renderCell(i: BOMItem) {
+function renderCell(i: BOMItem, onTakeLatest?: () => void) {
   render(
     <ItemSourceCell
       item={i}
       onNavigateToVault={nav.vault}
       onNavigateToParts={nav.parts}
       onNavigateToBom={nav.bom}
+      onTakeLatest={onTakeLatest}
     />
   );
 }
@@ -132,5 +134,40 @@ describe("ItemSourceCell", () => {
   it("renders a free-text line without any navigation affordance", () => {
     renderCell(item({ partNumber: "MISC-1", name: "Loose hardware" }));
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
+  });
+
+  it("says when the linked sub-assembly revision has been superseded", () => {
+    renderCell(
+      item({
+        linkedBom: {
+          ...linkedBom,
+          latest: { id: "bom-casting-b", revision: "B", status: "RELEASED" },
+        },
+      })
+    );
+    expect(screen.getByText("Rev B released")).toBeInTheDocument();
+    // Read-only (a released parent, pinned as-built): no offer to change it.
+    expect(screen.queryByRole("button", { name: /use rev b/i })).not.toBeInTheDocument();
+  });
+
+  it("offers the current revision on an editable BOM", async () => {
+    const take = vi.fn();
+    renderCell(
+      item({
+        linkedBom: {
+          ...linkedBom,
+          latest: { id: "bom-casting-b", revision: "B", status: "RELEASED" },
+        },
+      }),
+      take
+    );
+    await userEvent.click(screen.getByRole("button", { name: /use rev b/i }));
+    expect(take).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows a part's lifecycle state, not its category", () => {
+    renderCell(item({ part: { ...part, lifecycleState: "Released" }, partId: part.id }));
+    expect(screen.getByText("Released")).toBeInTheDocument();
+    expect(screen.queryByText("SUB_ASSEMBLY")).not.toBeInTheDocument();
   });
 });

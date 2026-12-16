@@ -1,11 +1,33 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser } from "@/lib/auth";
+import { withTenant, notFound } from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/permissions";
+import { z, uuid } from "@/lib/validation";
 import { selectAll } from "@/lib/paged-query";
+import type { ScopedDb } from "@/lib/tenant-db";
+import { loadPartCostFacts, resolveLineCost, resolveLineVendor } from "@/lib/bom-line-cost";
+import { diffLines, matchLines, type CompareLine as Line } from "@/lib/bom-compare";
 
-interface BomItemRow {
+/**
+ * GET /api/boms/compare?a=<bomId>&b=<bomId>: a line-by-line diff of two BOMs,
+ * usually two revisions of one.
+ *
+ * Lines are matched by what they are before where they sit: the same part,
+ * then the same sub-assembly, then the same item number, then the same name.
+ * Matching by item number first reported a renumbered BOM as every line
+ * removed and re-added, and two different parts that happened to share a
+ * position as one line "changed".
+ *
+ * Every compared value is what the items table shows: the live part's
+ * identity, and the resolved cost and vendor (lib/bom-line-cost.ts). The
+ * totals are the same flat totals the BOM header shows.
+ */
+
+const QuerySchema = z.object({ a: uuid, b: uuid });
+
+interface RawLine {
   id: string;
   itemNumber: string;
+  partId: string | null;
+  linkedBomId: string | null;
   partNumber: string | null;
   name: string;
   quantity: number;
@@ -13,128 +35,124 @@ interface BomItemRow {
   unitCost: number | null;
   material: string | null;
   vendor: string | null;
+  part: { partNumber: string; name: string; material: string | null; unit: string | null } | null;
+  linkedBom: { name: string; revision: string } | null;
 }
 
-export async function GET(request: NextRequest) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const { searchParams } = new URL(request.url);
-    const bomAId = searchParams.get("a");
-    const bomBId = searchParams.get("b");
+async function linesOf(db: ScopedDb, tenantId: string, bomId: string): Promise<Line[]> {
+  // lint-conventions-allow: child-table-direct-query — read by a bomId the
+  // scoped read in the handler resolved first.
+  const rows = (await selectAll((from, to) =>
+    db
+      .from("bom_items")
+      .select(
+        "id, itemNumber, partId, linkedBomId, partNumber, name, quantity, unit, unitCost, material, vendor, " +
+          "part:parts!bom_items_partId_fkey(partNumber, name, material, unit), " +
+          "linkedBom:boms!bom_items_linkedBomId_fkey(name, revision)"
+      )
+      .eq("bomId", bomId)
+      .order("sortOrder")
+      .order("id")
+      .range(from, to)
+  )) as unknown as RawLine[];
 
-    if (!bomAId || !bomBId) {
-      return NextResponse.json({ error: "Both BOM IDs (a, b) are required" }, { status: 400 });
-    }
+  const facts = await loadPartCostFacts(
+    db,
+    tenantId,
+    rows.map((r) => r.partId)
+  );
+  return rows.map((r) => {
+    const fact = r.partId ? facts.get(r.partId) : undefined;
+    return {
+      id: r.id,
+      itemNumber: r.itemNumber,
+      partId: r.partId,
+      linkedBomId: r.linkedBomId,
+      partNumber: r.part?.partNumber ?? r.partNumber,
+      name: r.part?.name ?? r.name,
+      quantity: r.quantity,
+      unit: r.part?.unit ?? r.unit,
+      unitCost: r.linkedBomId ? null : resolveLineCost(r.unitCost, fact).unitCost,
+      material: r.part?.material ?? r.material,
+      vendor: resolveLineVendor(r.vendor, fact).vendor,
+      subAssembly: r.linkedBom ? `${r.linkedBom.name} Rev ${r.linkedBom.revision}` : null,
+    };
+  });
+}
 
-    const db = getServiceClient();
+const flatTotal = (lines: Line[]) =>
+  lines.reduce((sum, l) => sum + (l.unitCost ?? 0) * (l.quantity || 0), 0);
 
-    // Verify both BOMs belong to tenant
-    const [{ data: bomA }, { data: bomB }] = await Promise.all([
-      db
-        .from("boms")
-        .select("id, name, revision, status")
-        .eq("id", bomAId)
-        .eq("tenantId", tenantUser.tenantId)
-        .is("deletedAt", null)
-        .single(),
-      db
-        .from("boms")
-        .select("id, name, revision, status")
-        .eq("id", bomBId)
-        .eq("tenantId", tenantUser.tenantId)
-        .is("deletedAt", null)
-        .single(),
-    ]);
-
-    if (!bomA || !bomB) {
-      return NextResponse.json({ error: "One or both BOMs not found" }, { status: 404 });
-    }
-
-    // Paged: a line cut off at PostgREST's row cap would show as removed.
-    const lines = (bomId: string) =>
-      selectAll<BomItemRow>((from, to) =>
+export const GET = withTenant(
+  { permission: PERMISSIONS.FILE_VIEW, query: QuerySchema },
+  async ({ db, tenantUser, query }) => {
+    const [{ data: bomA }, { data: bomB }] = await Promise.all(
+      [query.a, query.b].map((id) =>
         db
-          .from("bom_items")
-          .select("id, itemNumber, partNumber, name, quantity, unit, unitCost, material, vendor")
-          .eq("bomId", bomId)
-          .order("sortOrder")
-          .order("id")
-          .range(from, to)
-      );
-    const [a, b] = await Promise.all([lines(bomAId), lines(bomBId)]);
+          .from("boms")
+          .select("id, name, revision, status")
+          .eq("id", id)
+          .is("deletedAt", null)
+          .maybeSingle()
+      )
+    );
+    if (!bomA || !bomB) throw notFound("One or both BOMs not found");
 
-    // Match items by itemNumber (primary) or name (fallback)
-    const bByItem = new Map(b.map((i) => [i.itemNumber, i]));
-    const bByName = new Map(b.map((i) => [i.name, i]));
-    const matchedBIds = new Set<string>();
+    const [a, b] = await Promise.all([
+      linesOf(db, tenantUser.tenantId, query.a),
+      linesOf(db, tenantUser.tenantId, query.b),
+    ]);
+    const pairs = matchLines(a, b);
+    const matchedB = new Set([...pairs.values()].map((l) => l.id));
 
-    const changes: {
+    type Change = {
       type: "added" | "removed" | "changed" | "unchanged";
       itemNumber: string;
       name: string;
-      a: BomItemRow | null;
-      b: BomItemRow | null;
+      a: Line | null;
+      b: Line | null;
       diffs: string[];
-    }[] = [];
-
-    for (const itemA of a) {
-      const itemB = bByItem.get(itemA.itemNumber) || bByName.get(itemA.name) || null;
-      if (itemB) {
-        matchedBIds.add(itemB.id);
-        const diffs: string[] = [];
-        if (itemA.quantity !== itemB.quantity)
-          diffs.push(`qty: ${itemA.quantity} → ${itemB.quantity}`);
-        if (itemA.unitCost !== itemB.unitCost)
-          diffs.push(`cost: ${itemA.unitCost ?? "—"} → ${itemB.unitCost ?? "—"}`);
-        if (itemA.partNumber !== itemB.partNumber)
-          diffs.push(`pn: ${itemA.partNumber || "—"} → ${itemB.partNumber || "—"}`);
-        if (itemA.material !== itemB.material)
-          diffs.push(`material: ${itemA.material || "—"} → ${itemB.material || "—"}`);
-        if (itemA.vendor !== itemB.vendor)
-          diffs.push(`vendor: ${itemA.vendor || "—"} → ${itemB.vendor || "—"}`);
-        if (itemA.name !== itemB.name) diffs.push(`name: ${itemA.name} → ${itemB.name}`);
-
-        changes.push({
-          type: diffs.length > 0 ? "changed" : "unchanged",
-          itemNumber: itemA.itemNumber,
-          name: itemA.name,
-          a: itemA,
-          b: itemB,
-          diffs,
-        });
-      } else {
+    };
+    const changes: Change[] = [];
+    for (const lineA of a) {
+      const lineB = pairs.get(lineA.id);
+      if (!lineB) {
         changes.push({
           type: "removed",
-          itemNumber: itemA.itemNumber,
-          name: itemA.name,
-          a: itemA,
+          itemNumber: lineA.itemNumber,
+          name: lineA.name,
+          a: lineA,
           b: null,
           diffs: [],
         });
+        continue;
       }
+      const diffs = diffLines(lineA, lineB);
+      changes.push({
+        type: diffs.length > 0 ? "changed" : "unchanged",
+        itemNumber: lineB.itemNumber,
+        name: lineB.name,
+        a: lineA,
+        b: lineB,
+        diffs,
+      });
     }
-
-    // Items in B that weren't matched
-    for (const itemB of b) {
-      if (!matchedBIds.has(itemB.id)) {
+    for (const lineB of b) {
+      if (!matchedB.has(lineB.id)) {
         changes.push({
           type: "added",
-          itemNumber: itemB.itemNumber,
-          name: itemB.name,
+          itemNumber: lineB.itemNumber,
+          name: lineB.name,
           a: null,
-          b: itemB,
+          b: lineB,
           diffs: [],
         });
       }
     }
 
-    const totalA = a.reduce((s, i) => s + (i.unitCost || 0) * i.quantity, 0);
-    const totalB = b.reduce((s, i) => s + (i.unitCost || 0) * i.quantity, 0);
-
-    return NextResponse.json({
-      bomA: { ...bomA, itemCount: a.length, totalCost: totalA },
-      bomB: { ...bomB, itemCount: b.length, totalCost: totalB },
+    return {
+      bomA: { ...bomA, itemCount: a.length, totalCost: flatTotal(a) },
+      bomB: { ...bomB, itemCount: b.length, totalCost: flatTotal(b) },
       changes,
       summary: {
         added: changes.filter((c) => c.type === "added").length,
@@ -142,9 +160,6 @@ export async function GET(request: NextRequest) {
         changed: changes.filter((c) => c.type === "changed").length,
         unchanged: changes.filter((c) => c.type === "unchanged").length,
       },
-    });
-  } catch (err) {
-    console.error("GET /api/boms/compare failed:", err);
-    return NextResponse.json({ error: "Failed to compare BOMs" }, { status: 500 });
+    };
   }
-}
+);

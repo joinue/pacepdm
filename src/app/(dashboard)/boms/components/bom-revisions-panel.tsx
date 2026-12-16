@@ -20,7 +20,9 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { FormattedDate } from "@/components/ui/formatted-date";
-import { GitBranch, Loader2, ArrowRight } from "lucide-react";
+import { GitBranch, ArrowRight } from "lucide-react";
+import { BomPanelRowsSkeleton } from "./bom-skeletons";
+import { bomRevisionsUrl } from "../initial-requests";
 
 interface RevisionRow {
   id: string;
@@ -44,15 +46,11 @@ interface RevisionRow {
 
 export function BomRevisionsPanel({ bomId }: { bomId: string }) {
   const router = useRouter();
-  const { data, loading, error } = useFetch<RevisionRow[]>(`/api/boms/${bomId}/revisions`);
+  const { data, loading, error } = useFetch<RevisionRow[]>(bomRevisionsUrl(bomId));
   const revisions = data ?? [];
 
   if (loading) {
-    return (
-      <div className="flex items-center gap-2 py-4 text-sm text-muted-foreground">
-        <Loader2 className="w-4 h-4 animate-spin" /> Loading revision history…
-      </div>
-    );
+    return <BomPanelRowsSkeleton rows={1} />;
   }
 
   if (error) {

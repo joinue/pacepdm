@@ -1,14 +1,21 @@
-import { withTenant } from "@/lib/api-route";
+import { withTenant, conflict, notFound } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { selectAllIn } from "@/lib/paged-query";
 import { v4 as uuidv4 } from "uuid";
-import { z, nonEmptyString } from "@/lib/validation";
+import { z, nonEmptyString, optionalUuid } from "@/lib/validation";
 import { looseKey } from "@/lib/bom-import";
 import { signThumbnailUrls, withThumbnailUrl } from "@/lib/thumbnails";
+import { currentRevisionsOf } from "@/lib/bom-revision-links";
 
 const CreateBomSchema = z.object({
   name: nonEmptyString,
+  /**
+   * The part this BOM builds. Optional, so a structure can be sketched
+   * before its item exists, but asked for up front: without it the BOM can
+   * never be designated a product, and a parent that uses it names no item.
+   */
+  partId: optionalUuid,
 });
 
 /**
@@ -40,6 +47,9 @@ export const GET = withTenant({}, async ({ db }) => {
   const boms = (data ?? []) as unknown as Array<{
     id: string;
     name: string;
+    revision: string;
+    status: string;
+    previousRevisionId?: string | null;
     thumbnailKey?: string | null;
     part: { id: string; partNumber: string; isEndItem: boolean } | null;
   }>;
@@ -68,6 +78,31 @@ export const GET = withTenant({}, async ({ db }) => {
   }>;
 
   const nameById = new Map(boms.map((b) => [b.id, b.name]));
+
+  // A parent line still linked to a retired revision (a released parent,
+  // pinned as-built) belongs to the sub-assembly's current revision for the
+  // purposes of the tree. Without this, releasing a sub-assembly's new
+  // revision dropped it out of its parent and showed it as unreferenced.
+  const listed = new Set(boms.map((b) => b.id));
+  const retiredTargets = items
+    .map((i) => i.linkedBomId)
+    .filter((id): id is string => !!id && !listed.has(id));
+  const currentOf = await currentRevisionsOf(db, retiredTargets);
+  const treeTarget = (linkedBomId: string) => currentOf.get(linkedBomId)?.id ?? linkedBomId;
+
+  // A draft revision whose predecessor is still in effect is pending: until
+  // it is released, the predecessor is what parents use. The list shows it on
+  // the predecessor's row rather than as a second BOM of the same name.
+  const pendingByPredecessor = new Map<string, { id: string; revision: string; status: string }>();
+  for (const b of boms) {
+    if (b.previousRevisionId && listed.has(b.previousRevisionId)) {
+      pendingByPredecessor.set(b.previousRevisionId, {
+        id: b.id,
+        revision: b.revision,
+        status: b.status,
+      });
+    }
+  }
   const usedIn = new Map<string, { id: string; name: string }[]>();
   // Every part number referenced by a line that did NOT resolve to a BOM,
   // keyed loosely. A top-level BOM whose name collides with one of these is
@@ -76,12 +111,13 @@ export const GET = withTenant({}, async ({ db }) => {
 
   for (const item of items) {
     if (item.linkedBomId) {
-      const parents = usedIn.get(item.linkedBomId) ?? [];
+      const target = treeTarget(item.linkedBomId);
+      const parents = usedIn.get(target) ?? [];
       // A parent that lists the same child on two lines is still one parent.
       if (!parents.some((p) => p.id === item.bomId)) {
         parents.push({ id: item.bomId, name: nameById.get(item.bomId) ?? item.bomId });
       }
-      usedIn.set(item.linkedBomId, parents);
+      usedIn.set(target, parents);
     } else if (item.partNumber) {
       unlinkedRefs.set(looseKey(item.partNumber), item.partNumber);
     }
@@ -112,6 +148,13 @@ export const GET = withTenant({}, async ({ db }) => {
       // Set only when this BOM has no parents but something references a
       // name that differs from it only in punctuation or case.
       orphanHint: nearMiss && nearMiss !== b.name ? nearMiss : null,
+      /** The next revision, being drafted while this one stays in effect. */
+      pendingRevision: pendingByPredecessor.get(b.id) ?? null,
+      /** Set on a pending revision: the revision still in effect. */
+      pendingOf:
+        b.previousRevisionId && pendingByPredecessor.get(b.previousRevisionId)?.id === b.id
+          ? b.previousRevisionId
+          : null,
     };
   });
 });
@@ -134,11 +177,38 @@ export const POST = withTenant(
       if (existing) return existing;
     }
 
+    // One BOM per part. A second would leave the structure an ERP reads for
+    // that item ambiguous; the way to change it is to revise the first.
+    if (body.partId) {
+      const { data: part } = await db
+        .from("parts")
+        .select("id, partNumber")
+        .eq("id", body.partId)
+        .is("deletedAt", null)
+        .maybeSingle();
+      if (!part) throw notFound("Part not found");
+      const { data: rival } = await db
+        .from("boms")
+        .select("name, revision")
+        .eq("partId", body.partId)
+        .is("deletedAt", null)
+        .is("supersededById", null)
+        .limit(1)
+        .maybeSingle();
+      if (rival) {
+        throw conflict(
+          `${part.partNumber} is already built by ${rival.name} (Rev ${rival.revision}). ` +
+            `Open that BOM, or revise it.`
+        );
+      }
+    }
+
     const { data: bom, error } = await db
       .from("boms")
       .insert({
         id: uuidv4(),
         name: body.name,
+        partId: body.partId ?? null,
         revision: "A",
         status: "DRAFT",
         createdById: tenantUser.id,
@@ -168,7 +238,7 @@ export const POST = withTenant(
       action: "bom.create",
       entityType: "bom",
       entityId: bom.id,
-      details: { name: body.name },
+      details: { name: body.name, partId: body.partId ?? null },
     });
 
     return bom;

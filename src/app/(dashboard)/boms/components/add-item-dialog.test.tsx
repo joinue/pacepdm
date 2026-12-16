@@ -1,18 +1,20 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { AddItemDialog } from "./add-item-dialog";
+import { AddItemDialog, unlinkableBoms } from "./add-item-dialog";
 import type { BOM } from "../types";
 
 /**
- * Three modes share one form, and the payload differs by mode: a library part
- * carries `partId`, a sub-assembly carries `linkedBomId`, a manual entry
- * carries neither. Getting that wrong links a BOM row to the wrong record, so
- * the tests assert on what actually reaches the API.
+ * Three ways in, and each has to produce a line the release check accepts:
+ * a library part carries `partId`, a sub-assembly carries `linkedBomId`, and
+ * "New part" creates the part first and then carries its id. The tests
+ * assert on what actually reaches the API.
  *
- * The quantity and cost fields are text inputs parsed on submit. Those parses
- * are the arithmetic the strategy doc calls out: an empty quantity has to
- * become 1, not NaN, and an empty cost has to become null, not 0.
+ * Also pinned: the item number is read when the dialog opens (it used to be
+ * read once, at first mount, before the BOM's lines had loaded), a zero
+ * quantity is a quantity, cost and vendor are overrides that stay empty by
+ * default, and one opening sends one idempotency key however often Add is
+ * pressed.
  */
 
 const fetchJson = vi.hoisted(() => vi.fn());
@@ -21,15 +23,32 @@ const toastCalls = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 vi.mock("@/lib/api-client", () => ({
   fetchJson,
   errorMessage: (err: unknown) => (err instanceof Error ? err.message : String(err)),
+  isAbortError: () => false,
 }));
 
 vi.mock("sonner", () => ({ toast: toastCalls }));
 
 const boms: BOM[] = [
-  { id: "bom-1", name: "Top level", status: "DRAFT" },
-  { id: "bom-2", name: "Rotor sub-assembly", status: "RELEASED" },
-  { id: "bom-3", name: "Stator sub-assembly", status: "DRAFT" },
-] as BOM[];
+  { id: "bom-1", name: "Top level", status: "DRAFT", revision: "A", usedIn: [] },
+  {
+    id: "bom-2",
+    name: "Rotor sub-assembly",
+    status: "RELEASED",
+    revision: "B",
+    usedIn: [],
+    part: { id: "part-rotor", partNumber: "ROT-100", isEndItem: false },
+  },
+  { id: "bom-3", name: "Stator sub-assembly", status: "DRAFT", revision: "A", usedIn: [] },
+] as unknown as BOM[];
+
+const PART = {
+  id: "part-1",
+  partNumber: "SCR-M6",
+  name: "M6 screw",
+  category: "PURCHASED",
+  unitCost: 0.12,
+  thumbnailUrl: null,
+};
 
 const onAdded = vi.fn();
 const onOpenChange = vi.fn();
@@ -40,7 +59,6 @@ function renderDialog(props: Partial<React.ComponentProps<typeof AddItemDialog>>
       open
       onOpenChange={onOpenChange}
       selectedBomId="bom-1"
-      itemCount={4}
       initialItemNumber="005"
       boms={boms}
       onAdded={onAdded}
@@ -49,374 +67,204 @@ function renderDialog(props: Partial<React.ComponentProps<typeof AddItemDialog>>
   );
 }
 
-/** The body of the most recent POST to the items endpoint. */
-function submittedBody() {
-  const call = fetchJson.mock.calls.at(-1);
-  return (call?.[1] as { body: Record<string, unknown> }).body;
-}
+/** Every call to the items endpoint. */
+const itemPosts = () => fetchJson.mock.calls.filter(([url]) => String(url).endsWith("/items"));
+const lastItemBody = () => (itemPosts().at(-1)?.[1] as { body: Record<string, unknown> }).body;
 
-/** Exact match — "Unit" and "Unit Cost ($)" are both on the manual form. */
 function field(label: string) {
   return screen.getByLabelText(label, { exact: true });
 }
 
+async function pickLibraryPart(user: ReturnType<typeof userEvent.setup>) {
+  await user.type(screen.getByRole("combobox"), "SCR");
+  await user.click(await screen.findByRole("option", { name: /SCR-M6/ }));
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
-  fetchJson.mockResolvedValue({ id: "item-new" });
-});
-
-// ── Mode selection and what each mode submits ───────────────────────────────
-
-describe("AddItemDialog — submit gating", () => {
-  it("opens in library mode with the add button disabled until a part is picked", () => {
-    renderDialog();
-    expect(screen.getByRole("button", { name: /add item/i })).toBeDisabled();
-  });
-
-  it("stays disabled in manual mode until the item has a name", async () => {
-    const user = userEvent.setup();
-    renderDialog();
-    await user.click(screen.getByRole("button", { name: /new part/i }));
-
-    const add = screen.getByRole("button", { name: /add item/i });
-    expect(add).toBeDisabled();
-    await user.type(field("Name"), "Motor Housing");
-    expect(add).toBeEnabled();
-  });
-
-  /** Whitespace is not a name. */
-  it("does not accept a name of only spaces", async () => {
-    const user = userEvent.setup();
-    renderDialog();
-    await user.click(screen.getByRole("button", { name: /new part/i }));
-    await user.type(field("Name"), "   ");
-    expect(screen.getByRole("button", { name: /add item/i })).toBeDisabled();
-  });
-
-  it("stays disabled in sub-assembly mode until a BOM is chosen", async () => {
-    const user = userEvent.setup();
-    renderDialog();
-    await user.click(screen.getByRole("button", { name: /sub-assembly/i }));
-    await user.type(field("Name"), "Rotor");
-    // A name alone is not enough — the link target is what defines the row.
-    expect(screen.getByRole("button", { name: /add item/i })).toBeDisabled();
+  fetchJson.mockImplementation(async (url: string) => {
+    if (url.startsWith("/api/parts?q=")) return [PART];
+    if (url === "/api/parts") return { id: "part-new", partNumber: "P-0042" };
+    return { id: "item-new", itemNumber: "005", linkedBomId: null };
   });
 });
 
-describe("AddItemDialog — manual entry", () => {
-  async function fillManual(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(screen.getByRole("button", { name: /new part/i }));
-    await user.type(field("Name"), "Motor Housing");
-  }
-
-  it("posts a manual item with neither a part nor a linked BOM", async () => {
-    const user = userEvent.setup();
+describe("AddItemDialog — from library", () => {
+  it("is disabled until a part is picked", () => {
     renderDialog();
-    await fillManual(user);
-    await user.click(screen.getByRole("button", { name: /add item/i }));
-
-    await waitFor(() => expect(fetchJson).toHaveBeenCalled());
-    expect(fetchJson.mock.calls[0][0]).toBe("/api/boms/bom-1/items");
-    expect(submittedBody()).toMatchObject({
-      name: "Motor Housing",
-      partId: null,
-      linkedBomId: null,
-      fileId: null,
-    });
+    expect(screen.getByRole("button", { name: /add item/i })).toBeDisabled();
   });
 
-  it("carries the item number it was opened with", async () => {
+  it("posts the part's id, the item number it opened with, and no overrides", async () => {
     const user = userEvent.setup();
     renderDialog({ initialItemNumber: "007" });
-    await fillManual(user);
-    await user.click(screen.getByRole("button", { name: /add item/i }));
-    await waitFor(() => expect(submittedBody().itemNumber).toBe("007"));
-  });
-
-  /**
-   * `sortOrder` comes from the current item count, which is what puts a new
-   * row at the end of the list rather than colliding with an existing one.
-   */
-  it("appends the row using the current item count as its sort order", async () => {
-    const user = userEvent.setup();
-    renderDialog({ itemCount: 12 });
-    await fillManual(user);
-    await user.click(screen.getByRole("button", { name: /add item/i }));
-    await waitFor(() => expect(submittedBody().sortOrder).toBe(12));
-  });
-});
-
-// ── Quantity and cost parsing ──────────────────────────────────────────────
-
-describe("AddItemDialog — quantity and cost", () => {
-  async function submitManualWith(
-    user: ReturnType<typeof userEvent.setup>,
-    edits: (u: ReturnType<typeof userEvent.setup>) => Promise<void>
-  ) {
-    await user.click(screen.getByRole("button", { name: /new part/i }));
-    await user.type(field("Name"), "Bracket");
-    await edits(user);
-    await user.click(screen.getByRole("button", { name: /add item/i }));
-    await waitFor(() => expect(fetchJson).toHaveBeenCalled());
-  }
-
-  it("defaults the quantity to 1", async () => {
-    const user = userEvent.setup();
-    renderDialog();
-    await submitManualWith(user, async () => {});
-    expect(submittedBody().quantity).toBe(1);
-  });
-
-  it("sends a fractional quantity as a number, not a string", async () => {
-    const user = userEvent.setup();
-    renderDialog();
-    await submitManualWith(user, async (u) => {
-      await u.clear(field("Quantity"));
-      await u.type(field("Quantity"), "2.5");
-    });
-    expect(submittedBody().quantity).toBe(2.5);
-  });
-
-  /**
-   * The field is a controlled text input, so clearing it leaves an empty
-   * string. `parseFloat("")` is NaN, and NaN would reach the API as `null`
-   * through JSON — the `|| 1` fallback is what keeps a cleared box meaning
-   * "one of these".
-   */
-  it("falls back to 1 when the quantity box is left empty", async () => {
-    const user = userEvent.setup();
-    renderDialog();
-    await submitManualWith(user, async (u) => {
-      await u.clear(field("Quantity"));
-    });
-    expect(submittedBody().quantity).toBe(1);
-    expect(Number.isNaN(submittedBody().quantity)).toBe(false);
-  });
-
-  it("defaults the unit to EA when the box is cleared", async () => {
-    const user = userEvent.setup();
-    renderDialog();
-    await submitManualWith(user, async (u) => {
-      await u.clear(field("Unit"));
-    });
-    expect(submittedBody().unit).toBe("EA");
-  });
-
-  /**
-   * An unpriced part is not a free part. Cost has to arrive as null so a
-   * rollup can distinguish "no price yet" from "costs nothing".
-   */
-  it("sends a null unit cost when none was entered, not zero", async () => {
-    const user = userEvent.setup();
-    renderDialog();
-    await submitManualWith(user, async () => {});
-    expect(submittedBody().unitCost).toBeNull();
-  });
-
-  it("sends an entered unit cost as a number", async () => {
-    const user = userEvent.setup();
-    renderDialog();
-    await submitManualWith(user, async (u) => {
-      await u.type(field("Unit Cost ($)"), "12.75");
-    });
-    expect(submittedBody().unitCost).toBe(12.75);
-  });
-
-  /** Zero is a real price and must survive as 0, not become null. */
-  it("keeps an explicit zero cost", async () => {
-    const user = userEvent.setup();
-    renderDialog();
-    await submitManualWith(user, async (u) => {
-      await u.type(field("Unit Cost ($)"), "0");
-    });
-    expect(submittedBody().unitCost).toBe(0);
-  });
-
-  it("sends empty optional text fields as null rather than empty strings", async () => {
-    const user = userEvent.setup();
-    renderDialog();
-    await submitManualWith(user, async () => {});
-    const body = submittedBody();
-    expect(body.partNumber).toBeNull();
-    expect(body.material).toBeNull();
-    expect(body.vendor).toBeNull();
-    expect(body.description).toBeNull();
-  });
-});
-
-// ── Sub-assembly mode ──────────────────────────────────────────────────────
-
-describe("AddItemDialog — sub-assembly mode", () => {
-  it("offers every BOM except the one being edited", async () => {
-    const user = userEvent.setup();
-    renderDialog({ selectedBomId: "bom-1" });
-    await user.click(screen.getByRole("button", { name: /sub-assembly/i }));
-
-    expect(screen.getByRole("button", { name: /rotor sub-assembly/i })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /stator sub-assembly/i })).toBeInTheDocument();
-    // A BOM cannot contain itself.
-    expect(screen.queryByRole("button", { name: /^top level/i })).not.toBeInTheDocument();
-  });
-
-  it("says so when there is nothing to nest", async () => {
-    const user = userEvent.setup();
-    renderDialog({ boms: [boms[0]], selectedBomId: "bom-1" });
-    await user.click(screen.getByRole("button", { name: /sub-assembly/i }));
-    expect(screen.getByText(/no other boms available/i)).toBeInTheDocument();
-  });
-
-  it("posts the chosen BOM as linkedBomId and defaults the name to its own", async () => {
-    const user = userEvent.setup();
-    renderDialog();
-    await user.click(screen.getByRole("button", { name: /sub-assembly/i }));
-    await user.click(screen.getByRole("button", { name: /rotor sub-assembly/i }));
+    await pickLibraryPart(user);
     await user.click(screen.getByRole("button", { name: /add item/i }));
 
-    await waitFor(() => expect(fetchJson).toHaveBeenCalled());
-    expect(submittedBody()).toMatchObject({
-      linkedBomId: "bom-2",
-      name: "Rotor sub-assembly",
-      partId: null,
-    });
-  });
-
-  it("lets the chosen BOM be cleared again", async () => {
-    const user = userEvent.setup();
-    renderDialog();
-    await user.click(screen.getByRole("button", { name: /sub-assembly/i }));
-    await user.click(screen.getByRole("button", { name: /rotor sub-assembly/i }));
-    // Selected — the picker collapses to a chip.
-    expect(screen.queryByRole("button", { name: /stator sub-assembly/i })).not.toBeInTheDocument();
-
-    const chip = screen.getByText("Rotor sub-assembly").closest("div")!;
-    await user.click(within(chip).getByRole("button"));
-    expect(screen.getByRole("button", { name: /stator sub-assembly/i })).toBeInTheDocument();
-  });
-
-  /**
-   * Switching modes has to drop whatever the previous mode selected, or a
-   * manual entry would silently carry a `linkedBomId` from a sub-assembly the
-   * user changed their mind about.
-   */
-  it("drops the linked BOM when the user switches back to manual entry", async () => {
-    const user = userEvent.setup();
-    renderDialog();
-    await user.click(screen.getByRole("button", { name: /sub-assembly/i }));
-    await user.click(screen.getByRole("button", { name: /rotor sub-assembly/i }));
-    await user.click(screen.getByRole("button", { name: /new part/i }));
-    await user.click(screen.getByRole("button", { name: /add item/i }));
-
-    await waitFor(() => expect(fetchJson).toHaveBeenCalled());
-    expect(submittedBody().linkedBomId).toBeNull();
-  });
-});
-
-// ── Parts library mode ─────────────────────────────────────────────────────
-
-describe("AddItemDialog — parts library mode", () => {
-  const part = {
-    id: "part-1",
-    partNumber: "PN-1042",
-    name: "Idler bracket",
-    unitCost: 3.5,
-    thumbnailUrl: null,
-  };
-
-  async function pickPart(user: ReturnType<typeof userEvent.setup>) {
-    await user.type(screen.getByPlaceholderText(/search parts/i), "idler");
-    await waitFor(() => expect(screen.getByText("Idler bracket")).toBeInTheDocument(), {
-      timeout: 2000,
-    });
-    await user.click(screen.getByText("Idler bracket"));
-  }
-
-  it("does not search for a query shorter than two characters", async () => {
-    const user = userEvent.setup();
-    renderDialog();
-    await user.type(screen.getByPlaceholderText(/search parts/i), "i");
-    await new Promise((r) => setTimeout(r, 400));
-    expect(fetchJson).not.toHaveBeenCalled();
-  });
-
-  it("posts the selected part's id and copies its number, name and cost in", async () => {
-    const user = userEvent.setup();
-    fetchJson.mockResolvedValueOnce([part]);
-    renderDialog();
-    await pickPart(user);
-    await user.click(screen.getByRole("button", { name: /add item/i }));
-
-    await waitFor(() => expect(fetchJson).toHaveBeenCalledTimes(2));
-    expect(submittedBody()).toMatchObject({
+    await waitFor(() => expect(itemPosts()).toHaveLength(1));
+    expect(itemPosts()[0][0]).toBe("/api/boms/bom-1/items");
+    expect(lastItemBody()).toMatchObject({
       partId: "part-1",
-      partNumber: "PN-1042",
-      name: "Idler bracket",
-      unitCost: 3.5,
       linkedBomId: null,
+      itemNumber: "007",
+      quantity: 1,
+      // Not the part's price: a copied price read as an override and froze
+      // the line's cost forever.
+      unitCost: null,
+      vendor: null,
     });
   });
 
-  it("reports when a search finds nothing", async () => {
+  it("sends a typed cost as an override", async () => {
     const user = userEvent.setup();
-    fetchJson.mockResolvedValueOnce([]);
     renderDialog();
-    await user.type(screen.getByPlaceholderText(/search parts/i), "zzz");
-    expect(await screen.findByText(/no parts found/i, {}, { timeout: 2000 })).toBeInTheDocument();
+    await pickLibraryPart(user);
+    await user.type(field("Cost override"), "0.5");
+    await user.click(screen.getByRole("button", { name: /add item/i }));
+    await waitFor(() => expect(lastItemBody().unitCost).toBe(0.5));
   });
 
-  it("survives a failed search without breaking the form", async () => {
+  it("does not offer the part the BOM itself builds", async () => {
     const user = userEvent.setup();
-    fetchJson.mockRejectedValueOnce(new Error("search is down"));
-    renderDialog();
-    await user.type(screen.getByPlaceholderText(/search parts/i), "idler");
-    expect(await screen.findByText(/no parts found/i, {}, { timeout: 2000 })).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: /add item/i })).toBeDisabled();
+    renderDialog({ bomPartId: "part-1" });
+    await user.type(screen.getByRole("combobox"), "SCR");
+    await waitFor(() => expect(fetchJson).toHaveBeenCalled());
+    expect(await screen.findByText(/no parts match/i)).toBeInTheDocument();
   });
 });
 
-// ── Submission outcome ─────────────────────────────────────────────────────
-
-describe("AddItemDialog — after submitting", () => {
-  async function submitManual(user: ReturnType<typeof userEvent.setup>) {
-    await user.click(screen.getByRole("button", { name: /new part/i }));
-    await user.type(field("Name"), "Bracket");
+describe("AddItemDialog — quantity", () => {
+  it("accepts a quantity of zero", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await pickLibraryPart(user);
+    await user.clear(field("Qty"));
+    await user.type(field("Qty"), "0");
     await user.click(screen.getByRole("button", { name: /add item/i }));
-  }
-
-  it("closes and tells the parent to reload on success", async () => {
-    const user = userEvent.setup();
-    renderDialog();
-    await submitManual(user);
-    await waitFor(() => expect(onAdded).toHaveBeenCalled());
-    expect(onOpenChange).toHaveBeenCalledWith(false);
-    expect(toastCalls.success).toHaveBeenCalledWith("Item added");
+    await waitFor(() => expect(lastItemBody().quantity).toBe(0));
   });
 
-  /**
-   * On failure the dialog stays open with the user's input intact — the
-   * alternative is retyping a form they already filled in.
-   */
-  it("surfaces the server's message and stays open on failure", async () => {
+  it("refuses a blank or non-numeric quantity instead of guessing 1", async () => {
     const user = userEvent.setup();
-    fetchJson.mockRejectedValueOnce(new Error("Item number 005 already exists"));
     renderDialog();
-    await submitManual(user);
+    await pickLibraryPart(user);
+    await user.clear(field("Qty"));
+    expect(screen.getByRole("button", { name: /add item/i })).toBeDisabled();
+    await user.type(field("Qty"), "two");
+    expect(screen.getByRole("button", { name: /add item/i })).toBeDisabled();
+    expect(screen.getByText(/quantity must be zero or more/i)).toBeInTheDocument();
+  });
+});
 
-    await waitFor(() =>
-      expect(toastCalls.error).toHaveBeenCalledWith("Item number 005 already exists")
+describe("AddItemDialog — new part", () => {
+  it("creates the part, then adds a line linked to it", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await user.click(screen.getByRole("tab", { name: /new part/i }));
+    await user.type(field("Name"), "Motor housing");
+    await user.type(field("Est. cost"), "42");
+    await user.click(screen.getByRole("button", { name: /create and add/i }));
+
+    await waitFor(() => expect(itemPosts()).toHaveLength(1));
+    const partCall = fetchJson.mock.calls.find(([url]) => url === "/api/parts")!;
+    expect((partCall[1] as { body: Record<string, unknown> }).body).toMatchObject({
+      name: "Motor housing",
+      // An estimate, never the ERP-owned unit cost.
+      estimatedCost: 42,
+    });
+    expect(lastItemBody()).toMatchObject({ partId: "part-new", linkedBomId: null });
+  });
+
+  it("does not create the part twice when the line fails and Add is pressed again", async () => {
+    const user = userEvent.setup();
+    let itemCalls = 0;
+    fetchJson.mockImplementation(async (url: string) => {
+      if (url === "/api/parts") return { id: "part-new", partNumber: "P-0042" };
+      itemCalls++;
+      if (itemCalls === 1) throw new Error("Item 005 is already used on this BOM.");
+      return { id: "item-new", itemNumber: "006", linkedBomId: null };
+    });
+    renderDialog();
+    await user.click(screen.getByRole("tab", { name: /new part/i }));
+    await user.type(field("Name"), "Motor housing");
+    await user.click(screen.getByRole("button", { name: /create and add/i }));
+    await waitFor(() => expect(toastCalls.error).toHaveBeenCalled());
+    expect(toastCalls.error.mock.calls[0][0]).toMatch(
+      /P-0042 was created, but the line was not added/
     );
-    expect(onOpenChange).not.toHaveBeenCalledWith(false);
-    expect(onAdded).not.toHaveBeenCalled();
-    expect(field("Name")).toHaveValue("Bracket");
-  });
 
-  it("resets the form when cancelled", async () => {
+    await user.click(screen.getByRole("button", { name: /create and add/i }));
+    await waitFor(() => expect(itemCalls).toBe(2));
+    expect(fetchJson.mock.calls.filter(([url]) => url === "/api/parts")).toHaveLength(1);
+  });
+});
+
+describe("AddItemDialog — sub-assembly", () => {
+  it("links the chosen BOM", async () => {
     const user = userEvent.setup();
     renderDialog();
-    await user.click(screen.getByRole("button", { name: /new part/i }));
-    await user.type(field("Name"), "Bracket");
-    await user.click(screen.getByRole("button", { name: /cancel/i }));
+    await user.click(screen.getByRole("tab", { name: /sub-assembly/i }));
+    await user.click(screen.getByRole("button", { name: /rotor sub-assembly/i }));
+    await user.click(screen.getByRole("button", { name: /add item/i }));
+    await waitFor(() =>
+      expect(lastItemBody()).toMatchObject({ linkedBomId: "bom-2", partId: null })
+    );
+  });
 
-    expect(onOpenChange).toHaveBeenCalledWith(false);
-    expect(fetchJson).not.toHaveBeenCalled();
+  it("searches by name or part number", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await user.click(screen.getByRole("tab", { name: /sub-assembly/i }));
+    await user.type(screen.getByLabelText("Search BOMs"), "ROT-100");
+    expect(screen.getByRole("button", { name: /rotor sub-assembly/i })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /stator/i })).not.toBeInTheDocument();
+  });
+});
+
+describe("AddItemDialog — retries", () => {
+  it("sends the same idempotency key when Add is pressed twice in one opening", async () => {
+    const user = userEvent.setup();
+    let fail = true;
+    fetchJson.mockImplementation(async (url: string) => {
+      if (url.startsWith("/api/parts?q=")) return [PART];
+      if (fail) {
+        fail = false;
+        throw new Error("network");
+      }
+      return { id: "item-new", itemNumber: "005", linkedBomId: null };
+    });
+    renderDialog();
+    await pickLibraryPart(user);
+    await user.click(screen.getByRole("button", { name: /add item/i }));
+    await waitFor(() => expect(toastCalls.error).toHaveBeenCalled());
+    await user.click(screen.getByRole("button", { name: /add item/i }));
+    await waitFor(() => expect(itemPosts()).toHaveLength(2));
+
+    const keys = itemPosts().map(
+      ([, opts]) => (opts as { headers: Record<string, string> }).headers["idempotency-key"]
+    );
+    expect(keys[0]).toBeTruthy();
+    expect(keys[0]).toBe(keys[1]);
+  });
+});
+
+describe("unlinkableBoms", () => {
+  it("blocks the BOM itself and every BOM above it, which would make a loop", () => {
+    const tree = [
+      { id: "machine", usedIn: [] },
+      { id: "frame", usedIn: [{ id: "machine", name: "" }] },
+      { id: "bracket", usedIn: [{ id: "frame", name: "" }] },
+      { id: "other", usedIn: [] },
+    ] as unknown as BOM[];
+    expect([...unlinkableBoms("bracket", tree)].sort()).toEqual(["bracket", "frame", "machine"]);
+  });
+
+  it("blocks a pending revision, whose predecessor is the one in effect", () => {
+    const list = [
+      { id: "a", usedIn: [] },
+      { id: "b", usedIn: [], pendingOf: "a" },
+    ] as unknown as BOM[];
+    expect(unlinkableBoms("x", list).has("b")).toBe(true);
+    expect(unlinkableBoms("x", list).has("a")).toBe(false);
   });
 });

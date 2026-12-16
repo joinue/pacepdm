@@ -51,10 +51,15 @@ describe("CreateBomDialog", () => {
     await waitFor(() =>
       expect(onCreated).toHaveBeenCalledWith({ id: "bom-1", name: "Motor Assembly" })
     );
-    expect(fetchJsonMock).toHaveBeenCalledWith("/api/boms", {
-      method: "POST",
-      body: { name: "Motor Assembly" },
-    });
+    expect(fetchJsonMock).toHaveBeenCalledWith(
+      "/api/boms",
+      expect.objectContaining({
+        method: "POST",
+        body: { name: "Motor Assembly" },
+        // A retried create sends the same key and gets the same BOM back.
+        headers: { "idempotency-key": expect.any(String) },
+      })
+    );
     expect(toastMock.success).toHaveBeenCalledWith("BOM created");
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });

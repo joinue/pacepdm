@@ -1,11 +1,8 @@
 import { redirect } from "next/navigation";
-import { BomsView } from "./boms-view";
 
 /**
- * /boms — BOM list page, no selection. The actual view lives in
- * `BomsView`, which is shared with the `[bomId]/page.tsx` dynamic route.
- * When the user picks a BOM from the sidebar, that component navigates
- * to `/boms/[id]` so each BOM has its own shareable URL.
+ * /boms — the BOM list. The view itself is in `layout.tsx`, which shows the
+ * list with no selection on this path; this page renders nothing of its own.
  *
  * `?bomId=<id>` is an older link shape. Global search and the search page
  * linked with it while this page ignored it, so those links opened the list
@@ -21,5 +18,5 @@ export default async function BomsListPage({
   if (typeof bomId === "string" && bomId) {
     redirect(`/boms/${encodeURIComponent(bomId)}`);
   }
-  return <BomsView selectedBomId={null} />;
+  return null;
 }

@@ -15,6 +15,8 @@
 // some storage duplication, which is fine at PDM scale.
 
 import { v4 as uuid } from "uuid";
+import { loadPartCostFacts, resolveLineCost, resolveLineVendor } from "@/lib/bom-line-cost";
+import type { CostBasis } from "@/lib/bom-rollup";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { selectAll } from "@/lib/paged-query";
 
@@ -32,6 +34,15 @@ export interface BomSnapshotItem {
   material: string | null;
   vendor: string | null;
   unitCost: number | null;
+  /**
+   * What one of this line cost when the baseline was taken, and who said so
+   * (lib/bom-line-cost.ts). Absent on baselines captured before it existed;
+   * read those as `part?.unitCost ?? unitCost`, which is what they totalled.
+   */
+  effectiveUnitCost?: number | null;
+  costBasis?: CostBasis;
+  /** The vendor the line showed: its override, else the part's primary vendor. */
+  effectiveVendor?: string | null;
   sortOrder: number;
   /** Snapshotted part data (null for free-text / file-only items). */
   part: {
@@ -150,6 +161,14 @@ export async function captureBomSnapshot(
       .range(from, to)
   )) as unknown as Array<Record<string, unknown>>;
 
+  // Cost and vendor as the BOM showed them at this moment, resolved the same
+  // way the items table and the rollup resolve them, and frozen here.
+  const costFacts = await loadPartCostFacts(
+    db,
+    tenantId,
+    rawItems.map((r) => (narrowJoin(r.part) as { id?: string } | null)?.id ?? null)
+  );
+
   const items: BomSnapshotItem[] = rawItems.map((r) => {
     // Supabase returns joined rows as a single object OR a single-element
     // array depending on FK cardinality; normalize both shapes up front.
@@ -178,6 +197,10 @@ export async function captureBomSnapshot(
       status: string;
     } | null;
 
+    const facts = part ? costFacts.get(part.id) : undefined;
+    const resolved = resolveLineCost((r.unitCost as number | null) ?? null, facts);
+    const vendor = resolveLineVendor((r.vendor as string | null) ?? null, facts);
+
     return {
       id: r.id as string,
       itemNumber: (r.itemNumber as string) ?? "",
@@ -191,6 +214,9 @@ export async function captureBomSnapshot(
       material: (r.material as string | null) ?? null,
       vendor: (r.vendor as string | null) ?? null,
       unitCost: (r.unitCost as number | null) ?? null,
+      effectiveUnitCost: resolved.unitCost,
+      costBasis: resolved.costBasis,
+      effectiveVendor: vendor.vendor,
       sortOrder: (r.sortOrder as number) ?? 0,
       part,
       file,
@@ -204,13 +230,9 @@ export async function captureBomSnapshot(
   let flatTotalCost = 0;
   let currency: string | null = null;
   for (const item of items) {
-    // Prefer the live part's unitCost+currency (which was captured just
-    // now anyway) over the denormalized bom_items columns. Matches the
-    // logic in the existing items GET endpoint.
-    const cost =
-      (item.part?.unitCost ?? item.unitCost) != null
-        ? ((item.part?.unitCost ?? item.unitCost) as number)
-        : 0;
+    // The resolved cost: the same figure the items table and the rollup
+    // showed for this line at the moment of capture.
+    const cost = item.effectiveUnitCost ?? 0;
     flatTotalCost += cost * (item.quantity || 0);
     if (!currency) {
       const partAsAny = item.part as unknown as { currency?: string | null } | null;

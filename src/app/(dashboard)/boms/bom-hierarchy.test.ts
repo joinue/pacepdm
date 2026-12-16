@@ -215,3 +215,20 @@ describe("visibleRows", () => {
     expect(names(rows)).toEqual(["NANO-1000S", "Assemblies", "N1S-A-SA", "Electrical"]);
   });
 });
+
+describe("buildBomTree — revisions in progress", () => {
+  it("shows a pending revision on its predecessor's row, not as a second BOM", () => {
+    const a = {
+      ...bom("Frame"),
+      pendingRevision: { id: "id-Frame-B", revision: "B", status: "DRAFT" },
+    };
+    const b = { ...bom("Frame"), id: "id-Frame-B", revision: "B", pendingOf: "id-Frame" };
+    const tree = buildBomTree([a, b]);
+    expect(tree.roots.map((n) => n.bom.id)).toEqual(["id-Frame"]);
+  });
+
+  it("still shows a draft revision whose predecessor is not in the list", () => {
+    const b = { ...bom("Frame"), id: "id-Frame-B", pendingOf: "id-gone" };
+    expect(buildBomTree([b]).roots.map((n) => n.bom.id)).toEqual(["id-Frame-B"]);
+  });
+});

@@ -26,6 +26,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { Archive, Camera, Eye, Loader2 } from "lucide-react";
+import { BomPanelRowsSkeleton } from "./bom-skeletons";
+import { bomBaselinesUrl } from "../initial-requests";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import type { BomSnapshotItem, BomSnapshotMetrics } from "@/lib/bom-snapshot";
 
@@ -87,7 +89,7 @@ export function BomBaselinesPanel({ bomId, canCapture }: BomBaselinesPanelProps)
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await fetchJson<BaselineListRow[]>(`/api/boms/${bomId}/baselines`);
+      const data = await fetchJson<BaselineListRow[]>(bomBaselinesUrl(bomId));
       setBaselines(Array.isArray(data) ? data : []);
     } catch (err) {
       toast.error(errorMessage(err) || "Failed to load baselines");
@@ -161,9 +163,7 @@ export function BomBaselinesPanel({ bomId, canCapture }: BomBaselinesPanelProps)
         </p>
 
         {loading ? (
-          <div className="flex justify-center py-6">
-            <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
-          </div>
+          <BomPanelRowsSkeleton />
         ) : baselines.length === 0 ? (
           <div className="text-center py-6 text-xs text-muted-foreground">
             No baselines yet. One will be captured automatically when the BOM is released.
@@ -337,7 +337,13 @@ function BaselineViewerDialog({
               </thead>
               <tbody>
                 {detail.items.map((item) => {
-                  const effectiveCost = item.part?.unitCost ?? item.unitCost ?? null;
+                  // The cost frozen with the baseline, resolved the way the
+                  // live table resolves it. Baselines captured before that
+                  // was stored are read the way they were totalled then.
+                  const effectiveCost =
+                    item.effectiveUnitCost !== undefined
+                      ? item.effectiveUnitCost
+                      : (item.part?.unitCost ?? item.unitCost ?? null);
                   const rev =
                     item.part?.revision || item.file?.revision || item.linkedBom?.revision || "";
                   const identifier =
