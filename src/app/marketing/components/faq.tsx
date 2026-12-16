@@ -4,28 +4,24 @@ import { Section, SectionHeading } from "./section-heading";
 
 const QUESTIONS = [
   {
-    q: "Is it really free?",
-    a: "Yes, for now. PACE PDM is in beta and every feature is open. Paid plans will come later, beta workspaces keep a permanent discount, and nobody is moved onto a plan without being told first.",
+    q: "Is it free?",
+    a: "Yes, while it's in beta. Paid plans will come later, beta workspaces keep a discount, and nobody is moved onto a plan without being told first.",
   },
   {
-    q: "Do I need to install anything, or a CAD plugin?",
-    a: "No. It runs in the browser. STEP, IGES, STL and OBJ models open in a 3D viewer right in the page, and every other file type is stored and versioned as it is.",
+    q: "How do we get our existing parts in?",
+    a: "Parts, vendors and BOMs import from CSV, so the spreadsheet you have now is the starting point. Files upload by drag and drop.",
   },
   {
-    q: "Who is it for?",
-    a: "Small and medium hardware teams: a handful to a few dozen people who design parts, buy them from vendors and need to know which revision is the real one. If you are running parts out of a spreadsheet and a shared drive, it is for you.",
+    q: "Does it need a CAD plugin?",
+    a: "No. You check a file out, edit it in your CAD tool as usual, and check it back in.",
   },
   {
-    q: "How is it different from a full PLM system?",
-    a: "It covers what most teams actually use (a vault, revisions, BOMs, change orders, approvals, releases) without the months of setup, the consultants or the per-seat bill.",
+    q: "Can we get our data out?",
+    a: "Yes. Files download exactly as they were uploaded, and parts and BOMs export to CSV.",
   },
   {
-    q: "Can I get my data back out?",
-    a: "Always. Files download exactly as they were uploaded, and parts and BOMs export to CSV.",
-  },
-  {
-    q: "Who is behind it?",
-    a: "PACE PDM is made by Joinue LLC, alongside the teams that use it. If something you need is missing, tell us: that is how the roadmap gets written.",
+    q: "Who makes it?",
+    a: "Joinue LLC. If something you need is missing, write to us.",
   },
 ];
 
@@ -34,7 +30,7 @@ export function Faq() {
     <Section id="questions">
       <div className="grid gap-14 lg:grid-cols-3">
         <div className="space-y-6">
-          <SectionHeading eyebrow="Questions" title="Asked and answered." />
+          <SectionHeading title="Questions" />
           <p className="text-sm text-muted-foreground">
             Something else?{" "}
             <a

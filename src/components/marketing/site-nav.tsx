@@ -3,7 +3,6 @@ import { LOGIN_URL, REGISTER_URL } from "./links";
 
 const LINKS = [
   { href: "/#product", label: "Product" },
-  { href: "/#how", label: "How it works" },
   { href: "/#compare", label: "Compare" },
   { href: "/#pricing", label: "Pricing" },
   { href: "/#questions", label: "FAQ" },

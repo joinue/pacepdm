@@ -15,27 +15,12 @@ export function Hero() {
       </div>
 
       <div className="mx-auto max-w-6xl px-6 pt-20 text-center sm:pt-28">
-        <a
-          href="#pricing"
-          className="group mx-auto mb-8 inline-flex items-center gap-2 rounded-full border border-foreground/10 bg-foreground/5 py-1 pl-1 pr-3 text-xs text-muted-foreground transition-colors hover:border-foreground/20 hover:text-foreground"
-        >
-          <span className="rounded-full bg-primary/15 px-2 py-0.5 font-medium text-primary">
-            Beta
-          </span>
-          Free while we build it
-          <ArrowRight
-            className="h-3 w-3 transition-transform group-hover:translate-x-0.5"
-            aria-hidden="true"
-          />
-        </a>
-
-        <h1 className="mx-auto max-w-4xl text-balance bg-gradient-to-b from-foreground to-foreground/60 bg-clip-text text-5xl font-semibold tracking-tighter text-transparent sm:text-6xl lg:text-7xl">
-          Product data, without the PLM rollout.
+        <h1 className="mx-auto max-w-4xl text-balance bg-gradient-to-b from-foreground to-foreground/60 bg-clip-text text-4xl font-semibold tracking-tighter text-transparent sm:text-5xl lg:text-6xl">
+          For hardware teams whose part numbers live in a spreadsheet
         </h1>
         <p className="mx-auto mt-6 max-w-2xl text-pretty text-lg leading-relaxed text-muted-foreground">
-          A file vault with check-out, revisions that make sense, BOMs, change orders with routed
-          approvals, and a CAD viewer in the browser. Built for hardware teams that have outgrown
-          the shared drive and the spreadsheet.
+          PACE PDM holds your CAD files, parts, BOMs and ECOs, with check-out, revisions and
+          approvals. It runs in a browser.
         </p>
 
         <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
@@ -57,7 +42,7 @@ export function Hero() {
           </a>
         </div>
         <p className="mt-4 text-xs text-muted-foreground">
-          No credit card. No install. Bring your parts in from a CSV.
+          Free while it&apos;s in beta, and there&apos;s no card to enter.
         </p>
       </div>
 

@@ -1,19 +1,16 @@
 import { cn } from "@/lib/utils";
 
 export function SectionHeading({
-  eyebrow,
   title,
   children,
   center = false,
 }: {
-  eyebrow: string;
   title: React.ReactNode;
   children?: React.ReactNode;
   center?: boolean;
 }) {
   return (
     <div className={cn("max-w-2xl space-y-4", center && "mx-auto text-center")}>
-      <p className="font-mono text-xs uppercase tracking-widest text-primary">{eyebrow}</p>
       <h2 className="text-balance text-3xl font-semibold tracking-tight sm:text-4xl">{title}</h2>
       {children && (
         <p className="text-pretty text-base leading-relaxed text-muted-foreground sm:text-lg">

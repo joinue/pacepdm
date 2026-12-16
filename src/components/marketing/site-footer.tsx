@@ -7,7 +7,6 @@ const COLUMNS = [
     title: "Product",
     links: [
       { href: "/#product", label: "Features" },
-      { href: "/#how", label: "How it works" },
       { href: "/#compare", label: "Compare" },
       { href: "/#pricing", label: "Pricing" },
     ],
@@ -37,7 +36,7 @@ export function SiteFooter() {
           <div className="space-y-4 md:col-span-2">
             <Brand />
             <p className="max-w-xs text-sm leading-relaxed text-muted-foreground">
-              Product data management for hardware teams that have outgrown the spreadsheet.
+              Product data management for small hardware teams.
             </p>
           </div>
           {COLUMNS.map((col) => (

@@ -9,14 +9,12 @@ export function ViewerSection() {
     <Section>
       <div className="grid items-center gap-14 lg:grid-cols-2">
         <div className="space-y-8">
-          <SectionHeading eyebrow="In the browser" title="Open a STEP file in a browser tab.">
-            Click a model in the vault and turn it around. The engineer who drew it, the reviewer
-            approving the change and the machinist on the floor all see the same part, with nothing
-            to install.
+          <SectionHeading title="Open a STEP file in a browser tab">
+            Anyone on the team can look at a part without a CAD seat.
           </SectionHeading>
           <div className="space-y-4">
             <div>
-              <p className="mb-2 text-xs text-muted-foreground">Renders in 3D</p>
+              <p className="mb-2 text-xs text-muted-foreground">Opens in the 3D viewer</p>
               <div className="flex flex-wrap gap-1.5">
                 {RENDERS.map((f) => (
                   <span
@@ -29,7 +27,9 @@ export function ViewerSection() {
               </div>
             </div>
             <div>
-              <p className="mb-2 text-xs text-muted-foreground">Versions anything else</p>
+              <p className="mb-2 text-xs text-muted-foreground">
+                Stored and versioned like any other file
+              </p>
               <div className="flex flex-wrap gap-1.5">
                 {STORES.map((f) => (
                   <span

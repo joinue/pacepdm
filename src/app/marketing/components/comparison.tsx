@@ -13,11 +13,7 @@ const ROWS = [
 export function Comparison() {
   return (
     <Section id="compare">
-      <SectionHeading
-        eyebrow="Compare"
-        title="More than a spreadsheet. Less than a rollout."
-        center
-      />
+      <SectionHeading title="How it compares" center />
       <div className="mt-14 overflow-x-auto">
         <table className="w-full min-w-[36rem] border-separate border-spacing-0 text-sm">
           <thead>

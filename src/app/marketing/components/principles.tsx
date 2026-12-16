@@ -1,33 +1,33 @@
-import { Download, Globe, KeyRound, ShieldCheck } from "@/components/icons";
+import { Download, KeyRound, ShieldCheck, User } from "@/components/icons";
 import { Section, SectionHeading } from "./section-heading";
 
 const ITEMS = [
   {
-    icon: Globe,
-    title: "Nothing to install",
-    body: "It runs in the browser on any machine, including the shop floor laptop.",
-  },
-  {
-    icon: ShieldCheck,
-    title: "Your workspace is yours",
-    body: "Every workspace is isolated from every other, enforced on every request.",
+    icon: User,
+    title: "Roles",
+    body: "Admin, Manager, Engineer and Viewer come with every workspace. You can add your own.",
   },
   {
     icon: KeyRound,
-    title: "Roles you define",
-    body: "Start from Admin, Manager, Engineer and Viewer, or build your own. Single sign-on if you use it.",
+    title: "Single sign-on",
+    body: "Connect your identity provider and people sign in with their work account.",
+  },
+  {
+    icon: ShieldCheck,
+    title: "Isolated workspaces",
+    body: "Every request is checked against the workspace it came from.",
   },
   {
     icon: Download,
-    title: "Your data leaves with you",
-    body: "Files download as they went in. Parts and BOMs export as CSV whenever you like.",
+    title: "Export",
+    body: "Files download as they were uploaded. Parts and BOMs export as CSV.",
   },
 ];
 
 export function Principles() {
   return (
     <Section>
-      <SectionHeading eyebrow="Built carefully" title="The boring parts, done properly." />
+      <SectionHeading title="For whoever has to sign off on it" />
       <div className="mt-14 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
         {ITEMS.map(({ icon: Icon, title, body }) => (
           <div key={title} className="space-y-3">

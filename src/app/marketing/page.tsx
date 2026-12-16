@@ -5,14 +5,13 @@ import { Faq } from "./components/faq";
 import { FeatureBento } from "./components/feature-bento";
 import { FinalCta } from "./components/final-cta";
 import { Hero } from "./components/hero";
-import { HowItWorks } from "./components/how-it-works";
 import { Pricing } from "./components/pricing";
 import { Principles } from "./components/principles";
 import { ViewerSection } from "./components/viewer-section";
 
 const TITLE = "PACE PDM | Product data management for hardware teams";
 const DESCRIPTION =
-  "A file vault with check-out, readable revisions, multi-level BOMs, change orders with routed approvals and a CAD viewer in the browser. Free while in beta.";
+  "PACE PDM holds your CAD files, parts, BOMs and ECOs, with check-out, revisions and approvals. It runs in a browser and is free while in beta.";
 
 export const metadata: Metadata = {
   title: TITLE,
@@ -27,7 +26,6 @@ export default function MarketingPage() {
       <Hero />
       <FeatureBento />
       <ViewerSection />
-      <HowItWorks />
       <Principles />
       <Comparison />
       <Pricing />

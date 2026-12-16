@@ -242,58 +242,55 @@ function Lifecycle() {
 export function FeatureBento() {
   return (
     <Section id="product">
-      <SectionHeading eyebrow="The product" title="Everything a part goes through, in one place.">
-        From the first upload to the release package your vendor builds from. Each piece works on
-        its own and is better with the rest.
-      </SectionHeading>
+      <SectionHeading title="What's in it" />
 
       <div className="mt-14 grid gap-4 md:grid-cols-6">
         <Card
           className="md:col-span-4"
-          title="Revisions you can read"
-          body="Rev C · v4: the revision is what you released, the version is how many times you saved it. Earlier ones stay a click away."
+          title="Revisions and versions"
+          body="Every file shows both, as in Rev C · v4. The older ones are still there."
         >
           <Revisions />
         </Card>
         <Card
           className="md:col-span-2"
-          title="Check out, check in"
-          body="One person edits a file at a time. Nobody overwrites anybody."
+          title="Check-out and check-in"
+          body="A file is locked while someone has it checked out."
         >
           <Checkout />
         </Card>
         <Card
           className="md:col-span-3"
-          title="Change orders that route themselves"
-          body="An ECO goes to the right reviewers, in order. Nobody chases signatures in email."
+          title="ECOs and approvals"
+          body="Set up the approval steps once, and every ECO goes through them in order."
         >
           <Approvals />
         </Card>
         <Card
           className="md:col-span-3"
           title="Multi-level BOMs"
-          body="Nest assemblies as deep as they go. Cost and weight roll up. Import and export as CSV."
+          body="Cost and weight roll up through every level. BOMs import and export as CSV."
         >
           <Bom />
         </Card>
         <Card
           className="md:col-span-2"
-          title="Lifecycle your way"
-          body="Name your own states and choose which transitions need a sign-off."
+          title="Lifecycle states"
+          body="Use the defaults or your own states, and pick which transitions need approval."
         >
           <Lifecycle />
         </Card>
         <Card
           className="md:col-span-2"
-          title="Release packages"
-          body="Implementing an ECO freezes the files and BOM into one handoff you can share."
+          title="Releases"
+          body="Implementing an ECO makes a release of its files and BOM that you can send a vendor as a link."
         >
           <Release />
         </Card>
         <Card
           className="md:col-span-2"
-          title="On the record"
-          body="Who changed what, and when, for every file, part, BOM and ECO."
+          title="History"
+          body="Files, parts, BOMs and ECOs each keep a record of who changed what and when."
         >
           <Audit />
         </Card>

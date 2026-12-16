@@ -13,7 +13,7 @@ export function FinalCta() {
           Know which revision is the real one.
         </h2>
         <p className="mx-auto mt-6 max-w-lg text-lg text-muted-foreground">
-          Set up a workspace in a couple of minutes. Free during the beta.
+          Setting up a workspace takes a couple of minutes.
         </p>
         <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <a
