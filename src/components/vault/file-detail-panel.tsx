@@ -1,5 +1,6 @@
 "use client";
 
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useState, useEffect, useCallback } from "react";
@@ -1653,7 +1654,19 @@ export function FileDetailPanel({
           </Button>
           <div className="min-w-0 flex-1">
             <h3 className="font-semibold truncate">{file.name}</h3>
-            <p className="text-xs text-muted-foreground truncate">{file.folder.path}</p>
+            {/* On a phone this header is all that shows above the preview: the
+                revision and state were a tab away, behind "Details". */}
+            <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span className="shrink-0 font-mono">
+                {revisionAndVersionShort(file.revision, file.currentVersion)}
+              </span>
+              <StatusBadge
+                status={file.lifecycleState}
+                kind="lifecycle"
+                className="shrink-0 px-1 py-0 text-4xs"
+              />
+              <span className="truncate">{file.folder.path}</span>
+            </p>
           </div>
           <Button
             variant="outline"

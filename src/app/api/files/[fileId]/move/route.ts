@@ -8,7 +8,8 @@ const ParamsSchema = z.object({ fileId: uuid });
 const MoveSchema = z.object({ folderId: nonEmptyString });
 
 /**
- * PUT /api/files/[fileId]/move: put a file in another folder.
+ * PUT /api/files/[fileId]/move: put a file in another folder. Allowed for a
+ * released file too: a move changes where it is filed, not what was released.
  *
  * A move is a delete from the source folder and an insert into the
  * destination, so it needs edit on both: `loadFile` gates the source and
@@ -32,9 +33,11 @@ export const PUT = withTenant(
       notFoundMessage: "Target folder not found",
     })) as { path: string };
 
-    // Released/Obsolete files are immutable — folder location is part
-    // of the audit trail. Use Revise to drop back to WIP first.
-    if (file.isFrozen) throw conflict("Cannot move a frozen/released file. Revise it first.");
+    // A released or obsolete file can be moved. Where a file is filed is not
+    // part of what was released: its content, name and revision are, and a
+    // move changes none of them. This used to be refused "until it is
+    // revised", so reorganising folders cost a revision of every released
+    // drawing in them. The audit row keeps where it was and where it went.
 
     // Checked-out files can only be moved by the checkout owner (or admins)
     if (file.isCheckedOut && file.checkedOutById !== tenantUser.id && !permissions.includes("*")) {
@@ -58,7 +61,11 @@ export const PUT = withTenant(
       action: "file.move",
       entityType: "file",
       entityId: fileId,
-      details: { name: file.name, toFolder: folder.path },
+      details: {
+        name: file.name,
+        toFolder: folder.path,
+        ...(file.isFrozen ? { whileReleased: true } : {}),
+      },
     });
 
     return { success: true };

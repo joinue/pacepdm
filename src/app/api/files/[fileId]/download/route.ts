@@ -1,3 +1,4 @@
+import { downloadName } from "@/lib/download-name";
 import { withTenant, notFound } from "@/lib/api-route";
 import { logAudit } from "@/lib/audit";
 import { loadFile } from "@/lib/folder-access-guards";
@@ -39,7 +40,12 @@ export const GET = withTenant(
     // no longer matched the names their assemblies reference.
     const { data, error } = await db.storage
       .from("vault")
-      .createSignedUrl(version.storageKey, 60, { download: file.name });
+      // A document also carries the revision of the version being downloaded
+      // ("drawing_RevB.pdf"); a native CAD file keeps its name exactly, for
+      // the reason above (lib/download-name.ts).
+      .createSignedUrl(version.storageKey, 60, {
+        download: downloadName(file.name, version.revision as string | null),
+      });
     if (error || !data) throw new Error("Failed to generate download URL");
 
     await logAudit({

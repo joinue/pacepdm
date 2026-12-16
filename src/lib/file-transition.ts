@@ -15,6 +15,7 @@ import {
   withReason,
 } from "@/lib/file-reopen";
 import type { ScopedDb } from "@/lib/tenant-db";
+import { isReviewState, loadLifecycleShape, notifyFileInReview } from "@/lib/file-review-lock";
 
 type FileRow = {
   name: string;
@@ -292,6 +293,27 @@ export async function transitionFile({
     }),
     `notify about transition of file ${fileId} to ${toStateName}`
   );
+
+  // A file that has just arrived in review: the people who can release it
+  // are told it is waiting. It used to sit there until someone noticed.
+  if (file.lifecycleId) {
+    await sideEffect(
+      (async () => {
+        const shape = await loadLifecycleShape(file.lifecycleId!);
+        if (!isReviewState(toStateName, shape)) return;
+        await notifyFileInReview({
+          tenantId: tenantUser.tenantId,
+          fileId,
+          fileName: file.name,
+          state: toStateName,
+          shape,
+          actorId: tenantUser.id,
+          actorFullName: actorName,
+        });
+      })(),
+      `notify reviewers that file ${fileId} is in ${toStateName}`
+    );
+  }
 
   return { success: true, newState: transition.toState.name };
 }

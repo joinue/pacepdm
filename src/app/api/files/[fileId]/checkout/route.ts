@@ -1,3 +1,4 @@
+import { reviewStateRefusal } from "@/lib/file-review-lock";
 import { withTenant, conflict } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
@@ -23,6 +24,10 @@ export const POST = withTenant(
     // lib/pending-approval.ts.
     const refusal = await fileChangeRefusal(tenantUser.tenantId, params.fileId, "checked out");
     if (refusal) throw conflict(refusal);
+
+    // In review: what is being looked at must be what gets released.
+    const inReview = await reviewStateRefusal(file, "checked out");
+    if (inReview) throw conflict(inReview);
 
     const now = new Date().toISOString();
     const { data: updated } = await db

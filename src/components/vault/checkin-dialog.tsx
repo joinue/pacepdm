@@ -16,6 +16,9 @@ import { Upload } from "@/components/icons";
 import { toast } from "sonner";
 import { errorMessage, fetchJson, isAbortError } from "@/lib/api-client";
 import { formatBytes, uploadNewVersion } from "@/lib/vault-upload-client";
+import { useFetch } from "@/hooks/use-fetch";
+import { Checkbox } from "@/components/ui/checkbox";
+import { checkinMismatch } from "@/lib/checkin-mismatch";
 
 export function CheckInDialog({
   open,
@@ -29,6 +32,14 @@ export function CheckInDialog({
   onCheckedIn: () => void;
 }) {
   const [file, setFile] = useState<File | null>(null);
+  // The file being replaced, to compare the chosen one against. If it cannot
+  // be read the check-in still works; it just carries no warning.
+  const { data: existing } = useFetch<{ name: string }>(open ? `/api/files/${fileId}` : null);
+  const mismatch = file && existing ? checkinMismatch(existing.name, file.name) : null;
+  // The yes is for one chosen file: picking another asks again.
+  const [confirmedFor, setConfirmedFor] = useState<string | null>(null);
+  const confirmedType = !!file && confirmedFor === file.name;
+  const needsConfirm = mismatch?.kind === "type" && !confirmedType;
   const [isDragging, setIsDragging] = useState(false);
   const [comment, setComment] = useState("");
   const [loading, setLoading] = useState(false);
@@ -140,6 +151,27 @@ export function CheckInDialog({
               />
             </div>
 
+            {/* Check-in used to take any file as the next version. A different
+                type is almost always the wrong file, and asks for a yes. */}
+            {mismatch && (
+              <div
+                role="alert"
+                data-testid="checkin-mismatch"
+                className={`rounded-lg p-2.5 text-xs ${mismatch.kind === "type" ? "bg-destructive/10" : "bg-warning/10"}`}
+              >
+                <p>{mismatch.message}</p>
+                {mismatch.kind === "type" && (
+                  <label className="mt-2 flex cursor-pointer items-center gap-2">
+                    <Checkbox
+                      checked={confirmedType}
+                      onCheckedChange={(v) => setConfirmedFor(v && file ? file.name : null)}
+                    />
+                    <span>Yes, check this file in anyway</span>
+                  </label>
+                )}
+              </div>
+            )}
+
             {progress !== null && (
               <div className="space-y-1" role="status" aria-live="polite">
                 <div className="h-1.5 w-full overflow-hidden rounded-full bg-muted">
@@ -169,7 +201,7 @@ export function CheckInDialog({
             <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>
               Cancel
             </Button>
-            <Button type="submit" disabled={loading}>
+            <Button type="submit" disabled={loading || needsConfirm}>
               {loading ? "Checking in..." : file ? "Check In New Version" : "Undo Check-Out"}
             </Button>
           </DialogFooter>

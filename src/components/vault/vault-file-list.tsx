@@ -409,7 +409,7 @@ function FileContextMenu({
           <ArrowRightLeft className="mr-2 size-4" />
           Change State
         </DropdownMenuItem>
-        {!(file.isFrozen && isReleasedState(file.lifecycleState)) && <DropdownMenuSeparator />}
+        <DropdownMenuSeparator />
         {!file.isFrozen && (
           <DropdownMenuItem
             onClick={(e) => {
@@ -422,17 +422,17 @@ function FileContextMenu({
             Rename
           </DropdownMenuItem>
         )}
-        {!file.isFrozen && (
-          <DropdownMenuItem
-            onClick={(e) => {
-              e.stopPropagation();
-              vault.openMoveDialog(file.id, file.name);
-            }}
-          >
-            <FolderInput className="mr-2 size-4" />
-            Move
-          </DropdownMenuItem>
-        )}
+        {/* A released file can be moved: where it is filed is not what was
+            released. Renaming it is still refused, above. */}
+        <DropdownMenuItem
+          onClick={(e) => {
+            e.stopPropagation();
+            vault.openMoveDialog(file.id, file.name);
+          }}
+        >
+          <FolderInput className="mr-2 size-4" />
+          Move
+        </DropdownMenuItem>
         {!isReleasedState(file.lifecycleState) && (
           <DropdownMenuItem
             className="text-destructive"

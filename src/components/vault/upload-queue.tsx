@@ -3,6 +3,9 @@
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { startingRevisionProblem } from "@/lib/revision";
 import { useTenantUser } from "@/components/providers/tenant-provider";
 import { errorMessage, isAbortError } from "@/lib/api-client";
 import type { DroppedFile } from "@/lib/dropped-files";
@@ -63,6 +66,10 @@ export function UploadQueue({
   );
   const [running, setRunning] = useState(false);
   const [started, setStarted] = useState(false);
+  // Every file in a batch used to start at Rev A whatever it was elsewhere;
+  // only the single-file dialog could say otherwise.
+  const [startingRevision, setStartingRevision] = useState("A");
+  const revisionProblem = startingRevisionProblem(startingRevision);
   const folderCache = useRef(new Map<string, Promise<string>>());
   const controller = useRef<AbortController | null>(null);
 
@@ -86,7 +93,16 @@ export function UploadQueue({
         const target = row.item.dir.length
           ? await ensureFolderPath(folderId, row.item.dir, folderCache.current)
           : folderId;
-        await uploadNewFile(target, row.item.file, {}, { onProgress, signal });
+        await uploadNewFile(
+          target,
+          row.item.file,
+          // One starting revision for the batch: a set of drawings brought in
+          // from elsewhere is usually all at the same one.
+          startingRevision.trim() && startingRevision.trim() !== "A"
+            ? { revision: startingRevision.trim() }
+            : {},
+          { onProgress, signal }
+        );
         update(row.key, { status: "done" });
       }
       return true;
@@ -172,6 +188,32 @@ export function UploadQueue({
         </p>
       )}
 
+      {!started && (
+        <div className="space-y-1">
+          <div className="flex items-center gap-2">
+            <Label htmlFor="queue-revision" className="text-xs">
+              Starting revision for these files
+            </Label>
+            <Input
+              id="queue-revision"
+              value={startingRevision}
+              onChange={(e) => setStartingRevision(e.target.value)}
+              placeholder="A"
+              className="h-7 w-20 font-mono text-xs"
+            />
+          </div>
+          {revisionProblem ? (
+            <p role="alert" className="text-2xs text-destructive">
+              {revisionProblem}
+            </p>
+          ) : (
+            <p className="text-2xs text-muted-foreground">
+              Leave it at A for new work. A file that already exists here keeps its own revision.
+            </p>
+          )}
+        </div>
+      )}
+
       <DialogFooter>
         {running ? (
           <Button type="button" variant="outline" onClick={() => controller.current?.abort()}>
@@ -182,7 +224,7 @@ export function UploadQueue({
             <Button type="button" variant="outline" onClick={onBack}>
               Back
             </Button>
-            <Button type="button" onClick={() => void runQueue(rows)}>
+            <Button type="button" disabled={!!revisionProblem} onClick={() => void runQueue(rows)}>
               Upload {rows.length} files
             </Button>
           </>

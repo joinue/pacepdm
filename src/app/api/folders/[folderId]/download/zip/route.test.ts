@@ -97,7 +97,11 @@ describe("POST /api/folders/[folderId]/download/zip", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Disposition")).toBe('attachment; filename="Widget-X.zip"');
     const files = unzipSync(await readAll(res.body!));
-    expect(Object.keys(files)).toEqual(["Widget-X/Drawings/bracket.pdf", "Widget-X/readme.txt"]);
+    expect(Object.keys(files)).toEqual([
+      "Widget-X/Drawings/bracket.pdf",
+      "Widget-X/readme.txt",
+      "MANIFEST.csv",
+    ]);
     expect(strFromU8(files["Widget-X/readme.txt"])).toBe("readme");
     expect(logAudit).toHaveBeenCalledWith(
       expect.objectContaining({ action: "folder.download", entityId: "root" })
@@ -119,7 +123,10 @@ describe("POST /api/folders/[folderId]/download/zip", () => {
   it("leaves out a subfolder hidden since prepare", async () => {
     state.scope = { ...openScope(), restrictedAny: true, allowed: new Set(["root"]) };
     const res = await call(POST, "zip");
-    expect(Object.keys(unzipSync(await readAll(res.body!)))).toEqual(["Widget-X/readme.txt"]);
+    expect(Object.keys(unzipSync(await readAll(res.body!)))).toEqual([
+      "Widget-X/readme.txt",
+      "MANIFEST.csv",
+    ]);
   });
 
   it("names a file whose stored copy is gone in MISSING.txt", async () => {
@@ -129,7 +136,7 @@ describe("POST /api/folders/[folderId]/download/zip", () => {
     const res = await call(POST, "zip");
 
     const files = unzipSync(await readAll(res.body!));
-    expect(Object.keys(files)).toEqual(["Widget-X/readme.txt", "MISSING.txt"]);
+    expect(Object.keys(files)).toEqual(["Widget-X/readme.txt", "MISSING.txt", "MANIFEST.csv"]);
     expect(strFromU8(files["MISSING.txt"])).toContain("Widget-X/Drawings/bracket.pdf");
   });
 

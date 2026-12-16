@@ -1,3 +1,4 @@
+import { reviewStateRefusal } from "@/lib/file-review-lock";
 import { revisionForNewVersion } from "@/lib/file-revision";
 import { v4 as uuid } from "uuid";
 import { withTenant, badRequest, conflict, notFound, serverError } from "@/lib/api-route";
@@ -46,6 +47,11 @@ export const POST = withTenant(
       "restored to an earlier version"
     );
     if (refusal) throw conflict(refusal);
+    const inReview = await reviewStateRefusal(
+      file as unknown as { name: string; lifecycleId?: string | null; lifecycleState: string },
+      "restored to an earlier version"
+    );
+    if (inReview) throw conflict(inReview);
 
     if (targetVersion >= file.currentVersion) {
       throw badRequest("Cannot restore current or future version");

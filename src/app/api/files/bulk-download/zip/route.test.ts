@@ -100,7 +100,11 @@ describe("POST /api/files/bulk-download/zip", () => {
     );
     expect(res.headers.get("Cache-Control")).toBe("no-store");
     const files = unzipSync(await readAll(res.body!));
-    expect(Object.keys(files).sort()).toEqual(["bracket.pdf", "housing.step"]);
+    // The files, and a manifest saying which revision each copy is.
+    expect(Object.keys(files).sort()).toEqual(["MANIFEST.csv", "bracket.pdf", "housing.step"]);
+    const [header, ...lines] = strFromU8(files["MANIFEST.csv"]).trim().split("\r\n");
+    expect(header).toBe("File,Revision,Version,State,This copy");
+    expect(lines.map((l) => l.split(",")[0]).sort()).toEqual(["bracket.pdf", "housing.step"]);
     expect(strFromU8(files["bracket.pdf"])).toBe("bracket");
     expect(logAudit).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -126,7 +130,8 @@ describe("POST /api/files/bulk-download/zip", () => {
 
     const res = await POST(req);
     expect(res.status).toBe(200);
-    expect(Object.keys(unzipSync(await readAll(res.body!)))).toHaveLength(500);
+    // 500 files and the manifest.
+    expect(Object.keys(unzipSync(await readAll(res.body!)))).toHaveLength(501);
   });
 
   /**
@@ -153,7 +158,7 @@ describe("POST /api/files/bulk-download/zip", () => {
 
     expect(res.status).toBe(200);
     expect(getFolderAccessScope).toHaveBeenCalledTimes(2);
-    expect(Object.keys(unzipSync(await readAll(res.body!)))).toEqual(["ok.pdf"]);
+    expect(Object.keys(unzipSync(await readAll(res.body!)))).toEqual(["ok.pdf", "MANIFEST.csv"]);
     expect(vault.fetched).not.toContain(`${TENANT}/f2`);
   });
 

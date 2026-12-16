@@ -5,6 +5,7 @@ import { z, nonEmptyString } from "@/lib/validation";
 import { getFolderAccessScope } from "@/lib/folder-access";
 import {
   buildStorageZipStream,
+  vaultZipManifest,
   isCrossSiteRequest,
   planVaultZip,
   safeZipFilename,
@@ -58,6 +59,8 @@ export const POST = withTenant(
 
     const stream = buildStorageZipStream(db, {
       entries: plan.entries,
+      // Which revision each copy is, and whether it is the released one.
+      trailer: vaultZipManifest,
       logLabel: `folder ${params.folderId}`,
     });
     return zipResponse(stream, safeZipFilename(plan.zipName));

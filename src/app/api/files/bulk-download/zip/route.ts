@@ -5,6 +5,7 @@ import { z, nonEmptyString, formatZodError } from "@/lib/validation";
 import { getFolderAccessScope } from "@/lib/folder-access";
 import {
   buildStorageZipStream,
+  vaultZipManifest,
   isCrossSiteRequest,
   planVaultZip,
   safeZipFilename,
@@ -66,6 +67,8 @@ export const POST = withTenant(
 
     const stream = buildStorageZipStream(db, {
       entries: plan.entries,
+      // Which revision each copy is, and whether it is the released one.
+      trailer: vaultZipManifest,
       logLabel: `bulk download by user ${tenantUser.id}`,
     });
     return zipResponse(stream, safeZipFilename(plan.zipName));

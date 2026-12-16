@@ -270,9 +270,10 @@ describe("VaultFileList — per-file actions", () => {
   });
 
   /**
-   * A Released file is frozen: the server refuses a check-out, a rename, a
-   * move and a delete. The menu used to offer all four, and Check Out showed
-   * "Checked out by you" on the row until the refusal came back.
+   * A Released file is frozen: the server refuses a check-out, a rename and
+   * a delete. The menu used to offer all three, and Check Out showed "Checked
+   * out by you" on the row until the refusal came back. Moving it to another
+   * folder is allowed: where a file is filed is not part of what was released.
    */
   it("offers a released file the way to change it, and nothing the server refuses", async () => {
     const user = userEvent.setup();
@@ -282,8 +283,8 @@ describe("VaultFileList — per-file actions", () => {
     const items = await openMenu(user, dataRows()[0]);
     expect(items).not.toContain("Check Out");
     expect(items).not.toContain("Rename");
-    expect(items).not.toContain("Move");
     expect(items).not.toContain("Delete");
+    expect(items).toContain("Move");
     expect(items).toContain("Start a revision…");
     expect(items).toContain("Change State");
 

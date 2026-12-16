@@ -30,6 +30,7 @@
  * truncated the key.
  */
 
+import { reviewStateRefusal } from "@/lib/file-review-lock";
 import { serverEnv } from "@/lib/env";
 import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -210,6 +211,10 @@ export interface VersionTarget {
   isFrozen: boolean;
   isCheckedOut: boolean;
   checkedOutById: string | null;
+  /** Read for the review lock (lib/file-review-lock.ts); absent on a caller that predates it. */
+  name?: string;
+  lifecycleId?: string | null;
+  lifecycleState?: string;
 }
 
 /**
@@ -247,6 +252,19 @@ export async function assertCanAddVersion(
     if (file.isCheckedOut && file.checkedOutById !== user.id) {
       throw conflict("File is checked out by another user");
     }
+    // A new version of a file in review would be released unreviewed. A
+    // check-in is not asked: a checked-out file cannot be sent for review.
+    const inReview = file.lifecycleState
+      ? await reviewStateRefusal(
+          {
+            name: file.name ?? "This file",
+            lifecycleId: file.lifecycleId,
+            lifecycleState: file.lifecycleState,
+          },
+          "given a new version"
+        )
+      : null;
+    if (inReview) throw conflict(inReview);
   }
 
   // A version added mid-review, or after the file's change order was approved,

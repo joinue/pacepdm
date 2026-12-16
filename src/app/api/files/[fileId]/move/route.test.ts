@@ -98,9 +98,14 @@ describe("PUT /api/files/[fileId]/move", () => {
     expect((await move(DEST)).status).toBe(403);
   });
 
-  it("does not move a frozen file", async () => {
-    setup(fileRow({ isFrozen: true }));
-    expect((await move(DEST)).status).toBe(409);
+  /**
+   * It used to be refused "until it is revised", so reorganising folders cost
+   * a revision of every released drawing in them. Where a file is filed is
+   * not part of what was released.
+   */
+  it("moves a released file without touching what was released", async () => {
+    setup(fileRow({ isFrozen: true, lifecycleState: "Released", revision: "R2" }));
+    expect((await move(DEST)).status).toBe(200);
   });
 
   it("does not move a file someone else has checked out", async () => {

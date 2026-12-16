@@ -92,6 +92,18 @@ export interface ZipEntry {
   storageKey: string;
   /** From file_versions, when known. Lets the stream skip a file up front. */
   sizeBytes?: number;
+  /**
+   * What this copy is, for the archive's manifest: a zip of the vault takes
+   * each file's current version whatever its state, and used to say nothing
+   * about which were released.
+   */
+  info?: {
+    revision: string | null;
+    version: number;
+    state: string | null;
+    /** True when this version is the file's released one. */
+    released: boolean;
+  };
 }
 
 export interface ZipOutcome {
@@ -456,11 +468,14 @@ interface FileRow {
   name: string;
   folderId: string;
   currentVersion: number;
+  lifecycleState?: string | null;
+  releasedVersion?: number | null;
 }
 
 interface VersionRow {
   fileId: string;
   version: number;
+  revision?: string | null;
   storageKey: string;
   fileSize: number | null;
 }
@@ -528,6 +543,52 @@ function overLimit(
   return null;
 }
 
+/** What the manifest says about one file's copy in the archive. */
+function copyInfo(file: FileRow, version: VersionRow): NonNullable<ZipEntry["info"]> {
+  return {
+    revision: version.revision ?? null,
+    version: version.version,
+    state: file.lifecycleState ?? null,
+    released: file.releasedVersion != null && file.releasedVersion === version.version,
+  };
+}
+
+export const MANIFEST_ENTRY_NAME = "MANIFEST.csv";
+
+/**
+ * The archive's manifest: one line a file, saying which revision and version
+ * the copy is and whether that is the released one.
+ *
+ * A zip of a folder or a selection takes every file's current version, so it
+ * can hold released drawings beside work in progress with nothing to tell
+ * them apart once they are out of the vault. Written after the files, so it
+ * lists what actually made it in.
+ */
+export function vaultZipManifest(outcome: ZipOutcome): ZipTextEntry[] {
+  const cell = (value: string | number) => {
+    const text = String(value);
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  };
+  const taken = new Set(outcome.included.map((e) => e.entryName));
+  let name = MANIFEST_ENTRY_NAME;
+  for (let n = 2; taken.has(name); n++) name = `MANIFEST (${n}).csv`;
+
+  const lines = [["File", "Revision", "Version", "State", "This copy"].join(",")];
+  for (const entry of outcome.included) {
+    const info = entry.info;
+    lines.push(
+      [
+        cell(entry.entryName),
+        cell(info?.revision ?? ""),
+        cell(info?.version ?? ""),
+        cell(info?.state ?? ""),
+        cell(info ? (info.released ? "Released" : "NOT RELEASED: work in progress") : ""),
+      ].join(",")
+    );
+  }
+  return [{ entryName: name, text: lines.join("\r\n") + "\r\n" }];
+}
+
 /**
  * Current-version rows for these files, every page of them. Over-fetches every
  * version of each file and picks the current one in JS: one paged read instead
@@ -544,7 +605,7 @@ async function currentVersions(
     (chunk, from, to) =>
       db
         .from("file_versions")
-        .select("fileId, version, storageKey, fileSize")
+        .select("fileId, version, revision, storageKey, fileSize")
         .in("fileId", chunk)
         .order("id")
         .range(from, to)
@@ -577,7 +638,7 @@ async function planFiles(
   const rows = await selectAllIn<FileRow>(fileIds, (chunk, from, to) =>
     db
       .from("files")
-      .select("id, name, folderId, currentVersion")
+      .select("id, name, folderId, currentVersion, lifecycleState, releasedVersion")
       .in("id", chunk)
       .eq("tenantId", tenantId)
       .is("deletedAt", null)
@@ -611,6 +672,7 @@ async function planFiles(
       entryName: claim(f.id, f.name),
       storageKey: v.storageKey,
       sizeBytes: v.fileSize ?? 0,
+      info: copyInfo(f, v),
     });
     totalBytes += v.fileSize ?? 0;
   }
@@ -684,7 +746,7 @@ async function planFolder(
   const files = await selectAllIn<FileRow>([...folderById.keys()], (chunk, from, to) =>
     db
       .from("files")
-      .select("id, name, folderId, currentVersion")
+      .select("id, name, folderId, currentVersion, lifecycleState, releasedVersion")
       .in("folderId", chunk)
       .eq("tenantId", tenantId)
       .is("deletedAt", null)
@@ -734,6 +796,7 @@ async function planFolder(
       entryName: claim(path, file.id),
       storageKey: v.storageKey,
       sizeBytes: v.fileSize ?? 0,
+      info: copyInfo(file, v),
     });
     totalBytes += v.fileSize ?? 0;
   }
