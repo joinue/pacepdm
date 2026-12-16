@@ -185,7 +185,9 @@ describe("GET /api/search — per-table fallback (072 not applied)", () => {
     // A restricted caller reads the full ceiling so the filter has rows to keep…
     expect(harness.queries[0].limit).toBe(50);
     // …and gets back only what it may see, trimmed to the limit.
-    expect((await res.json()).files).toEqual([{ id: "c", folderId: "open" }]);
+    const files = (await res.json()).files;
+    expect(files).toHaveLength(1);
+    expect(files[0]).toMatchObject({ id: "c", folderId: "open" });
   });
 
   it("keeps the other buckets when one fails, and logs the failure", async () => {
@@ -259,7 +261,9 @@ describe("GET /api/search — ranked (072 applied)", () => {
     ]);
     const body = await (await call("q=P-100")).json();
     expect(body.parts.map((p: { id: string }) => p.id)).toEqual(["p-exact", "p-contains"]);
-    expect(body.files).toEqual([{ id: "f1", folderId: "fo1", searchScore: 75 }]);
+    expect(body.files).toEqual([
+      { id: "f1", folderId: "fo1", searchScore: 75, releasedVersion: null, releasedRevision: null },
+    ]);
     expect(body.parts.map((p: { searchScore: number }) => p.searchScore)).toEqual([100, 40]);
     expect(body.ecos).toEqual([]);
     expect(body.boms).toEqual([]);
@@ -286,7 +290,8 @@ describe("GET /api/search — ranked (072 applied)", () => {
     ]);
     const body = await (await call("q=x")).json();
     expect(harness.rpc.calls[0].args.p_visible_folder_ids).toEqual(["open"]);
-    expect(body.files).toEqual([{ id: "b", folderId: "open", searchScore: 80 }]);
+    expect(body.files).toMatchObject([{ id: "b", folderId: "open", searchScore: 80 }]);
+    expect(body.files).toHaveLength(1);
     expect(body.folders).toEqual([]);
   });
 
@@ -306,5 +311,119 @@ describe("GET /api/search — ranked (072 applied)", () => {
     await call("category=PART");
     expect(harness.rpc.calls).toHaveLength(0);
     expect(harness.queries.length).toBeGreaterThan(0);
+  });
+});
+
+/**
+ * A result row says which revision it is and what state it is in. The search
+ * page showed parts with no state at all (it read `lifecycle`; the API sends
+ * `lifecycleState`), and a file under revision read "WIP" with nothing to say
+ * a released version existed.
+ */
+describe("GET /api/search — revision and state on each row", () => {
+  const ranked = (rows: { kind: string; score: number; data: Record<string, unknown> }[]) => {
+    harness.rpc.result = { data: rows.map((r) => ({ id: r.data.id, ...r })), error: null };
+  };
+  // Released as version 3 under R2, reopened (the letter moved to Z), version 4
+  // checked in.
+  const reopened = {
+    id: "f-reopened",
+    folderId: "fo1",
+    revision: "Z",
+    currentVersion: 4,
+    lifecycleState: "WIP",
+    releasedVersion: 3,
+  };
+
+  /** The field names the search page and the palette read (lib/search/results.ts). */
+  it("sends a part's state as lifecycleState, with its revision", async () => {
+    ranked([
+      {
+        kind: "parts",
+        score: 100,
+        data: { id: "p1", partNumber: "RVW-1001", revision: "R2", lifecycleState: "Released" },
+      },
+    ]);
+    const body = await (await call("q=RVW-1001")).json();
+    expect(body.parts[0]).toMatchObject({ revision: "R2", lifecycleState: "Released" });
+    expect(body.parts[0]).not.toHaveProperty("lifecycle");
+  });
+
+  it("gives a file under revision its released version and that version's own letter", async () => {
+    ranked([{ kind: "files", score: 90, data: reopened }]);
+    harness.results.file_versions = {
+      data: [{ fileId: "f-reopened", version: 3, revision: "R2" }],
+      error: null,
+    };
+
+    const body = await (await call("q=bracket")).json();
+
+    expect(body.files[0]).toMatchObject({
+      revision: "Z",
+      currentVersion: 4,
+      releasedVersion: 3,
+      releasedRevision: "R2",
+    });
+    // One bounded read, for exactly the version that was released.
+    const lookup = harness.queries.find((q) => q.table === "file_versions")!;
+    expect(lookup.or).toBe("and(fileId.eq.f-reopened,version.eq.3)");
+    expect(lookup.limit).toBe(1);
+  });
+
+  it("makes no extra read when no file in the results is under revision", async () => {
+    ranked([
+      {
+        kind: "files",
+        score: 90,
+        data: { ...reopened, lifecycleState: "Released", currentVersion: 3 },
+      },
+      { kind: "files", score: 80, data: { ...reopened, id: "f-new", releasedVersion: null } },
+    ]);
+    const body = await (await call("q=bracket")).json();
+
+    expect(harness.queries).toHaveLength(0);
+    expect(body.files.map((f: { releasedVersion: number | null }) => f.releasedVersion)).toEqual([
+      3,
+      null,
+    ]);
+  });
+
+  it("still answers when the released letters cannot be read", async () => {
+    ranked([{ kind: "files", score: 90, data: reopened }]);
+    harness.results.file_versions = { data: null, error: { message: "timeout" } };
+
+    const body = await (await call("q=bracket")).json();
+
+    expect(body.files[0]).toMatchObject({ releasedVersion: 3, releasedRevision: null });
+    expect(log.warn).toHaveBeenCalled();
+  });
+});
+
+/**
+ * The state filter reached files and ECOs only, so "Released" listed parts in
+ * every state. A part's state uses the same names as a file's.
+ */
+describe("GET /api/search — the state filter applies to parts", () => {
+  it("filters parts by state in a filter-only search", async () => {
+    await call("state=Released&type=parts");
+    const parts = harness.queries.find((q) => q.table === "parts")!;
+    expect(parts.eq).toMatchObject({ lifecycleState: "Released" });
+  });
+
+  it("filters ranked parts by state on the way out", async () => {
+    harness.rpc.result = {
+      data: [
+        { kind: "parts", id: "p-wip", score: 100, data: { id: "p-wip", lifecycleState: "WIP" } },
+        {
+          kind: "parts",
+          id: "p-rel",
+          score: 60,
+          data: { id: "p-rel", lifecycleState: "Released" },
+        },
+      ],
+      error: null,
+    };
+    const body = await (await call("q=bracket&state=Released")).json();
+    expect(body.parts.map((p: { id: string }) => p.id)).toEqual(["p-rel"]);
   });
 });

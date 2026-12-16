@@ -3,7 +3,7 @@
 **Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stage Q done; Stage R in progress (R1 done)
 
 <!-- plan-metrics
-released-version-readers: 10
+released-version-readers: 13
 part-package-released-version: 1-->
 
 A product review on 2026-12-16 walked the app as a new hardware team would:
@@ -334,26 +334,32 @@ migration.
 - Tests cover released, reopened, never released and obsolete, for both link
   types, and the letter in the zip manifest.
 
-### R4. Search shows revision and state — observed
+### ~~R4. Search shows revision and state — observed~~ Done 2026-12-16
 
-**Today.** On `/search`, part rows show no state:
-`src/app/(dashboard)/search/search-results.tsx` near line 261 reads
-`part.lifecycle` and the API returns `lifecycleState`. File rows show "v4" and
-no letter. The ⌘K palette shows a state and no revision.
-
-**Build.**
-
-- Fix the field name and type it so it cannot recur.
-- File rows: "Rev C · v4 · WIP", plus "released Rev B" when there is one
-  behind it. Part rows: revision and state.
-- Palette rows (`src/lib/search/palette.ts`): the same, compactly.
-- The state filter only affects files and ECOs (read in code). Make parts
-  honour it, or hide it for kinds it does not apply to.
-- If the ranked-search function (migration 072) has to return more columns,
-  that is a migration.
-
-**Done when.** Searching `RVW-1001` shows revision and state for the file and
-the part, in the palette and on the page.
+- The search rows are typed once, in `src/lib/search/results.ts`; the search
+  page and the ⌘K palette both read that file, and
+  `src/app/api/search/route.test.ts` pins the field names from the server's
+  side. The page's own copy named a part's state `lifecycle`.
+- File rows read "Rev C · v4" with the state badge, plus "released Rev B" when
+  a released version sits behind work in progress. Part rows read "Rev B" and
+  the state. The palette shows the same beside the status badge ("Rev C · v4 ·
+  released B").
+- The route adds `releasedVersion` and `releasedRevision` to file rows. Only a
+  file in that in-work standing needs its released letter looked up, so most
+  searches make no extra read. No migration: `search_ranked` already returns
+  whole rows.
+- Parts honour the state filter. The filter-only path filters in the query.
+  **The ranked path filters parts after `search_ranked` has cut to its limit**,
+  because the function applies `p_state` to files and ECOs only; a term
+  matching more parts than the limit can come back short. Add
+  `AND (p_state IS NULL OR pa."lifecycleState" = p_state)` to the parts branch
+  the next time a migration redefines that function, and drop the filter in
+  the route.
+- BOMs and folders have no lifecycle state and an ECO's statuses are its own,
+  so with a state chosen the page says "Narrows files and parts."
+- Found on the way: part rows on the search page looked their category up in
+  the file-category labels, so a manufactured part read "MANUFACTURED". They
+  use `PART_CATEGORIES` now.
 
 ### R5. The supplier's file page says what it is — observed
 

@@ -5,6 +5,10 @@
  * without a DOM.
  */
 
+import { releaseStanding } from "@/lib/released-version";
+import { revisionAndVersionShort } from "@/lib/revision-label";
+import type { BOMResult, ECOResult, FileResult, FolderResult, PartResult } from "./results";
+
 /** Fewest letters sent to the server. One letter matches nearly every row. */
 export const MIN_SEARCH = 2;
 
@@ -70,6 +74,8 @@ export interface PaletteRow {
   href: string;
   title: string;
   subtitle?: string;
+  /** Revision and version, compactly: "Rev C · v4", "Rev B". Beside the status. */
+  detail?: string;
   status?: string;
   statusKind?: "lifecycle" | "eco" | "bom";
   /** How well the row matches, 0–100: the database's `searchScore` when it
@@ -77,41 +83,35 @@ export interface PaletteRow {
   score: number;
 }
 
-/** What GET /api/search returns, as far as the palette reads it. */
+/**
+ * What GET /api/search returns, as far as the palette reads it. Picked from
+ * the shared row types (./results.ts), so the palette and the search page
+ * cannot name a field differently. The optional fields are the ones older
+ * fixtures and the fallback path may not carry.
+ */
 export interface PaletteResults {
-  files?: (Scored & {
-    id: string;
-    name: string;
-    partNumber: string | null;
-    description?: string | null;
-    category: string;
-    lifecycleState: string;
-    folderId: string;
-    folder?: { path: string } | null;
-  })[];
-  ecos?: (Scored & {
-    id: string;
-    ecoNumber: string;
-    title: string;
-    description?: string | null;
-    status: string;
-  })[];
-  parts?: (Scored & {
-    id: string;
-    name: string;
-    partNumber: string;
-    description?: string | null;
-    category: string;
-    lifecycleState: string;
-  })[];
-  boms?: (Scored & { id: string; name: string; status: string })[];
-  folders?: (Scored & { id: string; name: string; path: string })[];
-}
-
-/** The database's score for a row, 0–100. Absent on the fallback path (the
- * per-table search the route uses while the ranked function is missing). */
-interface Scored {
-  searchScore?: number;
+  files?: (Pick<
+    FileResult,
+    "id" | "name" | "partNumber" | "category" | "lifecycleState" | "folderId"
+  > &
+    Partial<
+      Pick<
+        FileResult,
+        | "description"
+        | "revision"
+        | "currentVersion"
+        | "releasedVersion"
+        | "releasedRevision"
+        | "searchScore"
+      >
+    > & { folder?: { path: string } | null })[];
+  ecos?: (Pick<ECOResult, "id" | "ecoNumber" | "title" | "status"> &
+    Partial<Pick<ECOResult, "description" | "searchScore">>)[];
+  parts?: (Pick<PartResult, "id" | "name" | "partNumber" | "category" | "lifecycleState"> &
+    Partial<Pick<PartResult, "description" | "revision" | "searchScore">>)[];
+  boms?: (Pick<BOMResult, "id" | "name" | "status"> & Partial<Pick<BOMResult, "searchScore">>)[];
+  folders?: (Pick<FolderResult, "id" | "name" | "path"> &
+    Partial<Pick<FolderResult, "searchScore">>)[];
 }
 
 /**
@@ -203,6 +203,22 @@ function contextLine(
   return [code, fromDescription ?? usual].filter(Boolean).join(" · ");
 }
 
+/**
+ * "Rev C · v4", and "· released B" when a released version sits behind work
+ * in progress: the row's state alone ("WIP") hid that there was one.
+ */
+function fileDetail(f: NonNullable<PaletteResults["files"]>[number]): string | undefined {
+  if (!f.revision || !f.currentVersion) return undefined;
+  const now = revisionAndVersionShort(f.revision, f.currentVersion);
+  const standing = releaseStanding({
+    currentVersion: f.currentVersion,
+    lifecycleState: f.lifecycleState,
+    releasedVersion: f.releasedVersion,
+  });
+  if (standing.kind !== "in-work") return now;
+  return `${now} · released ${f.releasedRevision ?? `v${standing.releasedVersion}`}`;
+}
+
 /** The groups' order when their best matches tie: what people search for most. */
 const SECTION_ORDER = ["Go to", "Files", "Parts", "ECOs", "BOMs", "Folders"];
 
@@ -232,6 +248,7 @@ export function buildRows(
         f.folder?.path || f.category,
         f.description
       ),
+      detail: fileDetail(f),
       status: f.lifecycleState,
       statusKind: "lifecycle",
       score: f.searchScore ?? browserScore(term, f.partNumber, f.name),
@@ -245,6 +262,7 @@ export function buildRows(
       href: `/parts?partId=${p.id}`,
       title: p.name,
       subtitle: contextLine(term, p.partNumber, p.name, p.category, p.description),
+      detail: p.revision ? `Rev ${p.revision}` : undefined,
       status: p.lifecycleState,
       statusKind: "lifecycle",
       score: p.searchScore ?? browserScore(term, p.partNumber, p.name),

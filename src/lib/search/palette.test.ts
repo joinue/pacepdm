@@ -14,6 +14,7 @@ import {
   readRecents,
   recentsKey,
   writeRecents,
+  type PaletteResults,
   type RecentRow,
 } from "./palette";
 
@@ -344,5 +345,80 @@ describe("description excerpts", () => {
     expect(cut).toContain("fatigue");
     expect(cut.length).toBeLessThanOrEqual(42);
     expect(excerpt(text, "absent")).toBeNull();
+  });
+});
+
+/**
+ * A palette row showed a state and no revision, so "bracket-drawing.pdf · WIP"
+ * said nothing about the released version behind it.
+ */
+describe("buildRows — revision and version on a row", () => {
+  const file = (over: Record<string, unknown> = {}) => ({
+    id: "f1",
+    name: "bracket-drawing.pdf",
+    partNumber: "RVW-1001",
+    category: "DRAWING",
+    folderId: "fo1",
+    revision: "R2",
+    currentVersion: 3,
+    lifecycleState: "Released",
+    releasedVersion: 3,
+    releasedRevision: null,
+    ...over,
+  });
+  const detailOf = (results: PaletteResults) => buildRows(results, "bracket")[0].detail;
+
+  it("gives a file its revision and version", () => {
+    expect(detailOf({ files: [file()] })).toBe("Rev R2 · v3");
+  });
+
+  it("adds the released revision to a file that is back in work", () => {
+    expect(
+      detailOf({
+        files: [
+          file({ revision: "Z", currentVersion: 4, lifecycleState: "WIP", releasedRevision: "R2" }),
+        ],
+      })
+    ).toBe("Rev Z · v4 · released R2");
+  });
+
+  it("falls back to the released version number when its letter is unknown", () => {
+    expect(
+      detailOf({ files: [file({ revision: "Z", currentVersion: 4, lifecycleState: "WIP" })] })
+    ).toBe("Rev Z · v4 · released v3");
+  });
+
+  it("gives a part its revision", () => {
+    expect(
+      detailOf({
+        parts: [
+          {
+            id: "p1",
+            name: "Mounting bracket",
+            partNumber: "RVW-1001",
+            category: "MANUFACTURED",
+            lifecycleState: "Released",
+            revision: "R2",
+          },
+        ],
+      })
+    ).toBe("Rev R2");
+  });
+
+  it("leaves the detail off a row the server sent without a revision", () => {
+    expect(
+      detailOf({
+        files: [
+          {
+            id: "f1",
+            name: "bracket-drawing.pdf",
+            partNumber: null,
+            category: "DRAWING",
+            folderId: "fo1",
+            lifecycleState: "WIP",
+          },
+        ],
+      })
+    ).toBeUndefined();
   });
 });

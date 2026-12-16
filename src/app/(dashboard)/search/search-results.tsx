@@ -27,6 +27,19 @@ import {
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { StatusBadge, STATUS_TONES } from "@/components/ui/status-badge";
 import { categoryLabels } from "./search-types";
+import { PART_CATEGORIES } from "@/lib/part-categories";
+import { plainWords } from "@/lib/file-roles";
+import { releaseStanding } from "@/lib/released-version";
+import { revisionAndVersionShort } from "@/lib/revision-label";
+
+/**
+ * A part's category in words. This row used to look it up in the *file*
+ * category labels, which share only "Purchased", so a manufactured part read
+ * "MANUFACTURED".
+ */
+function partCategoryLabel(category: string): string {
+  return PART_CATEGORIES.find((c) => c.value === category)?.label ?? plainWords(category);
+}
 import type { FileResult, ECOResult, PartResult, BOMResult, FolderResult } from "./search-types";
 
 // --- Highlight helper ---
@@ -116,7 +129,7 @@ export function FileResults({
                 </span>
               )}
               <Badge variant="secondary" className="text-3xs px-1.5 py-0 shrink-0">
-                v{file.currentVersion}
+                {revisionAndVersionShort(file.revision, file.currentVersion)}
               </Badge>
             </div>
             <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
@@ -133,6 +146,16 @@ export function FileResults({
                 kind="lifecycle"
                 className="text-3xs px-1.5 py-0"
               />
+              {/* In work with a released version behind it: the state alone
+                  hid that there was one to build from. */}
+              {releaseStanding(file).kind === "in-work" && (
+                <span className="shrink-0 font-medium text-success">
+                  released{" "}
+                  {file.releasedRevision
+                    ? `Rev ${file.releasedRevision}`
+                    : `v${file.releasedVersion}`}
+                </span>
+              )}
               <span className="text-border">&middot;</span>
               <span className="inline-flex items-center gap-1 truncate">
                 <FolderOpen className="w-3 h-3 shrink-0" />
@@ -256,10 +279,11 @@ export function PartResults({
               </span>
             </div>
             <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
-              <span>{categoryLabels[part.category] || part.category.replace("_", " ")}</span>
+              <span>{partCategoryLabel(part.category)}</span>
               <span className="text-border">&middot;</span>
+              <span className="font-mono">Rev {part.revision}</span>
               <StatusBadge
-                status={part.lifecycle}
+                status={part.lifecycleState}
                 kind="lifecycle"
                 className="text-3xs px-1.5 py-0"
               />

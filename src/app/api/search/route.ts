@@ -8,6 +8,7 @@ import {
 import type { ScopedDb } from "@/lib/tenant-db";
 import { ilikeContains, z } from "@/lib/validation";
 import { log } from "@/lib/log";
+import { releaseStanding, releasedVersionOf } from "@/lib/released-version";
 
 /**
  * Search across files, ECOs, parts, BOMs and folders. Three callers: the full
@@ -86,13 +87,62 @@ export const GET = withTenant(
       who: { route: "GET /api/search", tenantId: tenantUser.tenantId, userId: tenantUser.id },
     };
 
-    if (query) {
-      const ranked = await rankedSearch(caller, input);
-      if (ranked) return ranked;
+    const results =
+      (query && (await rankedSearch(caller, input))) || (await recentSearch(caller, input));
+    if (results.files) {
+      results.files = await withReleasedVersions(caller, results.files as FileRow[]);
     }
-    return recentSearch(caller, input);
+    return results;
   }
 );
+
+type FileRow = {
+  id: string;
+  revision: string;
+  currentVersion: number;
+  lifecycleState: string | null;
+  releasedVersion?: number | null;
+};
+
+/**
+ * Each file row with the version to build from: `releasedVersion`, and
+ * `releasedRevision` when that version is not the newest check-in.
+ *
+ * A file reopened for its next revision reads "WIP" in a result list, which
+ * hid that a released version existed. The letter is the released version's
+ * own (`file_versions.revision`); `files.revision` moved on at the reopen. Only
+ * files in that standing need the lookup, so most searches make no extra read.
+ */
+async function withReleasedVersions({ db, who }: Caller, files: FileRow[]) {
+  const behind = files.filter((f) => releaseStanding(f).kind === "in-work");
+  const letters = new Map<string, string | null>();
+  if (behind.length > 0) {
+    // lint-conventions-allow: child-table-direct-query — `file_versions` has no
+    // tenantId; every id here is a file row this search just read through the
+    // scoped client (or through `search_ranked`, which takes the tenant).
+    const { data, error } = await db
+      .from("file_versions")
+      .select("fileId, version, revision")
+      .or(behind.map((f) => `and(fileId.eq.${f.id},version.eq.${releasedVersionOf(f)})`).join(","))
+      .limit(behind.length);
+    if (error) {
+      // The rows are still right without the letter; the list says "released"
+      // and the version number instead.
+      log.warn("Could not read released revisions for search results", {
+        ...who,
+        error: error.message,
+      });
+    }
+    for (const row of (data ?? []) as { fileId: string; revision: string | null }[]) {
+      letters.set(row.fileId, row.revision);
+    }
+  }
+  return files.map((f) => ({
+    ...f,
+    releasedVersion: releasedVersionOf(f),
+    releasedRevision: letters.get(f.id) ?? null,
+  }));
+}
 
 /**
  * The ranked search, or null when the database cannot answer it (072 not yet
@@ -141,6 +191,17 @@ async function rankedSearch(
   // guessing again from the text it can see.
   for (const row of rows) {
     results[row.kind]?.push({ ...(row.data as Record<string, unknown>), searchScore: row.score });
+  }
+
+  // `search_ranked` applies the state filter to files and ECOs only, so a
+  // "Released" search listed parts in every state. Parts are filtered here
+  // until the function does it: the cut to `limit` has already happened, so a
+  // term matching more parts than that can come back short. Fold the filter
+  // into the function the next time a migration redefines it.
+  if (state && results.parts) {
+    results.parts = (results.parts as { lifecycleState?: string }[]).filter(
+      (p) => p.lifecycleState === state
+    );
   }
 
   // The function filtered on `visible` already. Filtered again here so a
@@ -229,6 +290,8 @@ async function recentSearch(
         .limit(limit);
       if (query) q = q.or(`partNumber.ilike.${term},name.ilike.${term},description.ilike.${term}`);
       if (category) q = q.eq("category", category);
+      // A part's state uses the same names as a file's.
+      if (state) q = q.eq("lifecycleState", state);
       const { data, error } = await q;
       if (error) throw new Error(error.message);
       return data ?? [];

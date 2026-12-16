@@ -1,0 +1,90 @@
+/**
+ * What `GET /api/search` returns, row by row.
+ *
+ * One definition, read by the search page and by the ⌘K palette. Each used to
+ * describe the response for itself, and the page's copy named a part's state
+ * `lifecycle` where the API sends `lifecycleState`, so part rows on the search
+ * page showed no state at all. Rename a field here and both readers stop
+ * compiling; `src/app/api/search/route.test.ts` pins the names from the
+ * server's side.
+ *
+ * No imports: safe in client components.
+ */
+
+/** The database's score for a row, 0–100. Absent on the fallback path. */
+interface Scored {
+  searchScore?: number;
+}
+
+export interface FileResult extends Scored {
+  id: string;
+  name: string;
+  partNumber: string | null;
+  description: string | null;
+  category: string;
+  /** The letter the newest check-in sits under. */
+  revision: string;
+  currentVersion: number;
+  lifecycleState: string;
+  /**
+   * The version to build from, and its letter, when that is not the newest
+   * check-in: a file reopened for its next revision. See lib/released-version.ts.
+   */
+  releasedVersion: number | null;
+  releasedRevision: string | null;
+  isCheckedOut: boolean;
+  checkedOutBy: { fullName: string } | null;
+  updatedAt: string;
+  folderId: string;
+  folder: { path: string };
+}
+
+export interface ECOResult extends Scored {
+  id: string;
+  ecoNumber: string;
+  title: string;
+  description: string | null;
+  status: string;
+  priority: string;
+  createdAt: string;
+  createdBy: { fullName: string } | null;
+}
+
+export interface PartResult extends Scored {
+  id: string;
+  partNumber: string;
+  name: string;
+  description: string | null;
+  category: string;
+  revision: string;
+  lifecycleState: string;
+  unitCost: number | null;
+  updatedAt: string;
+}
+
+export interface BOMResult extends Scored {
+  id: string;
+  name: string;
+  description: string | null;
+  revision: string;
+  status: string;
+  updatedAt: string;
+}
+
+export interface FolderResult extends Scored {
+  id: string;
+  name: string;
+  path: string;
+  parentId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Every bucket is optional and may be absent. */
+export interface SearchResponse {
+  files?: FileResult[];
+  ecos?: ECOResult[];
+  parts?: PartResult[];
+  boms?: BOMResult[];
+  folders?: FolderResult[];
+}

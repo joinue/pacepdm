@@ -457,6 +457,11 @@ export function SearchView() {
                   <SelectItem value="Obsolete">Obsolete</SelectItem>
                 </SelectContent>
               </Select>
+              {/* BOMs and folders have no lifecycle state, and an ECO's
+                  statuses are its own, so the filter says what it narrows. */}
+              {stateFilter && (
+                <span className="text-2xs text-muted-foreground">Narrows files and parts.</span>
+              )}
             </div>
             {hasActiveFilters && (
               <Button

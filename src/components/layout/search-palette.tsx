@@ -457,11 +457,16 @@ export function SearchPalette({
                             </span>
                           ) : null}
                         </div>
+                        {row.detail ? (
+                          <span className="ml-auto shrink-0 font-mono text-2xs text-muted-foreground">
+                            {row.detail}
+                          </span>
+                        ) : null}
                         {row.status && row.statusKind ? (
                           <StatusBadge
                             status={row.status}
                             kind={row.statusKind}
-                            className="ml-auto shrink-0"
+                            className={row.detail ? "shrink-0" : "ml-auto shrink-0"}
                           />
                         ) : null}
                       </CommandItem>
