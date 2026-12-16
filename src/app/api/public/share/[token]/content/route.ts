@@ -15,20 +15,19 @@ import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 import { getReleaseById, type ReleaseManifest } from "@/lib/releases";
 import { buildPartPackage, type PartPackageBom } from "@/lib/part-package";
 import { selectAll } from "@/lib/paged-query";
-
-// Type dispatch for the preview path — mirrors the authenticated
-// /api/files/[fileId]/preview route. Kept in sync manually; if the
-// authenticated list ever drifts, update both.
-const PREVIEWABLE_IMAGES = ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"];
-const PREVIEWABLE_TEXT = ["txt", "csv", "md", "json", "xml"];
-const PREVIEWABLE_CAD = ["stl", "obj", "step", "stp", "iges", "igs"];
-const SW_EXTENSIONS = ["sldprt", "sldasm", "slddrw"];
+// The same table the signed-in preview route reads, so the two cannot drift.
+import {
+  isSolidWorks,
+  previewKindFor,
+  storedExtension,
+  type PreviewKind,
+} from "@/lib/file-preview";
 
 interface FileContent {
   kind: "file";
   fileName: string;
   canPreview: boolean;
-  previewType?: "pdf" | "image" | "text" | "cad";
+  previewType?: PreviewKind;
   fileType?: string;
   url?: string; // Signed storage URL for the preview, ~5 min expiry
   /**
@@ -151,7 +150,7 @@ async function fileContent(
     return NextResponse.json({ error: "not_found" }, { status: 404, headers: NO_INDEX });
   }
 
-  const ext = (file.fileType || file.name?.split(".").pop() || "").toLowerCase();
+  const ext = storedExtension(file);
   const logAccess = (
     action: "view-content" | "download",
     extra: { success?: boolean; failureReason?: "not_released" | "withdrawn" } = {}
@@ -225,7 +224,8 @@ async function fileContent(
     partNumbers: await linkedPartNumbers(db, row.tenantId, file.id as string),
   };
 
-  if (SW_EXTENSIONS.includes(ext)) {
+  const previewType = previewKindFor(ext);
+  if (isSolidWorks(ext)) {
     // The CAD viewer can't render native SolidWorks files, so "preview"
     // means the extracted bitmap. That bitmap is of the *current* version
     // only, so it is not shown for an older released one — it would put the
@@ -240,7 +240,7 @@ async function fileContent(
         payload.url = thumb.signedUrl;
       }
     }
-  } else if (PREVIEWABLE.includes(ext)) {
+  } else if (previewType) {
     const { data: signed, error: signErr } = await db.storage
       .from("vault")
       .createSignedUrl(version.storageKey, 300);
@@ -248,7 +248,7 @@ async function fileContent(
       return NextResponse.json({ error: "signing_failed" }, { status: 500, headers: NO_INDEX });
     }
     payload.canPreview = true;
-    payload.previewType = previewTypeFor(ext);
+    payload.previewType = previewType;
     payload.url = signed.signedUrl;
   }
 
@@ -301,15 +301,6 @@ async function linkedPartNumbers(
     .filter((n): n is string => !!n);
   return [...new Set(numbers)];
 }
-
-function previewTypeFor(ext: string): FileContent["previewType"] {
-  if (ext === "pdf") return "pdf";
-  if (PREVIEWABLE_IMAGES.includes(ext)) return "image";
-  if (PREVIEWABLE_TEXT.includes(ext)) return "text";
-  return "cad";
-}
-
-const PREVIEWABLE = ["pdf", ...PREVIEWABLE_IMAGES, ...PREVIEWABLE_TEXT, ...PREVIEWABLE_CAD];
 
 export const GET = withPublicRoute({}, async ({ request, params, db }) => {
   const limited = enforceRateLimit(request, "share-content");

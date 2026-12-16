@@ -18,6 +18,8 @@
  * MODEL_3D, and a .STEP (an actual 3D model) stored as OTHER.
  */
 
+import { opensIn3d } from "@/lib/file-preview";
+
 export const FILE_CATEGORIES = [
   "PART",
   "ASSEMBLY",
@@ -98,20 +100,6 @@ export const EXTENSION_CATEGORY: Record<string, FileCategory> = {
   md: "DOCUMENT",
 };
 
-/**
- * Formats the in-browser 3D viewer can actually open.
- *
- * Native CAD (`.sldprt`, `.slddrw`, …) is deliberately absent and cannot be
- * added: those are proprietary OLE compound documents, and occt-import-js is a
- * build of OpenCascade, which reads neutral formats only. A SolidWorks file
- * gets its embedded 2D preview bitmap extracted instead (see lib/thumbnail.ts).
- *
- * Note this is independent of category: a `.sldprt` is genuinely a PART, and a
- * PART is genuinely 3D geometry — we just cannot render it. Do not conflate
- * "what this file is" with "what we can show".
- */
-export const VIEWABLE_3D_EXTENSIONS = ["stl", "obj", "step", "stp", "iges", "igs"] as const;
-
 export function normalizeExtension(input: string): string {
   const last = input.toLowerCase().trim().split(".").pop() ?? "";
   return last;
@@ -132,9 +120,13 @@ export function categoryLabel(category: string | null | undefined): string {
   return CATEGORY_LABELS[category as FileCategory] ?? category;
 }
 
-/** True when the 3D viewer can open this extension. */
+/**
+ * True when the 3D viewer can open this extension. Note this is independent of
+ * category: a `.sldprt` is genuinely a PART, we just cannot draw it. The list
+ * lives in lib/file-preview.ts.
+ */
 export function isViewableIn3D(extension: string): boolean {
-  return (VIEWABLE_3D_EXTENSIONS as readonly string[]).includes(normalizeExtension(extension));
+  return opensIn3d(normalizeExtension(extension));
 }
 
 /**

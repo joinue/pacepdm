@@ -75,7 +75,12 @@ import type { FileLifecycle, FileTransitionOption } from "@/lib/file-lifecycle";
 import { useRealtimeEchoGuard } from "@/hooks/use-realtime-echo-guard";
 import { WhereUsedSection } from "@/components/where-used-section";
 import type { FileWhereUsed } from "@/lib/where-used";
-import { CadViewer } from "@/components/vault/cad-viewer-lazy";
+import { FileViewer } from "@/components/vault/file-viewer";
+import {
+  isSolidWorks as isSolidWorksExt,
+  isUnreadableDrawing,
+  type PreviewKind,
+} from "@/lib/file-preview";
 import { ShareDialog } from "@/components/share/share-dialog";
 
 import {
@@ -101,6 +106,7 @@ import {
 
 function FilePreview({
   fileId,
+  fileName,
   version,
   className,
   // Enables the CAD viewer's opportunistic thumbnail capture on the
@@ -111,6 +117,7 @@ function FilePreview({
   onCadThumbnailCaptured,
 }: {
   fileId: string;
+  fileName: string;
   /**
    * A version other than the current one: the released version of a file
    * under revision. The thumbnail tools below act on the file, which means
@@ -143,6 +150,8 @@ function FilePreview({
   const [imageBroken, setImageBroken] = useState(false);
   const thumbInputRef = useRef<HTMLInputElement>(null);
 
+  const previewPath = `/api/files/${fileId}/preview${version ? `?version=${version}` : ""}`;
+
   // Note: setLoading(true) is omitted from the effect body because the lint
   // rule react-hooks/set-state-in-effect forbids synchronous setState in
   // effects. We rely on the initial useState(true) and on the caller keying
@@ -152,7 +161,7 @@ function FilePreview({
     const controller = new AbortController();
     let cancelled = false;
 
-    fetch(`/api/files/${fileId}/preview${version ? `?version=${version}` : ""}`, {
+    fetch(previewPath, {
       signal: controller.signal,
     })
       .then((r) => {
@@ -178,7 +187,7 @@ function FilePreview({
       cancelled = true;
       controller.abort();
     };
-  }, [fileId, version, refreshKey]);
+  }, [previewPath, refreshKey]);
 
   // Re-runs the server-side extractor against the file already in storage.
   // Uses /api/files/[fileId]/thumbnail/regenerate which downloads the file,
@@ -257,13 +266,13 @@ function FilePreview({
     //
     //   3. Anything else unsupported for preview — generic fallback.
     const ext = (preview?.fileType || "").toLowerCase();
-    const isSolidWorks = ["sldprt", "sldasm", "slddrw"].includes(ext);
+    const isSolidWorks = isSolidWorksExt(ext);
     // DWG and DXF fall through to the fallback because there's no
     // pure-JS renderer we trust for them yet. STL / OBJ / STEP / STP /
-    // IGES / IGS are now handled by the in-browser CadViewer above,
+    // IGES / IGS are handled by the in-browser 3D viewer (FileViewer),
     // so they shouldn't hit this branch — but if the preview endpoint
     // ever stops recognising them we still want a sensible message.
-    const isOtherCad = ["dwg", "dxf"].includes(ext);
+    const isOtherCad = isUnreadableDrawing(ext);
     // An older version of a SolidWorks file: its saved thumbnail belongs to
     // the current version, so there is nothing honest to show.
     const olderVersion = version !== undefined;
@@ -343,84 +352,22 @@ function FilePreview({
     );
   }
 
-  if (preview.previewType === "image") {
-    return (
-      <div
-        className={`flex items-center justify-center bg-muted/30 rounded-lg p-4 ${className || ""}`}
-      >
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={preview.url}
-          alt="File preview"
-          className="max-w-full max-h-full object-contain rounded"
-          onError={() => setImageBroken(true)}
-        />
-      </div>
-    );
-  }
-
-  if (preview.previewType === "pdf") {
-    return (
-      <object
-        data={preview.url}
-        type="application/pdf"
-        className={`w-full rounded-lg ${className || ""}`}
-        style={{ minHeight: "400px" }}
-      >
-        <div className="flex flex-col items-center justify-center h-full gap-3 p-4">
-          <FileText className="w-10 h-10 text-muted-foreground/30" />
-          <p className="text-sm text-muted-foreground">PDF preview unavailable in this browser</p>
-          <a
-            href={preview.url}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-sm text-primary underline"
-          >
-            Open PDF directly
-          </a>
-        </div>
-      </object>
-    );
-  }
-
-  if (preview.previewType === "cad" && preview.url && preview.fileType) {
-    return (
-      <CadViewer
-        url={preview.url}
-        fileType={preview.fileType}
-        fileId={fileId}
-        autoCaptureThumbnail={shouldCaptureCadThumbnail}
-        onThumbnailCaptured={onCadThumbnailCaptured}
-        className={className}
-      />
-    );
-  }
-
-  if (preview.previewType === "text") {
-    return <TextPreview url={preview.url!} className={className} />;
-  }
-
-  return null;
-}
-
-function TextPreview({ url, className }: { url: string; className?: string }) {
-  const [content, setContent] = useState<string | null>(null);
-
-  useEffect(() => {
-    fetch(url)
-      .then((r) => r.text())
-      .then((t) => setContent(t.slice(0, 5000)))
-      .catch(() => setContent("Failed to load"));
-  }, [url]);
-
-  if (!content) return <p className="text-sm text-muted-foreground text-center py-4">Loading...</p>;
-
   return (
-    <pre
-      className={`text-xs bg-muted/30 rounded-lg p-3 overflow-auto whitespace-pre-wrap font-mono ${className || ""}`}
-    >
-      {content}
-    </pre>
+    <FileViewer
+      previewType={preview.previewType as PreviewKind}
+      url={preview.url!}
+      fileType={preview.fileType || ""}
+      fileName={fileName}
+      className={className}
+      onLinkExpired={async () => {
+        const fresh = await fetchJson<{ url?: string }>(previewPath);
+        return fresh.url ?? null;
+      }}
+      onImageBroken={() => setImageBroken(true)}
+      fileId={fileId}
+      autoCaptureThumbnail={shouldCaptureCadThumbnail}
+      onThumbnailCaptured={onCadThumbnailCaptured}
+    />
   );
 }
 
@@ -1676,6 +1623,7 @@ export function FileDetailPanel({
               <FilePreview
                 key={previewVersion ?? file.currentVersion}
                 fileId={fileId}
+                fileName={file.name}
                 version={previewVersion}
                 className="h-full"
                 shouldCaptureCadThumbnail={
@@ -1737,6 +1685,7 @@ export function FileDetailPanel({
             <FilePreview
               key={previewVersion ?? file.currentVersion}
               fileId={fileId}
+              fileName={file.name}
               version={previewVersion}
               className="min-h-[50vh]"
               shouldCaptureCadThumbnail={

@@ -105,7 +105,12 @@ export function FileUnderReviewDialog({
               </DialogDescription>
             </DialogHeader>
             {/* Pinned to the version on the card, not "whatever is current". */}
-            <FilePreviewInline key={file.id} fileId={file.id} version={file.version} />
+            <FilePreviewInline
+              key={file.id}
+              fileId={file.id}
+              fileName={file.name}
+              version={file.version}
+            />
             <DialogFooter>
               <Link href={file.href} className={buttonVariants({ variant: "outline", size: "sm" })}>
                 <ExternalLink className="w-3.5 h-3.5 mr-1.5" />

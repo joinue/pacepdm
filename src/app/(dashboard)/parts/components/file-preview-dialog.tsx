@@ -143,7 +143,12 @@ function DocumentView({ file, onClose }: { file: PartDocument; onClose: () => vo
         </div>
       )}
 
-      <FilePreviewInline key={version ?? "current"} fileId={file.id} version={version} />
+      <FilePreviewInline
+        key={version ?? "current"}
+        fileId={file.id}
+        fileName={file.name}
+        version={version}
+      />
 
       <DialogFooter className="gap-2 sm:gap-0">
         <Button

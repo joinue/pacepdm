@@ -5,6 +5,7 @@
  */
 
 import type { ReleaseChange } from "@/lib/release-change";
+import type { PreviewKind } from "@/lib/file-preview";
 
 // Mirrors /api/public/share/[token] GET response.
 export interface ResolvedMetadata {
@@ -22,7 +23,7 @@ export interface FileContent {
   kind: "file";
   fileName: string;
   canPreview: boolean;
-  previewType?: "pdf" | "image" | "text" | "cad";
+  previewType?: PreviewKind;
   fileType?: string;
   url?: string;
   downloadUrl?: string;

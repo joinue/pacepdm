@@ -4,6 +4,8 @@
  * without drawing anything.
  */
 
+import { isPicture } from "@/lib/file-preview";
+
 /**
  * The day a post belongs to, as a person would say it.
  *
@@ -74,13 +76,12 @@ export function fileSize(bytes: number | null): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-const IMAGE = new Set(["png", "jpg", "jpeg", "webp", "gif"]);
 const SHEET = new Set(["csv", "xlsx", "xlsm", "xls"]);
 
 /** What kind of file an attachment is, for the icon beside its name. */
 export function fileKind(fileName: string): "image" | "sheet" | "document" {
   const extension = fileName.includes(".") ? fileName.split(".").pop()!.toLowerCase() : "";
-  if (IMAGE.has(extension)) return "image";
+  if (isPicture(extension)) return "image";
   if (SHEET.has(extension)) return "sheet";
   return "document";
 }

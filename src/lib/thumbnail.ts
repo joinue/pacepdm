@@ -3,6 +3,7 @@ import { generatePdfThumbnail } from "./thumbnail-extract/pdf";
 import { generateImageThumbnail } from "./thumbnail-extract/image";
 import { extractSolidWorksThumbnailWithReport } from "./thumbnail-extract/solidworks";
 import { log } from "@/lib/log";
+import { extensionOf, isSolidWorks, thumbnailSourceFor } from "@/lib/file-preview";
 
 // ─── Public dispatcher ────────────────────────────────────────────────────
 //
@@ -25,16 +26,10 @@ import { log } from "@/lib/log";
 //       null is the documented extension point: when one of those
 //       formats becomes a priority, add a branch here.
 
-const SW_EXTENSIONS = ["sldprt", "sldasm", "slddrw"];
-const IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "gif", "bmp"];
-const PDF_EXTENSIONS = ["pdf"];
+// Which extension goes to which extractor is decided in lib/file-preview.ts.
 
 export function isSolidWorksFile(filename: string): boolean {
-  return SW_EXTENSIONS.includes(extOf(filename));
-}
-
-function extOf(filename: string): string {
-  return filename.split(".").pop()?.toLowerCase() || "";
+  return isSolidWorks(extensionOf(filename));
 }
 
 /**
@@ -52,9 +47,9 @@ export async function extractThumbnail(
   buffer: ArrayBuffer,
   filename: string
 ): Promise<ThumbnailResult | null> {
-  const ext = extOf(filename);
+  const source = thumbnailSourceFor(extensionOf(filename));
 
-  if (SW_EXTENSIONS.includes(ext)) {
+  if (source === "solidworks") {
     // Use the reporting variant so failures in the upload / backfill path
     // surface a specific reason in the server logs instead of a silent
     // null. Lets us distinguish "native binding missing" from "file has
@@ -75,11 +70,11 @@ export async function extractThumbnail(
     };
   }
 
-  if (IMAGE_EXTENSIONS.includes(ext)) {
+  if (source === "image") {
     return generateImageThumbnail(buffer);
   }
 
-  if (PDF_EXTENSIONS.includes(ext)) {
+  if (source === "pdf") {
     return generatePdfThumbnail(buffer);
   }
 

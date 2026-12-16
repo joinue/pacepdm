@@ -26,6 +26,7 @@ import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { AlertTriangle, Loader2 } from "@/components/icons";
+import { occtFormat } from "@/lib/file-preview";
 
 // Loose typing for occt-import-js's dynamic module — the package
 // ships no .d.ts, so we keep the surface we use to a minimum and
@@ -118,7 +119,7 @@ export function CadViewer({
           object = parseStl(buffer);
         } else if (ext === "obj") {
           object = parseObj(buffer);
-        } else if (["step", "stp", "iges", "igs"].includes(ext)) {
+        } else if (occtFormat(ext)) {
           object = await parseOcct(buffer, ext);
         } else {
           throw new Error(`Unsupported CAD format: .${ext}`);
@@ -361,7 +362,7 @@ async function parseOcct(buffer: ArrayBuffer, ext: string): Promise<THREE.Object
   })) as OcctModule;
 
   const input = new Uint8Array(buffer);
-  const isStep = ext === "step" || ext === "stp";
+  const isStep = occtFormat(ext) === "step";
   const result = isStep ? occt.ReadStepFile?.(input, null) : occt.ReadIgesFile?.(input, null);
 
   if (!result || !result.success) {

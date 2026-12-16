@@ -89,9 +89,6 @@
   "src/app/api/workflows/route.ts": {
     "unwrapped-route": 6
   },
-  "src/app/share/[token]/file-content-view.tsx": {
-    "raw-fetch": 1
-  },
   "src/components/layout/app-shell.tsx": {
     "swallowed-error": 1
   },
@@ -110,7 +107,7 @@
     "raw-fetch": 1
   },
   "src/components/vault/file-detail-panel.tsx": {
-    "raw-fetch": 8
+    "raw-fetch": 7
   },
   "src/components/vault/folder-access-dialog.tsx": {
     "swallowed-error": 1

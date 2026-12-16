@@ -7,11 +7,10 @@
  * token and picks which of these to render.
  */
 
-import { useEffect, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
-import { AlertTriangle, Ban, Clock, Download, Loader2 } from "@/components/icons";
+import { AlertTriangle, Ban, Clock, Download } from "@/components/icons";
 import { FormattedDate } from "@/components/ui/formatted-date";
-import { CadViewer } from "@/components/vault/cad-viewer-lazy";
+import { FileViewer } from "@/components/vault/file-viewer";
 import type { FileContent } from "./share-types";
 
 // ─── File view ─────────────────────────────────────────────────────────────
@@ -123,36 +122,23 @@ export function FileContentView({ content }: { content: FileContent }) {
       )}
 
       <div className="rounded-card bg-card shadow-soft min-h-[60vh] flex items-center justify-center overflow-hidden">
-        {!content.canPreview || !content.url ? (
+        {!content.canPreview || !content.url || !content.previewType ? (
           <div className="text-center text-sm text-muted-foreground p-8">
             Preview isn&apos;t available for this file type.
             {content.allowDownload
               ? " Use the Download button above to view it locally."
               : " The sender hasn't enabled downloads on this link."}
           </div>
-        ) : content.previewType === "image" ? (
-          // Next/Image requires configured domains for remote; for signed
-          // Supabase URLs we fall back to a plain <img> to avoid config friction.
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={content.url}
-            alt={content.fileName}
-            className="max-h-[75vh] max-w-full object-contain"
-          />
-        ) : content.previewType === "pdf" ? (
-          <object data={content.url} type="application/pdf" className="w-full h-[75vh]">
-            <div className="text-sm text-muted-foreground p-4">PDF preview failed to load.</div>
-          </object>
-        ) : content.previewType === "cad" ? (
-          <CadViewer
+        ) : (
+          <FileViewer
+            previewType={content.previewType}
             url={content.url}
             fileType={content.fileType || ""}
-            className="w-full h-[75vh]"
+            fileName={content.fileName}
+            isPreliminary={content.isPreliminary}
+            allowDownload={content.allowDownload}
+            className={content.previewType === "text" ? "max-h-[75dvh]" : "h-[75dvh]"}
           />
-        ) : content.previewType === "text" ? (
-          <TextPreview url={content.url} />
-        ) : (
-          <div className="text-sm text-muted-foreground p-8">No preview available.</div>
         )}
       </div>
 
@@ -164,37 +150,5 @@ export function FileContentView({ content }: { content: FileContent }) {
           : "This page always shows the current released version of this document. Check back here rather than saving a copy: when a new revision is released, this link updates."}
       </div>
     </div>
-  );
-}
-
-function TextPreview({ url }: { url: string }) {
-  const [text, setText] = useState<string | null>(null);
-  const [err, setErr] = useState<string | null>(null);
-  useEffect(() => {
-    let cancelled = false;
-    fetch(url)
-      .then((r) => r.text())
-      .then((t) => {
-        if (!cancelled) setText(t.slice(0, 200_000));
-      })
-      .catch((e) => {
-        if (!cancelled) setErr(e?.message ?? "Failed to load text");
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [url]);
-  if (err) return <div className="text-sm text-destructive p-4">{err}</div>;
-  if (text === null) {
-    return (
-      <div className="text-sm text-muted-foreground p-4 flex items-center gap-2">
-        <Loader2 className="w-3 h-3 animate-spin" /> Loading…
-      </div>
-    );
-  }
-  return (
-    <pre className="text-xs font-mono p-4 whitespace-pre-wrap w-full overflow-auto max-h-[75vh]">
-      {text}
-    </pre>
   );
 }

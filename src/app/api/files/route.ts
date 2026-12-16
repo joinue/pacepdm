@@ -19,12 +19,12 @@ import { releasedVersionOf } from "@/lib/released-version";
 import { z, nonEmptyString, optionalString } from "@/lib/validation";
 import { startingRevisionProblem } from "@/lib/revision";
 import {
-  THUMBNAIL_SOURCE_EXTENSIONS,
   VAULT_BUCKET,
   confirmUploadedObject,
   discardUploadedObject,
   extensionOf,
   generateFileThumbnail,
+  isThumbnailSource,
   readUploadGrant,
   scheduleThumbnail,
 } from "@/lib/vault-uploads";
@@ -248,10 +248,7 @@ function queueThumbnailBackfill(
 ) {
   const targets = files
     .filter(
-      (f) =>
-        !f.thumbnailKey &&
-        !f.thumbnailAttemptedAt &&
-        THUMBNAIL_SOURCE_EXTENSIONS.has((f.fileType ?? "").toLowerCase())
+      (f) => !f.thumbnailKey && !f.thumbnailAttemptedAt && isThumbnailSource(f.fileType ?? "")
     )
     .slice(0, BACKFILL_PER_LISTING)
     .map((f) => ({ file: f, current: currentVersionOf(f) }))

@@ -2,16 +2,7 @@ import { withTenant } from "@/lib/api-route";
 import { loadFile } from "@/lib/folder-access-guards";
 import { log } from "@/lib/log";
 import { z, uuid } from "@/lib/validation";
-
-const PREVIEWABLE_IMAGES = ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"];
-const PREVIEWABLE_TEXT = ["txt", "csv", "md", "json", "xml"];
-// Formats the in-browser CAD viewer can render. STL and OBJ are
-// handled by three.js's built-in loaders; STEP / STP / IGES / IGS go
-// through occt-import-js (WASM port of OpenCascade) which is lazy-
-// loaded client-side only when the user actually opens a CAD file.
-const PREVIEWABLE_CAD = ["stl", "obj", "step", "stp", "iges", "igs"];
-const PREVIEWABLE_TYPES = ["pdf", ...PREVIEWABLE_IMAGES, ...PREVIEWABLE_TEXT, ...PREVIEWABLE_CAD];
-const SW_EXTENSIONS = ["sldprt", "sldasm", "slddrw"];
+import { isSolidWorks, previewKindFor, storedExtension } from "@/lib/file-preview";
 
 const ParamsSchema = z.object({ fileId: uuid });
 const QuerySchema = z.object({
@@ -39,17 +30,17 @@ export const GET = withTenant(
       currentVersion: number;
     };
 
-    const ext = (file.fileType || file.name?.split(".").pop() || "").toLowerCase();
+    const ext = storedExtension(file);
     const version = query.version ?? file.currentVersion;
 
     // SOLIDWORKS files — use the extracted thumbnail if there is one. It is
     // extracted from the current version, so beside any other version it would
     // show the wrong geometry: an older version of a SolidWorks file has no
     // preview, and says why. (docs/decisions/supplier-access.md)
-    if (SW_EXTENSIONS.includes(ext) && version !== file.currentVersion) {
+    if (isSolidWorks(ext) && version !== file.currentVersion) {
       return { canPreview: false, fileType: ext, reason: "thumbnail-is-current-version" };
     }
-    if (SW_EXTENSIONS.includes(ext) && file.thumbnailKey) {
+    if (isSolidWorks(ext) && file.thumbnailKey) {
       const { data, error } = await db.storage
         .from("vault")
         .createSignedUrl(file.thumbnailKey, 300);
@@ -58,7 +49,8 @@ export const GET = withTenant(
       }
     }
 
-    if (!PREVIEWABLE_TYPES.includes(ext)) return { canPreview: false, fileType: ext };
+    const previewType = previewKindFor(ext);
+    if (!previewType) return { canPreview: false, fileType: ext };
 
     // lint-conventions-allow: child-table-direct-query — keyed on the file
     // loadFile resolved through the scoped client.
@@ -82,13 +74,6 @@ export const GET = withTenant(
       });
       return { canPreview: false, fileType: ext };
     }
-
-    let previewType: string;
-    if (ext === "pdf") previewType = "pdf";
-    else if (PREVIEWABLE_IMAGES.includes(ext)) previewType = "image";
-    else if (PREVIEWABLE_TEXT.includes(ext)) previewType = "text";
-    else if (PREVIEWABLE_CAD.includes(ext)) previewType = "cad";
-    else previewType = "download";
 
     return { canPreview: true, previewType, fileType: ext, url: data.signedUrl };
   }

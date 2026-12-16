@@ -1,14 +1,14 @@
 # File viewing — see what is in the vault without the authoring tool, at a desk or on a phone
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Proposal,
-nothing built. Rewritten on 16 Dec after an adversarial review that checked
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stage 0
+built; Stage 1 is next. Rewritten on 16 Dec after an adversarial review that checked
 the first draft against the code, the decision docs and the live database.
 Section 12 lists what was checked and how; section 13 lists what still has to
 be checked while building.
 
 <!-- plan-metrics
-hardcoded-extension-lists: 9
-stray-preview-renderers: 3
+hardcoded-extension-lists: 0
+stray-preview-renderers: 0
 e2e-phone-projects: 0
 -->
 
@@ -244,37 +244,42 @@ auto-extract, upload a thumbnail). Heights and error wording differ too.
 
 ---
 
-## 4. Stage 0 — one format table, one viewer
+## 4. Stage 0 — one format table, one viewer: done 2026-12-16
 
-1. **`src/lib/file-preview.ts`**: the only place file extensions are listed.
-   One table from extension to preview kind, with the SOLIDWORKS rule
-   (picture only, current version only). Everything in the nine-file list
-   in §2 reads from it, including:
-   - both preview routes and the two hand-typed `previewType` unions
-   - `NEUTRAL_CAD_EXTENSIONS`, so a format the viewer learns to open stops
-     triggering the "export a STEP too" notice by itself
-   - the thumbnail dispatcher's lists and `THUMBNAIL_SOURCE_EXTENSIONS`
-   - the change log's list of picture types
-2. **`src/components/vault/file-viewer.tsx`**: the only component that draws
-   a PDF or a 3D model. It lives in `components/vault/` because the share
-   page renders it too. Its props, at least:
-   - `previewType`, `url`, `fileType`, `fileName`
-   - `isPreliminary` (rule 6)
-   - `allowDownload` (rule 7)
-   - `onLinkExpired`, which returns a fresh URL (rule 9)
-   - the 3D viewer's thumbnail capture: `fileId`, `autoCaptureThumbnail`,
-     `onThumbnailCaptured`
-   - `className`
-3. **Callers keep their own "no preview" state.** The vault panel's buttons
-   (try auto-extract, upload a thumbnail) and the share page's wording are
-   theirs, not the viewer's.
-4. **Visible changes are expected to be small, and are listed in the
-   commit.** Where the three differ today (heights, error wording), take the
-   vault's.
-5. Tests as in rule 12. The existing tests of the three callers keep
-   passing.
+- [`src/lib/file-preview.ts`](../../src/lib/file-preview.ts) is the only
+  place extensions are listed: preview kind, the SOLIDWORKS rule, which
+  extractor makes a thumbnail, STEP versus IGES. The nine files in §2 read
+  from it, and `PreviewKind` replaced both hand-typed unions.
+- [`src/components/vault/file-viewer.tsx`](../../src/components/vault/file-viewer.tsx)
+  is the only component that draws a file. The vault panel, the inline
+  preview (parts, approvals) and the share page render it and keep their
+  own "no preview" states. It takes `isPreliminary`, `allowDownload`,
+  `onLinkExpired` and the 3D viewer's thumbnail props.
 
-Done when `hardcoded-extension-lists` and `stray-preview-renderers` are 0.
+Visible changes, all small:
+
+- A preliminary version on a share link now carries the PRELIMINARY label
+  inside the preview box too.
+- The PDF fallback link reads "Open the PDF", and is not offered on a share
+  link with downloads off (the share page offered none before either).
+- Text previews show up to 200,000 characters everywhere (the vault and the
+  dialogs stopped at 5,000; the share page already went to 200,000).
+- The share page sizes its preview in `dvh`. Pictures in a dialog sit in a
+  fixed 20rem box instead of a box that grew with the picture.
+- A change-log attachment ending in `.bmp` or `.svg` now gets the picture
+  icon.
+
+For whoever builds on it:
+
+- `className` sizes the box each kind is drawn in. A picture is capped by
+  the box's height, so give the box a real height (`h-…`), not just a
+  `max-h-…`. `file-preview-inline.tsx` keeps a small table of boxes per
+  kind.
+- `onLinkExpired` is used by pictures and text. The 3D viewer still fetches
+  its URL once and shows its own error; it does not ask for a fresh link
+  yet.
+- Callers pass `onLinkExpired` inline. The viewer holds it in a ref, so a
+  new function each render does not re-run the text fetch.
 
 ## 5. Stage 1 — read the preview picture that is inside SOLIDWORKS files
 

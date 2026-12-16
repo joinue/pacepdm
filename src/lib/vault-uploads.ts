@@ -39,6 +39,7 @@ import { getServiceClient } from "@/lib/db";
 import { runAfterResponse } from "@/lib/notifications";
 import { fileChangeRefusal } from "@/lib/eco-content-lock";
 import { extractThumbnail } from "@/lib/thumbnail";
+import { thumbnailSourceFor } from "@/lib/file-preview";
 
 export const VAULT_BUCKET = "vault";
 
@@ -57,21 +58,12 @@ export const MAX_UPLOAD_BYTES = 5 * 1024 * 1024 * 1024;
 export const THUMBNAIL_SOURCE_MAX_BYTES = 200 * 1024 * 1024;
 
 /**
- * File types the extractor can make a thumbnail from. Anything else is not
- * worth downloading to find out.
+ * True for a file type the extractor can make a thumbnail from. Anything else
+ * is not worth downloading to find out.
  */
-export const THUMBNAIL_SOURCE_EXTENSIONS = new Set([
-  "pdf",
-  "png",
-  "jpg",
-  "jpeg",
-  "webp",
-  "gif",
-  "bmp",
-  "sldprt",
-  "sldasm",
-  "slddrw",
-]);
+export function isThumbnailSource(extension: string): boolean {
+  return thumbnailSourceFor(extension) !== null;
+}
 
 /** Storage signed upload URLs are valid for two hours; the grant matches. */
 const GRANT_TTL_MS = 2 * 60 * 60 * 1000;
@@ -345,7 +337,7 @@ export async function generateFileThumbnail(db: SupabaseClient, job: ThumbnailJo
     }
   };
 
-  if (!THUMBNAIL_SOURCE_EXTENSIONS.has(extensionOf(job.fileName))) return;
+  if (!isThumbnailSource(extensionOf(job.fileName))) return;
   if (job.size > THUMBNAIL_SOURCE_MAX_BYTES) {
     await stamp();
     return;
