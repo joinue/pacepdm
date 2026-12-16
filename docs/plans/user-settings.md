@@ -1,14 +1,14 @@
 # Personal settings — what each person controls about their own account
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** proposal,
-nothing built. Reviewed against the code on 16 Dec, which found the first
-version wrong in five places and two of its designs unsafe; this version folds
-in the fixes. Section 6 records what was cut and why, so nobody re-proposes it
-without new information.
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stage 1
+in progress: the password change (3.1) is built; the settings area, name
+editing and in-app muting are not. Reviewed against the code on 16 Dec, which
+found the first version wrong in five places and two of its designs unsafe;
+this version folds in the fixes. Section 6 records what was cut and why, so
+nobody re-proposes it without new information.
 
 <!-- plan-metrics
-profile-routes: 3
--->
+profile-routes: 4-->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them
 > from the codebase and fails the build if this plan has drifted. Stage 1 adds
@@ -57,12 +57,12 @@ can show that truthfully.
 `tenant_users`, through `api/profile/reminders`. Project board only, shown to
 people with `PROJECT_VIEW`.
 
-**Password.** The profile page calls `supabase.auth.updateUser` in the
-browser: no current-password check, no audit row, other sessions left signed
-in, and the card is shown to SSO users for whom it does nothing.
-`POST /api/auth/set-password` (used by reset and accept-invite) is server-side
-but audits only invite acceptance. **No password change is audited anywhere.**
-The 6-character minimum is written out in five pages and two routes.
+**Password.** Changed through `POST /api/profile/password` since 3.1: the
+current password is asked for, other devices are signed out, and there is an
+audit row. `POST /api/auth/set-password` (reset and accept-invite) is
+server-side and audits invite acceptance only, so a password set from an
+emailed link is still not audited. The minimum length is one constant in
+`src/lib/password.ts`.
 
 **SSO.** There is no "SSO required" workspace rule. Login routes a person to
 their identity provider when their email domain is mapped. The per-person
@@ -136,29 +136,32 @@ workspace has email turned off, the email column says so and is disabled.
 
 Four pieces. The first is independent and goes first.
 
-### 3.1 Password change, done properly
+### ~~3.1 Password change, done properly~~ Done 2026-12-16
 
-A live gap, so it does not wait for the new page.
+`POST /api/profile/password` and the password card. The profile page is now a
+thin server page with a view, and preloads what the view fetches.
 
-- New `POST /api/profile/password`, `withTenant`, body
-  `{ currentPassword, newPassword }`. It changes the password through the
-  server client, signs out the person's other sessions
-  (`signOut({ scope: "others" })`), and writes a `user.password_change` audit
-  row. The password itself is never logged.
-- **Current password.** The installed Supabase client accepts
-  `current_password` on `updateUser`, enforced only when the project setting
-  "require current password when updating" is on. **Check that setting on the
-  live project first.** If it is off, Supabase ignores the field and the check
-  is theatre. Turn it on, then prove it on a deployed preview: a wrong current
-  password must be refused. Do not fall back to calling `signInWithPassword`
-  on the server client; it replaces the caller's session cookies.
-- The card is hidden when `ssoProvisioned` is true, with one line saying the
-  password is managed by their company sign-in.
-- One `PASSWORD_MIN_LENGTH` constant in `src/lib/validation.ts` replaces the
-  seven copies. Raise it to 8 for new passwords; existing ones are unaffected.
-  The Supabase project's own minimum must be set to match.
-- Tests: the route (wrong current password, too short, success audits and
-  signs out others) and the card (hidden for SSO).
+What turned out differently from the proposal, and what is left:
+
+- **The current password is checked by the app, not by a Supabase setting.**
+  `checkPassword` in `src/lib/supabase/verify-password.ts` signs in on a
+  throwaway client that keeps no session, then ends the session it opened. It
+  must never use the cookie-bound server client: that would replace the
+  caller's own session. The update then goes through the caller's session, so
+  their browser stays signed in while every other device is signed out.
+- **This guards the route, not the account.** A signed-in browser can still
+  call Supabase directly and skip the check. Only the project's own "require
+  current password when updating" setting refuses that. The route already
+  sends `current_password`, so it works with the setting on or off. **Before
+  turning it on, test reset-password and accept-invite on a preview**: those
+  set a password for someone who has no current one, and how Supabase treats
+  them under that setting is not verified. See section 7.
+- **The minimum is 8** for a new password, in `src/lib/password.ts`
+  (client-safe; `validation.ts` is server-only, so it could not live there).
+  The Supabase project's own minimum should be raised to match, for the same
+  reason as above.
+- The card is replaced by one line for anyone with `ssoProvisioned`, and the
+  route refuses them.
 
 ### 3.2 The settings area
 
@@ -273,9 +276,11 @@ and flash. Light or dark is also a reasonable per-device choice.
 
 ## 7. Open before building
 
-1. **Is "require current password" available and on for the live Supabase
-   project?** Everything in 3.1 about the current-password check depends on
-   it. Check before writing the route.
+1. **Turn on "require current password" in the Supabase project?** It is
+   what stops a signed-in browser changing the password by calling Supabase
+   directly (3.1). Not yet done, because its effect on reset-password and
+   accept-invite has to be tested on a preview first. Raise the project's
+   minimum password length to 8 at the same time.
 2. **Does a muted row, written as read, still appear in the bell's recent
    list?** It will. If that reads as noise, filter the bell's list by the
    person's muted types; the notifications page keeps showing them.

@@ -19,9 +19,8 @@ import { fetchJson, errorMessage } from "@/lib/api-client";
 import { NOTIFICATION_TYPE_INFO } from "@/lib/notification-types";
 import { PERMISSIONS } from "@/lib/permissions";
 import { REMINDER_PAUSE_DAYS_MAX } from "@/lib/projects";
+import { REMINDERS_URL } from "../initial-requests";
 import { PauseFormSkeleton } from "./reminder-pause-skeleton";
-
-export const REMINDERS_URL = "/api/profile/reminders";
 
 const NO_COVER = "none";
 

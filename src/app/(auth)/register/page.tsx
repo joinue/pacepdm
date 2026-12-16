@@ -11,6 +11,7 @@ import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/layout/logo";
 import { Eye, EyeOff, Mail } from "lucide-react";
 import { fetchJson, errorMessage } from "@/lib/api-client";
+import { PASSWORD_HINT, PASSWORD_MIN_LENGTH } from "@/lib/password";
 
 const homepageUrl = (() => {
   const appUrl = publicEnv.appUrl || "";
@@ -269,11 +270,11 @@ export default function RegisterPage() {
                 <Input
                   id="password"
                   type={showPassword ? "text" : "password"}
-                  placeholder="Min. 6 characters"
+                  placeholder={PASSWORD_HINT}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="h-12 sm:h-9 text-base sm:text-sm pr-11 sm:pr-9 rounded-lg"
-                  minLength={6}
+                  minLength={PASSWORD_MIN_LENGTH}
                   required
                   autoComplete="new-password"
                 />

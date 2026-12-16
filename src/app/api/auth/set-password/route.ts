@@ -3,9 +3,10 @@ import { getSession } from "@/lib/auth";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { logAudit } from "@/lib/audit";
 import { z } from "@/lib/validation";
+import { PASSWORD_MIN_LENGTH, PASSWORD_TOO_SHORT } from "@/lib/password";
 
 const Schema = z.object({
-  password: z.string().min(6, "Password must be at least 6 characters"),
+  password: z.string().min(PASSWORD_MIN_LENGTH, PASSWORD_TOO_SHORT),
 });
 
 /**

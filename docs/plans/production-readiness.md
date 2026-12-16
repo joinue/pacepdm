@@ -3,8 +3,8 @@
 **Started:** 2026-12-14 · **Status:** in progress. Done: items 3, 4, 5, 6, 7, 9, 11, 12, 13 and 14, most of 1 and 10, and five of the nine splits in 8. Item 2 waits on a Supabase access token (see the end)
 
 <!-- plan-metrics
-client-pages: 5
-preloading-pages: 14
+client-pages: 4
+preloading-pages: 15
 router-replace-files: 0
 not-found-wired: 1
 instrumentation: 1
@@ -597,9 +597,10 @@ waves of requests, to one wave of about 0.9s. The same dev check found the
 view's fetches going to the network a second time after the preloads, most
 likely because Strict Mode mounts twice in dev; confirm on a production build.
 
-**Still open: profile and the four admin pages** (lifecycle, workflows, roles,
-sso). They are low-traffic. Convert each when it is next touched, copying
-`parts/page.tsx`.
+**Still open: the four admin pages** (lifecycle, workflows, roles, sso). They
+are low-traffic. Convert each when it is next touched, copying
+`parts/page.tsx`. Profile was converted on 2026-12-16, with the password
+change in [`user-settings.md`](user-settings.md).
 
 **Acceptance for those:** `client-pages` falls by one and `preloading-pages`
 rises by one per page, and the view builds its URLs from the same
@@ -784,7 +785,7 @@ Several agents share this working tree. Stage explicit paths and never
    is the main risk, so coordinate.
 2. **Item 8**, the four files left. Three need sub-components designed, and
    the BOM items route goes with its conversion to the wrapper.
-3. **Item 10**, profile and the four admin pages, when one is next touched.
+3. **Item 10**, the four admin pages, when one is next touched.
 4. **Item 1's deferred half**, only if `npm run probe:outcomes` starts
    reporting approvals that did not apply.
 

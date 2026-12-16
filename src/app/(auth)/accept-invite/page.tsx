@@ -11,6 +11,7 @@ import { Logo } from "@/components/layout/logo";
 import { Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 import { fetchJson, errorMessage } from "@/lib/api-client";
+import { PASSWORD_HINT, PASSWORD_MIN_LENGTH, PASSWORD_TOO_SHORT } from "@/lib/password";
 
 /**
  * The last step of an invitation: the link has signed the invitee in, and
@@ -50,8 +51,8 @@ export default function AcceptInvitePage() {
       setError("Passwords do not match");
       return;
     }
-    if (password.length < 6) {
-      setError("Password must be at least 6 characters");
+    if (password.length < PASSWORD_MIN_LENGTH) {
+      setError(PASSWORD_TOO_SHORT);
       return;
     }
 
@@ -124,9 +125,9 @@ export default function AcceptInvitePage() {
                     type={showPassword ? "text" : "password"}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Min. 6 characters"
+                    placeholder={PASSWORD_HINT}
                     className="h-12 sm:h-9 text-base sm:text-sm pr-11 sm:pr-9 rounded-lg"
-                    minLength={6}
+                    minLength={PASSWORD_MIN_LENGTH}
                     required
                     autoFocus
                     autoComplete="new-password"

@@ -3,14 +3,14 @@
 **Started:** 2026-08-04 · **Last updated:** 2026-08-06 · **Status:** in progress
 
 <!-- plan-metrics
-routes-total: 151
-routes-wrapped: 131
+routes-total: 152
+routes-wrapped: 132
 unwrapped-route: 102
 raw-fetch: 22
 generic-error-toast: 2
 swallowed-error: 5
 token-violations: 6
-component-tests: 36-->
+component-tests: 37-->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them from
 > the codebase and fails the build if this plan has drifted. If it fails, fix the
@@ -339,7 +339,7 @@ than trusting them — especially now, with a parallel effort burning this
 list down while you read it.
 
 **A perf pass on 2026-08-05 cleared the page-level reads.** `parts/page.tsx`,
-`vendors/page.tsx`, `search/page.tsx`, `profile/page.tsx`, `admin/roles`,
+`vendors/page.tsx`, `search/page.tsx`, the profile page, `admin/roles`,
 `admin/lifecycle`, `admin/workflows`, `admin/metadata`, `admin/settings`,
 `admin/users`, `admin/approval-groups` and `boms-view` are all on
 `useFetch`/`fetchJson` now, which is what took `raw-fetch` 70 → 55 and

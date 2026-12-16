@@ -4,10 +4,11 @@ import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { appEmailConfigured, sendSignupConfirmationEmail } from "@/lib/email/send";
 import { confirmPageLink, createAuthAdminClient, isEmailExistsError } from "@/lib/invitations";
 import { z, nonEmptyString } from "@/lib/validation";
+import { PASSWORD_MIN_LENGTH, PASSWORD_TOO_SHORT } from "@/lib/password";
 
 const RegisterSchema = z.object({
   email: z.string().trim().toLowerCase().email("Must be a valid email"),
-  password: z.string().min(6, "Password must be at least 6 characters"),
+  password: z.string().min(PASSWORD_MIN_LENGTH, PASSWORD_TOO_SHORT),
   fullName: nonEmptyString,
   companyName: nonEmptyString,
 });
