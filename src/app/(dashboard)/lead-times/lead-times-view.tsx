@@ -42,6 +42,8 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
+import { TableSkeleton } from "@/components/ui/page-skeleton";
+import { LEAD_TIMES_URL } from "./initial-requests";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -290,7 +292,7 @@ export function LeadTimesView() {
   const user = useTenantUser();
 
   const { data, loading, error, setData, refetch } = useFetch<{ leadTimes: LeadTimeRow[] }>(
-    "/api/lead-times"
+    LEAD_TIMES_URL
   );
   const rows = useMemo(() => data?.leadTimes ?? [], [data]);
 
@@ -442,12 +444,11 @@ export function LeadTimesView() {
         </p>
       )}
 
-      {loading ? (
-        <div className="space-y-2">
-          {Array.from({ length: 8 }).map((_, i) => (
-            <Skeleton key={i} className="h-11 w-full" />
-          ))}
-        </div>
+      {/* First load only. `useFetch` reports every refetch as loading — the
+          realtime echo, an add — and the table used to blank to bars for
+          each of them. */}
+      {loading && !data ? (
+        <TableSkeleton rows={10} columns={7} />
       ) : error ? (
         <Card>
           <CardContent className="py-12 text-center text-sm text-destructive">
@@ -473,7 +474,7 @@ export function LeadTimesView() {
           }
         />
       ) : (
-        <div className="overflow-x-auto">
+        <div className="overflow-x-auto rounded-card bg-card shadow-soft">
           <Table>
             <TableHeader>
               <TableRow>

@@ -4,7 +4,7 @@
 
 <!-- plan-metrics
 client-pages: 5
-preloading-pages: 7
+preloading-pages: 12
 router-replace-files: 0
 not-found-wired: 1
 instrumentation: 1
@@ -570,6 +570,12 @@ not two, and no "preloaded but not used" warning in the console.
 
 While here, the parts page's CSV import moved from a raw `fetch` to
 `uploadFile`, which takes `raw-fetch` down by one.
+
+**Done 2026-12-16: lead times, change log, releases and ECOs.** These were
+already server pages but preloaded nothing. Each now has an
+`initial-requests.ts` that the page and the view share; both ECO pages
+preload the list. Not converted: ECOs still load the list with a hand-rolled
+`useState` + `fetchJson` rather than `useFetch`.
 
 **Still open: profile and the four admin pages** (lifecycle, workflows, roles,
 sso). They are low-traffic. Convert each when it is next touched, copying

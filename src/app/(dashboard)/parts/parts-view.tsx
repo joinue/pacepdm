@@ -61,6 +61,8 @@ import { ImportResultsDialog } from "./components/import-results-dialog";
 import { EntityThumbnail } from "@/components/ui/entity-thumbnail";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
+import { TableSkeleton } from "@/components/ui/page-skeleton";
+import { cn } from "@/lib/utils";
 
 // --- Component ---
 
@@ -469,10 +471,12 @@ export function PartsView() {
         </Select>
       </div>
 
-      {loading ? (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
-        </div>
+      {/* The skeleton is for the first load only. `useFetch` reports every
+          refetch as loading — each debounced keystroke, filter change and
+          reload — and swapping the table out for each of those made the page
+          blink while you typed. Later loads keep the rows and dim them. */}
+      {loading && !partsData ? (
+        <TableSkeleton rows={10} columns={7} />
       ) : partsError ? (
         <Card>
           <CardContent className="py-12 text-center text-destructive text-sm">
@@ -480,7 +484,12 @@ export function PartsView() {
           </CardContent>
         </Card>
       ) : (
-        <div className="flex gap-4 flex-col lg:flex-row">
+        <div
+          className={cn(
+            "flex gap-4 flex-col lg:flex-row transition-opacity duration-150",
+            loading && "opacity-60"
+          )}
+        >
           {/* Parts table. Full width always now — the detail is a sheet. */}
           <div className="flex-1 min-w-0">
             {parts.length === 0 ? (

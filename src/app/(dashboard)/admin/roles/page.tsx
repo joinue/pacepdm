@@ -1,5 +1,6 @@
 "use client";
 
+import RolesLoading from "./loading";
 import { useState } from "react";
 import { useFetch } from "@/hooks/use-fetch";
 import { usePermissions } from "@/hooks/use-permissions";
@@ -12,7 +13,6 @@ import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PageHeaderSkeleton, ListRowsSkeleton } from "@/components/ui/page-skeleton";
 import {
   Dialog,
   DialogContent,
@@ -200,14 +200,9 @@ export default function RolesPage() {
     }
   }
 
-  if (loading) {
-    return (
-      <PageContainer>
-        <PageHeaderSkeleton actions />
-        <ListRowsSkeleton rows={4} />
-      </PageContainer>
-    );
-  }
+  // The route's own skeleton, so the two cannot disagree (they used to draw
+  // five rows, then four). First load only: saves refetch.
+  if (loading && !data) return <RolesLoading />;
 
   if (error) {
     return (

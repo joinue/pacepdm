@@ -1,5 +1,7 @@
 "use client";
 
+import { TableSkeleton } from "@/components/ui/page-skeleton";
+import { cn } from "@/lib/utils";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Trash2, Undo2, Loader2, ShieldAlert } from "lucide-react";
@@ -122,9 +124,9 @@ export function TrashList({ onRestored }: { onRestored: () => void }) {
     }
   }
 
-  if (loading) {
-    return <p className="text-center py-8 text-muted-foreground text-sm">Loading...</p>;
-  }
+  // First load only. Restore, purge and paging all refetch, and each used to
+  // collapse the table to a line of text; now the rows stay, dimmed.
+  if (loading && !data) return <TableSkeleton rows={6} columns={6} />;
 
   if (error) {
     return (
@@ -155,7 +157,12 @@ export function TrashList({ onRestored }: { onRestored: () => void }) {
   }
 
   return (
-    <div className="rounded-card bg-card shadow-soft overflow-x-auto">
+    <div
+      className={cn(
+        "rounded-card bg-card shadow-soft overflow-x-auto transition-opacity duration-150",
+        loading && "opacity-60"
+      )}
+    >
       <Table>
         <TableHeader>
           <TableRow>

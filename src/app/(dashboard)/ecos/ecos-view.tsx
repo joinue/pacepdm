@@ -39,6 +39,7 @@ import { EcoBomImpact } from "./components/eco-bom-impact";
 import { EcoBlockersPanel, blockersFromError } from "./components/eco-blockers-panel";
 import { PageHeader } from "@/components/ui/page-header";
 import { useRealtimeEchoGuard } from "@/hooks/use-realtime-echo-guard";
+import { ECOS_URL } from "./initial-requests";
 
 /**
  * ECOs view — list + optional detail. Selection lives in the URL path
@@ -106,7 +107,7 @@ export function EcosView({ selectedEcoId }: { selectedEcoId: string | null }) {
   // ─── Loaders ─────────────────────────────────────────────────────────
   const loadEcos = useCallback(async () => {
     try {
-      const data = await fetchJson<ECO[]>("/api/ecos");
+      const data = await fetchJson<ECO[]>(ECOS_URL);
       setEcos(Array.isArray(data) ? data : []);
     } catch (err) {
       toast.error(errorMessage(err) || "Failed to load ECOs");

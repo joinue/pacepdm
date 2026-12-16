@@ -1,48 +1,36 @@
-import { Skeleton } from "@/components/ui/skeleton";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
+import { PageContainer } from "@/components/ui/page-container";
+import { CardGridSkeleton, PageHeaderSkeleton } from "@/components/ui/page-skeleton";
 
 /**
- * Default loading UI for any dashboard route that doesn't define its own.
- * Next.js automatically renders this during async server-component fetches.
+ * The dashboard home: a bare "Dashboard" title, the four "for you" cards, and
+ * the recent-activity card (up to ten rows).
+ *
+ * This is also the fallback for any dashboard route without its own
+ * `loading.tsx`, and for anything a layout awaits above a route's own
+ * boundary — which is why the admin gates suspend with their segment's
+ * skeleton rather than letting this one show on the way into /admin.
  */
 export default function DashboardLoading() {
   return (
-    <div className="space-y-6">
-      <div>
-        <Skeleton className="h-7 w-40" />
-        <Skeleton className="h-4 w-56 mt-2" />
-      </div>
-
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-        {Array.from({ length: 5 }).map((_, i) => (
-          <Card key={i}>
-            <CardHeader className="flex flex-row items-center justify-between pb-2">
-              <Skeleton className="h-4 w-20" />
-              <Skeleton className="h-4 w-4 rounded" />
-            </CardHeader>
-            <CardContent>
-              <Skeleton className="h-7 w-12" />
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
+    <PageContainer>
+      <PageHeaderSkeleton description={false} />
+      <CardGridSkeleton count={4} />
       <Card>
-        <CardHeader>
+        <CardHeader className="space-y-2">
           <Skeleton className="h-5 w-32" />
-          <Skeleton className="h-4 w-48 mt-1" />
+          <Skeleton className="h-4 w-48" />
         </CardHeader>
-        <CardContent>
-          <div className="space-y-3">
-            {Array.from({ length: 6 }).map((_, i) => (
-              <div key={i} className="flex items-center justify-between py-1">
-                <Skeleton className="h-4 w-64" />
-                <Skeleton className="h-3 w-20" />
-              </div>
-            ))}
-          </div>
+        <CardContent className="space-y-3">
+          {Array.from({ length: 10 }).map((_, i) => (
+            <div key={i} className="flex items-center justify-between py-1">
+              <Skeleton className="h-4 w-64" />
+              <Skeleton className="h-3 w-20" />
+            </div>
+          ))}
         </CardContent>
       </Card>
-    </div>
+    </PageContainer>
   );
 }

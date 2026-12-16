@@ -1,11 +1,16 @@
 import { PageContainer } from "@/components/ui/page-container";
-import { PageHeaderSkeleton, ListRowsSkeleton } from "@/components/ui/page-skeleton";
+import { CardStackSkeleton, PageHeaderSkeleton } from "@/components/ui/page-skeleton";
 
-export default function AdminWorkflowsLoading() {
+/**
+ * Header with its description and New Workflow, then one full-width card per
+ * workflow (its steps and trigger assignments). The page draws this too while
+ * its first requests are out.
+ */
+export default function WorkflowsLoading() {
   return (
     <PageContainer>
       <PageHeaderSkeleton actions />
-      <ListRowsSkeleton rows={5} />
+      <CardStackSkeleton count={3} rows={3} />
     </PageContainer>
   );
 }

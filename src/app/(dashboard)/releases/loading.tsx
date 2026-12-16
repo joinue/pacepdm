@@ -1,12 +1,13 @@
 import { PageContainer } from "@/components/ui/page-container";
-import { PageHeaderSkeleton, ListRowsSkeleton } from "@/components/ui/page-skeleton";
+import { PageHeaderSkeleton } from "@/components/ui/page-skeleton";
+import { ReleaseListSkeleton } from "./list-skeleton";
 
-/** Releases render as a flat list with a search field in the header slot. */
+/** Header with its description and the search in the action slot, then the rows. */
 export default function ReleasesLoading() {
   return (
     <PageContainer>
-      <PageHeaderSkeleton actions />
-      <ListRowsSkeleton rows={6} />
+      <PageHeaderSkeleton actions="search" />
+      <ReleaseListSkeleton />
     </PageContainer>
   );
 }

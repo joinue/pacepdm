@@ -1,4 +1,6 @@
+import { preloadFetches } from "@/lib/preload-fetches";
 import { ReleasesView } from "./releases-view";
+import { RELEASES_URL } from "./initial-requests";
 
 /**
  * /releases — the release list.
@@ -9,5 +11,6 @@ import { ReleasesView } from "./releases-view";
  * everyone who does not: sourcing, mainly.
  */
 export default function ReleasesListPage() {
+  preloadFetches([RELEASES_URL]);
   return <ReleasesView />;
 }

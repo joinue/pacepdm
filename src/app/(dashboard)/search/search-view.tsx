@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import { useFetch } from "@/hooks/use-fetch";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { SAVED_SEARCHES_URL, isSearchable, searchRequestUrl } from "./initial-requests";
+import { SearchResultsSkeleton } from "./results-skeleton";
+import { cn } from "@/lib/utils";
 import { downloadVaultFile } from "@/lib/file-download";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -112,7 +114,12 @@ export function SearchView() {
   const [parts, setParts] = useState<PartResult[]>([]);
   const [boms, setBoms] = useState<BOMResult[]>([]);
   const [folders, setFolders] = useState<FolderResult[]>([]);
-  const [loading, setLoading] = useState(false);
+  // A link that arrives with `?q=` searches on mount. Starting as loading
+  // shows the results skeleton for that first paint instead of the "start
+  // searching" prompt, which flashed before the search began.
+  const [loading, setLoading] = useState(() =>
+    isSearchable({ q: initialQuery, type: initialType })
+  );
   const [searched, setSearched] = useState(false);
   const { data: savedSearchData, setData: setSavedSearchData } =
     useFetch<SavedSearch[]>(SAVED_SEARCHES_URL);
@@ -303,6 +310,7 @@ export function SearchView() {
 
   const totalResults = files.length + ecos.length + parts.length + boms.length + folders.length;
   const hasActiveFilters = categoryFilter || stateFilter;
+  const firstLoad = loading && totalResults === 0;
 
   return (
     <PageContainer>
@@ -499,7 +507,7 @@ export function SearchView() {
       )}
 
       {/* Results header with count + sort */}
-      {searched && !loading && totalResults > 0 && (
+      {searched && !firstLoad && totalResults > 0 && (
         <div className="flex items-center justify-between">
           <p className="text-xs text-muted-foreground">
             {totalResults} result{totalResults !== 1 ? "s" : ""}
@@ -529,14 +537,10 @@ export function SearchView() {
         </div>
       )}
 
-      {/* Loading skeleton */}
-      {loading && (
-        <div className="space-y-3">
-          {[1, 2, 3].map((i) => (
-            <div key={i} className="h-16 rounded-lg bg-muted/50 animate-pulse" />
-          ))}
-        </div>
-      )}
+      {/* Skeleton only while there is nothing to show. A search that
+          replaces earlier results keeps them up, dimmed, rather than
+          blanking the page on every pause in typing. */}
+      {firstLoad && <SearchResultsSkeleton />}
 
       {/* Initial empty state */}
       {!searched && !loading && (
@@ -588,131 +592,133 @@ export function SearchView() {
       )}
 
       {/* Tabbed results */}
-      {searched && totalResults > 0 && !loading && (
-        <Tabs value={searchType} onValueChange={(v) => v && handleTabChange(v)}>
-          <TabsList variant="line" className="w-full justify-start">
-            <TabsTrigger value="all">
-              All
-              <Badge variant="secondary" className="ml-1.5 text-3xs px-1.5 py-0">
-                {totalResults}
-              </Badge>
-            </TabsTrigger>
-            <TabsTrigger value="files" disabled={files.length === 0 && searchType !== "files"}>
-              <FileText className="w-3.5 h-3.5" />
-              Files
+      {searched && totalResults > 0 && !firstLoad && (
+        <div className={cn("transition-opacity duration-150", loading && "opacity-60")}>
+          <Tabs value={searchType} onValueChange={(v) => v && handleTabChange(v)}>
+            <TabsList variant="line" className="w-full justify-start">
+              <TabsTrigger value="all">
+                All
+                <Badge variant="secondary" className="ml-1.5 text-3xs px-1.5 py-0">
+                  {totalResults}
+                </Badge>
+              </TabsTrigger>
+              <TabsTrigger value="files" disabled={files.length === 0 && searchType !== "files"}>
+                <FileText className="w-3.5 h-3.5" />
+                Files
+                {files.length > 0 && (
+                  <Badge variant="secondary" className="ml-1 text-3xs px-1.5 py-0">
+                    {files.length}
+                  </Badge>
+                )}
+              </TabsTrigger>
+              <TabsTrigger value="ecos" disabled={ecos.length === 0 && searchType !== "ecos"}>
+                <ClipboardList className="w-3.5 h-3.5" />
+                ECOs
+                {ecos.length > 0 && (
+                  <Badge variant="secondary" className="ml-1 text-3xs px-1.5 py-0">
+                    {ecos.length}
+                  </Badge>
+                )}
+              </TabsTrigger>
+              <TabsTrigger value="parts" disabled={parts.length === 0 && searchType !== "parts"}>
+                <Cpu className="w-3.5 h-3.5" />
+                Parts
+                {parts.length > 0 && (
+                  <Badge variant="secondary" className="ml-1 text-3xs px-1.5 py-0">
+                    {parts.length}
+                  </Badge>
+                )}
+              </TabsTrigger>
+              <TabsTrigger value="boms" disabled={boms.length === 0 && searchType !== "boms"}>
+                <Package className="w-3.5 h-3.5" />
+                BOMs
+                {boms.length > 0 && (
+                  <Badge variant="secondary" className="ml-1 text-3xs px-1.5 py-0">
+                    {boms.length}
+                  </Badge>
+                )}
+              </TabsTrigger>
+              <TabsTrigger
+                value="folders"
+                disabled={folders.length === 0 && searchType !== "folders"}
+              >
+                <FolderOpen className="w-3.5 h-3.5" />
+                Folders
+                {folders.length > 0 && (
+                  <Badge variant="secondary" className="ml-1 text-3xs px-1.5 py-0">
+                    {folders.length}
+                  </Badge>
+                )}
+              </TabsTrigger>
+            </TabsList>
+
+            {/* All tab */}
+            <TabsContent value="all" className="space-y-5 mt-4">
               {files.length > 0 && (
-                <Badge variant="secondary" className="ml-1 text-3xs px-1.5 py-0">
-                  {files.length}
-                </Badge>
+                <FileResults
+                  files={sortedFiles}
+                  query={query}
+                  onNavigate={router.push}
+                  onDownload={handleDownload}
+                />
               )}
-            </TabsTrigger>
-            <TabsTrigger value="ecos" disabled={ecos.length === 0 && searchType !== "ecos"}>
-              <ClipboardList className="w-3.5 h-3.5" />
-              ECOs
               {ecos.length > 0 && (
-                <Badge variant="secondary" className="ml-1 text-3xs px-1.5 py-0">
-                  {ecos.length}
-                </Badge>
+                <ECOResults ecos={sortedEcos} query={query} onNavigate={router.push} />
               )}
-            </TabsTrigger>
-            <TabsTrigger value="parts" disabled={parts.length === 0 && searchType !== "parts"}>
-              <Cpu className="w-3.5 h-3.5" />
-              Parts
               {parts.length > 0 && (
-                <Badge variant="secondary" className="ml-1 text-3xs px-1.5 py-0">
-                  {parts.length}
-                </Badge>
+                <PartResults parts={sortedParts} query={query} onNavigate={router.push} />
               )}
-            </TabsTrigger>
-            <TabsTrigger value="boms" disabled={boms.length === 0 && searchType !== "boms"}>
-              <Package className="w-3.5 h-3.5" />
-              BOMs
               {boms.length > 0 && (
-                <Badge variant="secondary" className="ml-1 text-3xs px-1.5 py-0">
-                  {boms.length}
-                </Badge>
+                <BOMResults boms={sortedBoms} query={query} onNavigate={router.push} />
               )}
-            </TabsTrigger>
-            <TabsTrigger
-              value="folders"
-              disabled={folders.length === 0 && searchType !== "folders"}
-            >
-              <FolderOpen className="w-3.5 h-3.5" />
-              Folders
               {folders.length > 0 && (
-                <Badge variant="secondary" className="ml-1 text-3xs px-1.5 py-0">
-                  {folders.length}
-                </Badge>
+                <FolderResults folders={sortedFolders} query={query} onNavigate={router.push} />
               )}
-            </TabsTrigger>
-          </TabsList>
+            </TabsContent>
 
-          {/* All tab */}
-          <TabsContent value="all" className="space-y-5 mt-4">
-            {files.length > 0 && (
-              <FileResults
-                files={sortedFiles}
-                query={query}
-                onNavigate={router.push}
-                onDownload={handleDownload}
-              />
-            )}
-            {ecos.length > 0 && (
-              <ECOResults ecos={sortedEcos} query={query} onNavigate={router.push} />
-            )}
-            {parts.length > 0 && (
-              <PartResults parts={sortedParts} query={query} onNavigate={router.push} />
-            )}
-            {boms.length > 0 && (
-              <BOMResults boms={sortedBoms} query={query} onNavigate={router.push} />
-            )}
-            {folders.length > 0 && (
-              <FolderResults folders={sortedFolders} query={query} onNavigate={router.push} />
-            )}
-          </TabsContent>
-
-          {/* Individual tabs */}
-          <TabsContent value="files" className="mt-4">
-            {files.length > 0 ? (
-              <FileResults
-                files={sortedFiles}
-                query={query}
-                onNavigate={router.push}
-                onDownload={handleDownload}
-              />
-            ) : (
-              <EmptyTab type="files" />
-            )}
-          </TabsContent>
-          <TabsContent value="ecos" className="mt-4">
-            {ecos.length > 0 ? (
-              <ECOResults ecos={sortedEcos} query={query} onNavigate={router.push} />
-            ) : (
-              <EmptyTab type="ECOs" />
-            )}
-          </TabsContent>
-          <TabsContent value="parts" className="mt-4">
-            {parts.length > 0 ? (
-              <PartResults parts={sortedParts} query={query} onNavigate={router.push} />
-            ) : (
-              <EmptyTab type="parts" />
-            )}
-          </TabsContent>
-          <TabsContent value="boms" className="mt-4">
-            {boms.length > 0 ? (
-              <BOMResults boms={sortedBoms} query={query} onNavigate={router.push} />
-            ) : (
-              <EmptyTab type="BOMs" />
-            )}
-          </TabsContent>
-          <TabsContent value="folders" className="mt-4">
-            {folders.length > 0 ? (
-              <FolderResults folders={sortedFolders} query={query} onNavigate={router.push} />
-            ) : (
-              <EmptyTab type="folders" />
-            )}
-          </TabsContent>
-        </Tabs>
+            {/* Individual tabs */}
+            <TabsContent value="files" className="mt-4">
+              {files.length > 0 ? (
+                <FileResults
+                  files={sortedFiles}
+                  query={query}
+                  onNavigate={router.push}
+                  onDownload={handleDownload}
+                />
+              ) : (
+                <EmptyTab type="files" />
+              )}
+            </TabsContent>
+            <TabsContent value="ecos" className="mt-4">
+              {ecos.length > 0 ? (
+                <ECOResults ecos={sortedEcos} query={query} onNavigate={router.push} />
+              ) : (
+                <EmptyTab type="ECOs" />
+              )}
+            </TabsContent>
+            <TabsContent value="parts" className="mt-4">
+              {parts.length > 0 ? (
+                <PartResults parts={sortedParts} query={query} onNavigate={router.push} />
+              ) : (
+                <EmptyTab type="parts" />
+              )}
+            </TabsContent>
+            <TabsContent value="boms" className="mt-4">
+              {boms.length > 0 ? (
+                <BOMResults boms={sortedBoms} query={query} onNavigate={router.push} />
+              ) : (
+                <EmptyTab type="BOMs" />
+              )}
+            </TabsContent>
+            <TabsContent value="folders" className="mt-4">
+              {folders.length > 0 ? (
+                <FolderResults folders={sortedFolders} query={query} onNavigate={router.push} />
+              ) : (
+                <EmptyTab type="folders" />
+              )}
+            </TabsContent>
+          </Tabs>
+        </div>
       )}
     </PageContainer>
   );

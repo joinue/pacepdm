@@ -1,25 +1,23 @@
 import { Skeleton } from "@/components/ui/skeleton";
+import { PageContainer } from "@/components/ui/page-container";
+import { PageHeaderSkeleton, TableSkeleton, ToolbarSkeleton } from "@/components/ui/page-skeleton";
 
+/**
+ * Header with its description, then `AuditLogClient`: search with Filters and
+ * CSV beside it, the entry count, and the five-column table (Timestamp, User,
+ * Action, Entity, Details).
+ */
 export default function AuditLogLoading() {
   return (
-    <div className="space-y-6">
-      <Skeleton className="h-7 w-32" />
-      <div className="border rounded-lg">
-        <div className="border-b p-3 flex gap-4">
+    <PageContainer>
+      <PageHeaderSkeleton />
+      <div className="space-y-4">
+        <div className="flex flex-col gap-3">
+          <ToolbarSkeleton filters={2} />
           <Skeleton className="h-4 w-24" />
-          <Skeleton className="h-4 w-32" />
-          <Skeleton className="h-4 w-40" />
-          <Skeleton className="h-4 w-28" />
         </div>
-        {Array.from({ length: 12 }).map((_, i) => (
-          <div key={i} className="border-b p-3 flex gap-4 last:border-0">
-            <Skeleton className="h-4 w-24" />
-            <Skeleton className="h-4 w-32" />
-            <Skeleton className="h-4 w-40" />
-            <Skeleton className="h-4 w-28" />
-          </div>
-        ))}
+        <TableSkeleton rows={12} columns={5} />
       </div>
-    </div>
+    </PageContainer>
   );
 }

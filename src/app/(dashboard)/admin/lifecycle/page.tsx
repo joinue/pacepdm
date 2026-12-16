@@ -1,5 +1,6 @@
 "use client";
 
+import LifecycleLoading from "./loading";
 import { useState } from "react";
 import { useFetch } from "@/hooks/use-fetch";
 import { fetchJson, errorMessage } from "@/lib/api-client";
@@ -234,13 +235,10 @@ export default function LifecyclePage() {
     return lc?.states || [];
   }
 
-  if (loading) {
-    return (
-      <div className="flex justify-center py-12">
-        <div className="w-5 h-5 border-2 border-muted-foreground border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
-  }
+  // First load only. `useFetch` reports every refetch as loading, and each
+  // save here refetches — the whole page, header and all, used to blank to
+  // a spinner after every edit.
+  if (loading && !data) return <LifecycleLoading />;
 
   if (error) {
     return <p className="text-center py-8 text-destructive">{errorMessage(error)}</p>;

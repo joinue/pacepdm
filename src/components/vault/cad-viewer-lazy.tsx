@@ -18,10 +18,14 @@ import { Loader2 } from "lucide-react";
  */
 export const CadViewer = dynamic(() => import("./cad-viewer").then((m) => m.CadViewer), {
   ssr: false,
+  // The same 400px box and message the viewer shows while it reads the
+  // model, so fetching the bundle and loading the model read as one wait.
+  // This used to be a shorter `min-h-64` row that jumped when the viewer
+  // mounted.
   loading: () => (
-    <div className="flex items-center justify-center w-full min-h-64 text-muted-foreground">
-      <Loader2 className="w-5 h-5 animate-spin" />
-      <span className="ml-2 text-sm">Loading 3D viewer…</span>
+    <div className="flex min-h-100 w-full flex-col items-center justify-center gap-2 rounded-xl bg-fill">
+      <Loader2 className="size-5 animate-spin text-muted-foreground" />
+      <p className="text-xs text-muted-foreground">Loading 3D model…</p>
     </div>
   ),
 });

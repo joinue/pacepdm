@@ -37,6 +37,7 @@ import {
 import { Plus, Trash2, Users, Shield, X, Archive, ArchiveRestore } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/page-header";
+import { CardStackSkeleton } from "@/components/ui/page-skeleton";
 import { PageContainer } from "@/components/ui/page-container";
 
 interface User {
@@ -283,6 +284,10 @@ export function ApprovalGroupsClient({ users }: { users: User[] }) {
             {errorMessage(error)}
           </CardContent>
         </Card>
+      ) : groupData === null ? (
+        // Nothing has loaded yet. Without this the page said "No active
+        // approval groups" until the first request came back.
+        <CardStackSkeleton count={4} columns="two" />
       ) : activeGroups.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-center text-muted-foreground">

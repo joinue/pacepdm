@@ -1,5 +1,8 @@
 "use client";
 
+import { PageContainer } from "@/components/ui/page-container";
+import { PageHeader } from "@/components/ui/page-header";
+import { CardStackSkeleton } from "@/components/ui/page-skeleton";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -74,7 +77,7 @@ export default function SsoAdminPage() {
   const { data: rolesData, error: rolesError } = useFetch<Role[]>("/api/roles");
   const domains = domainsData?.domains ?? [];
   const roles = rolesData ?? [];
-  // Only the first load shows the spinner; a reload after a change keeps the
+  // Only the first load shows the skeleton; a reload after a change keeps the
   // list on screen.
   const loading = domainsData === null && domainsLoading;
 
@@ -108,17 +111,21 @@ export default function SsoAdminPage() {
   }
 
   return (
-    <div className="space-y-6 max-w-3xl">
-      <div>
-        <h2 className="text-2xl font-bold flex items-center gap-2">
-          <KeyRound className="w-5 h-5 text-primary" />
-          Single Sign-On
-        </h2>
-        <p className="text-sm text-muted-foreground mt-1">
-          Self-serve SAML SSO. Add a domain, prove you own it via DNS, paste your identity
-          provider&rsquo;s metadata, and you&rsquo;re live — no support ticket.
-        </p>
-      </div>
+    <PageContainer width="medium">
+      <PageHeader
+        title={
+          <span className="flex items-center gap-2">
+            <KeyRound className="w-5 h-5 text-primary" />
+            Single Sign-On
+          </span>
+        }
+        description={
+          <>
+            Self-serve SAML SSO. Add a domain, prove you own it via DNS, paste your identity
+            provider&rsquo;s metadata, and you&rsquo;re live — no support ticket.
+          </>
+        }
+      />
 
       <Card>
         <CardHeader>
@@ -182,9 +189,7 @@ export default function SsoAdminPage() {
       <div className="space-y-4">
         <h3 className="text-sm font-semibold tracking-tight text-muted-foreground">Domains</h3>
         {loading ? (
-          <div className="flex items-center justify-center py-6">
-            <Loader2 className="w-4 h-4 animate-spin text-muted-foreground" />
-          </div>
+          <CardStackSkeleton count={2} rows={2} />
         ) : domains.length === 0 ? (
           <Card>
             <CardContent className="py-10 text-center text-sm text-muted-foreground">
@@ -195,7 +200,7 @@ export default function SsoAdminPage() {
           domains.map((d) => <DomainCard key={d.id} domain={d} onChange={load} />)
         )}
       </div>
-    </div>
+    </PageContainer>
   );
 }
 

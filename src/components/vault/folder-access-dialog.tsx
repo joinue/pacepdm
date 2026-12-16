@@ -1,5 +1,6 @@
 "use client";
 
+import { Skeleton } from "@/components/ui/skeleton";
 import { parseLocalDate } from "@/lib/local-date";
 import { useEffect, useState, useCallback } from "react";
 import { toast } from "sonner";
@@ -80,7 +81,13 @@ export function FolderAccessDialog({
   onChanged,
 }: FolderAccessDialogProps) {
   const [rows, setRows] = useState<AccessRow[]>([]);
-  const [loading, setLoading] = useState(false);
+  // The folder `rows` were loaded for. Until it matches the open folder, the
+  // dialog shows placeholders: `loading` alone started false, so the "this
+  // folder is public" banner painted before the first request went out, and
+  // reopening on another folder showed the last folder's rules until its own
+  // arrived. A reload after a change keeps the rows on screen.
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const firstLoad = loadedFor !== folderId;
   const [saving, setSaving] = useState(false);
   // Confirms the first rule, which is the consequential one — adding any
   // rule flips the folder from public → restricted, locking out everyone
@@ -103,14 +110,13 @@ export function FolderAccessDialog({
 
   const load = useCallback(async () => {
     if (!folderId) return;
-    setLoading(true);
     try {
       const data = await fetchJson<AccessRow[]>(`/api/folders/${folderId}/access`);
       setRows(Array.isArray(data) ? data : []);
     } catch (err) {
       toast.error(errorMessage(err) || "Failed to load access rules");
     } finally {
-      setLoading(false);
+      setLoadedFor(folderId);
     }
   }, [folderId]);
 
@@ -223,7 +229,9 @@ export function FolderAccessDialog({
             We only see *direct* rules on this folder here — inherited
             rules from ancestors aren't fetched (see the file header).
             So we hedge the "public" copy accordingly. */}
-          {!loading && (
+          {firstLoad ? (
+            <Skeleton className="h-14 w-full rounded-lg" />
+          ) : (
             <div
               className={
                 rows.length === 0
@@ -259,8 +267,11 @@ export function FolderAccessDialog({
             {/* An empty list renders nothing: the banner above already covers
                 the "no direct rules" state, so a second message here would be
                 redundant. */}
-            {loading ? (
-              <p className="text-sm text-muted-foreground text-center py-4">Loading…</p>
+            {firstLoad ? (
+              <>
+                <Skeleton className="h-11 w-full rounded-lg" />
+                <Skeleton className="h-11 w-full rounded-lg" />
+              </>
             ) : rows.length === 0 ? null : (
               rows.map((row) => (
                 <div key={row.id} className="flex items-start gap-2 p-2.5 bg-fill rounded-lg">

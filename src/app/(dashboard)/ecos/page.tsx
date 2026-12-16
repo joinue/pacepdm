@@ -1,5 +1,7 @@
 import { redirect } from "next/navigation";
+import { preloadFetches } from "@/lib/preload-fetches";
 import { EcosView } from "./ecos-view";
+import { ECOS_URL } from "./initial-requests";
 
 /**
  * /ecos — ECO list page, no selection. The actual view lives in
@@ -21,5 +23,6 @@ export default async function EcosListPage({
   if (typeof ecoId === "string" && ecoId) {
     redirect(`/ecos/${encodeURIComponent(ecoId)}`);
   }
+  preloadFetches([ECOS_URL]);
   return <EcosView selectedEcoId={null} />;
 }

@@ -22,14 +22,23 @@ import { cn } from "@/lib/utils";
  * columns, same card count. A skeleton that lies is worse than a spinner.
  */
 
-/** The `PageHeader` title block: title, optional description, optional actions. */
+/**
+ * The `PageHeader` title block: title, optional description, and the action
+ * slot. `actions` is a button count (`true` means one), because a header with
+ * Export, Import and New collapses visibly into a single placeholder — or
+ * `"search"` for a header whose action slot holds a search field (releases).
+ *
+ * `description` defaults to on, but most list pages have none — pass
+ * `description={false}` wherever the real `PageHeader` omits it.
+ */
 export function PageHeaderSkeleton({
   description = true,
   actions = false,
 }: {
   description?: boolean;
-  actions?: boolean;
+  actions?: boolean | number | "search";
 }) {
+  const actionCount = actions === "search" ? 0 : actions === true ? 1 : actions || 0;
   return (
     <header className="space-y-2">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -37,16 +46,31 @@ export function PageHeaderSkeleton({
           <Skeleton className="h-8 w-48" />
           {description && <Skeleton className="h-4 w-72" />}
         </div>
-        {actions && <Skeleton className="h-9 w-32 shrink-0" />}
+        {actions === "search" && (
+          <Skeleton className="h-8 w-full shrink-0 rounded-control sm:w-64" />
+        )}
+        {actionCount > 0 && (
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {Array.from({ length: actionCount }).map((_, i) => (
+              <Skeleton key={i} className={cn("h-8 rounded-control", i ? "w-24" : "w-28")} />
+            ))}
+          </div>
+        )}
       </div>
     </header>
   );
 }
 
-/** A bordered table with a header row and `rows` body rows. */
+/**
+ * A table with a header row and `rows` body rows, on the same
+ * `rounded-card bg-card shadow-soft` surface the real tables sit on — a
+ * bordered box here swapped for a shadowed card the moment data landed.
+ * Count `columns` the way the real table does, including the narrow
+ * checkbox, thumbnail and row-action columns.
+ */
 export function TableSkeleton({ rows = 8, columns = 4 }: { rows?: number; columns?: number }) {
   return (
-    <div className="rounded-lg border">
+    <div className="rounded-card bg-card shadow-soft">
       <div className="flex gap-4 border-b p-3">
         {Array.from({ length: columns }).map((_, i) => (
           <Skeleton key={i} className="h-4 flex-1" />
@@ -63,13 +87,18 @@ export function TableSkeleton({ rows = 8, columns = 4 }: { rows?: number; column
   );
 }
 
-/** The search + filter row that sits above most list pages. */
-export function ToolbarSkeleton() {
+/**
+ * The search + filter row above a list: a search field that fills the row,
+ * then `filters` selects or buttons beside it. Every real toolbar here lets
+ * the search grow (`flex-1`); a fixed-width search jumped when they landed.
+ */
+export function ToolbarSkeleton({ filters = 2 }: { filters?: number }) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <Skeleton className="h-9 w-64" />
-      <Skeleton className="h-9 w-28" />
-      <Skeleton className="h-9 w-28" />
+    <div className="flex flex-col gap-2 sm:flex-row">
+      <Skeleton className="h-8 flex-1 rounded-control" />
+      {Array.from({ length: filters }).map((_, i) => (
+        <Skeleton key={i} className="h-8 w-full shrink-0 rounded-control sm:w-28" />
+      ))}
     </div>
   );
 }
@@ -106,10 +135,10 @@ export function FormSkeleton({ fields = 5 }: { fields?: number }) {
         {Array.from({ length: fields }).map((_, i) => (
           <div key={i} className="space-y-2">
             <Skeleton className="h-4 w-28" />
-            <Skeleton className="h-9 w-full" />
+            <Skeleton className="h-8 w-full rounded-control" />
           </div>
         ))}
-        <Skeleton className="h-9 w-24" />
+        <Skeleton className="h-8 w-24 rounded-control" />
       </CardContent>
     </Card>
   );
@@ -133,6 +162,54 @@ export function ListRowsSkeleton({ rows = 6 }: { rows?: number }) {
       </CardContent>
     </Card>
   );
+}
+
+/**
+ * Records that each get their own card — a title and description in the
+ * header, then `rows` lines of content (members, states, steps) — stacked, or
+ * in the two-column grid that roles and approval groups use. Not rows divided
+ * inside one card; that is `ListRowsSkeleton`.
+ */
+export function CardStackSkeleton({
+  count = 3,
+  rows = 3,
+  columns = "one",
+}: {
+  count?: number;
+  rows?: number;
+  columns?: "one" | "two";
+}) {
+  return (
+    <div className={columns === "two" ? "grid grid-cols-1 gap-4 lg:grid-cols-2" : "space-y-4"}>
+      {Array.from({ length: count }).map((_, i) => (
+        <Card key={i}>
+          <CardHeader className="space-y-2">
+            <div className="flex items-center gap-2">
+              <Skeleton className="size-4 rounded" />
+              <Skeleton className="h-5 w-40" />
+            </div>
+            <Skeleton className="h-4 w-64" />
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {Array.from({ length: rows }).map((_, r) => (
+              <div key={r} className="flex items-center gap-3">
+                <Skeleton className="size-6 shrink-0 rounded-full" />
+                <Skeleton className={cn("h-4", r % 2 ? "w-1/3" : "w-1/2")} />
+                <Skeleton className="ml-auto h-5 w-16" />
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      ))}
+    </div>
+  );
+}
+
+/** A `TabsList`: the segmented control every Tabs variant draws now. */
+const TABS_WIDTHS = { 2: "w-64", 3: "w-80" } as const;
+
+export function TabsSkeleton({ tabs = 2 }: { tabs?: keyof typeof TABS_WIDTHS }) {
+  return <Skeleton className={cn("h-8 rounded-control", TABS_WIDTHS[tabs])} />;
 }
 
 /** How much room the list column keeps once a record is selected. */
@@ -203,7 +280,14 @@ export function MasterDetailSkeleton({
  * from a link, not picked out of a column — so they get the page's own
  * `max-w-5xl` reading width rather than a two-pane split.
  */
-export function RecordPageSkeleton({ sections = 3 }: { sections?: number }) {
+export function RecordPageSkeleton({
+  sections = 3,
+  columns = 5,
+}: {
+  sections?: number;
+  /** Every manifest table (parts, files, BOMs) has five. */
+  columns?: number;
+}) {
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-6">
       <div className="flex items-start justify-between gap-4">
@@ -220,7 +304,7 @@ export function RecordPageSkeleton({ sections = 3 }: { sections?: number }) {
       {Array.from({ length: sections }).map((_, i) => (
         <section key={i} className="space-y-2">
           <Skeleton className="h-4 w-32" />
-          <TableSkeleton rows={3} columns={4} />
+          <TableSkeleton rows={3} columns={columns} />
         </section>
       ))}
     </div>
@@ -229,26 +313,31 @@ export function RecordPageSkeleton({ sections = 3 }: { sections?: number }) {
 
 /**
  * The standard list page: header, toolbar, table. Covers most of the
- * dashboard, so those routes need only re-export it with row/column counts
- * that match their real table.
+ * dashboard, so those routes need only re-export it with counts that match
+ * their real page — the header's description and buttons, the toolbar's
+ * filters, and the table's columns.
  */
 export function ListPageSkeleton({
   rows = 8,
   columns = 4,
-  actions = true,
+  description = true,
+  actions = 1,
   toolbar = true,
+  filters = 2,
   width,
 }: {
   rows?: number;
   columns?: number;
-  actions?: boolean;
+  description?: boolean;
+  actions?: boolean | number | "search";
   toolbar?: boolean;
+  filters?: number;
   width?: PageContainerProps["width"];
 }) {
   return (
     <PageContainer width={width}>
-      <PageHeaderSkeleton actions={actions} />
-      {toolbar && <ToolbarSkeleton />}
+      <PageHeaderSkeleton description={description} actions={actions} />
+      {toolbar && <ToolbarSkeleton filters={filters} />}
       <TableSkeleton rows={rows} columns={columns} />
     </PageContainer>
   );

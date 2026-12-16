@@ -5,8 +5,8 @@ import { ShieldAlert } from "lucide-react";
 /**
  * Per-segment permission gate for the admin section.
  *
- * The parent `admin/layout.tsx` admits anyone who can open *some* admin
- * page, which is the right coarse fence for the section as a whole but
+ * The parent `admin/layout.tsx` admits anyone holding *some* `admin.*`
+ * permission, which is the right coarse fence for the section as a whole but
  * says nothing about the page being asked for. That approximation was
  * harmless while Admin was the only role with any `admin.*` permission — the
  * check was effectively "is Admin". It stopped being harmless the moment a
@@ -22,8 +22,8 @@ import { ShieldAlert } from "lucide-react";
  *   }
  *
  * The permission must be the same one the segment's write routes declare, and
- * the same one its entry in `adminItems` (nav-items.ts) is gated on. Three
- * places, one answer — a new admin page needs all three.
+ * the same one its sidebar entry is gated on. Three places, one answer — a
+ * new admin page needs all three.
  *
  * This is defence in depth, not the boundary. The boundary is still the
  * permission declared on each route handler; this only stops the UI offering

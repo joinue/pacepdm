@@ -11,7 +11,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent } from "@/components/ui/card";
-import { ListRowsSkeleton } from "@/components/ui/page-skeleton";
+import { ReleaseListSkeleton } from "./list-skeleton";
+import { RELEASES_URL } from "./initial-requests";
+import { cn } from "@/lib/utils";
 
 interface ReleaseListRow {
   id: string;
@@ -51,7 +53,7 @@ export function ReleasesView() {
     const params = new URLSearchParams();
     if (debounced.trim()) params.set("q", debounced.trim());
     const qs = params.toString();
-    return `/api/releases${qs ? `?${qs}` : ""}`;
+    return `${RELEASES_URL}${qs ? `?${qs}` : ""}`;
   }, [debounced]);
 
   const { data, loading, error } = useFetch<ReleaseListRow[]>(url);
@@ -83,8 +85,10 @@ export function ReleasesView() {
         <Card>
           <CardContent className="p-6 text-sm text-destructive">{errorMessage(error)}</CardContent>
         </Card>
-      ) : loading ? (
-        <ListRowsSkeleton rows={6} />
+      ) : loading && !data ? (
+        // First load only: each debounced search keystroke is a refetch, and
+        // it used to swap the list for this skeleton while you typed.
+        <ReleaseListSkeleton />
       ) : releases.length === 0 ? (
         <EmptyState
           icon={Rocket}
@@ -96,7 +100,12 @@ export function ReleasesView() {
           }
         />
       ) : (
-        <ul className="space-y-1 rounded-card bg-card p-2 shadow-soft">
+        <ul
+          className={cn(
+            "space-y-1 rounded-card bg-card p-2 shadow-soft transition-opacity duration-150",
+            loading && "opacity-60"
+          )}
+        >
           {releases.map((release) => (
             <li key={release.id}>
               <div className="flex items-center gap-4 rounded-lg px-3 py-3 transition-colors hover:bg-accent">

@@ -23,6 +23,7 @@ import {
 } from "@/lib/notification-types";
 import { AvatarCard } from "./components/avatar-card";
 import { ReminderPauseCard } from "./components/reminder-pause-card";
+import { EmailPrefsSkeleton } from "./components/profile-skeleton";
 
 // One checkbox per notification type, in the order the shared list gives
 // them, with the label and hint the type declares for itself. This page
@@ -130,7 +131,7 @@ export default function ProfilePage() {
         </CardHeader>
         <CardContent className="space-y-3">
           {prefsLoading ? (
-            <p className="text-sm text-muted-foreground">Loading…</p>
+            <EmailPrefsSkeleton rows={PREF_ROWS.length} />
           ) : prefsError ? (
             <p className="text-sm text-destructive">{errorMessage(prefsError)}</p>
           ) : (

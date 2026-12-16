@@ -11,7 +11,6 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
-import { Skeleton } from "@/components/ui/skeleton";
 import {
   Select,
   SelectContent,
@@ -21,6 +20,8 @@ import {
 } from "@/components/ui/select";
 import { Check, Loader2, Megaphone, Paperclip, Pencil, Trash2, Users, X } from "lucide-react";
 import { useFetch } from "@/hooks/use-fetch";
+import { ChangeLogFeedSkeleton } from "./feed-skeleton";
+import { CHANGE_LOG_URL } from "./initial-requests";
 import { usePermissions } from "@/hooks/use-permissions";
 import { useRealtimeTable } from "@/hooks/use-realtime-table";
 import { useRealtimeEchoGuard } from "@/hooks/use-realtime-echo-guard";
@@ -149,7 +150,7 @@ export function ChangeLogView() {
   const isAdmin = can("*");
   const user = useTenantUser();
 
-  const { data, loading, error, setData, refetch } = useFetch<{ posts: Post[] }>("/api/change-log");
+  const { data, loading, error, setData, refetch } = useFetch<{ posts: Post[] }>(CHANGE_LOG_URL);
   const posts = useMemo(() => data?.posts ?? [], [data]);
 
   const [category, setCategory] = useState<string>("all");
@@ -284,12 +285,11 @@ export function ChangeLogView() {
         {unread > 0 && <Badge variant="info">{unread} unread</Badge>}
       </div>
 
-      {loading ? (
-        <div className="space-y-3">
-          {Array.from({ length: 3 }).map((_, i) => (
-            <Skeleton key={i} className="h-28 w-full" />
-          ))}
-        </div>
+      {/* First load only. `useFetch` reports every refetch as loading — a
+          realtime echo, your own post — and the feed used to blank to bars
+          for each of them. */}
+      {loading && !data ? (
+        <ChangeLogFeedSkeleton />
       ) : error ? (
         <Card>
           <CardContent className="py-12 text-center text-sm text-destructive">

@@ -1,5 +1,7 @@
 "use client";
 
+import { Skeleton } from "@/components/ui/skeleton";
+import { cn } from "@/lib/utils";
 import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -208,8 +210,9 @@ function FilePreview({
     }
   }
 
-  if (loading)
-    return <p className="text-sm text-muted-foreground text-center py-12">Loading preview...</p>;
+  // The preview's own box, not a line of text that the 400px viewer or the
+  // image then pushed down.
+  if (loading) return <Skeleton className={cn("min-h-100 w-full rounded-xl", className)} />;
   // Treat a broken <img> the same as canPreview:false so the user gets
   // the action buttons. Same branch covers the legitimate "no preview"
   // case, so the failure modes converge on one recoverable UI.
@@ -755,10 +758,27 @@ export function FileDetailPanel({
     void refreshAfterWrite();
   }
 
+  // The panel's own chrome — header, the Preview/Details tabs, the preview
+  // box — rather than a centred "Loading...", because the panel remounts on
+  // every file picked and this is what each click showed.
   if (loading || !file || !draft) {
     return (
-      <div className="flex items-center justify-center p-12 text-muted-foreground text-sm h-full">
-        Loading...
+      <div className="flex h-full flex-col" aria-busy="true">
+        <div className="flex shrink-0 items-center gap-3 px-4 py-3">
+          <Skeleton className="size-8 shrink-0 rounded-control" />
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <Skeleton className="h-5 w-48" />
+            <Skeleton className="h-3 w-32" />
+          </div>
+          <Skeleton className="h-7 w-9 shrink-0 rounded-sm" />
+          <Skeleton className="h-7 w-9 shrink-0 rounded-sm" />
+        </div>
+        <div className="shrink-0 px-4 pt-3">
+          <Skeleton className="h-8 w-full rounded-control" />
+        </div>
+        <div className="flex-1 p-4">
+          <Skeleton className="min-h-[50vh] w-full rounded-xl" />
+        </div>
       </div>
     );
   }

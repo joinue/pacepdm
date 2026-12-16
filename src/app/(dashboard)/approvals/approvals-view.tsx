@@ -36,6 +36,7 @@ import { useRealtimeTable } from "@/hooks/use-realtime-table";
 import { useRealtimeEchoGuard } from "@/hooks/use-realtime-echo-guard";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
+import { ApprovalListSkeleton } from "./list-skeleton";
 
 // --- Types ---
 
@@ -170,7 +171,7 @@ export function ApprovalsView() {
   const pending = Array.isArray(pendingData) ? pendingData : [];
   const myRequests = Array.isArray(requestsData) ? requestsData : [];
 
-  // Only the first load shows the spinner. `useFetch` reports every refetch
+  // Only the first load shows the skeleton. `useFetch` reports every refetch
   // as loading, and a realtime refresh must not blank the queue someone is
   // reading.
   const loading =
@@ -324,9 +325,7 @@ export function ApprovalsView() {
       </div>
 
       {loading ? (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
-        </div>
+        <ApprovalListSkeleton />
       ) : tab === "pending" ? (
         /* ---- PENDING APPROVALS ---- */
         pending.length === 0 ? (

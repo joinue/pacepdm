@@ -10,7 +10,7 @@ import { Bell, CheckCheck, Clock, Trash2 } from "lucide-react";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { EmptyState } from "@/components/ui/empty-state";
-import { Skeleton } from "@/components/ui/skeleton";
+import { NotificationListSkeleton } from "./list-skeleton";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { notificationsPageUrl } from "./initial-requests";
 import { toast } from "sonner";
@@ -223,11 +223,7 @@ export function NotificationsView() {
       />
 
       {loading ? (
-        <div className="space-y-2">
-          {[1, 2, 3].map((i) => (
-            <Skeleton key={i} className="h-20 w-full rounded-xl" />
-          ))}
-        </div>
+        <NotificationListSkeleton />
       ) : notifications.length === 0 ? (
         <Card>
           <CardContent className="py-0">

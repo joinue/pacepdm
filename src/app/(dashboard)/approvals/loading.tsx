@@ -1,11 +1,14 @@
 import { PageContainer } from "@/components/ui/page-container";
-import { PageHeaderSkeleton, ListRowsSkeleton } from "@/components/ui/page-skeleton";
+import { PageHeaderSkeleton } from "@/components/ui/page-skeleton";
+import { ApprovalListSkeleton, ApprovalTabsSkeleton } from "./list-skeleton";
 
+/** Header with its description, the two-tab switcher, then the decision cards. */
 export default function ApprovalsLoading() {
   return (
     <PageContainer>
       <PageHeaderSkeleton />
-      <ListRowsSkeleton rows={6} />
+      <ApprovalTabsSkeleton />
+      <ApprovalListSkeleton />
     </PageContainer>
   );
 }

@@ -2,7 +2,8 @@
 
 import { StatusBadge } from "@/components/ui/status-badge";
 import { FormattedDate } from "@/components/ui/formatted-date";
-import { ClipboardList, Loader2 } from "lucide-react";
+import { ClipboardList } from "lucide-react";
+import { EcoListSkeleton } from "./eco-skeletons";
 import type { ECO } from "../types";
 
 interface EcoListProps {
@@ -18,13 +19,7 @@ interface EcoListProps {
  * border highlight.
  */
 export function EcoList({ ecos, loading, selectedEcoId, onSelect }: EcoListProps) {
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center py-12">
-        <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
+  if (loading) return <EcoListSkeleton />;
 
   if (ecos.length === 0) {
     return (

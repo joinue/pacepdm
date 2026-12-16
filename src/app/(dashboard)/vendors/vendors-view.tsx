@@ -54,6 +54,8 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/page-header";
+import { TableSkeleton } from "@/components/ui/page-skeleton";
+import { cn } from "@/lib/utils";
 import { PageContainer } from "@/components/ui/page-container";
 import { EntityThumbnail, ThumbnailPicker } from "@/components/ui/entity-thumbnail";
 import { fetchJson, uploadFile, errorMessage } from "@/lib/api-client";
@@ -248,10 +250,10 @@ export function VendorsView() {
         />
       </div>
 
-      {loading ? (
-        <div className="flex items-center justify-center py-12">
-          <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
-        </div>
+      {/* First load only: `useFetch` reports every refetch as loading, and
+          each search keystroke used to swap the table for a spinner. */}
+      {loading && !vendorData ? (
+        <TableSkeleton rows={8} columns={5} />
       ) : error ? (
         <Card>
           <CardContent className="py-12 text-center text-destructive text-sm">
@@ -267,84 +269,86 @@ export function VendorsView() {
           </CardContent>
         </Card>
       ) : (
-        <Card>
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead>Name</TableHead>
-                <TableHead>Contact</TableHead>
-                <TableHead>Website</TableHead>
-                <TableHead>Used by</TableHead>
-                <TableHead className="w-10" />
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {vendors.map((v) => (
-                <TableRow
-                  key={v.id}
-                  className="cursor-pointer hover:bg-muted/40"
-                  onClick={() => openDetail(v)}
-                >
-                  <TableCell className="font-medium">
-                    <div className="flex items-center gap-2.5">
-                      <EntityThumbnail src={v.thumbnailUrl} kind="vendor" size="sm" />
-                      <span className="hover:underline">{v.name}</span>
-                    </div>
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {v.contactName || v.contactEmail || v.contactPhone || "—"}
-                  </TableCell>
-                  <TableCell className="text-sm">
-                    {v.website ? (
-                      <a
-                        href={v.website}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={(e) => e.stopPropagation()}
-                        className="text-primary hover:underline inline-flex items-center gap-1"
-                      >
-                        Link <ExternalLink className="w-3 h-3" />
-                      </a>
-                    ) : (
-                      <span className="text-muted-foreground">—</span>
-                    )}
-                  </TableCell>
-                  <TableCell>
-                    {v.partCount && v.partCount > 0 ? (
-                      <Badge variant="info">
-                        {v.partCount} part{v.partCount === 1 ? "" : "s"}
-                      </Badge>
-                    ) : (
-                      <span className="text-xs text-muted-foreground">0</span>
-                    )}
-                  </TableCell>
-                  <TableCell onClick={(e) => e.stopPropagation()}>
-                    <DropdownMenu>
-                      <DropdownMenuTrigger
-                        render={
-                          <Button variant="ghost" size="icon-xs">
-                            <MoreHorizontal className="w-4 h-4" />
-                          </Button>
-                        }
-                      />
-                      <DropdownMenuContent align="end">
-                        <DropdownMenuItem onClick={() => openEdit(v)}>
-                          <Pencil className="w-3.5 h-3.5 mr-2" /> Edit
-                        </DropdownMenuItem>
-                        <DropdownMenuItem
-                          onClick={() => handleDelete(v)}
-                          className="text-destructive"
-                        >
-                          <Trash2 className="w-3.5 h-3.5 mr-2" /> Delete
-                        </DropdownMenuItem>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                  </TableCell>
+        <div className={cn("transition-opacity duration-150", loading && "opacity-60")}>
+          <Card>
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Name</TableHead>
+                  <TableHead>Contact</TableHead>
+                  <TableHead>Website</TableHead>
+                  <TableHead>Used by</TableHead>
+                  <TableHead className="w-10" />
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </Card>
+              </TableHeader>
+              <TableBody>
+                {vendors.map((v) => (
+                  <TableRow
+                    key={v.id}
+                    className="cursor-pointer hover:bg-muted/40"
+                    onClick={() => openDetail(v)}
+                  >
+                    <TableCell className="font-medium">
+                      <div className="flex items-center gap-2.5">
+                        <EntityThumbnail src={v.thumbnailUrl} kind="vendor" size="sm" />
+                        <span className="hover:underline">{v.name}</span>
+                      </div>
+                    </TableCell>
+                    <TableCell className="text-sm text-muted-foreground">
+                      {v.contactName || v.contactEmail || v.contactPhone || "—"}
+                    </TableCell>
+                    <TableCell className="text-sm">
+                      {v.website ? (
+                        <a
+                          href={v.website}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-primary hover:underline inline-flex items-center gap-1"
+                        >
+                          Link <ExternalLink className="w-3 h-3" />
+                        </a>
+                      ) : (
+                        <span className="text-muted-foreground">—</span>
+                      )}
+                    </TableCell>
+                    <TableCell>
+                      {v.partCount && v.partCount > 0 ? (
+                        <Badge variant="info">
+                          {v.partCount} part{v.partCount === 1 ? "" : "s"}
+                        </Badge>
+                      ) : (
+                        <span className="text-xs text-muted-foreground">0</span>
+                      )}
+                    </TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}>
+                      <DropdownMenu>
+                        <DropdownMenuTrigger
+                          render={
+                            <Button variant="ghost" size="icon-xs">
+                              <MoreHorizontal className="w-4 h-4" />
+                            </Button>
+                          }
+                        />
+                        <DropdownMenuContent align="end">
+                          <DropdownMenuItem onClick={() => openEdit(v)}>
+                            <Pencil className="w-3.5 h-3.5 mr-2" /> Edit
+                          </DropdownMenuItem>
+                          <DropdownMenuItem
+                            onClick={() => handleDelete(v)}
+                            className="text-destructive"
+                          >
+                            <Trash2 className="w-3.5 h-3.5 mr-2" /> Delete
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Card>
+        </div>
       )}
 
       <Sheet open={detailOpen} onOpenChange={setDetailOpen}>

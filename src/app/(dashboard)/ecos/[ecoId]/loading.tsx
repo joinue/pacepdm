@@ -1,6 +1,11 @@
-import { MasterDetailSkeleton } from "@/components/ui/page-skeleton";
+import { EcoDetailSkeleton, EcoListColumnSkeleton } from "../components/eco-skeletons";
 
-/** ECO list on the left, the selected ECO's tabbed detail on the right. */
+/** The list narrowed to its column (hidden below lg), and the selected ECO beside it. */
 export default function EcoDetailLoading() {
-  return <MasterDetailSkeleton listWidth="wide" detailColumns={4} />;
+  return (
+    <div className="flex h-full gap-0">
+      <EcoListColumnSkeleton selected />
+      <EcoDetailSkeleton />
+    </div>
+  );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import WorkflowsLoading from "./loading";
 import { useState } from "react";
 import { useFetch } from "@/hooks/use-fetch";
 import { fetchJson, errorMessage } from "@/lib/api-client";
@@ -89,7 +90,9 @@ export default function WorkflowsPage() {
     error,
     refetch: refetchWorkflows,
   } = useFetch<Workflow[]>("/api/workflows");
-  const { data: groupData } = useFetch<ApprovalGroup[]>("/api/approval-groups?activeOnly=true");
+  const { data: groupData, error: groupError } = useFetch<ApprovalGroup[]>(
+    "/api/approval-groups?activeOnly=true"
+  );
   const { data: transitionData } = useFetch<Transition[]>("/api/lifecycle/transitions");
 
   const workflows = workflowData ?? [];
@@ -245,12 +248,12 @@ export default function WorkflowsPage() {
     return t ? `${t.lifecycleName} · ${t.name}` : "";
   }
 
-  if (loading)
-    return (
-      <div className="flex justify-center py-12">
-        <div className="w-5 h-5 border-2 border-muted-foreground border-t-transparent rounded-full animate-spin" />
-      </div>
-    );
+  // First load only: every mutation refetches the workflows, and the page
+  // used to blank to a spinner for each. The groups are waited for too, or
+  // "Create approval groups first" flashed whenever workflows landed first.
+  if ((loading && !workflowData) || (groupData === null && !groupError)) {
+    return <WorkflowsLoading />;
+  }
 
   if (error) {
     return <p className="text-center py-8 text-destructive">{errorMessage(error)}</p>;
