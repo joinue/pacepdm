@@ -5,10 +5,13 @@ import { usePathname } from "next/navigation";
 
 /**
  * The page-arrival motion of the iOS layer (see src/app/ios.css):
+ * `data-routing` on the panel while the page first arrives, so its real cards
+ * rise in one after another. The page wrapper itself does not animate: it
+ * used to fade up with the loading skeleton inside it, and then the cards
+ * rose again when the data landed, so every page arrived twice. A skeleton
+ * now appears at once and only the content moves.
  *
- *   - `data-page-enter` on the page wrapper: it fades up on each navigation.
- *   - `data-routing` on the panel while the page first arrives: its cards
- *     rise in one after another. The window closes once the page has settled
+ * The window closes once the page has settled
  *     (no DOM changes for 900ms, at most 6s), so a filter change or a refetch
  *     later on never replays it.
  *
@@ -29,15 +32,6 @@ export function usePageMotion(
     if (!panel || !page) return;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-    // Restart the entrance: remove, force a style flush, add back.
-    page.removeAttribute("data-page-enter");
-    void page.offsetWidth;
-    page.setAttribute("data-page-enter", "");
-    const onEnd = (e: AnimationEvent) => {
-      if (e.target === page) page.removeAttribute("data-page-enter");
-    };
-    page.addEventListener("animationend", onEnd);
-
     panel.setAttribute("data-routing", "");
     const t = timers.current;
     const end = () => {
@@ -56,7 +50,6 @@ export function usePageMotion(
     scheduleEnd();
 
     return () => {
-      page.removeEventListener("animationend", onEnd);
       end();
     };
   }, [pathname, panelRef, pageRef]);

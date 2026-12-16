@@ -397,13 +397,6 @@ select:not([multiple], [size]) {
 
 /* ─── Motion ─── */
 
-/* A page fades up as it arrives (ios-motion.tsx sets data-page-enter on each
-   navigation). fill-mode backwards, never both: a transform held after the
-   animation would break position:fixed children inside the page. */
-[data-page-enter] {
-  animation: ios-page-in 420ms var(--ease-ios) backwards;
-}
-
 /* While a page is first arriving its cards rise in one after another. The
    data-routing window closes once the page settles, so a filter change or a
    re-render later does not replay it.
