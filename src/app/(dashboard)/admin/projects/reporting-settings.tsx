@@ -34,6 +34,7 @@ import {
   type ReportingFormState,
   type ReportingFormValues,
 } from "@/lib/projects";
+import { ReportingPreview } from "./reporting-preview";
 
 interface Person {
   id: string;
@@ -230,194 +231,201 @@ export function ReportingSettings({
   );
 
   return (
-    <section className="space-y-3">
-      <SectionLabel
-        trailing={
-          saved.reportingEnabled ? (
-            <Badge variant="success">
-              On
-              {saved.reportingSince && (
-                <>
-                  {" "}
-                  since <FormattedDate date={saved.reportingSince} variant="date" />
-                </>
-              )}
-            </Badge>
-          ) : (
-            <Badge variant="muted">Off</Badge>
-          )
-        }
-      >
-        Weekly reporting
-      </SectionLabel>
-      <p className="text-sm text-muted-foreground">
-        Every live project owes one update a week. When this is on, the board reminds the lead of a
-        late card, tells the chase list what is still missing, escalates a card that keeps missing,
-        and sends a weekly digest. When it is off, the board sends nothing on a schedule.
-      </p>
+    <>
+      <section className="space-y-3">
+        <SectionLabel
+          trailing={
+            saved.reportingEnabled ? (
+              <Badge variant="success">
+                On
+                {saved.reportingSince && (
+                  <>
+                    {" "}
+                    since <FormattedDate date={saved.reportingSince} variant="date" />
+                  </>
+                )}
+              </Badge>
+            ) : (
+              <Badge variant="muted">Off</Badge>
+            )
+          }
+        >
+          Weekly reporting
+        </SectionLabel>
+        <p className="text-sm text-muted-foreground">
+          Every live project owes one update a week. When this is on, the board reminds the lead of
+          a late card, tells the chase list what is still missing, escalates a card that keeps
+          missing, and sends a weekly digest. When it is off, the board sends nothing on a schedule.
+        </p>
 
-      <Card>
-        <CardContent>
-          <form onSubmit={save} className="space-y-5">
-            <div className="grid gap-x-10 gap-y-6 xl:grid-cols-2">
-              <div>
-                <SectionLabel as="h3">Schedule</SectionLabel>
+        <Card>
+          <CardContent>
+            <form onSubmit={save} className="space-y-5">
+              <div className="grid gap-x-10 gap-y-6 xl:grid-cols-2">
                 <div>
-                  <label className="flex items-start gap-2.5 py-3">
-                    <Checkbox
-                      checked={values.reportingEnabled}
-                      onCheckedChange={(checked) => set("reportingEnabled", checked === true)}
-                      className="mt-0.5"
-                    />
-                    <span className="space-y-0.5">
-                      <span className="block text-sm font-medium">Send reminders and digests</span>
-                      <span className="block text-xs text-muted-foreground">
-                        {turningOn
-                          ? "The clock starts when you save. Deadlines from before then are not counted as missed, and every card gets a new card's grace first."
-                          : values.reportingEnabled
-                            ? "On: the board reminds, chases, escalates and sends the digest at the times below."
-                            : "Off: the board sends nothing on a schedule."}
+                  <SectionLabel as="h3">Schedule</SectionLabel>
+                  <div>
+                    <label className="flex items-start gap-2.5 py-3">
+                      <Checkbox
+                        checked={values.reportingEnabled}
+                        onCheckedChange={(checked) => set("reportingEnabled", checked === true)}
+                        className="mt-0.5"
+                      />
+                      <span className="space-y-0.5">
+                        <span className="block text-sm font-medium">
+                          Send reminders and digests
+                        </span>
+                        <span className="block text-xs text-muted-foreground">
+                          {turningOn
+                            ? "The clock starts when you save. Deadlines from before then are not counted as missed, and every card gets a new card's grace first."
+                            : values.reportingEnabled
+                              ? "On: the board reminds, chases, escalates and sends the digest at the times below."
+                              : "Off: the board sends nothing on a schedule."}
+                        </span>
                       </span>
-                    </span>
-                  </label>
-                  <Setting
-                    label={<Label htmlFor="reporting-timezone">Timezone</Label>}
-                    hint="Every time here is on this clock. Needed before reporting can be switched on."
-                  >
-                    <Input
-                      id="reporting-timezone"
-                      list="reporting-timezones"
-                      className="w-56"
-                      value={values.timezone}
-                      onChange={(e) => set("timezone", e.target.value)}
-                      placeholder="America/Phoenix"
-                      autoComplete="off"
-                    />
-                    <datalist id="reporting-timezones">
-                      {zones.map((zone) => (
-                        <option key={zone} value={zone} />
-                      ))}
-                    </datalist>
-                  </Setting>
-                  <Setting
-                    label={<Label htmlFor="reporting-workday-start">Working hours</Label>}
-                    hint="Reminders and digests go out only on weekdays between these."
-                  >
-                    {time("workdayStart", null, "reporting-workday-start")}
-                    <span className="text-xs text-muted-foreground">to</span>
-                    {time("workdayEnd", "Working hours end", "reporting-workday-end")}
-                  </Setting>
-                  {slot(
-                    "Update due",
-                    "The weekly deadline for every live project.",
-                    "updateDueDow",
-                    "updateDueTime"
+                    </label>
+                    <Setting
+                      label={<Label htmlFor="reporting-timezone">Timezone</Label>}
+                      hint="Every time here is on this clock. Needed before reporting can be switched on."
+                    >
+                      <Input
+                        id="reporting-timezone"
+                        list="reporting-timezones"
+                        className="w-56"
+                        value={values.timezone}
+                        onChange={(e) => set("timezone", e.target.value)}
+                        placeholder="America/Phoenix"
+                        autoComplete="off"
+                      />
+                      <datalist id="reporting-timezones">
+                        {zones.map((zone) => (
+                          <option key={zone} value={zone} />
+                        ))}
+                      </datalist>
+                    </Setting>
+                    <Setting
+                      label={<Label htmlFor="reporting-workday-start">Working hours</Label>}
+                      hint="Reminders and digests go out only on weekdays between these."
+                    >
+                      {time("workdayStart", null, "reporting-workday-start")}
+                      <span className="text-xs text-muted-foreground">to</span>
+                      {time("workdayEnd", "Working hours end", "reporting-workday-end")}
+                    </Setting>
+                    {slot(
+                      "Update due",
+                      "The weekly deadline for every live project.",
+                      "updateDueDow",
+                      "updateDueTime"
+                    )}
+                    {slot(
+                      "Remind the lead",
+                      "Leads with a late card are reminded then.",
+                      "leadReminderDow",
+                      "leadReminderTime"
+                    )}
+                    {slot(
+                      "Send the chase list",
+                      "What is still missing, and cards with no lead.",
+                      "chaseDow",
+                      "chaseTime"
+                    )}
+                    {slot(
+                      "Send the weekly digest",
+                      "The week's updates, slips and blocked cards.",
+                      "digestDow",
+                      "digestTime"
+                    )}
+                    {count(
+                      "reporting-grace",
+                      "Grace for a new card",
+                      "days",
+                      "A new card's first deadline is at least this far off.",
+                      "newCardGraceDays",
+                      0,
+                      GRACE_DAYS_MAX
+                    )}
+                    {count(
+                      "reporting-escalate",
+                      "Escalate after",
+                      "missed weeks in a row",
+                      "One missed week is chased. This many in a row is escalated.",
+                      "missedWeeksToEscalate",
+                      1,
+                      ESCALATE_WEEKS_MAX
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-3">
+                  <SectionLabel as="h3">Who is told</SectionLabel>
+                  {people.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">Nobody can see the board yet.</p>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Person</TableHead>
+                          {LISTS.map((list) => (
+                            <TableHead
+                              key={list.key}
+                              className="w-22 py-2 text-center leading-tight whitespace-normal"
+                            >
+                              {list.label}
+                            </TableHead>
+                          ))}
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {people.map((person) => {
+                          const name = person.fullName ?? "Unnamed";
+                          return (
+                            <TableRow key={person.id}>
+                              <TableCell className="font-medium whitespace-normal">
+                                {name}
+                              </TableCell>
+                              {LISTS.map((list) => (
+                                <TableCell key={list.key} className="text-center">
+                                  <Checkbox
+                                    aria-label={`${name}: ${list.label}`}
+                                    className="mx-auto"
+                                    checked={values[list.key].includes(person.id)}
+                                    onCheckedChange={(checked) =>
+                                      toggle(list.key, person.id, checked === true)
+                                    }
+                                  />
+                                </TableCell>
+                              ))}
+                            </TableRow>
+                          );
+                        })}
+                      </TableBody>
+                    </Table>
                   )}
-                  {slot(
-                    "Remind the lead",
-                    "Leads with a late card are reminded then.",
-                    "leadReminderDow",
-                    "leadReminderTime"
-                  )}
-                  {slot(
-                    "Send the chase list",
-                    "What is still missing, and cards with no lead.",
-                    "chaseDow",
-                    "chaseTime"
-                  )}
-                  {slot(
-                    "Send the weekly digest",
-                    "The week's updates, slips and blocked cards.",
-                    "digestDow",
-                    "digestTime"
-                  )}
-                  {count(
-                    "reporting-grace",
-                    "Grace for a new card",
-                    "days",
-                    "A new card's first deadline is at least this far off.",
-                    "newCardGraceDays",
-                    0,
-                    GRACE_DAYS_MAX
-                  )}
-                  {count(
-                    "reporting-escalate",
-                    "Escalate after",
-                    "missed weeks in a row",
-                    "One missed week is chased. This many in a row is escalated.",
-                    "missedWeeksToEscalate",
-                    1,
-                    ESCALATE_WEEKS_MAX
-                  )}
+                  <dl className="grid gap-x-6 gap-y-2 text-xs sm:grid-cols-2">
+                    {LISTS.map((list) => (
+                      <div key={list.key}>
+                        <dt className="font-medium">{list.label}</dt>
+                        <dd className="text-muted-foreground">{list.hint}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <p className="text-xs text-muted-foreground">
+                    Only people who can see the project board are listed.
+                  </p>
                 </div>
               </div>
 
-              <div className="space-y-3">
-                <SectionLabel as="h3">Who is told</SectionLabel>
-                {people.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">Nobody can see the board yet.</p>
-                ) : (
-                  <Table>
-                    <TableHeader>
-                      <TableRow>
-                        <TableHead>Person</TableHead>
-                        {LISTS.map((list) => (
-                          <TableHead
-                            key={list.key}
-                            className="w-22 py-2 text-center leading-tight whitespace-normal"
-                          >
-                            {list.label}
-                          </TableHead>
-                        ))}
-                      </TableRow>
-                    </TableHeader>
-                    <TableBody>
-                      {people.map((person) => {
-                        const name = person.fullName ?? "Unnamed";
-                        return (
-                          <TableRow key={person.id}>
-                            <TableCell className="font-medium whitespace-normal">{name}</TableCell>
-                            {LISTS.map((list) => (
-                              <TableCell key={list.key} className="text-center">
-                                <Checkbox
-                                  aria-label={`${name}: ${list.label}`}
-                                  className="mx-auto"
-                                  checked={values[list.key].includes(person.id)}
-                                  onCheckedChange={(checked) =>
-                                    toggle(list.key, person.id, checked === true)
-                                  }
-                                />
-                              </TableCell>
-                            ))}
-                          </TableRow>
-                        );
-                      })}
-                    </TableBody>
-                  </Table>
-                )}
-                <dl className="grid gap-x-6 gap-y-2 text-xs sm:grid-cols-2">
-                  {LISTS.map((list) => (
-                    <div key={list.key}>
-                      <dt className="font-medium">{list.label}</dt>
-                      <dd className="text-muted-foreground">{list.hint}</dd>
-                    </div>
-                  ))}
-                </dl>
-                <p className="text-xs text-muted-foreground">
-                  Only people who can see the project board are listed.
-                </p>
+              <div className="flex items-center gap-3">
+                <Button type="submit" disabled={saving}>
+                  {saving ? "Saving…" : turningOn ? "Save and switch on" : "Save"}
+                </Button>
+                <p className="text-xs text-muted-foreground">Nothing changes until you save.</p>
               </div>
-            </div>
-
-            <div className="flex items-center gap-3">
-              <Button type="submit" disabled={saving}>
-                {saving ? "Saving…" : turningOn ? "Save and switch on" : "Save"}
-              </Button>
-              <p className="text-xs text-muted-foreground">Nothing changes until you save.</p>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
-    </section>
+            </form>
+          </CardContent>
+        </Card>
+      </section>
+      <ReportingPreview saved={saved} />
+    </>
   );
 }

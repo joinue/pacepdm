@@ -1,0 +1,56 @@
+import { withTenant, badRequest } from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/permissions";
+import { previewForTenant } from "@/lib/project-notices";
+import { isTimeZone, minutesOf, zonedInstant } from "@/lib/project-reminders";
+import { z } from "@/lib/validation";
+
+/**
+ * GET /api/project-settings/preview — what the reminder job would send for
+ * this workspace at a given moment, without sending or claiming anything.
+ *
+ * The settings page's "Preview" uses it to check the recipients before
+ * reporting is switched on, which used to need the cron secret. It reads the
+ * saved settings, not the form: what is previewed is what would run.
+ *
+ * `date` and `time` are a wall-clock moment on the workspace's own clock
+ * ("Monday 09:00 in Phoenix"), not the browser's. Without them it is now.
+ * Same permission as the settings: the answer names who is chased and told.
+ */
+
+const QuerySchema = z
+  .object({
+    date: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2027-01-04")
+      .optional(),
+    time: z
+      .string()
+      .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a 24-hour time like 09:00")
+      .optional(),
+  })
+  .refine((q) => (q.date === undefined) === (q.time === undefined), {
+    message: "Give both a date and a time, or neither",
+  });
+
+export const GET = withTenant(
+  { permission: PERMISSIONS.PROJECT_CONFIGURE, query: QuerySchema },
+  async ({ db, query }) => {
+    const { data: row, error } = await db.from("project_settings").select("*").maybeSingle();
+    if (error) throw new Error(`Could not load the reporting settings: ${error.message}`);
+    if (!row) throw badRequest("Save the reporting settings first, then preview them.");
+
+    let now = new Date();
+    if (query.date && query.time) {
+      if (!isTimeZone(row.timezone)) {
+        throw badRequest("Set and save a timezone first: the preview's time is on that clock.");
+      }
+      now = zonedInstant(query.date, minutesOf(query.time)!, row.timezone);
+    }
+
+    return previewForTenant(
+      db.unscoped("previewForTenant scopes every query by this workspace's own settings row"),
+      row as Record<string, unknown>,
+      now
+    );
+  }
+);

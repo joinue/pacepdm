@@ -575,6 +575,23 @@ function messageFor(notice: PlannedNotice, board: Board, week: Week | null): Not
   }
 }
 
+/**
+ * A dry run for one workspace, for the settings page's preview: every notice
+ * a run at `now` would send, to whom, with what it would say. Claims nothing
+ * and sends nothing. Like the cron's own dry run, a workspace with reporting
+ * off is shown as if it were switched on at this moment.
+ *
+ * `row` must be the workspace's own `project_settings` row, read through its
+ * scoped client: its `tenantId` is what scopes everything after.
+ */
+export function previewForTenant(
+  raw: SupabaseClient,
+  row: Record<string, unknown>,
+  now: Date
+): Promise<TenantRun> {
+  return runForTenant(raw, row, { now, dryRun: true });
+}
+
 async function runForTenant(
   raw: SupabaseClient,
   row: Record<string, unknown>,

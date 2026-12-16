@@ -437,11 +437,9 @@ service role) before claiming 066 is live.
 - **Settings page placement:** `/admin/projects`, gated with
   `<AdminGate permission={PERMISSIONS.PROJECT_CONFIGURE}>` in its own
   `layout.tsx`. The same permission is declared on its routes and on its
-  sidebar entry: three places, as `admin-gate.tsx` requires. One edge to
-  know: `admin/layout.tsx` first admits only roles holding _some_ `admin.*`
-  permission. Manager holds `admin.users`, so it gets through, but a custom
-  role with `project.configure` and no `admin.*` permission would not. That's
-  acceptable for v1; note it in the page's layout comment.
+  admin hub entry: three places, as `admin-gate.tsx` requires.
+  `admin/layout.tsx` admits anyone who can open some hub entry, so a custom
+  role holding only `project.configure` reaches it too.
 
 ---
 
@@ -885,9 +883,6 @@ route; until then, do not sign off a layout from tests alone.
 
 - An archived card can be restored only from a link to it (a notification,
   or `/projects?project=<id>`). "Show archived" comes with the toolbar.
-- The dry run (5.6) is still a request to the cron route with the secret,
-  not a button. The settings page shows what is saved, not what would be
-  sent.
 
 ### Asked for on 15 Dec, after the owner first used the board
 
@@ -950,7 +945,10 @@ Each ships when ready. None of them blocks the reporting rule.
 - Reporting settings are saved on the settings page (timezone, schedule,
   the four lists), with reporting still off.
 - The first cards are created (section 8).
-- A dry run for "Monday 09:00" and "Tuesday 09:00" shows the right people.
+- A dry run for "Monday 09:00" and "Tuesday 09:00" shows the right people:
+  the "Preview" section under the reporting settings, which asks
+  `/api/project-settings/preview` (built 16 Dec; no cron secret needed, and
+  it works with reporting off).
 - Reporting switched on from the settings page, which stamps
   `reportingSince`.
 - The how-to session happens before Wed 6 Jan.
