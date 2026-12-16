@@ -15,6 +15,7 @@ import { getFolderAccessScope, canViewFolder, canEditFolder } from "@/lib/folder
 import { categoryForExtension } from "@/lib/file-categories";
 import { runAfterResponse } from "@/lib/notifications";
 import { selectAll, selectAllIn } from "@/lib/paged-query";
+import { releasedVersionOf } from "@/lib/released-version";
 import { z, nonEmptyString, optionalString } from "@/lib/validation";
 import {
   THUMBNAIL_SOURCE_EXTENSIONS,
@@ -47,12 +48,15 @@ type RawFileRow = {
   currentVersion: number;
   thumbnailKey: string | null;
   thumbnailAttemptedAt: string | null;
+  lifecycleState: string | null;
+  releasedVersion?: number | null;
   [key: string]: unknown;
 };
 
 type VersionRow = {
   fileId: string;
   version: number;
+  revision: string | null;
   storageKey: string;
   fileSize: number;
   createdAt: string;
@@ -123,7 +127,7 @@ export const GET = withTenant({ query: ListQuerySchema }, async ({ db, tenantUse
       db
         .from("file_versions")
         .select(
-          "fileId, version, storageKey, fileSize, createdAt, uploadedBy:tenant_users!file_versions_uploadedById_fkey(fullName)"
+          "fileId, version, revision, storageKey, fileSize, createdAt, uploadedBy:tenant_users!file_versions_uploadedById_fkey(fullName)"
         )
         .in("fileId", chunk)
         .order("fileId")
@@ -195,8 +199,17 @@ export const GET = withTenant({ query: ListQuerySchema }, async ({ db, tenantUse
   return files.map((file) => {
     const latest = versionsByFile.get(file.id)?.[0];
     const key = thumbKeys.get(file.id);
+    // The letter of the released version's own row: a file reopened for its
+    // next revision shows "Released: B" beside its in-work state.
+    const releasedVersion = releasedVersionOf(file);
+    const releasedRow =
+      releasedVersion === null
+        ? undefined
+        : versionsByFile.get(file.id)?.find((v) => v.version === releasedVersion);
     return {
       ...file,
+      releasedVersion,
+      releasedRevision: releasedRow?.revision ?? null,
       // The response has always carried only the latest version, without the
       // internal fileId/storageKey.
       versions: latest

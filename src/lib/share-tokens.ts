@@ -5,6 +5,12 @@ import { v4 as uuid } from "uuid";
 import { getServiceClient } from "@/lib/db";
 import { log } from "@/lib/log";
 import { selectAllIn } from "@/lib/paged-query";
+import { RELEASED_STATE } from "@/lib/lifecycle-states";
+import {
+  pickSharedFileVersion,
+  type ReleasableFile,
+  type SharedFileVersion,
+} from "@/lib/released-version";
 
 // Node's scrypt wrapped for async/await. We use scrypt (built in) instead
 // of bcrypt so we don't add a new dependency just for share-link passwords.
@@ -213,50 +219,18 @@ export async function recentFailedUnlocks(
 }
 
 // ─── Which version a file link shows ──────────────────────────────────────
+//
+// The rule lives in lib/released-version.ts, where the vault and the part
+// sheet read it too. Re-exported here for the share code that grew up
+// importing it from this file.
 
 /** Lifecycle states a share may hand over without a PRELIMINARY stamp. */
-export const SHAREABLE_STATES = ["Released"];
+export const SHAREABLE_STATES = [RELEASED_STATE];
 
-export interface ShareableFileFields {
-  currentVersion: number;
-  lifecycleState: string | null;
-  /** Migration 074. Undefined until it is applied; null when never released. */
-  releasedVersion?: number | null;
-}
-
-export interface SharedFileVersion {
-  version: number;
-  /** Not the released version: the viewer must say so. */
-  isPreliminary: boolean;
-}
-
-/**
- * The version of a file a share link shows, or null when there is nothing
- * it may show.
- *
- * Released-only links get the version that was current when the file was
- * last Released — not whatever was checked in since. A link that opted into
- * work in progress gets the current version, flagged preliminary unless it
- * is that same released version.
- *
- * Before migration 074 there is no `releasedVersion`; a file that is
- * Released now is then the best evidence there is.
- */
-export function pickSharedFileVersion(
-  file: ShareableFileFields,
-  includeWip: boolean
-): SharedFileVersion | null {
-  const releasedVersion =
-    file.releasedVersion ??
-    (SHAREABLE_STATES.includes(file.lifecycleState ?? "") ? file.currentVersion : null);
-  if (!includeWip) {
-    return releasedVersion === null ? null : { version: releasedVersion, isPreliminary: false };
-  }
-  return {
-    version: file.currentVersion,
-    isPreliminary: releasedVersion !== file.currentVersion,
-  };
-}
+export { pickSharedFileVersion };
+export type { SharedFileVersion };
+/** @deprecated Use `ReleasableFile` from lib/released-version.ts. */
+export type ShareableFileFields = ReleasableFile;
 
 // ─── CRUD helpers ─────────────────────────────────────────────────────────
 

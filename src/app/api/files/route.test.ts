@@ -355,6 +355,54 @@ describe("listing a folder", () => {
     expect(body[1249].versions).toEqual([expect.objectContaining({ version: 1, fileSize: 10 })]);
   });
 
+  /**
+   * A row reopened for its next revision says which revision is still the
+   * released one. The letter is the released version's own (`R2`), not the
+   * file's, which moved to `Z` at the reopen.
+   */
+  it("gives a reopened file its released version and that version's letter", async () => {
+    state.fake.tables.files = [
+      {
+        id: "file-reopened",
+        tenantId: TENANT,
+        folderId: FOLDER,
+        name: "bracket-drawing.pdf",
+        fileType: "pdf",
+        currentVersion: 4,
+        revision: "Z",
+        lifecycleState: "WIP",
+        releasedVersion: 3,
+        thumbnailKey: null,
+        thumbnailAttemptedAt: "2026-09-01T00:00:00Z",
+        deletedAt: null,
+      },
+      {
+        id: "file-new",
+        tenantId: TENANT,
+        folderId: FOLDER,
+        name: "spacer-drawing.pdf",
+        fileType: "pdf",
+        currentVersion: 1,
+        revision: "A",
+        lifecycleState: "WIP",
+        releasedVersion: null,
+        thumbnailKey: null,
+        thumbnailAttemptedAt: "2026-09-01T00:00:00Z",
+        deletedAt: null,
+      },
+    ];
+    state.fake.tables.file_versions = [
+      { fileId: "file-reopened", version: 4, revision: "Z", storageKey: "k4", fileSize: 10 },
+      { fileId: "file-reopened", version: 3, revision: "R2", storageKey: "k3", fileSize: 10 },
+      { fileId: "file-new", version: 1, revision: "A", storageKey: "k1", fileSize: 10 },
+    ];
+
+    const body = await (await list()).json();
+
+    expect(body[0]).toMatchObject({ releasedVersion: 3, releasedRevision: "R2", revision: "Z" });
+    expect(body[1]).toMatchObject({ releasedVersion: null, releasedRevision: null });
+  });
+
   it("queues a few thumbnail backfills after the response instead of extracting inline", async () => {
     seedFolder(20);
     await list();

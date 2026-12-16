@@ -301,6 +301,43 @@ describe("VaultFileList — per-file actions", () => {
     expect(items).toContain("Delete");
   });
 
+  /**
+   * A row reopened for its next revision shows the unapproved work's state and
+   * revision. The chip is the only thing on the row that says a released
+   * version still exists, and which.
+   */
+  it("says which revision is still released on a row that is back in work", () => {
+    renderList({
+      filteredFiles: [
+        makeFile({
+          lifecycleState: "WIP",
+          revision: "Z",
+          currentVersion: 4,
+          releasedVersion: 3,
+          releasedRevision: "R2",
+        }),
+      ],
+    });
+    expect(table().getByText("Released: R2")).toBeInTheDocument();
+  });
+
+  it("adds no released chip to a released row or to one never released", () => {
+    renderList({
+      filteredFiles: [
+        makeFile({
+          id: "f1",
+          lifecycleState: "Released",
+          isFrozen: true,
+          currentVersion: 3,
+          releasedVersion: 3,
+          releasedRevision: "R2",
+        }),
+        makeFile({ id: "f2", lifecycleState: "WIP", releasedVersion: null }),
+      ],
+    });
+    expect(table().queryByText(/^Released:/)).not.toBeInTheDocument();
+  });
+
   it("names who holds a checked-out file", () => {
     renderList({
       filteredFiles: [

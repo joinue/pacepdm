@@ -30,6 +30,13 @@ export interface FileItem {
   lifecycleState: string;
   lifecycleId: string | null;
   revision: string;
+  /**
+   * The version that was current the last time the file was Released, and the
+   * letter it was checked in under. Null when it never has been. A row in work
+   * with one of these behind it says so: see `releaseStanding`.
+   */
+  releasedVersion?: number | null;
+  releasedRevision?: string | null;
   isFrozen: boolean;
   isCheckedOut: boolean;
   checkedOutById: string | null;

@@ -1,7 +1,7 @@
 # Supplier access: shares resolve at view time, and release released work by default
 
 **Status:** active
-**Applies to:** `share_tokens`, `files.releasedVersion`, `src/lib/part-package.ts`, `src/lib/releases.ts`, `/api/public/share/*`
+**Applies to:** `share_tokens`, `files.releasedVersion`, `src/lib/released-version.ts`, `src/lib/part-package.ts`, `src/lib/releases.ts`, `/api/public/share/*`
 
 ## The rule
 
@@ -130,9 +130,18 @@ moments (the transition route on reopen, `implement_eco` at release), so "the
 released version" cannot be read reliably off the version list. A trigger on
 `files` stamps `releasedVersion` whenever a row is written in the Released
 state, so every write path — routes, the approval engine, SQL RPCs — is covered
-without each having to remember. `pickSharedFileVersion` in
-[`share-tokens.ts`](../../src/lib/share-tokens.ts) is the one place that reads
-it.
+without each having to remember. [`released-version.ts`](../../src/lib/released-version.ts)
+is the one place that reads it: `pickSharedFileVersion` for links, and
+`releasedVersionOf` and `releaseStanding` for the app itself. Do not write a
+second rule for "which version is the released one".
+
+**The app reads the same column.** A supplier's link got this right for
+months while the vault did not: reopen a released drawing and the file's row,
+panel, preview and Download all gave the newest check-in. The file panel now
+says where the file stands ("Released: Rev B (version 3). You are looking at
+work in progress (version 4)."), opens and downloads the released version, and
+marks it in the Versions tab; an in-work row in the vault carries "Released:
+B". The main Download still gives the current version and says so.
 
 **Like the part link, it follows releases, not check-ins.** A released-only
 link moves forward when a new revision is released, and never to a check-in in

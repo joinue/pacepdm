@@ -225,6 +225,27 @@ const METRICS = {
     );
     return Object.values(baseline).reduce((n, rules) => n + (rules["swallowed-error"] ?? 0), 0);
   },
+
+  // ── Product review (docs/plans/product-review.md) ──
+
+  /** Source files that ask src/lib/released-version.ts which version of a
+   *  file is the released one. Goes UP as Stage R brings the rule inside the
+   *  app; a reader that works it out for itself does not count. */
+  "released-version-readers": () =>
+    grepCountFiles(
+      join(ROOT, "src"),
+      /from "@\/lib\/released-version"/,
+      (p) => /\.tsx?$/.test(p) && !/\.test\.tsx?$/.test(p)
+    ),
+  /** 1 once part packages pick each file's version by that same rule (R3),
+   *  so a drawing under revision stays in the package at its released
+   *  version. 0 while `part-package.ts` filters on the current state. */
+  "part-package-released-version": () =>
+    /from "@\/lib\/released-version"/.test(
+      readFileSync(join(ROOT, "src/lib/part-package.ts"), "utf8")
+    )
+      ? 1
+      : 0,
 };
 
 // ─── Scan ───────────────────────────────────────────────────────────────────

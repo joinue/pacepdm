@@ -351,6 +351,10 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}) {
         objects.set(key, { size, contentType: options?.contentType });
         return { data: { path: key }, error: null };
       },
+      /** A read URL that names the object it was signed for. */
+      async createSignedUrl(key: string) {
+        return { data: { signedUrl: `https://storage.test/signed/${key}` }, error: null };
+      },
       async createSignedUrls(keys: string[]) {
         return {
           data: keys.map((path) => ({

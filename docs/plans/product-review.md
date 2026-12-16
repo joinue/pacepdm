@@ -1,8 +1,10 @@
 # Product review — what a first-time team hits, and what to fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** not started — written for whoever picks it up next
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stage Q done; Stage R in progress (R1 done)
 
 <!-- plan-metrics
+released-version-readers: 5
+part-package-released-version: 0
 -->
 
 A product review on 2026-12-16 walked the app as a new hardware team would:
@@ -107,7 +109,9 @@ Screenshots from the review are on the owner's machine at
   is V1: get the owner's answer before writing code for V2.
 - **Hand-back after each stage,** in a few lines: what shipped, what the owner
   must do (paste a migration, set a variable), what you deferred and why.
-- **Metrics.** The block above is empty because nothing here is counted yet.
+- **Metrics.** Stage R is counted in the block above: how many source files
+  read the released version through `src/lib/released-version.ts`, and whether
+  part packages do (R3). The other stages are not counted yet.
   When you land the first item of a stage, add a gate for it to `METRICS` in
   [`scripts/lint-plans.mjs`](../../scripts/lint-plans.mjs) where one can be
   computed (for example: a seeded ECO workflow exists in
@@ -262,40 +266,32 @@ Confirm by introspection that the column and trigger are live before relying on
 them. The review saw file links serve the released version during a revision,
 which says they are.
 
-### R1. The file shows and serves its released version — observed
+### ~~R1. The file shows and serves its released version — observed~~ Done 2026-12-16
 
-**Today.** Once a released file is reopened, its row, panel, preview and every
-Download give the newest check-in
-(`src/app/api/files/[fileId]/download/route.ts` line 32 defaults to
-`currentVersion`). The Versions tab marks a version only when an ECO released
-it; a version released through the lifecycle carries no marker.
+Checked on the review's bracket drawing through a local dev server: the panel
+reads "Released: Rev B (version 3). You are looking at work in progress
+(version 4).", "Download released" asks for version 3, the Versions tab marks
+Rev B.3 "Released", and the vault row carries "Released: B".
 
-**Build.**
-
-- The file read returns `releasedVersion` with that version's revision letter
-  and date.
-- File panel, top of Properties:
-  - in work with a released version behind it — "Released: Rev B (version 3).
-    You are looking at work in progress (version 4)." with Open and Download
-    for the released version;
-  - current is the released one — "Released · Rev B";
-  - Obsolete — "Obsolete. Do not build from this." and no released download as
-    the main action.
-- Versions tab: a "Released" badge on the row that is `releasedVersion`. Keep
-  the ECO link.
-- Preview can show a named version (`/api/files/[fileId]/preview` takes the
-  current one only; download already accepts `?version=`).
-- Vault list: an in-work row with a released version behind it shows a second
-  small chip, "Released: B".
-- The main Download in the vault still gives the current version, and its label
-  says which: "Download work in progress (v4)".
-
-**Watch out.** A SolidWorks thumbnail is extracted from the current version.
-Do not show it beside the released version (`supplier-access.md` explains).
-
-**Done when.** In the test workspace the bracket drawing shows the banner with
-Rev B, version 3, and that Download returns version 3. Route tests cover the
-new fields and the version parameter.
+- The rule moved out of `share-tokens.ts` into `src/lib/released-version.ts`
+  (`releasedVersionOf`, `pickSharedFileVersion`, `releaseStanding`,
+  `releasedVersionInfo`). It has no server imports, so client components use
+  it too. `share-tokens.ts` re-exports the picker.
+- `GET /api/files/[fileId]` returns `released: { version, revision,
+checkedInAt }`. The date is the version's check-in date; a real release date
+  is R5's migration, and the banner shows no date until then.
+- `GET /api/files` rows carry `releasedVersion` and `releasedRevision`.
+- `GET /api/files/[fileId]/preview?version=N` previews a named version. A
+  SolidWorks file has no preview for any version but the current one, and the
+  panel says why.
+- A file reopened with nothing checked in yet reads "Reopened for the next
+  revision. Nothing has been checked in yet, so Rev B (version 3) is still the
+  released version."
+- `src/lib/revision-label.ts` holds the two ways a revision and version are
+  written ("Rev B (version 3)", "Rev B · v3"); V3 should use it everywhere.
+- To see it run: copy `.env.local` into a worktree, `npx next dev --webpack`,
+  and sign in with Playwright after waiting for `networkidle` on `/login` (a
+  click before hydration submits the form natively and stays on the page).
 
 ### R2. The part sheet opens the released drawing — observed
 

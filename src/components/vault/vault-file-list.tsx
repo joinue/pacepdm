@@ -52,6 +52,7 @@ import { useHoverIntent } from "@/hooks/use-hover-intent";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import { isReleasedState } from "@/lib/lifecycle-states";
+import { releaseStanding } from "@/lib/released-version";
 import type { FileItem, FolderItem } from "./vault-types";
 import { folderSummary, formatFileSize, shortFolderPath } from "./vault-types";
 import { FolderAccessDialog } from "./folder-access-dialog";
@@ -270,6 +271,24 @@ function ApprovalBadges({ file }: { file: FileItem }) {
         </Badge>
       )}
     </>
+  );
+}
+
+/**
+ * "Released: B" on a row that is in work with a released version behind it.
+ * The row's own state and revision describe the unapproved work; this is the
+ * one to build from, and it used to appear nowhere once a file was reopened.
+ */
+function ReleasedBehindBadge({ file }: { file: FileItem }) {
+  const standing = releaseStanding(file);
+  if (standing.kind !== "in-work") return null;
+  return (
+    <Badge
+      variant="outline"
+      title={`Version ${standing.releasedVersion} is the released one. Open the file to get it.`}
+    >
+      Released: {file.releasedRevision ?? `v${standing.releasedVersion}`}
+    </Badge>
   );
 }
 
@@ -692,6 +711,7 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
                                 <p className="text-sm font-medium break-words">{file.name}</p>
                                 <MetaLine>
                                   <StatusBadge status={file.lifecycleState} kind="lifecycle" />
+                                  <ReleasedBehindBadge file={file} />
                                   <ApprovalBadges file={file} />
                                   <span className="font-mono">
                                     Rev {file.revision}.{file.currentVersion}
@@ -901,6 +921,7 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
                             <TableCell className="whitespace-normal">
                               <div className="flex flex-wrap items-center gap-1">
                                 <StatusBadge status={file.lifecycleState} kind="lifecycle" />
+                                <ReleasedBehindBadge file={file} />
                                 <ApprovalBadges file={file} />
                               </div>
                             </TableCell>

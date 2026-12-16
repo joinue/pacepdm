@@ -47,6 +47,7 @@ import {
   Search,
   LockOpen,
   GitBranch,
+  Eye,
 } from "lucide-react";
 import { useRef } from "react";
 import Link from "next/link";
@@ -56,6 +57,8 @@ import { fetchJson, errorMessage, isAbortError } from "@/lib/api-client";
 import { downloadVaultFile } from "@/lib/file-download";
 import { isReleasedState } from "@/lib/lifecycle-states";
 import { fileRoleLabel } from "@/lib/file-roles";
+import { releaseStanding, type ReleasedVersionInfo } from "@/lib/released-version";
+import { revisionAndVersion } from "@/lib/revision-label";
 import { useRealtimeTable } from "@/hooks/use-realtime-table";
 import { useRealtimeEchoGuard } from "@/hooks/use-realtime-echo-guard";
 import { WhereUsedSection } from "@/components/where-used-section";
@@ -86,6 +89,7 @@ import {
 
 function FilePreview({
   fileId,
+  version,
   className,
   // Enables the CAD viewer's opportunistic thumbnail capture on the
   // first successful render. Default false so we never auto-capture
@@ -95,6 +99,12 @@ function FilePreview({
   onCadThumbnailCaptured,
 }: {
   fileId: string;
+  /**
+   * A version other than the current one: the released version of a file
+   * under revision. The thumbnail tools below act on the file, which means
+   * its current version, so they are not offered for it.
+   */
+  version?: number;
   className?: string;
   shouldCaptureCadThumbnail?: boolean;
   onCadThumbnailCaptured?: () => void;
@@ -104,6 +114,7 @@ function FilePreview({
     previewType?: string;
     fileType?: string;
     url?: string;
+    reason?: string;
   } | null>(null);
   const [loading, setLoading] = useState(true);
   // Bumped after a successful thumbnail regenerate so the preview effect
@@ -129,7 +140,9 @@ function FilePreview({
     const controller = new AbortController();
     let cancelled = false;
 
-    fetch(`/api/files/${fileId}/preview`, { signal: controller.signal })
+    fetch(`/api/files/${fileId}/preview${version ? `?version=${version}` : ""}`, {
+      signal: controller.signal,
+    })
       .then((r) => {
         if (!r.ok) throw new Error(`Preview failed: ${r.status}`);
         return r.json();
@@ -153,7 +166,7 @@ function FilePreview({
       cancelled = true;
       controller.abort();
     };
-  }, [fileId, refreshKey]);
+  }, [fileId, version, refreshKey]);
 
   // Re-runs the server-side extractor against the file already in storage.
   // Uses /api/files/[fileId]/thumbnail/regenerate which downloads the file,
@@ -239,11 +252,17 @@ function FilePreview({
     // so they shouldn't hit this branch — but if the preview endpoint
     // ever stops recognising them we still want a sensible message.
     const isOtherCad = ["dwg", "dxf"].includes(ext);
-    const headline = isSolidWorks
-      ? "No preview extracted yet for this file"
-      : isOtherCad
-        ? `In-browser preview isn't supported for .${ext} files`
-        : `Preview not available for .${ext || "unknown"} files`;
+    // An older version of a SolidWorks file: its saved thumbnail belongs to
+    // the current version, so there is nothing honest to show.
+    const olderVersion = version !== undefined;
+    const headline =
+      olderVersion && isSolidWorks
+        ? "No preview for this version"
+        : isSolidWorks
+          ? "No preview extracted yet for this file"
+          : isOtherCad
+            ? `In-browser preview isn't supported for .${ext} files`
+            : `Preview not available for .${ext || "unknown"} files`;
     return (
       <div className="text-center py-12">
         <FileText className="w-12 h-12 mx-auto mb-3 text-muted-foreground/30" />
@@ -253,47 +272,60 @@ function FilePreview({
             variant="outline"
             size="sm"
             onClick={() => {
-              downloadVaultFile(fileId).catch((err) => toast.error(errorMessage(err)));
+              downloadVaultFile(fileId, version).catch((err) => toast.error(errorMessage(err)));
             }}
           >
             <Download className="w-3.5 h-3.5 mr-1.5" />
-            Download file
+            {olderVersion ? `Download version ${version}` : "Download file"}
           </Button>
-          <Button variant="outline" size="sm" onClick={handleRegenerate} disabled={regenerating}>
-            {regenerating ? (
-              <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-            ) : (
-              <Sparkles className="w-3.5 h-3.5 mr-1.5" />
-            )}
-            {regenerating ? "Regenerating..." : "Try auto-extract"}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => thumbInputRef.current?.click()}
-            disabled={uploadingThumb}
-          >
-            {uploadingThumb ? (
-              <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
-            ) : (
-              <ImagePlus className="w-3.5 h-3.5 mr-1.5" />
-            )}
-            {uploadingThumb ? "Uploading..." : "Upload thumbnail"}
-          </Button>
-          <input
-            ref={thumbInputRef}
-            type="file"
-            accept="image/png,image/jpeg,image/jpg,image/webp"
-            className="hidden"
-            onChange={handleThumbnailUpload}
-          />
+          {!olderVersion && (
+            <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleRegenerate}
+                disabled={regenerating}
+              >
+                {regenerating ? (
+                  <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                ) : (
+                  <Sparkles className="w-3.5 h-3.5 mr-1.5" />
+                )}
+                {regenerating ? "Regenerating..." : "Try auto-extract"}
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => thumbInputRef.current?.click()}
+                disabled={uploadingThumb}
+              >
+                {uploadingThumb ? (
+                  <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                ) : (
+                  <ImagePlus className="w-3.5 h-3.5 mr-1.5" />
+                )}
+                {uploadingThumb ? "Uploading..." : "Upload thumbnail"}
+              </Button>
+              <input
+                ref={thumbInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/jpg,image/webp"
+                className="hidden"
+                onChange={handleThumbnailUpload}
+              />
+            </>
+          )}
         </div>
         <p className="mt-3 text-xs text-muted-foreground/80 max-w-sm mx-auto">
-          {isSolidWorks
-            ? "Auto-extract reads an embedded preview from the SolidWorks file itself. If the file has no preview (the Save preview picture option was off when it was saved), upload one manually."
-            : isOtherCad
-              ? "This format has no embedded raster preview we can read. Upload a thumbnail image to represent the file in the vault."
-              : "Auto-extract reads an embedded preview from the file. Upload thumbnail lets you set one manually."}
+          {olderVersion
+            ? isSolidWorks
+              ? "The saved thumbnail shows the current version, so it is not shown beside this one. Download the file to open it."
+              : "Download the file to open this version."
+            : isSolidWorks
+              ? "Auto-extract reads an embedded preview from the SolidWorks file itself. If the file has no preview (the Save preview picture option was off when it was saved), upload one manually."
+              : isOtherCad
+                ? "This format has no embedded raster preview we can read. Upload a thumbnail image to represent the file in the vault."
+                : "Auto-extract reads an embedded preview from the file. Upload thumbnail lets you set one manually."}
         </p>
       </div>
     );
@@ -409,6 +441,10 @@ interface FileDetail {
   updatedAt: string;
   /** Present when the file has an extracted or manually-uploaded thumbnail. */
   thumbnailKey?: string | null;
+  /** Migration 074: the version current the last time the file was Released. */
+  releasedVersion?: number | null;
+  /** That version, with the letter it was checked in under. Null: never released. */
+  released?: ReleasedVersionInfo | null;
   folder: { name: string; path: string };
   versions: {
     id: string;
@@ -503,6 +539,9 @@ export function FileDetailPanel({
   const [linkPartSearching, setLinkPartSearching] = useState(false);
   const [linkPartRole, setLinkPartRole] = useState("DRAWING");
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
+  // The preview shows the current version unless the released one was asked
+  // for from the banner. Not kept across files: the panel remounts per file.
+  const [showingReleased, setShowingReleased] = useState(false);
   // Per-version revision history with linked ECO. Lives alongside `file.versions`
   // (which is the lightweight summary embedded in the file fetch) — this one
   // is the richer view rendered in the Versions tab so engineers can see
@@ -808,6 +847,20 @@ export function FileDetailPanel({
     );
   }
 
+  // Where the file stands against its own released version. Once a released
+  // file is reopened, everything else on this panel describes the unapproved
+  // work, so this is what says which version to build from.
+  const standing = releaseStanding(file);
+  const released = file.released ?? null;
+  const releasedLabel = released ? revisionAndVersion(released.revision, released.version) : "";
+  // In work, with an older released version to go and look at.
+  const releasedIsOlder =
+    standing.kind === "in-work" && standing.releasedVersion !== file.currentVersion;
+  const previewVersion = showingReleased && releasedIsOlder ? standing.releasedVersion : undefined;
+  const downloadLabel = releasedIsOlder
+    ? `Download work in progress (v${file.currentVersion})`
+    : "Download";
+
   // A frozen file (Released, Obsolete) cannot be checked out or renamed, and a
   // Released one cannot be deleted: the server refuses each, so the menu does
   // not offer them. A released file is offered the way to change it instead.
@@ -910,6 +963,67 @@ export function FileDetailPanel({
 
       <TabsContent value="properties" className="flex-1 overflow-auto mt-2">
         <div className="space-y-4">
+          {standing.kind === "in-work" && released && (
+            <div
+              role="status"
+              className="rounded-lg bg-warning/10 p-2.5 text-xs space-y-2"
+              data-testid="release-standing"
+            >
+              {releasedIsOlder ? (
+                <p>
+                  <span className="font-semibold">Released: {releasedLabel}.</span> You are looking
+                  at work in progress (version {file.currentVersion}).
+                </p>
+              ) : (
+                <p>
+                  <span className="font-semibold">Reopened for the next revision.</span> Nothing has
+                  been checked in yet, so {releasedLabel} is still the released version.
+                </p>
+              )}
+              {releasedIsOlder && (
+                <div className="flex flex-wrap gap-1.5">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() => setShowingReleased(true)}
+                    disabled={showingReleased}
+                  >
+                    <Eye className="w-3 h-3 mr-1" />
+                    Open released
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-7 text-xs"
+                    onClick={() => handleDownload(standing.releasedVersion)}
+                  >
+                    <Download className="w-3 h-3 mr-1" />
+                    Download released
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+          {standing.kind === "released" && (
+            <div
+              role="status"
+              className="rounded-lg bg-success/10 p-2.5 text-xs font-semibold text-success"
+              data-testid="release-standing"
+            >
+              Released &middot; {released?.revision ? `Rev ${released.revision}` : releasedLabel}
+            </div>
+          )}
+          {standing.kind === "obsolete" && (
+            <div
+              role="status"
+              className="rounded-lg bg-destructive/10 p-2.5 text-xs font-semibold text-destructive"
+              data-testid="release-standing"
+            >
+              Obsolete. Do not build from this.
+            </div>
+          )}
+
           {file.isFrozen && (
             <div className="bg-info/10 rounded-lg p-2 text-xs text-info">
               This file is {file.lifecycleState}. Properties are locked. Use Change State to revise.
@@ -1231,6 +1345,10 @@ export function FileDetailPanel({
               }))
           ).map((v) => {
             const isCurrent = v.version === file.currentVersion;
+            // Marked from `releasedVersion`, so a version released through the
+            // lifecycle carries it as well as one an ECO released.
+            const isReleasedVersion =
+              released?.version === v.version && standing.kind !== "obsolete";
             return (
               <div
                 key={v.id}
@@ -1244,6 +1362,11 @@ export function FileDetailPanel({
                     {isCurrent && (
                       <Badge variant="secondary" className="text-3xs px-1.5 py-0">
                         Current
+                      </Badge>
+                    )}
+                    {isReleasedVersion && (
+                      <Badge variant="success" className="text-3xs px-1.5 py-0">
+                        Released
                       </Badge>
                     )}
                   </div>
@@ -1295,6 +1418,27 @@ export function FileDetailPanel({
     </Tabs>
   );
 
+  // Says which version is on screen whenever it is not the current one.
+  const previewNotice =
+    previewVersion !== undefined ? (
+      <div
+        role="status"
+        className="mb-3 flex flex-wrap items-center gap-2 rounded-lg bg-success/10 px-3 py-2 text-xs"
+      >
+        <span className="font-semibold text-success">
+          Showing the released version: {releasedLabel}
+        </span>
+        <Button
+          variant="outline"
+          size="sm"
+          className="ml-auto h-7 text-xs"
+          onClick={() => setShowingReleased(false)}
+        >
+          Back to work in progress (v{file.currentVersion})
+        </Button>
+      </div>
+    ) : null;
+
   const shareDialog = (
     <ShareDialog
       open={shareDialogOpen}
@@ -1328,21 +1472,25 @@ export function FileDetailPanel({
               onClick={() => handleDownload()}
             >
               <Download className="w-3.5 h-3.5 mr-1.5" />
-              Download
+              {downloadLabel}
             </Button>
             {actionsDropdown}
           </div>
 
           {/* Preview left, sidebar right */}
           <div className="flex flex-1 min-h-0">
-            <div className="flex-1 min-w-0 p-4 mb-4 ml-4 overflow-auto rounded-xl bg-fill">
+            <div className="flex flex-1 min-w-0 flex-col p-4 mb-4 ml-4 overflow-auto rounded-xl bg-fill">
+              {previewNotice}
               {/* Keyed by version, so a check-in shows the new file and not
                   the preview fetched for the one it replaced. */}
               <FilePreview
-                key={file.currentVersion}
+                key={previewVersion ?? file.currentVersion}
                 fileId={fileId}
+                version={previewVersion}
                 className="h-full"
-                shouldCaptureCadThumbnail={!file.thumbnailKey && !file.isFrozen}
+                shouldCaptureCadThumbnail={
+                  !file.thumbnailKey && !file.isFrozen && previewVersion === undefined
+                }
                 onCadThumbnailCaptured={() => {
                   void refreshAfterWrite();
                 }}
@@ -1369,7 +1517,14 @@ export function FileDetailPanel({
             <h3 className="font-semibold truncate">{file.name}</h3>
             <p className="text-xs text-muted-foreground truncate">{file.folder.path}</p>
           </div>
-          <Button variant="outline" size="sm" className="shrink-0" onClick={() => handleDownload()}>
+          <Button
+            variant="outline"
+            size="sm"
+            className="shrink-0"
+            aria-label={downloadLabel}
+            title={downloadLabel}
+            onClick={() => handleDownload()}
+          >
             <Download className="w-3.5 h-3.5" />
           </Button>
           {actionsDropdown}
@@ -1387,11 +1542,15 @@ export function FileDetailPanel({
             </TabsList>
           </div>
           <TabsContent value="preview" className="flex-1 overflow-auto p-4 mt-0">
+            {previewNotice}
             <FilePreview
-              key={file.currentVersion}
+              key={previewVersion ?? file.currentVersion}
               fileId={fileId}
+              version={previewVersion}
               className="min-h-[50vh]"
-              shouldCaptureCadThumbnail={!file.thumbnailKey && !file.isFrozen}
+              shouldCaptureCadThumbnail={
+                !file.thumbnailKey && !file.isFrozen && previewVersion === undefined
+              }
               onCadThumbnailCaptured={() => {
                 void refreshAfterWrite();
               }}

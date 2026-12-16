@@ -2,6 +2,7 @@ import { withTenant } from "@/lib/api-route";
 import { loadFile } from "@/lib/folder-access-guards";
 import { z, uuid } from "@/lib/validation";
 import { selectAll } from "@/lib/paged-query";
+import { releasedVersionInfo, type ReleasableFile } from "@/lib/released-version";
 
 const ParamsSchema = z.object({ fileId: uuid });
 
@@ -44,5 +45,13 @@ export const GET = withTenant({ params: ParamsSchema }, async ({ db, tenantUser,
     ),
   ]);
 
-  return { ...file, versions, metadata };
+  // Which version is the released one, with the letter it was checked in
+  // under. `files.revision` has already moved on once the file is reopened, so
+  // the panel cannot work this out from the file row alone.
+  const released = releasedVersionInfo(
+    file as unknown as ReleasableFile,
+    versions as Array<{ version: number; revision?: string | null; createdAt?: string | null }>
+  );
+
+  return { ...file, versions, metadata, released };
 });

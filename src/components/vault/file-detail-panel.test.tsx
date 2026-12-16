@@ -328,3 +328,135 @@ describe("FileDetailPanel — a change made outside the panel", () => {
     expect(fileReads).toHaveLength(1);
   });
 });
+
+/**
+ * "Released" used to be only the current state of the newest check-in. Reopen
+ * a released drawing and the panel, its preview and its Download all gave the
+ * unapproved work, with nothing pointing back at what was released. The panel
+ * now says where the file stands against its released version, and serves it.
+ *
+ * The letters are R2 and Z on purpose: the released version's letter is read
+ * from its own row, never derived from the file's current one.
+ */
+describe("FileDetailPanel — the released version", () => {
+  const reopened = {
+    currentVersion: 4,
+    revision: "Z",
+    lifecycleState: "WIP",
+    releasedVersion: 3,
+    released: { version: 3, revision: "R2", checkedInAt: "2026-11-02T00:00:00Z" },
+  };
+  const versionRow = (version: number, revision: string) => ({
+    id: `v${version}`,
+    version,
+    revision,
+    fileSize: 10,
+    comment: null,
+    createdAt: "2026-11-02T00:00:00Z",
+    ecoId: null,
+    uploadedBy: { fullName: "Dana" },
+    eco: null,
+  });
+  const banner = () => screen.getByTestId("release-standing");
+
+  it("says which version is released while newer work is in progress", async () => {
+    server.file = fileRow(reopened);
+    await renderPanel();
+
+    expect(banner()).toHaveTextContent("Released: Rev R2 (version 3).");
+    expect(banner()).toHaveTextContent("You are looking at work in progress (version 4).");
+    // The main Download still gives the newest check-in, and says so.
+    expect(
+      screen.getByRole("button", { name: "Download work in progress (v4)" })
+    ).toBeInTheDocument();
+  });
+
+  it("downloads the released version from the banner", async () => {
+    const { downloadVaultFile } = await import("@/lib/file-download");
+    vi.mocked(downloadVaultFile).mockResolvedValue(undefined);
+    const user = userEvent.setup();
+    server.file = fileRow(reopened);
+    await renderPanel();
+
+    await user.click(within(banner()).getByRole("button", { name: "Download released" }));
+    expect(downloadVaultFile).toHaveBeenCalledWith("f1", 3);
+  });
+
+  it("opens the released version in the preview, labelled, with a way back", async () => {
+    const user = userEvent.setup();
+    server.file = fileRow({ ...reopened, name: "bracket-drawing.pdf", fileType: "pdf" });
+    await renderPanel();
+    const previewRequests = () =>
+      vi
+        .mocked(fetch)
+        .mock.calls.map(([url]) => String(url))
+        .filter((u) => u.includes("/preview"));
+    expect(previewRequests()).toEqual(["/api/files/f1/preview"]);
+
+    await user.click(within(banner()).getByRole("button", { name: "Open released" }));
+
+    expect(
+      await screen.findByText("Showing the released version: Rev R2 (version 3)")
+    ).toBeInTheDocument();
+    await waitFor(() => expect(previewRequests()).toContain("/api/files/f1/preview?version=3"));
+
+    await user.click(screen.getByRole("button", { name: "Back to work in progress (v4)" }));
+    expect(screen.queryByText(/Showing the released version/)).not.toBeInTheDocument();
+  });
+
+  /** Reopened, nothing checked in: the bytes on screen are still the released ones. */
+  it("says the released version still stands when nothing has been checked in since the reopen", async () => {
+    server.file = fileRow({ ...reopened, currentVersion: 3 });
+    await renderPanel();
+
+    expect(banner()).toHaveTextContent("Reopened for the next revision.");
+    expect(banner()).toHaveTextContent("Rev R2 (version 3) is still the released version");
+    expect(screen.queryByRole("button", { name: "Open released" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Download" })).toBeInTheDocument();
+  });
+
+  it("says Released and the revision while the current version is the released one", async () => {
+    server.file = fileRow({
+      currentVersion: 3,
+      revision: "R2",
+      lifecycleState: "Released",
+      isFrozen: true,
+      releasedVersion: 3,
+      released: { version: 3, revision: "R2", checkedInAt: null },
+    });
+    await renderPanel();
+
+    expect(banner()).toHaveTextContent("Released · Rev R2");
+    expect(screen.queryByRole("button", { name: "Download released" })).not.toBeInTheDocument();
+  });
+
+  it("warns off an obsolete file and offers no released download", async () => {
+    server.file = fileRow({
+      ...reopened,
+      lifecycleState: "Obsolete",
+      isFrozen: true,
+    });
+    await renderPanel();
+
+    expect(banner()).toHaveTextContent("Obsolete. Do not build from this.");
+    expect(screen.queryByRole("button", { name: "Download released" })).not.toBeInTheDocument();
+  });
+
+  it("says nothing for a file that has never been released", async () => {
+    await renderPanel();
+    expect(screen.queryByTestId("release-standing")).not.toBeInTheDocument();
+  });
+
+  it("marks the released version in the Versions tab, whichever way it was released", async () => {
+    const user = userEvent.setup();
+    server.file = fileRow(reopened);
+    server.revisions = [versionRow(4, "Z"), versionRow(3, "R2"), versionRow(2, "R1")];
+    await renderPanel();
+    await user.click(screen.getByRole("tab", { name: "Versions" }));
+
+    const released = await screen.findByText("Released", { selector: "[data-slot='badge']" });
+    // On version 3's row, not the current one.
+    expect(released.closest("div.rounded-lg")).toHaveTextContent("Rev R2.3");
+    expect(screen.getAllByText("Released", { selector: "[data-slot='badge']" })).toHaveLength(1);
+  });
+});
