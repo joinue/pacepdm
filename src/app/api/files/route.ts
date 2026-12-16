@@ -24,7 +24,7 @@ import {
   discardUploadedObject,
   extensionOf,
   generateFileThumbnail,
-  isThumbnailSource,
+  needsThumbnailAttempt,
   readUploadGrant,
   scheduleThumbnail,
 } from "@/lib/vault-uploads";
@@ -231,12 +231,13 @@ export const GET = withTenant({ query: ListQuerySchema }, async ({ db, tenantUse
 
 /**
  * Thumbnails for files that have never had one attempted — mostly formats the
- * extractor learned after their upload, like PDFs. This used to download and
+ * extractor learned after their upload, like PDFs — and for SOLIDWORKS files
+ * attempted before the extractor could read them (`needsThumbnailAttempt`). This used to download and
  * extract every such file inline, in parallel, inside the listing request; a
  * freshly migrated folder timed out.
  *
  * Now a few per listing are queued after the response. Each is claimed first
- * by stamping `thumbnailAttemptedAt` only where it is still null, so two
+ * by stamping `thumbnailAttemptedAt` only where it is still what was read, so two
  * people opening the same folder do not extract the same file twice. The new
  * thumbnail reaches the screen through the file row's realtime update.
  */
@@ -247,9 +248,7 @@ function queueThumbnailBackfill(
   currentVersionOf: (file: RawFileRow) => VersionRow | undefined
 ) {
   const targets = files
-    .filter(
-      (f) => !f.thumbnailKey && !f.thumbnailAttemptedAt && isThumbnailSource(f.fileType ?? "")
-    )
+    .filter(needsThumbnailAttempt)
     .slice(0, BACKFILL_PER_LISTING)
     .map((f) => ({ file: f, current: currentVersionOf(f) }))
     .filter((t): t is { file: RawFileRow; current: VersionRow } => Boolean(t.current));
@@ -257,13 +256,18 @@ function queueThumbnailBackfill(
 
   runAfterResponse(async () => {
     for (const { file, current } of targets) {
-      const { data: claimed, error } = await service
+      // Claimed only if the attempt stamp is still what this listing read,
+      // so two listings never extract the same file twice.
+      const claim = service
         .from("files")
         .update({ thumbnailAttemptedAt: new Date().toISOString() })
         .eq("id", file.id)
-        .eq("tenantId", tenantId)
-        .is("thumbnailAttemptedAt", null)
-        .select("id");
+        .eq("tenantId", tenantId);
+      const { data: claimed, error } = await (
+        file.thumbnailAttemptedAt
+          ? claim.eq("thumbnailAttemptedAt", file.thumbnailAttemptedAt)
+          : claim.is("thumbnailAttemptedAt", null)
+      ).select("id");
       if (error) {
         log.warn("Could not claim a file for thumbnail backfill", {
           tenantId,

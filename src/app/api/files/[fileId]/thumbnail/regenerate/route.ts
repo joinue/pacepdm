@@ -31,6 +31,10 @@ const ParamsSchema = z.object({ fileId: uuid });
  * thumbnail (the route still updates updatedAt so the UI gets a fresh
  * timestamp). 404 / 403 / 401 for the obvious failure modes.
  */
+const NO_PREVIEW_REASON =
+  "No preview picture was found in this file. SOLIDWORKS leaves it out when " +
+  "'Save preview picture' is off; upload a thumbnail instead.";
+
 export const POST = withTenant(
   { permission: PERMISSIONS.FILE_EDIT, params: ParamsSchema },
   async ({ db, tenantUser, params }) => {
@@ -42,10 +46,14 @@ export const POST = withTenant(
       thumbnailKey: string | null;
     };
 
-    // Released artifact is locked — including its thumbnail. The visual
-    // representation is part of what was approved.
-    if (file.isFrozen) {
-      throw conflict("Cannot regenerate the thumbnail of a frozen/released file. Revise it first.");
+    // A released file's picture is part of what was approved, so it never
+    // changes. A released file with no picture may gain one, read from its
+    // own bytes: that adds nothing that was not already released
+    // (docs/plans/file-viewing.md, Stage 1).
+    if (file.isFrozen && file.thumbnailKey) {
+      throw conflict(
+        "This file is released, so its thumbnail can't change. Revise it to change the thumbnail."
+      );
     }
     // Nor while a release of it is under review, the same rule as setting
     // one by hand: either way the picture reviewers saw would change.
@@ -75,6 +83,16 @@ export const POST = withTenant(
 
     const thumb = await extractThumbnail(await blob.arrayBuffer(), file.name);
 
+    if (!thumb && file.isFrozen) {
+      // Nothing to clear on a released file (it had no thumbnail), and
+      // nothing on it is changed.
+      return {
+        regenerated: false,
+        cleared: false,
+        reason: NO_PREVIEW_REASON,
+      };
+    }
+
     if (!thumb) {
       // Extraction produced nothing. The user explicitly asked for a
       // fresh extraction, which only happens when the current thumbnail
@@ -92,10 +110,7 @@ export const POST = withTenant(
       return {
         regenerated: false,
         cleared: !!file.thumbnailKey,
-        reason:
-          "The extractor couldn't find a decodable embedded preview in this file. " +
-          "If the SolidWorks file was saved without the 'Save preview picture' option, " +
-          "there's nothing to extract — upload a thumbnail manually instead.",
+        reason: NO_PREVIEW_REASON,
       };
     }
 

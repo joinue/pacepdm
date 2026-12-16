@@ -445,6 +445,24 @@ describe("listing a folder", () => {
     expect(state.afterTasks).toHaveLength(1);
   });
 
+  it("tries a SOLIDWORKS file again if its last attempt predates the reader", async () => {
+    seedFolder(1);
+    Object.assign(state.fake.tables.files[0], {
+      name: "bracket.sldprt",
+      fileType: "sldprt",
+      thumbnailAttemptedAt: "2026-12-07T00:00:00Z",
+    });
+    await list();
+    expect(state.afterTasks).toHaveLength(1);
+  });
+
+  it("does not try a PDF again once it has been attempted", async () => {
+    seedFolder(1);
+    state.fake.tables.files[0].thumbnailAttemptedAt = "2026-12-07T00:00:00Z";
+    await list();
+    expect(state.afterTasks).toHaveLength(0);
+  });
+
   it("does not list another tenant's files in the same folder id", async () => {
     seedFolder(2);
     state.fake.tables.files[1].tenantId = "tenant-b";

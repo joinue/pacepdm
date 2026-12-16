@@ -13,6 +13,8 @@ import {
   signUploadGrant,
   vaultObjectKey,
   THUMBNAIL_SOURCE_MAX_BYTES,
+  needsThumbnailAttempt,
+  SOLIDWORKS_READER_SINCE,
 } from "./vault-uploads";
 import { ApiFailure } from "./api-route";
 
@@ -181,5 +183,40 @@ describe("generateFileThumbnail", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     await generateFileThumbnail(fake.client as never, job);
     expect(file().thumbnailAttemptedAt).toBeTruthy();
+  });
+});
+
+/**
+ * Which files a folder listing queues for a thumbnail. SOLIDWORKS files
+ * attempted before the extractor could read them get one more try.
+ */
+describe("needsThumbnailAttempt", () => {
+  const before = "2026-12-07T18:22:11.123+00:00";
+  const after = new Date(Date.parse(SOLIDWORKS_READER_SINCE) + 60_000).toISOString();
+  const row = (fileType: string, attempted: string | null, key: string | null = null) => ({
+    fileType,
+    thumbnailKey: key,
+    thumbnailAttemptedAt: attempted,
+  });
+
+  it("queues a file never attempted", () => {
+    expect(needsThumbnailAttempt(row("pdf", null))).toBe(true);
+  });
+
+  it("retries a SOLIDWORKS file attempted before the reader, once", () => {
+    expect(needsThumbnailAttempt(row("slddrw", before))).toBe(true);
+    expect(needsThumbnailAttempt(row("SLDPRT", after))).toBe(false);
+  });
+
+  it("does not retry other formats", () => {
+    expect(needsThumbnailAttempt(row("pdf", before))).toBe(false);
+  });
+
+  it("leaves a file that has a thumbnail alone", () => {
+    expect(needsThumbnailAttempt(row("sldprt", before, "t/thumbs/a.png"))).toBe(false);
+  });
+
+  it("skips formats nothing can read", () => {
+    expect(needsThumbnailAttempt(row("step", null))).toBe(false);
   });
 });

@@ -65,6 +65,29 @@ export function isThumbnailSource(extension: string): boolean {
   return thumbnailSourceFor(extension) !== null;
 }
 
+/**
+ * When the extractor learned to read current SOLIDWORKS files (sw-chunks.ts).
+ * Every SOLIDWORKS file attempted before then got nothing, so the folder
+ * listing tries each once more. Attempts after it are final.
+ */
+export const SOLIDWORKS_READER_SINCE = "2026-12-16T23:15:00Z";
+
+/** True when a folder listing should queue this file for a thumbnail. */
+export function needsThumbnailAttempt(file: {
+  fileType: string | null;
+  thumbnailKey: string | null;
+  thumbnailAttemptedAt: string | null;
+}): boolean {
+  if (file.thumbnailKey) return false;
+  const source = thumbnailSourceFor(file.fileType ?? "");
+  if (!source) return false;
+  if (!file.thumbnailAttemptedAt) return true;
+  return (
+    source === "solidworks" &&
+    Date.parse(file.thumbnailAttemptedAt) < Date.parse(SOLIDWORKS_READER_SINCE)
+  );
+}
+
 /** Storage signed upload URLs are valid for two hours; the grant matches. */
 const GRANT_TTL_MS = 2 * 60 * 60 * 1000;
 

@@ -1,7 +1,7 @@
 # File viewing — see what is in the vault without the authoring tool, at a desk or on a phone
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stage 0
-built; Stage 1 is next. Rewritten on 16 Dec after an adversarial review that checked
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages 0
+and 1 built; Stage 2 (PDFs) is next. Rewritten on 16 Dec after an adversarial review that checked
 the first draft against the code, the decision docs and the live database.
 Section 12 lists what was checked and how; section 13 lists what still has to
 be checked while building.
@@ -47,7 +47,7 @@ The order of work, and why:
 | 5     | 3D viewer tools                                            | Worth doing, but only 29 files are STEP today                                   |
 | —     | Parked: other formats, search inside PDFs, compare, stamps | No files of those types exist yet, or the idea needs its own decision (see §10) |
 
-Stage 1 does not depend on Stage 0 and can ship first.
+Stages 0 and 1 are done (§4, §5).
 
 ---
 
@@ -281,69 +281,55 @@ For whoever builds on it:
 - Callers pass `onLinkExpired` inline. The viewer holds it in a ref, so a
   new function each render does not re-run the text fetch.
 
-## 5. Stage 1 — read the preview picture that is inside SOLIDWORKS files
+## 5. Stage 1 — read the preview picture inside SOLIDWORKS files: done 2026-12-16
 
-**What is wrong.** Extraction ran on all 139 SOLIDWORKS files and produced
-nothing. The debug tool says the files have "no embedded preview" and that
-SOLIDWORKS's "Save preview picture" option was off. The vault panel tells
-the person the same thing. That is not true. The pictures are in the files;
-the extractor cannot read the format they are stored in.
+**What was wrong.** Extraction had run on all 139 SOLIDWORKS files in the
+vault and produced nothing, and the app blamed SOLIDWORKS's "Save preview
+picture" setting. The pictures were there. Current SOLIDWORKS files are not
+compound (OLE) files: they are a run of named chunks compressed with raw
+DEFLATE, which neither the compound-file walk nor the zlib scan could read.
 
-**What was found.** One part and one drawing were taken from the vault and
-taken apart by hand. Both hold a 640×480 PNG of the model or the sheet. The
-files are not the older compound-file format the extractor walks, and the
-pictures are not in the zlib streams its fallback scans for. They are in
-named chunks compressed with raw DEFLATE (no zlib header).
+**What was built.**
 
-The chunk layout, as observed on those two files. It is not from any
-documentation, so treat it as a starting point:
+- [`thumbnail-extract/sw-chunks.ts`](../../src/lib/thumbnail-extract/sw-chunks.ts)
+  reads the chunks. Its header comment has the layout. The extractor tries
+  it first on any file that is not a compound file, and falls back to the
+  old byte scan. It picks `PreviewPNG`, then `Preview`, then `Images/Sheet_N`,
+  and every picture is checked by sharp before it is stored.
+- Checked against every SOLIDWORKS file in the vault, read-only: **139 of
+  139** (70 parts, 68 drawings, 1 assembly) give their `PreviewPNG`, all
+  640×480, about 3 ms each. The tests build chunked files by hand, because
+  real customer files cannot go in a public repository.
+- **The full 640×480 picture is kept.** SOLIDWORKS pictures were never
+  shrunk to the 400px list size (only PDFs and uploaded images are), so the
+  viewer already gets the full one. No second storage key was needed.
+- **The existing files fill themselves in.** The folder listing retries any
+  SOLIDWORKS file with no thumbnail whose last attempt predates
+  `SOLIDWORKS_READER_SINCE` in
+  [`vault-uploads.ts`](../../src/lib/vault-uploads.ts), once. It still takes
+  three files per listing, so a folder of 68 drawings fills in over about two
+  dozen visits. The claim is a compare-and-swap on the attempt stamp, so two
+  listings never extract the same file twice.
+- **Released files (decided by the owner, 2026-12-16):** a released file
+  with no picture may gain one read from its own bytes; a released file's
+  existing picture never changes. The regenerate route now follows that rule
+  (it refused every released file before), and on a released file it writes
+  nothing when no picture is found. The automatic fill-in only ever touched
+  files with no picture, so it already did.
 
-| Offset | Size | What                                                                                 |
-| ------ | ---- | ------------------------------------------------------------------------------------ |
-| 0      | 6    | Marker `14 00 06 00 08 00`                                                           |
-| 6      | 4    | Unknown                                                                              |
-| 10     | 4    | Unknown (looks like a checksum)                                                      |
-| 14     | 4    | Compressed size, little-endian                                                       |
-| 18     | 4    | Uncompressed size                                                                    |
-| 22     | 4    | Name length                                                                          |
-| 26     | n    | Name, with the two halves of every byte swapped: `05 27 56 67 96 56 77` is "Preview" |
-| 26 + n | …    | Raw DEFLATE data, as many bytes as the compressed size                               |
+**Learned on the way.**
 
-Chunks seen:
+- **sharp cannot read BMP.** Its input formats are JPEG, PNG, WebP, TIFF,
+  GIF, SVG and HEIF. So the extractor's bitmap fallbacks (the `Preview` DIB,
+  BMPs in old compound files) have never produced a thumbnail, and nor has
+  an uploaded `.bmp` image. Nothing in the vault needs them today. Fixing it
+  means decoding BMP by hand into raw pixels for sharp.
+- The chunk layout was confirmed on 139 files from one workspace, so
+  probably a narrow range of SOLIDWORKS versions. Files from other versions
+  may still lay it out differently; the extraction report says what it saw.
 
-- `PreviewPNG`: a PNG, 640×480. This is the one to use.
-- `Preview`: a bitmap (DIB) behind a 4-byte length.
-- `Images/Sheet_0`: a PNG, in the drawing. Possibly one per sheet.
-
-The marker also appears on many short entries that carry the same names but
-do not inflate. Skip any entry whose compressed size runs past the next
-marker or the end of the file, or that fails to inflate.
-
-**The work.**
-
-1. Teach `src/lib/thumbnail-extract/` to read these chunks. Keep the caps
-   and the extraction report the existing scan has (see the note on the scan
-   in [`functional-audit.md`](functional-audit.md)). Use `node:zlib`'s raw
-   inflate with an output cap. Test against real files of several
-   SOLIDWORKS versions; `scripts/debug-thumbnail.ts` is the tool.
-2. **Keep the full 640×480 picture for the viewer.** Today everything is
-   shrunk to 400px for the list. Store the list thumbnail and the larger
-   picture separately, or raise the cap for this case.
-3. **Fill in the 139 existing files.** Two things stand in the way:
-   - `thumbnail/regenerate` works on one file at a time.
-   - It refuses a released file ("Released artifact is locked — including
-     its thumbnail"). A picture read from the released file's own bytes is
-     not a change to it, so automatic extraction should be allowed on a
-     frozen file while a manually uploaded thumbnail stays refused. This
-     needs a sentence in a decision doc.
-4. Correct the wording in the debug tool and the vault panel, so they stop
-   blaming a SOLIDWORKS setting when the reader found no picture.
-5. In the viewer, a SOLIDWORKS picture opens in `ImageViewer` like any other
-   image. A 640×480 picture shows what the part is. It is not sharp enough
-   to read a dimension, which is what Stage 3 is for.
-
-The current-version rule does not change: the picture belongs to the current
-version and is not shown beside an older one.
+**Left for later:** opening the SOLIDWORKS picture in `ImageViewer`. It comes
+with the images item in Stage 2.
 
 ## 6. Stage 2 — PDFs, at a desk and on a phone
 
@@ -551,8 +537,8 @@ Each of these needs its own decision before it is built.
 
 ## 13. Still to check while building
 
-1. The chunk layout in §5 on files from other SOLIDWORKS versions, and on an
-   assembly. It was worked out from two files.
+1. The chunk layout in §5 on files from SOLIDWORKS versions other than the
+   one workspace's. Confirmed on 139 files, including an assembly.
 2. pdf.js's legacy build on the oldest iPhone the team supports.
 3. Whether `pdfjs-dist/web/pdf_viewer` handles pinch zoom itself or the
    full-window viewer has to.

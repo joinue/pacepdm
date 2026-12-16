@@ -9,6 +9,7 @@
 import CFB from "cfb";
 import { detectImageType, hexBytes, pickFirstDecodableCandidate, formatRejected } from "./decode";
 import { scanRawBytesForImage } from "./raw-scan";
+import { readPreviewChunks } from "./sw-chunks";
 import { log } from "@/lib/log";
 
 // ─── SOLIDWORKS extraction (existing path, unchanged behavior) ────────────
@@ -90,6 +91,11 @@ export async function extractSolidWorksThumbnailWithReport(buffer: ArrayBuffer):
     bytes[3] === 0xe0;
 
   if (!isLegacyCfb) {
+    // Current SOLIDWORKS files keep the preview in a named, raw-DEFLATE
+    // chunk (sw-chunks.ts). Read that first; scan the raw bytes only when
+    // the file is not laid out that way.
+    const fromChunks = await pickPreviewChunk(bytes, report);
+    if (fromChunks) return { thumbnail: fromChunks, report };
     return scanRawBytesForImage(bytes, report);
   }
 
@@ -176,4 +182,39 @@ export async function extractSolidWorksThumbnailWithReport(buffer: ArrayBuffer):
     detected: winner.detected,
   };
   return { thumbnail: converted, report };
+}
+
+/**
+ * The best preview picture among the file's named chunks, decoded and checked
+ * by sharp, or null. Every chunk looked at goes into the report.
+ */
+async function pickPreviewChunk(
+  bytes: Uint8Array,
+  report: ExtractionReport
+): Promise<{ data: Uint8Array; mimeType: string } | null> {
+  const { chunks } = readPreviewChunks(bytes);
+  const candidates = chunks.flatMap((chunk) => {
+    // The `Preview` chunk's bitmap sits behind a 4-byte length.
+    for (const skip of [0, 4]) {
+      const content = chunk.content.subarray(skip);
+      const detected = detectImageType(content);
+      if (detected !== "unknown" && detected !== "emf") {
+        report.streams.push({
+          name: chunk.name,
+          size: content.length,
+          magicHex: hexBytes(content, 8),
+          detected,
+        });
+        return [{ name: chunk.name, size: content.length, detected, content }];
+      }
+    }
+    return [];
+  });
+  if (candidates.length === 0) return null;
+
+  // Already in preference order (PreviewPNG, Preview, sheet pictures).
+  const { winner, converted } = await pickFirstDecodableCandidate(candidates);
+  if (!winner || !converted) return null;
+  report.picked = { name: winner.name, size: winner.size, detected: winner.detected };
+  return converted;
 }
