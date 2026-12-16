@@ -9,9 +9,11 @@ export const metadata: Metadata = {
 
 /**
  * Any URL that matches no route at all. It renders inside the root layout, so
- * it has the theme and tokens but not the signed-in shell. Signed-out visitors
- * never reach it: the proxy sends them to /login first. A `notFound()` thrown
- * from a dashboard page is caught by
+ * it has the theme and tokens but not the signed-in shell, and it reads no
+ * session: signed-out visitors see it too, on both the app and marketing
+ * hosts, because the proxy only sends paths in `APP_SECTIONS` to sign in.
+ * "Home" is the marketing page on the apex and the dashboard (or sign-in) on
+ * the app host. A `notFound()` thrown from a dashboard page is caught by
  * `(dashboard)/not-found.tsx` instead and keeps the app's chrome.
  */
 export default function NotFound() {

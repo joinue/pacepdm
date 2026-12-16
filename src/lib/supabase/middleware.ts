@@ -3,6 +3,7 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { safeNextPath } from "@/lib/safe-redirect";
 import { isSitePath } from "@/lib/site-paths";
+import { isAppPath } from "@/lib/app-routes";
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -78,7 +79,12 @@ export async function updateSession(request: NextRequest) {
     }
 
     // Auth pages and app routes: redirect to app subdomain.
-    return NextResponse.redirect(new URL(pathname + request.nextUrl.search, appOrigin));
+    if (isAuthPath || isAppPath(pathname)) {
+      return NextResponse.redirect(new URL(pathname + request.nextUrl.search, appOrigin));
+    }
+
+    // Anything else is a path neither site has: let it through to the 404.
+    return supabaseResponse;
   }
 
   // ── App subdomain (app.pacepdm.com) / localhost ─────────────────────
@@ -94,8 +100,10 @@ export async function updateSession(request: NextRequest) {
   // Unauthenticated users → login (except auth pages, API, shared links).
   // The page they were after rides along as `next`, so a link from a
   // notification email still lands on the file after signing in, not on the
-  // dashboard.
-  if (!user && !isAuthPath && !pathname.startsWith("/api") && !pathname.startsWith("/share/")) {
+  // dashboard. A path the app does not have is let through instead, so a
+  // signed-out visitor sees the 404 page rather than a sign-in form that
+  // leads to one.
+  if (!user && isAppPath(pathname)) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     url.search = "";
