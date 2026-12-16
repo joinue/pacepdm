@@ -15,7 +15,7 @@ const migration = (name: string) =>
 /** Where the eco_items target constraint was last defined. */
 const CONSTRAINT_MIGRATION = migration("migration-049-implement-eco-boms.sql");
 /** The live definition of implement_eco: the latest migration that replaces it. */
-const MIGRATION = migration("migration-056-implement-eco-revisions.sql");
+const MIGRATION = migration("migration-079-implement-eco-stamps-what-it-released.sql");
 
 describe("BOM status flow", () => {
   it("allows the normal review path", () => {
@@ -118,5 +118,28 @@ describe("part revisions in implement_eco", () => {
   it("writes a file audit row for files released through a part, as for listed files", () => {
     expect(body.match(/'file\.eco_implemented'/g)).toHaveLength(2);
     expect(body).toMatch(/'partNumber', v_part\."partNumber"\s*\)/);
+  });
+});
+
+/**
+ * The function stamped `file_versions.ecoId` on every file an ECO reached,
+ * released by it or not, so an untouched drawing's only version read
+ * "Released by ECO-0012". A version is stamped only where its file is
+ * released, in the same branch (migration 079).
+ */
+describe("which versions implement_eco stamps", () => {
+  const body = MIGRATION.slice(MIGRATION.indexOf("CREATE OR REPLACE FUNCTION implement_eco"));
+
+  it("stamps a version only inside the branch that released its file", () => {
+    const stamps = [...body.matchAll(/UPDATE "file_versions"/g)];
+    // One for a file reached through a part, one for a listed file.
+    expect(stamps).toHaveLength(2);
+    for (const stamp of stamps) {
+      const before = body.slice(0, stamp.index);
+      const release = before.lastIndexOf("v_files_transitioned := v_files_transitioned + 1;");
+      expect(release).toBeGreaterThan(-1);
+      // No END IF between the release and the stamp: they are one branch.
+      expect(before.slice(release)).not.toMatch(/END IF;/);
+    }
   });
 });

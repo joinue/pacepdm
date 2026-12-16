@@ -9,6 +9,10 @@ import { Plus, Loader2, FileText, Trash2, Package, ArrowRight, Layers } from "lu
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { changeTypeLabels } from "../constants";
 import type { ECOItem } from "../types";
+import { isReleasedState } from "@/lib/lifecycle-states";
+
+/** A file or BOM on a not-yet-implemented ECO that is already released. */
+export const UNCHANGED_NOTE = "Released, unchanged — this ECO will not change it";
 
 interface EcoItemsTabProps {
   ecoId: string;
@@ -33,6 +37,9 @@ export function EcoItemsTab({
   onItemRemoved,
 }: EcoItemsTabProps) {
   const isDraft = ecoStatus === "DRAFT";
+  // Until it is implemented, a Released file or BOM on the ECO is one the ECO
+  // has not touched and will not: implementing releases from work in progress.
+  const notYetImplemented = ecoStatus !== "IMPLEMENTED" && ecoStatus !== "CLOSED";
 
   async function handleRemove(itemId: string) {
     try {
@@ -50,6 +57,15 @@ export function EcoItemsTab({
   return (
     <ScrollArea className="h-[calc(100vh-22rem)]">
       <div className="space-y-3 pr-1">
+        {/* The order, said once where a first-time author will see it. An ECO
+            raised against a released, untouched drawing used to go all the
+            way to Implemented and change nothing. */}
+        {isDraft && (
+          <p className="rounded-lg bg-info/10 p-2.5 text-xs text-info">
+            Make the change first: start the revision, check in the new version, then submit.
+            Submitting locks the files.
+          </p>
+        )}
         {isDraft && (
           <div className="flex items-center justify-between">
             <p className="text-xs text-muted-foreground">
@@ -131,7 +147,11 @@ export function EcoItemsTab({
                         <>
                           <span>BOM</span>
                           <span>&middot;</span>
-                          <span>{BOM_STATUS_LABELS[item.bom.status] ?? item.bom.status}</span>
+                          <span>
+                            {notYetImplemented && item.bom.status === "RELEASED"
+                              ? UNCHANGED_NOTE
+                              : (BOM_STATUS_LABELS[item.bom.status] ?? item.bom.status)}
+                          </span>
                           <span>&middot;</span>
                           {/* Same from → to shape as a part. The revision is
                               recorded here; creating it is a separate act on
@@ -153,7 +173,11 @@ export function EcoItemsTab({
                         <>
                           {item.file.partNumber && <span>{item.file.partNumber}</span>}
                           {item.file.partNumber && <span>&middot;</span>}
-                          <span>{item.file.lifecycleState}</span>
+                          <span>
+                            {notYetImplemented && isReleasedState(item.file.lifecycleState)
+                              ? UNCHANGED_NOTE
+                              : item.file.lifecycleState}
+                          </span>
                           <span>&middot;</span>
                           <span>v{item.file.currentVersion}</span>
                         </>

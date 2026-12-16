@@ -27,10 +27,21 @@ import { getServiceClient } from "@/lib/db";
 import { serverError } from "@/lib/api-route";
 import { selectAll, selectAllIn } from "@/lib/paged-query";
 import { nextRevision, revisionTargetProblem } from "@/lib/revision";
+import { isReleasedState } from "@/lib/lifecycle-states";
+import { bomCanBeReleasedByEco } from "@/lib/status-flows";
 
 export interface EcoReleasePlan {
   /** Files implement will move from WIP to Released. */
   filesToRelease: { id: string; name: string; createdById: string | null }[];
+  /** Parts implement will release at a new revision. */
+  partsToRelease: { id: string; partNumber: string; toRevision: string }[];
+  /** BOMs implement will release. One already Released is not among them. */
+  bomsToRelease: { id: string; name: string }[];
+  /**
+   * Files on the ECO that are Released and unchanged. Implement leaves them
+   * exactly as they are: nothing about them is this ECO's doing.
+   */
+  filesUnchanged: { id: string; name: string }[];
   /** Each thing that would stop implement doing what was approved, as a sentence. */
   blockers: string[];
   /**
@@ -45,7 +56,14 @@ interface ItemRow {
   id: string;
   fileId: string | null;
   partId: string | null;
+  bomId: string | null;
   toRevision: string | null;
+}
+interface BomRow {
+  id: string;
+  name: string;
+  status: string;
+  deletedAt: string | null;
 }
 interface PartRow {
   id: string;
@@ -88,7 +106,7 @@ export async function checkEcoRelease(
   const items = await selectAll<ItemRow>((from, to) =>
     db
       .from("eco_items")
-      .select("id, fileId, partId, toRevision")
+      .select("id, fileId, partId, bomId, toRevision")
       .eq("ecoId", ecoId)
       .order("id")
       .range(from, to)
@@ -120,6 +138,7 @@ export async function checkEcoRelease(
   const partNumberById = new Map(parts.map((p) => [p.id, p.partNumber]));
   const partById = new Map(parts.map((p) => [p.id, p]));
   const revisionsToFill: EcoReleasePlan["revisionsToFill"] = [];
+  const partsToRelease: EcoReleasePlan["partsToRelease"] = [];
   // Once submitted, an item can only be changed by taking the ECO back to draft.
   const reopen =
     moment === "submit"
@@ -165,6 +184,7 @@ export async function checkEcoRelease(
     if (!explicit) {
       revisionsToFill.push({ itemId: item.id, partNumber: part.partNumber, toRevision: target });
     }
+    partsToRelease.push({ id: part.id, partNumber: part.partNumber, toRevision: target });
   }
 
   /** For a file reached only through a part, which part — for the message. */
@@ -203,6 +223,7 @@ export async function checkEcoRelease(
 
   const awaitingApproval = new Set(pendingRequests.map((r) => r.entityId));
   const filesToRelease: EcoReleasePlan["filesToRelease"] = [];
+  const filesUnchanged: EcoReleasePlan["filesUnchanged"] = [];
 
   for (const file of [...files].sort((a, b) => a.name.localeCompare(b.name))) {
     const part = viaPart.get(file.id);
@@ -225,9 +246,14 @@ export async function checkEcoRelease(
       );
     } else if (file.lifecycleState === "WIP") {
       filesToRelease.push({ id: file.id, name: file.name, createdById: file.createdById });
-    } else if (file.lifecycleState !== "Released") {
+    } else if (isReleasedState(file.lifecycleState)) {
+      // Already Released is fine where something else on the ECO changes: a
+      // part carries several documents and one of them was revised. It is the
+      // whole of the ECO being like this that is refused, below.
+      filesUnchanged.push({ id: file.id, name: file.name });
+    } else {
       // `implement_eco` releases from WIP only and leaves any other state
-      // untouched. Already Released is fine — that version is what is released.
+      // untouched.
       blockers.push(
         `${label} is ${file.lifecycleState}. Implementing releases files from WIP and leaves ` +
           `any other state as it is, so ` +
@@ -238,7 +264,67 @@ export async function checkEcoRelease(
     }
   }
 
-  return { filesToRelease, blockers, revisionsToFill };
+  // BOMs the ECO carries. One in a state implement releases from counts as a
+  // change; one already Released is left as it is.
+  const bomIds = [...new Set(items.map((i) => i.bomId).filter((x): x is string => !!x))];
+  const boms = await selectAllIn<BomRow>(bomIds, (chunk, from, to) =>
+    db
+      .from("boms")
+      .select("id, name, status, deletedAt")
+      .eq("tenantId", tenantId)
+      .in("id", chunk)
+      .order("id")
+      .range(from, to)
+  );
+  const bomsToRelease = boms
+    .filter((b) => !b.deletedAt && bomCanBeReleasedByEco(b.status))
+    .map((b) => ({ id: b.id, name: b.name }));
+
+  // An ECO that would change nothing. It used to go all the way through:
+  // Submit, Approve, Mark Implemented, "ECO implemented", a Release, and the
+  // untouched drawing's only version stamped "Released by ECO-…". Refused only
+  // when nothing else is wrong, so the list a person reads is the list of
+  // things to fix, not this on top of them.
+  if (
+    blockers.length === 0 &&
+    filesToRelease.length === 0 &&
+    partsToRelease.length === 0 &&
+    bomsToRelease.length === 0
+  ) {
+    blockers.push(nothingChangesBlocker(moment, items.length, filesUnchanged));
+  }
+
+  return {
+    filesToRelease,
+    partsToRelease,
+    bomsToRelease,
+    filesUnchanged,
+    blockers,
+    revisionsToFill,
+  };
+}
+
+/** Why an ECO with nothing to release is refused, and what to do instead. */
+function nothingChangesBlocker(
+  moment: "submit" | "implement",
+  itemCount: number,
+  unchanged: { name: string }[]
+): string {
+  if (itemCount === 0) {
+    return moment === "submit"
+      ? "This ECO has no items. Add the part, file or BOM it changes, then submit."
+      : "This ECO has no items, so implementing it would release nothing. Have an approver reject it so it can be reopened and given the items it changes.";
+  }
+  const names = unchanged.slice(0, 3).map((f) => f.name);
+  const which =
+    names.length === 0
+      ? "what it changes"
+      : names.length === unchanged.length
+        ? names.join(", ")
+        : `${names.join(", ")} and ${unchanged.length - names.length} more`;
+  return moment === "submit"
+    ? `Nothing on this ECO has changed since it was last released. Start the next revision of ${which}, check in the change, then submit.`
+    : `Nothing on this ECO has changed since it was last released, so implementing it would release nothing. Have an approver reject it so it can be reopened, then start the next revision of ${which}, check in the change, and submit again.`;
 }
 
 /**

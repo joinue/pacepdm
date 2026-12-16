@@ -314,10 +314,10 @@ export function EcosView() {
     selectEco(created);
   }
 
-  // Transitions that we warn about when the ECO has no affected items.
-  // SUBMITTED starts an approval workflow — embarrassing if it's empty.
-  // IMPLEMENTED is the one that actually changes files/parts in the vault,
-  // so an empty implement is a no-op release and almost always a mistake.
+  // Transitions an ECO with no affected items cannot make. The server refuses
+  // both (lib/eco-release-check.ts: an ECO that would change nothing is not
+  // submitted or implemented), so the page says so before asking it. It used
+  // to offer "Continue anyway", and an empty ECO went all the way through.
   const EMPTY_WARN_STATUSES = new Set(["SUBMITTED", "IMPLEMENTED"]);
 
   function handleTransition(newStatus: string) {
@@ -629,29 +629,26 @@ export function EcosView() {
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>
-              {pendingEmptyTransition === "IMPLEMENTED"
-                ? "Implement empty ECO?"
-                : "Submit empty ECO?"}
-            </AlertDialogTitle>
+            <AlertDialogTitle>This ECO has no items</AlertDialogTitle>
             <AlertDialogDescription>
-              This ECO has no affected parts or files.{" "}
               {pendingEmptyTransition === "IMPLEMENTED"
-                ? "Implementing it will mark the ECO as released but will not change any parts or files in the vault. This is usually a mistake — you probably want to go back and add the items it covers first."
-                : "Submitting it will start an approval workflow with nothing attached. Reviewers will have no items to assess. Continue anyway?"}
+                ? "Implementing it would release nothing, so it cannot be implemented. Have an approver reject it so it can be reopened and given the items it changes."
+                : "Add the part, file or BOM it changes, then submit. An ECO that changes nothing cannot be submitted."}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Go back and add items</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={() => {
-                const next = pendingEmptyTransition;
-                setPendingEmptyTransition(null);
-                if (next) void performTransition(next);
-              }}
-            >
-              Continue anyway
-            </AlertDialogAction>
+            <AlertDialogCancel>Close</AlertDialogCancel>
+            {pendingEmptyTransition !== "IMPLEMENTED" && (
+              <AlertDialogAction
+                onClick={() => {
+                  setPendingEmptyTransition(null);
+                  setDetailTab("items");
+                  setShowAddItem(true);
+                }}
+              >
+                Add an item
+              </AlertDialogAction>
+            )}
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

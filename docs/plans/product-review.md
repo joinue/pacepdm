@@ -164,6 +164,10 @@ paste twice):
 - `supabase/migrations/migration-077-file-released-at.sql` (R5). Until it is
   pasted, released files show their revision with no release date; nothing
   else depends on it.
+- `supabase/migrations/migration-079-implement-eco-stamps-what-it-released.sql`
+  (C1). Until it is pasted, an ECO that releases one of a part's documents
+  still stamps the part's other, untouched documents as "Released by" it.
+  Nothing else depends on it.
 
 ---
 
@@ -471,51 +475,42 @@ near 307–319).
 
 ## Stage C — change control that records what happened
 
-### C1. An ECO cannot record a change that did not happen — observed
+### ~~C1. An ECO cannot record a change that did not happen — observed~~ Done 2026-12-16
 
-**Today.** ECO-0012 in the test workspace lists a drawing that was Released and
-unchanged. It went Submit → Begin Review → Approve → Mark Implemented, ended
-"ECO implemented", created a Release, and the drawing's only version now reads
-"Released by ECO-0012 — RVW spacer length 12 -> 14 mm". Nothing about the
-drawing changed.
+Checked on the review workspace: a new ECO listing the released, untouched
+spacer drawing is refused at Submit with "Nothing on this ECO has changed
+since it was last released. Start the next revision of
+RVW-1002-spacer-drawing.pdf, check in the change, then submit." and stays a
+Draft. (The test ECO was deleted.)
 
-**Why the code allows it.**
-
-- `src/lib/eco-release-check.ts` near lines 228–230 treats an already-Released
-  file as fine. That is right for a part that carries several documents of
-  which one changed; it is wrong when nothing on the ECO changed.
-- `implement_eco` sets `file_versions.ecoId` on a file's current version
-  whenever it is empty, whether or not this ECO released that file
-  (`migration-056`, near lines 166–170 and 309–313). Check which definition of
-  the function is live before writing the next one.
-
-**Build.**
-
-1. Submit and implement refuse an ECO that would change nothing: no file in
-   WIP, no part revision to set, no BOM to release. The blocker names the fix:
-   "Nothing on this ECO has changed since it was last released. Start the next
-   revision of {file}, check in the change, then submit." Use the existing
-   blockers list (`details.blockers`, `eco-blockers-panel.tsx`).
-2. On the Affected Items tab, a file that is Released reads "Released,
-   unchanged — this ECO will not change it". The add-item dialog says the same
-   when a Released file is picked, with a "Start revision" action that runs the
-   reopen from C3 with this ECO as its reason.
-3. The ECO page says the order once, where a first-time author will see it:
-   "Make the change first: start the revision, check in the new version, then
-   submit. Submitting locks the files."
-4. A migration redefines `implement_eco` to stamp only versions of files it
-   moved to Released in that call. Do not rewrite existing stamps. Put a
-   read-only query in the migration's header that lists versions stamped by an
-   ECO that did not release them (`file.eco_implemented` audit rows with
-   `transitioned: false`), so the owner can see how many there are.
-5. The same guard for a BOM item: attaching a BOM row that is already Released
-   releases nothing (read in code). Say so in the picker.
-
-Steps 1 to 3 carry the fix for the user and need no migration.
-
-**Done when.** Repeating ECO-0012's steps is refused at Submit with the
-sentence above. A part ECO where one of two linked documents changed still
-goes through and stamps only the changed one. Route tests cover both.
+1. `checkEcoRelease` (`src/lib/eco-release-check.ts`) adds that blocker when
+   the ECO has no file to release, no part revision to set and no BOM to
+   release, and nothing else is wrong. Submit and implement both go through
+   it. Its plan now also returns `partsToRelease`, `bomsToRelease` and
+   `filesUnchanged`, which C5's "what this will release" list can use. A part
+   ECO where one of two documents changed still goes through (tested).
+2. **An ECO with no items is refused too**, with its own sentence. The page
+   used to offer "Continue anyway"; it now says why and offers "Add an item".
+   `e2e/eco-release.spec.ts` asserted the old behaviour and was changed to
+   assert the refusal. It has not been run: run it once against the deployed
+   app.
+3. On the Affected Items tab a Released file or BOM on a not-yet-implemented
+   ECO reads "Released, unchanged — this ECO will not change it", and a draft
+   shows the order once: "Make the change first: start the revision, check in
+   the new version, then submit. Submitting locks the files."
+4. The add-item dialog warns when a Released file or a Released BOM is picked.
+   **Its "Start revision" action is not built here.** It needs C3's reopen
+   with a reason, and lands with C3.
+5. **Migration: `supabase/migrations/migration-079-implement-eco-stamps-what-it-released.sql`,
+   not yet pasted.** `implement_eco` stamps a version only inside the branch
+   that releases its file. Generated from 056's text with the two stamping
+   blocks moved and nothing else changed, and run on a local PostgreSQL 15
+   cluster. Existing stamps are not rewritten; the header holds the read-only
+   query that lists them. 056 was confirmed live from the audit rows it writes
+   (a file released through a part has its own `file.eco_implemented` row
+   naming the part).
+   `src/lib/status-flows.test.ts` reads the function's SQL from the newest
+   migration that defines it, which is now 079.
 
 ### C2. ECO approval leaves a record, and reaches an approver — observed
 

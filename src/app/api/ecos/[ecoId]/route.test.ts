@@ -368,6 +368,9 @@ describe("submitting an ECO whose files implement could not release", () => {
     vi.mocked(checkEcoRelease).mockResolvedValueOnce({
       blockers: ["bracket.SLDDRW is checked out by Bob. Check it in first."],
       filesToRelease: [],
+      partsToRelease: [],
+      bomsToRelease: [],
+      filesUnchanged: [],
       revisionsToFill: [],
     });
 
@@ -398,6 +401,9 @@ describe("submitting an ECO whose files implement could not release", () => {
     vi.mocked(checkEcoRelease).mockResolvedValueOnce({
       blockers: [],
       filesToRelease: [],
+      partsToRelease: [{ id: "part-1", partNumber: "PN-1042", toRevision: "J" }],
+      bomsToRelease: [],
+      filesUnchanged: [],
       revisionsToFill: fills,
     });
 

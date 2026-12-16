@@ -1,6 +1,7 @@
 "use client";
 
 import { BOM_STATUS_LABELS } from "@/lib/status-flows";
+import { isReleasedState } from "@/lib/lifecycle-states";
 import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -368,6 +369,12 @@ export function AddEcoItemDialog({ open, onOpenChange, ecoId, onAdded }: AddEcoI
                           Rev {selectedBom.revision} &middot;{" "}
                           {BOM_STATUS_LABELS[selectedBom.status] ?? selectedBom.status}
                         </p>
+                        {selectedBom.status === "RELEASED" && (
+                          <p className="mt-1 text-xs text-warning">
+                            Already released, so this ECO will not change it. To change a released
+                            BOM, revise it first and add the new revision.
+                          </p>
+                        )}
                       </div>
                       <Button
                         type="button"
@@ -438,6 +445,12 @@ export function AddEcoItemDialog({ open, onOpenChange, ecoId, onAdded }: AddEcoI
                           {selectedFile.partNumber || "No part number"} &middot;{" "}
                           {selectedFile.lifecycleState}
                         </p>
+                        {isReleasedState(selectedFile.lifecycleState) && (
+                          <p className="mt-1 text-xs text-warning">
+                            Released and unchanged, so this ECO will not change it. Start its next
+                            revision in the vault and check in the change first.
+                          </p>
+                        )}
                       </div>
                       <Button
                         type="button"

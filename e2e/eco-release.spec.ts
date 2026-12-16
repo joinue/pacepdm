@@ -18,9 +18,10 @@ import { test, expect } from "@playwright/test";
  *   2. The detail panel renders the correct status badge for DRAFT.
  *   3. The status-transition controls render at least one button
  *      (DRAFT always has "Submit for Review" per status-flows).
- *   4. Clicking submit either succeeds (status flips, toast) or surfaces
- *      a clear error toast — both are real code paths and neither
- *      should crash.
+ *   4. Clicking submit on an ECO with no items is refused, with the
+ *      reason and the way forward. An ECO that would change nothing is
+ *      not submitted (docs/plans/product-review.md, C1); it used to be
+ *      offered "Continue anyway" and could go all the way to Implemented.
  *
  * Freeze enforcement is not directly verified here — it requires an
  * implemented ECO with linked files, which can't be built up in a
@@ -59,31 +60,12 @@ test.describe("ECO release flow", () => {
     await expect(submit).toBeVisible({ timeout: 5000 });
     await submit.click();
 
-    // The ECO has zero items, which triggers the
-    // "Submitting it will start an approval workflow with nothing
-    // attached. Reviewers will have no items to assess. Continue anyway?"
-    // confirmation dialog. Accept it.
-    const continueButton = page.getByRole("button", { name: /continue/i }).last();
-    if (await continueButton.isVisible({ timeout: 3000 }).catch(() => false)) {
-      await continueButton.click();
-    }
-
-    // Either the status flips or we get an error toast (e.g.
-    // "No matching approval workflow"). Both are real outcomes for
-    // unconfigured tenants — we just need the test not to hang.
-    await expect(async () => {
-      const successCopy = page.getByText(/submitted for approval|status changed to submitted/i);
-      const errorCopy = page.getByText(/no.*workflow|failed|error|workflow is required/i);
-      const seen =
-        (await successCopy
-          .first()
-          .isVisible()
-          .catch(() => false)) ||
-        (await errorCopy
-          .first()
-          .isVisible()
-          .catch(() => false));
-      expect(seen, "Submit either succeeds with a toast or surfaces an error").toBeTruthy();
-    }).toPass({ timeout: 15000 });
+    // The ECO has zero items, so it is not submitted: the page says why and
+    // offers the way forward. The ECO stays a Draft.
+    const refusal = page.getByRole("alertdialog");
+    await expect(refusal.getByText("This ECO has no items")).toBeVisible({ timeout: 10000 });
+    await expect(refusal.getByRole("button", { name: "Add an item" })).toBeVisible();
+    await refusal.getByRole("button", { name: "Close" }).click();
+    await expect(page.getByText(/draft/i).first()).toBeVisible();
   });
 });

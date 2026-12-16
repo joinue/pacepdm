@@ -111,6 +111,122 @@ describe("checkEcoRelease", () => {
 });
 
 /**
+ * An ECO that would change nothing. ECO-0012 in the review listed one drawing
+ * that was Released and untouched, and went Submit, Approve, Mark Implemented:
+ * "ECO implemented", a Release, and the drawing's only version stamped
+ * "Released by ECO-0012". Nothing about the drawing had changed.
+ *
+ * An already-released file is still fine beside something that does change:
+ * a part carries several documents and one of them was revised.
+ */
+describe("checkEcoRelease — an ECO that would change nothing", () => {
+  /** One file item, Released and untouched: the shape of ECO-0012. */
+  function onlyAReleasedDrawing() {
+    state.fake.tables.eco_items = [
+      { id: "i-1", ecoId: "eco-1", fileId: "spacer", partId: null, bomId: null, toRevision: null },
+    ];
+    state.fake.tables.files = [file("spacer", { lifecycleState: "Released" })];
+  }
+
+  it("is refused at submit, naming the file and what to do", async () => {
+    onlyAReleasedDrawing();
+    const plan = await checkEcoRelease(TENANT, "eco-1", "submit");
+    expect(plan.blockers).toEqual([
+      "Nothing on this ECO has changed since it was last released. Start the next revision of " +
+        "spacer.SLDDRW, check in the change, then submit.",
+    ]);
+    expect(plan.filesToRelease).toEqual([]);
+    expect(plan.filesUnchanged).toEqual([{ id: "spacer", name: "spacer.SLDDRW" }]);
+  });
+
+  it("is refused at implement too, for one submitted before this rule", async () => {
+    onlyAReleasedDrawing();
+    const plan = await checkEcoRelease(TENANT, "eco-1", "implement");
+    expect(plan.blockers).toEqual([
+      expect.stringMatching(
+        /implementing it would release nothing\. Have an approver reject it.*next revision of spacer\.SLDDRW/
+      ),
+    ]);
+  });
+
+  it("goes through when one of a part's two documents changed, and says which did not", async () => {
+    // The fixture's part-1 links `plate`. Give it a second, untouched drawing.
+    state.fake.tables.eco_items = [
+      { id: "i-2", ecoId: "eco-1", fileId: null, partId: "part-1", bomId: null, toRevision: "C" },
+    ];
+    state.fake.tables.part_files.push({ id: "pf-2", partId: "part-1", fileId: "bracket" });
+    files()[0].lifecycleState = "Released";
+
+    const plan = await checkEcoRelease(TENANT, "eco-1", "submit");
+
+    expect(plan.blockers).toEqual([]);
+    expect(plan.filesToRelease.map((f) => f.id)).toEqual(["plate"]);
+    expect(plan.filesUnchanged.map((f) => f.id)).toEqual(["bracket"]);
+    expect(plan.partsToRelease).toEqual([{ id: "part-1", partNumber: "PN-1042", toRevision: "C" }]);
+  });
+
+  it("counts a part's new revision as a change even when none of its documents changed", async () => {
+    state.fake.tables.eco_items = [
+      { id: "i-2", ecoId: "eco-1", fileId: null, partId: "part-1", bomId: null, toRevision: "C" },
+    ];
+    state.fake.tables.files = [file("plate", { lifecycleState: "Released" })];
+    const plan = await checkEcoRelease(TENANT, "eco-1", "submit");
+    expect(plan.blockers).toEqual([]);
+  });
+
+  it("counts a BOM it will release as a change, and not one already released", async () => {
+    state.fake.tables.eco_items = [
+      { id: "i-3", ecoId: "eco-1", fileId: null, partId: null, bomId: "bom-1", toRevision: null },
+    ];
+    state.fake.tables.files = [];
+    state.fake.tables.boms = [
+      {
+        id: "bom-1",
+        tenantId: TENANT,
+        name: "Bracket assembly",
+        status: "APPROVED",
+        deletedAt: null,
+      },
+    ];
+
+    const going = await checkEcoRelease(TENANT, "eco-1", "submit");
+    expect(going.blockers).toEqual([]);
+    expect(going.bomsToRelease).toEqual([{ id: "bom-1", name: "Bracket assembly" }]);
+
+    state.fake.tables.boms[0].status = "RELEASED";
+    const nothing = await checkEcoRelease(TENANT, "eco-1", "submit");
+    expect(nothing.blockers).toEqual([
+      expect.stringMatching(/^Nothing on this ECO has changed since it was last released/),
+    ]);
+  });
+
+  it("says an ECO with no items has none, instead of talking about revisions", async () => {
+    state.fake.tables.eco_items = [];
+    const plan = await checkEcoRelease(TENANT, "eco-1", "submit");
+    expect(plan.blockers).toEqual([
+      "This ECO has no items. Add the part, file or BOM it changes, then submit.",
+    ]);
+  });
+
+  it("is not added on top of other problems: those are the list to fix", async () => {
+    onlyAReleasedDrawing();
+    state.fake.tables.eco_items.push({
+      id: "i-9",
+      ecoId: "eco-1",
+      fileId: "held",
+      partId: null,
+      bomId: null,
+      toRevision: null,
+    });
+    state.fake.tables.files.push(
+      file("held", { isCheckedOut: true, checkedOutBy: { fullName: "Bob" } })
+    );
+    const plan = await checkEcoRelease(TENANT, "eco-1", "submit");
+    expect(plan.blockers).toEqual([expect.stringMatching(/held\.SLDDRW is checked out by Bob/)]);
+  });
+});
+
+/**
  * `implement_eco` bumped a part's revision itself when the item named none,
  * with `chr(ascii + 1)` — raising on R3, 01 or Z and landing on reserved
  * letters — and never checked one that was named. An approved ECO that failed
