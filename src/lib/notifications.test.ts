@@ -34,7 +34,13 @@ const {
   };
   /** Rows of `tenant_users` the active-member lookups answer with. */
   const tenantUsers: {
-    rows: Array<{ id: string; tenantId: string; isActive: boolean; roleId?: string }>;
+    rows: Array<{
+      id: string;
+      tenantId: string;
+      isActive: boolean;
+      roleId?: string;
+      preferences?: unknown;
+    }>;
   } = { rows: [] };
   /** Rows of `roles` the permission-holder lookup answers with, or its error. */
   const tenantRoles: {
@@ -65,7 +71,12 @@ const {
           rows = rows.filter((r) => list.includes(r[col as "id"]));
         }
         return {
-          data: rows.map((r) => ({ id: r.id, roleId: r.roleId, role: { permissions: [] } })),
+          data: rows.map((r) => ({
+            id: r.id,
+            roleId: r.roleId,
+            role: { permissions: [] },
+            preferences: r.preferences ?? {},
+          })),
           error: null,
         };
       });
@@ -380,6 +391,86 @@ describe("notify", () => {
     });
 
     expect(insertedUserIds()).toEqual(["user-1", "user-2"]);
+  });
+});
+
+/**
+ * Muting takes away the badge and nothing else. The row has to be written:
+ * the email is sent off it, and the notifications page shows it as history.
+ */
+describe("a muted notification type", () => {
+  beforeEach(resetMocks);
+
+  const rowsWritten = () =>
+    mockInsert.mock.calls[0][0] as Array<{ userId: string; isRead: boolean }>;
+
+  it("is written already read for the person who muted it, and unread for the rest", async () => {
+    tenantUsers.rows = [
+      { id: "user-1", tenantId: TENANT, isActive: true, preferences: { mutedInApp: ["eco"] } },
+      { id: "user-2", tenantId: TENANT, isActive: true },
+    ];
+
+    await notify({
+      tenantId: TENANT,
+      userIds: ["user-1", "user-2"],
+      title: "ECO approved",
+      message: "ECO-12 was approved",
+      type: "eco",
+    });
+
+    expect(rowsWritten()).toEqual([
+      expect.objectContaining({ userId: "user-1", isRead: true }),
+      expect.objectContaining({ userId: "user-2", isRead: false }),
+    ]);
+  });
+
+  it("still emails the person who muted it", async () => {
+    tenantUsers.rows = [
+      { id: "user-1", tenantId: TENANT, isActive: true, preferences: { mutedInApp: ["eco"] } },
+    ];
+
+    await notify({
+      tenantId: TENANT,
+      userIds: ["user-1"],
+      title: "ECO approved",
+      message: "ECO-12 was approved",
+      type: "eco",
+    });
+    await Promise.all(afterCallbacks.map((cb) => cb()));
+
+    expect(mockSendEmail).toHaveBeenCalledWith(
+      expect.objectContaining({ userId: "user-1", type: "eco" })
+    );
+  });
+
+  it("leaves other types unread", async () => {
+    tenantUsers.rows = [
+      { id: "user-1", tenantId: TENANT, isActive: true, preferences: { mutedInApp: ["eco"] } },
+    ];
+
+    await notify({
+      tenantId: TENANT,
+      userIds: ["user-1"],
+      title: "Approval needed",
+      message: "A file needs your approval",
+      type: "approval",
+    });
+
+    expect(rowsWritten()[0].isRead).toBe(false);
+  });
+
+  it("reads a member row with nothing stored as nothing muted", async () => {
+    tenantUsers.rows = [{ id: "user-1", tenantId: TENANT, isActive: true, preferences: null }];
+
+    await notify({
+      tenantId: TENANT,
+      userIds: ["user-1"],
+      title: "ECO approved",
+      message: "ECO-12 was approved",
+      type: "eco",
+    });
+
+    expect(rowsWritten()[0].isRead).toBe(false);
   });
 });
 

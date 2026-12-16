@@ -1,17 +1,15 @@
 # Personal settings — what each person controls about their own account
 
 **Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stage 1
-nearly done: the password change (3.1), the settings area (3.2) and name
-editing (3.3) are live. **In-app muting (3.4) is built but not on `main`**: it
-waits on migration 076 being pasted into Supabase, and is parked on a local
-ref until then. Do not rebuild it; section 3.4 says how to land it. Reviewed
-against the code on 16 Dec, which found the first version wrong in five places
-and two of its designs unsafe; this version folds in the fixes. Section 6
-records what was cut and why, so nobody re-proposes it without new
-information.
+is built and live: the password change (3.1), the settings area (3.2), name
+editing (3.3) and in-app muting (3.4). Next is two-factor sign-in (section 4),
+which needs its own plan first. Reviewed against the code on 16 Dec, which
+found the first version wrong in five places and two of its designs unsafe;
+this version folds in the fixes. Section 6 records what was cut and why, so
+nobody re-proposes it without new information.
 
 <!-- plan-metrics
-profile-routes: 5-->
+profile-routes: 6-->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them
 > from the codebase and fails the build if this plan has drifted. Stage 1 adds
@@ -41,8 +39,9 @@ never overwrites it afterwards.
 
 **Notifications.** `tenant_users.emailPrefs` holds one boolean per type in
 `NOTIFICATION_TYPES`, read by `src/lib/email/send.ts` as a plain truthiness
-test (`if (!prefs[type])`). It governs email only; there is no way to quieten
-a type in the app. Two facts any change here has to respect:
+test (`if (!prefs[type])`). It governs email only. Quietening a type in the
+app is `preferences.mutedInApp` (3.4). Two facts any change here has to
+respect:
 
 - **The email is sent off the in-app row.** `notify()` inserts the rows, then
   emails each one by its id, and `sendNotificationEmail` writes
@@ -196,23 +195,9 @@ card and the route) before it is measured or compared, audited as
 layout. A route file may only export its handlers, so shared constants live in
 `src/lib/`, not in `route.ts`.
 
-### 3.4 Mute a notification type in the app — built, parked, waiting on migration 076
+### ~~3.4 Mute a notification type in the app~~ Done 2026-12-16
 
-**Where the code is.** One commit, "You can mute a notification type in the
-app", on the local ref `refs/wip/user-settings-mute` in the owner's checkout
-(`git log -1 refs/wip/user-settings-mute`). It is not pushed, because it reads
-and writes a column that does not exist until migration 076 is pasted.
-
-**To land it:**
-
-1. The owner pastes `supabase/migrations/migration-076-user-preferences.sql`
-   into the Supabase SQL editor. It was run twice on a local PostgreSQL 15.
-2. Confirm the column is live, by asking the database and not the migration
-   file: with the parked commit checked out, `npm run probe:schema` no longer
-   reports `tenant_users.preferences` as missing. On 2026-12-16 it was not
-   live.
-3. Rebase the ref onto `main`, mark this section done, run
-   `npm run lint:plans -- --update`, run the full gate, push.
+Landed once migration 076 was confirmed live.
 
 **What it does, as built:**
 

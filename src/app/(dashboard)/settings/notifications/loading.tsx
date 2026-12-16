@@ -1,7 +1,7 @@
 import { Card, CardContent } from "@/components/ui/card";
 import { NOTIFICATION_TYPES } from "@/lib/notification-types";
 import { CardHeadSkeleton } from "../components/card-head-skeleton";
-import { EmailPrefsSkeleton } from "./components/email-prefs-skeleton";
+import { NotificationPrefsSkeleton } from "./components/notification-prefs-skeleton";
 import { ReminderPauseSkeleton } from "./components/reminder-pause-skeleton";
 
 /**
@@ -14,7 +14,7 @@ export default function SettingsNotificationsLoading() {
       <Card>
         <CardHeadSkeleton />
         <CardContent className="space-y-3">
-          <EmailPrefsSkeleton rows={NOTIFICATION_TYPES.length} />
+          <NotificationPrefsSkeleton rows={NOTIFICATION_TYPES.length} />
         </CardContent>
       </Card>
       <ReminderPauseSkeleton />

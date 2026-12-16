@@ -5,6 +5,7 @@ import type { EmailSection } from "@/lib/email/templates";
 import { canViewFolder, getFolderAccessScope } from "@/lib/folder-access";
 import type { NotificationType } from "@/lib/notification-types";
 import { hasPermission } from "@/lib/permissions";
+import { readPreferences } from "@/lib/user-preferences";
 import { log } from "@/lib/log";
 
 /**
@@ -44,8 +45,16 @@ export function runAfterResponse(task: () => Promise<unknown>, context: string):
   }
 }
 
+/** Someone a notification is about to be written for. */
+interface Recipient {
+  id: string;
+  /** Types this person does not want raising a badge. */
+  mutedInApp: readonly NotificationType[];
+}
+
 /**
- * The subset of `userIds` who are active members of `tenantId`.
+ * The subset of `userIds` who are active members of `tenantId`, each with
+ * what they have muted.
  *
  * Every recipient list passes through here, so no caller has to remember.
  * Approval-group members, ECO approvers and the reminder cron all used to
@@ -53,14 +62,16 @@ export function runAfterResponse(task: () => Promise<unknown>, context: string):
  * unread rows, and nothing checked that an id even belonged to the tenant
  * whose notification it was about to receive. The email sender skipped
  * inactive users, but the in-app row was already written.
+ *
+ * The preferences ride on the same read, so honouring a mute costs no query.
  */
-async function activeMembers(tenantId: string, userIds: string[]): Promise<string[]> {
+async function activeRecipients(tenantId: string, userIds: string[]): Promise<Recipient[]> {
   const unique = [...new Set(userIds)];
   if (unique.length === 0) return [];
   const db = getServiceClient();
   const { data, error } = await db
     .from("tenant_users")
-    .select("id")
+    .select("id, preferences")
     .eq("tenantId", tenantId)
     .eq("isActive", true)
     .in("id", unique);
@@ -68,12 +79,17 @@ async function activeMembers(tenantId: string, userIds: string[]): Promise<strin
     // Fail open on the membership check rather than drop the notification:
     // a transient read error should not cost an approver the request that
     // was just routed to them. The worst case is the old behaviour — an
-    // inactive user gets a row they will never read.
+    // inactive user gets a row they will never read, and a muted type shows
+    // a badge once.
     log.warn("[notify] could not check recipients", { tenantId, reason: error.message });
-    return unique;
+    return unique.map((id) => ({ id, mutedInApp: [] }));
   }
-  const active = new Set((data ?? []).map((u) => u.id));
-  return unique.filter((id) => active.has(id));
+  const active = new Map(
+    (data ?? []).map((u) => [u.id as string, readPreferences(u.preferences).mutedInApp])
+  );
+  return unique
+    .filter((id) => active.has(id))
+    .map((id) => ({ id, mutedInApp: active.get(id) ?? [] }));
 }
 
 // In-app notifications, stored in the database and shown in the UI, with an
@@ -112,19 +128,23 @@ export async function notify({
   // Don't notify the actor about their own action — saves every caller
   // from having to filter themselves out.
   const requested = actorId ? userIds.filter((id) => id !== actorId) : userIds;
-  const recipients = await activeMembers(tenantId, requested);
+  const recipients = await activeRecipients(tenantId, requested);
 
-  const notifications = recipients.map((userId) => ({
+  const notifications = recipients.map((recipient) => ({
     id: uuid(),
     tenantId,
-    userId,
+    userId: recipient.id,
     title,
     message,
     type,
     link: link || null,
     refId: refId || null,
     actorId: actorId || null,
-    isRead: false,
+    // A muted type is written already read, not skipped. The email below is
+    // sent off this row and writes its outcome back to it, and the
+    // notifications page keeps the history; all a mute takes away is the
+    // badge, which counts unread rows.
+    isRead: recipient.mutedInApp.includes(type),
     createdAt: now,
   }));
 

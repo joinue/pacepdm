@@ -7,6 +7,9 @@
  */
 
 export const EMAIL_PREFS_URL = "/api/profile/email-prefs";
+export const PREFERENCES_URL = "/api/profile/preferences";
+/** The workspace's own settings: whether it has turned email off for everyone. */
+export const WORKSPACE_SETTINGS_URL = "/api/settings";
 export const REMINDERS_URL = "/api/profile/reminders";
 
 /**
@@ -15,5 +18,6 @@ export const REMINDERS_URL = "/api/profile/reminders";
  * only for them.
  */
 export function initialNotificationSettingsRequests(onBoard: boolean): string[] {
-  return onBoard ? [EMAIL_PREFS_URL, REMINDERS_URL] : [EMAIL_PREFS_URL];
+  const everyone = [EMAIL_PREFS_URL, PREFERENCES_URL, WORKSPACE_SETTINGS_URL];
+  return onBoard ? [...everyone, REMINDERS_URL] : everyone;
 }
