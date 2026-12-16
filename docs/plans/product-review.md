@@ -3,9 +3,8 @@
 **Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stage Q done; Stage R in progress (R1 done)
 
 <!-- plan-metrics
-released-version-readers: 8
-part-package-released-version: 0
--->
+released-version-readers: 10
+part-package-released-version: 1-->
 
 A product review on 2026-12-16 walked the app as a new hardware team would:
 upload a drawing, revise it, release it, change it through an ECO, build a BOM,
@@ -312,33 +311,28 @@ checkedInAt }`. The date is the version's check-in date; a real release date
   check the folder, so nothing opens, but the name shows. Worth a line in
   `functional-audit.md` if it is not already there.
 
-### R3. Part packages serve the last released version — observed
+### ~~R3. Part packages serve the last released version — observed~~ Done 2026-12-16
 
-**Today.** `buildPartPackage` in `src/lib/part-package.ts` (near lines 175–186)
-includes a file only when its current state is Released, at its current
-version. Reopen the drawing and it drops out. The supplier's page then reads
-"rev B · Released" above "No documents are available for this part yet."
-
-**Build.**
-
-- Pick each file's version by the rule file shares use. Released-only link:
-  the file's `releasedVersion` if it has one, whatever its current state,
-  otherwise withheld. Link that includes work in progress: the current
-  version, stamped PRELIMINARY unless it is the released one.
-- The revision shown for a row is the released version's own letter
-  (`file_versions.revision`), not `files.revision`, which has already moved on.
-- Obsolete files stay withheld from released-only packages.
-- The share dialog's counts ("n documents included · k preliminary · m
-  withheld") follow the same rule.
-- The internal zip and the public zip share this builder and change together.
-- Update `supplier-access.md`: a file under revision stays in a part package at
-  its last released version, as its file-share section already says for files.
-
-**Done when.** With the bracket drawing reopened and version 4 checked in, a
-part link shows the drawing at Rev B and downloads version 3; with work in
-progress included it shows version 4 stamped PRELIMINARY. Tests cover:
-released, reopened, never released, obsolete, and both link types. No
+`buildPartPackage` picks each file's version with `pickPartDocumentVersion`
+(`src/lib/released-version.ts`), the file-share rule plus one addition. The
+row's revision is the picked version's own letter, and a released version
+reads "Released" whatever state the file is in now. The internal zip, the
+public zip, the package preview behind the share dialog's counts and the
+supplier's page all go through this builder, so they changed together. No
 migration.
+
+- **An Obsolete file is in no package, including one that includes work in
+  progress.** The plan asked only for released-only packages to withhold it.
+  Under the general rule an obsolete file whose newest check-in is its
+  released one would have gone out unstamped in a WIP package, and
+  "preliminary" is the wrong label for a withdrawn drawing. Before this an
+  obsolete file went into a WIP package stamped PRELIMINARY.
+  `supplier-access.md` records it; say so if the owner wants the old
+  behaviour.
+- The part sheet says, beside its download icon, when the package leaves
+  documents out and how many (the piece of R2 that waited for this).
+- Tests cover released, reopened, never released and obsolete, for both link
+  types, and the letter in the zip manifest.
 
 ### R4. Search shows revision and state — observed
 

@@ -168,6 +168,141 @@ describe("buildPartPackage lifecycle filter", () => {
   });
 });
 
+/**
+ * The released version, not the current state. A file used to be in the
+ * package only while its newest check-in was Released, so reopening a drawing
+ * dropped it and the supplier's page read "rev B · Released" above "No
+ * documents are available for this part yet."
+ *
+ * One drawing in each standing, with `R2` and `Z` as the letters: the letter
+ * shown is the released version's own, never the file's current one.
+ */
+describe("buildPartPackage — which version of each document", () => {
+  type FileOver = Record<string, unknown>;
+  const linked = (id: string, file: FileOver, versions: Row[]) => ({
+    link: {
+      partId: "part-1",
+      role: "DRAWING",
+      isPrimary: false,
+      file: {
+        id,
+        name: `${id}.pdf`,
+        fileType: "pdf",
+        tenantId: TENANT,
+        deletedAt: null,
+        ...file,
+      },
+    },
+    versions: versions.map((v) => ({ fileId: id, storageKey: `vault/${id}-v${v.version}`, ...v })),
+  });
+
+  function db() {
+    const docs = [
+      // Released and untouched since.
+      linked(
+        "released",
+        { currentVersion: 2, releasedVersion: 2, revision: "R2", lifecycleState: "Released" },
+        [{ version: 2, revision: "R2" }]
+      ),
+      // Released as version 3 under R2, reopened (the letter moved to Z),
+      // version 4 checked in.
+      linked(
+        "reopened",
+        { currentVersion: 4, releasedVersion: 3, revision: "Z", lifecycleState: "WIP" },
+        [
+          { version: 3, revision: "R2" },
+          { version: 4, revision: "Z" },
+        ]
+      ),
+      linked(
+        "never-released",
+        { currentVersion: 1, releasedVersion: null, revision: "A", lifecycleState: "WIP" },
+        [{ version: 1, revision: "A" }]
+      ),
+      linked(
+        "obsolete",
+        { currentVersion: 2, releasedVersion: 2, revision: "R2", lifecycleState: "Obsolete" },
+        [{ version: 2, revision: "R2" }]
+      ),
+    ];
+    return makeDb({
+      parts: [PART],
+      part_files: docs.map((d) => d.link),
+      file_versions: docs.flatMap((d) => d.versions),
+      boms: [],
+    });
+  }
+
+  const byId = (pkg: Awaited<ReturnType<typeof buildPartPackage>>) =>
+    Object.fromEntries(pkg!.files.map((f) => [f.fileId, f]));
+
+  it("a released-only package hands over each file's released version", async () => {
+    const pkg = await buildPartPackage(db(), TENANT, "part-1");
+    const files = byId(pkg);
+
+    expect(Object.keys(files).sort()).toEqual(["released", "reopened"]);
+    expect(files.released).toMatchObject({ version: 2, revision: "R2", isPreliminary: false });
+    // Version 3, the released one, at its own letter; not version 4 or Z.
+    expect(files.reopened).toMatchObject({
+      version: 3,
+      revision: "R2",
+      storageKey: "vault/reopened-v3",
+      isPreliminary: false,
+      lifecycleState: "Released",
+    });
+    expect(pkg!.preliminaryCount).toBe(0);
+  });
+
+  it("withholds a file that was never released, and an obsolete one", async () => {
+    const pkg = await buildPartPackage(db(), TENANT, "part-1");
+    expect(pkg!.filesWithheld).toBe(2);
+  });
+
+  it("a package that includes work in progress hands over the current version, stamped", async () => {
+    const pkg = await buildPartPackage(db(), TENANT, "part-1", { includeWip: true });
+    const files = byId(pkg);
+
+    expect(files.released).toMatchObject({ version: 2, isPreliminary: false });
+    expect(files.reopened).toMatchObject({
+      version: 4,
+      revision: "Z",
+      storageKey: "vault/reopened-v4",
+      isPreliminary: true,
+      lifecycleState: "WIP",
+    });
+    expect(files["never-released"]).toMatchObject({ version: 1, isPreliminary: true });
+    expect(pkg!.preliminaryCount).toBe(2);
+  });
+
+  /** "Preliminary" is the wrong label for a withdrawn drawing, so it is left out instead. */
+  it("never includes an obsolete file, even with work in progress included", async () => {
+    const pkg = await buildPartPackage(db(), TENANT, "part-1", { includeWip: true });
+    expect(byId(pkg)).not.toHaveProperty("obsolete");
+    expect(pkg!.filesWithheld).toBe(1);
+  });
+
+  it("puts the released version's letter in the zip manifest", async () => {
+    const pkg = await buildPartPackage(db(), TENANT, "part-1");
+    const vault = createFakeVault();
+    vi.stubGlobal("fetch", vault.fetch);
+    for (const f of pkg!.files) vault.blobs.set(f.storageKey, strToU8("x"));
+    const zip = unzipSync(await readAll(buildPartZipStream(pkg!, vault.client)));
+    vi.unstubAllGlobals();
+    const manifest = JSON.parse(strFromU8(zip["manifest.json"]));
+
+    expect(
+      manifest.files.map((f: { fileName: string; revision: string; version: number }) => [
+        f.fileName,
+        f.revision,
+        f.version,
+      ])
+    ).toEqual([
+      ["released.pdf", "R2", 2],
+      ["reopened.pdf", "R2", 3],
+    ]);
+  });
+});
+
 describe("buildPartZipStream", () => {
   let vault: FakeVault;
 

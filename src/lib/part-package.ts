@@ -14,11 +14,15 @@
 //      created would reintroduce exactly the staleness this replaces —
 //      which is also why this is not modelled as a release.
 //
-//   2. **Released files only, unless the link says otherwise.**
+//   2. **Released versions only, unless the link says otherwise.**
 //      `part_files` links whatever is attached, including work in progress.
 //      Sending a supplier a WIP drawing is the specific accident the
-//      vault's lifecycle exists to prevent, so the package filters on it
-//      and reports how many were withheld. The count is surfaced to the
+//      vault's lifecycle exists to prevent, so the package hands over each
+//      file's *released version* (lib/released-version.ts) and reports how
+//      many files had none. A drawing reopened for its next revision stays
+//      in the package at the version that was released; it used to drop out,
+//      and the supplier's page read "rev B · Released" above "No documents
+//      are available for this part yet." An Obsolete file is never included. The count is surfaced to the
 //      *internal* user in the share dialog and never to the guest — a
 //      supplier has no business knowing that three other drawings exist.
 //
@@ -45,9 +49,10 @@ import {
   type ZipTextEntry,
 } from "@/lib/vault-zip";
 import { selectAll } from "@/lib/paged-query";
-// Lifecycle states whose files are safe to put in front of a supplier. Shared
-// with file links, which apply the same rule.
-import { SHAREABLE_STATES } from "@/lib/share-tokens";
+// Which version of each file a supplier may be handed. Shared with file
+// links and with the part's own sheet, which apply the same rule.
+import { pickPartDocumentVersion } from "@/lib/released-version";
+import { RELEASED_STATE } from "@/lib/lifecycle-states";
 
 export interface PartPackageFile {
   fileId: string;
@@ -55,11 +60,18 @@ export interface PartPackageFile {
   fileType: string;
   role: string;
   isPrimary: boolean;
+  /** The version handed over: the released one, unless the link includes WIP. */
   version: number;
+  /**
+   * The letter that version was checked in under (`file_versions.revision`).
+   * Not `files.revision`, which has already moved on once the file is
+   * reopened.
+   */
   revision: string;
   storageKey: string;
-  /** Not in a released state. Only ever true when the link set `includeWip`. */
+  /** Not the released version. Only ever true when the link set `includeWip`. */
   isPreliminary: boolean;
+  /** "Released" for a released version, whatever state the file is in now. */
   lifecycleState: string;
 }
 
@@ -85,9 +97,9 @@ export interface PartPackage {
   files: PartPackageFile[];
   boms: PartPackageBom[];
   /**
-   * How many linked files were left out because they are not released.
-   * Always 0 when `includeWip` was set. For the internal share dialog only
-   * — never send this to a guest.
+   * How many linked files were left out: never released (released-only
+   * packages), or Obsolete (every package). For the internal share dialog
+   * only — never send this to a guest.
    */
   filesWithheld: number;
   /** True when this package was built with the WIP opt-in. */
@@ -144,7 +156,7 @@ export async function buildPartPackage(
       .from("part_files")
       .select(
         `id, role, isPrimary,
-       file:files!part_files_fileId_fkey(id, name, fileType, currentVersion, revision, lifecycleState, tenantId, deletedAt)`
+       file:files!part_files_fileId_fkey(id, name, fileType, currentVersion, releasedVersion, revision, lifecycleState, tenantId, deletedAt)`
       )
       .eq("partId", partId)
       .order("id")
@@ -156,6 +168,7 @@ export async function buildPartPackage(
     name: string;
     fileType: string | null;
     currentVersion: number;
+    releasedVersion?: number | null;
     revision: string | null;
     lifecycleState: string | null;
     tenantId: string;
@@ -172,20 +185,22 @@ export async function buildPartPackage(
     // corrupted link row must not become a cross-tenant read.
     if (file.tenantId !== tenantId) continue;
 
-    const released = SHAREABLE_STATES.includes(file.lifecycleState ?? "");
-    if (!released && !includeWip) {
+    // The rule file links use. A file under revision keeps its place in the
+    // package at the version that was released.
+    const picked = pickPartDocumentVersion(file, includeWip);
+    if (!picked) {
       filesWithheld++;
       continue;
     }
 
     const { data: version } = await db
       .from("file_versions")
-      .select("version, storageKey")
+      .select("version, storageKey, revision")
       .eq("fileId", file.id)
-      .eq("version", file.currentVersion)
+      .eq("version", picked.version)
       .maybeSingle();
-    // A file whose current version row is missing is a broken record, not
-    // a withheld one. Skip it rather than reporting it as suppressed.
+    // A file whose version row is missing is a broken record, not a withheld
+    // one. Skip it rather than reporting it as suppressed.
     if (!version) continue;
 
     files.push({
@@ -195,10 +210,10 @@ export async function buildPartPackage(
       role: (row.role as string) ?? "OTHER",
       isPrimary: !!row.isPrimary,
       version: version.version as number,
-      revision: file.revision ?? "",
+      revision: (version.revision as string | null) ?? file.revision ?? "",
       storageKey: version.storageKey as string,
-      isPreliminary: !released,
-      lifecycleState: file.lifecycleState ?? "",
+      isPreliminary: picked.isPreliminary,
+      lifecycleState: picked.isPreliminary ? (file.lifecycleState ?? "") : RELEASED_STATE,
     });
   }
 

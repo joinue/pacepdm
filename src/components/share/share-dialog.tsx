@@ -234,6 +234,8 @@ export function ShareDialog({
                   {includeWip ? "current" : "released"}
                 </strong>{" "}
                 documents for this part, and the link follows future revisions.
+                {!includeWip &&
+                  " A document under revision stays in the package at its last released version."}
               </p>
             ) : (
               <p className="text-muted-foreground">
@@ -271,7 +273,7 @@ export function ShareDialog({
                       <>
                         {" · "}
                         <span className="text-destructive">
-                          {pkg.filesWithheld} withheld (not released)
+                          {pkg.filesWithheld} withheld (not released, or obsolete)
                         </span>
                       </>
                     )}

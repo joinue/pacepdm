@@ -16,9 +16,9 @@ and they answer different questions:
 Never make a part share behave like a release, and never make a release
 behave like a part share. The opposite choices are the whole point.
 
-A part share contains **released files only** unless the link explicitly opts
-in, and anything it lets through beyond that is stamped PRELIMINARY on every
-surface that renders it. A single-file share follows the same rule — see
+A part share contains **released versions only** unless the link explicitly
+opts in, and anything it lets through beyond that is stamped PRELIMINARY on
+every surface that renders it. A single-file share follows the same rule — see
 [File shares show the released version](#file-shares-show-the-released-version). See
 [Why there is a WIP opt-in anyway](#why-there-is-a-wip-opt-in-anyway-and-what-it-must-always-carry).
 
@@ -53,20 +53,42 @@ deleted next year does not change what a historical release shows.
 If releases resolved live, the compliance story would evaporate — "what we
 shipped" would silently become "what we have now."
 
-## Why released files only, by default
+## Why released versions only, by default
 
 `part_files` links whatever an engineer attached, including work in progress.
 A WIP drawing in front of a supplier is precisely the accident the vault's
-lifecycle states exist to prevent, so `buildPartPackage` filters on it.
+lifecycle states exist to prevent, so `buildPartPackage` hands over each
+file's **released version**, by the rule file links use
+(`pickPartDocumentVersion` in
+[`released-version.ts`](../../src/lib/released-version.ts)):
+
+| File                                  | Released-only package         | Package including work in progress |
+| ------------------------------------- | ----------------------------- | ---------------------------------- |
+| Released, untouched since             | Its current version           | The same, unstamped                |
+| Released, then reopened for a new rev | The version that was released | The current version, stamped       |
+| Never released                        | Withheld                      | The current version, stamped       |
+| Obsolete                              | Withheld                      | Withheld                           |
+
+**A file under revision stays in the package at its last released version.**
+The package used to include a file only while its newest check-in was
+Released, so reopening a drawing dropped it: the supplier's page read "rev B ·
+Released" above "No documents are available for this part yet." The revision
+shown for a row is that released version's own letter
+(`file_versions.revision`), not `files.revision`, which has already moved on.
+
+**An Obsolete file is in no package.** Its `releasedVersion` still names what
+was once released, and "preliminary" would be the wrong label for a withdrawn
+drawing, so it is withheld even from a link that includes work in progress.
 
 The filter is silent to the guest and loud to the sender:
 
 - The **public payload never carries `filesWithheld`.** A supplier has no
   business learning that other drawings exist.
 - The **share dialog shows it before the link is minted** — "4 documents
-  included · 2 withheld (not released)" — because after the link is sent it is
-  too late, and a sender who believes they sent a complete set is the person
-  this hurts.
+  included · 2 withheld (not released, or obsolete)" — because after the link
+  is sent it is too late, and a sender who believes they sent a complete set is
+  the person this hurts. The part's own sheet says the same beside its
+  download icon whenever a document would be left out.
 
 ## Why there is a WIP opt-in anyway, and what it must always carry
 
@@ -107,9 +129,9 @@ closed, and the drawing gets emailed onward on its own.
 Released files also sort **before** preliminary ones, so a recipient reading
 only the top of the list reads the approved work.
 
-Widening the default means editing `SHAREABLE_STATES` in
-[`part-package.ts`](../../src/lib/part-package.ts), which should require an
-argument, not a shrug.
+Widening the default means changing `pickPartDocumentVersion` in
+[`released-version.ts`](../../src/lib/released-version.ts), which should
+require an argument, not a shrug.
 
 ## File shares show the released version
 

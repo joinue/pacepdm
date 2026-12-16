@@ -16,6 +16,7 @@ import { ShareDialog } from "@/components/share/share-dialog";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/lib/permissions";
 import { isReleasedState } from "@/lib/lifecycle-states";
+import { pickPartDocumentVersion } from "@/lib/released-version";
 import type { PartDetail, PartDocument, PartVendorLink } from "../parts-types";
 import { CATEGORIES, categoryVariants } from "../parts-types";
 import { documentStanding } from "../document-standing";
@@ -65,6 +66,15 @@ export function PartDetailPanel({
       </div>
     );
   }
+
+  // What the document package will hold, by the rule the package itself uses
+  // (lib/part-package.ts): each file at its released version, nothing for a
+  // file never released or obsolete. Said before the download, because a zip
+  // that is quietly one drawing short looks complete.
+  const packaged = detail.files.filter(
+    (pf) => pickPartDocumentVersion(pf.file, false) !== null
+  ).length;
+  const leftOut = detail.files.length - packaged;
 
   return (
     <div className="h-full overflow-y-auto">
@@ -126,6 +136,13 @@ export function PartDetailPanel({
               <Download className="w-3.5 h-3.5" />
             </a>
           </div>
+        )}
+        {canShare && leftOut > 0 && (
+          <p className="text-xs text-muted-foreground" data-testid="package-note">
+            {packaged === 0
+              ? "No document of this part has been released, so the package and a supplier link would be empty."
+              : `The package holds ${packaged} released ${packaged === 1 ? "document" : "documents"}. ${leftOut} left out: not released, or obsolete.`}
+          </p>
         )}
 
         {/*
