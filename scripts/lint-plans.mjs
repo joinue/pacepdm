@@ -122,6 +122,12 @@ const METRICS = {
   "change-log-routes": () => countFiles(join(ROOT, "src/app/api/change-log"), isRoute),
   /** Route files for a person's own account (docs/plans/user-settings.md). */
   "profile-routes": () => countFiles(join(ROOT, "src/app/api/profile"), isRoute),
+  /** Route files for two-factor sign-in (docs/plans/two-factor.md). 0 until it is built. */
+  "two-factor-routes": () =>
+    countFiles(
+      join(ROOT, "src/app/api"),
+      (p) => isRoute(p) && p.replace(/\\/g, "/").includes("/two-factor/")
+    ),
   /** Migrations declaring an ERP `externalId` column. 0 until we add one. */
   "erp-external-id": () =>
     grepCountFiles(join(ROOT, "supabase/migrations"), /\bexternalId\b/, isMigration),

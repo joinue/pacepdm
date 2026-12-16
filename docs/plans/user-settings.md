@@ -2,8 +2,9 @@
 
 **Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stage 1
 is built and live: the password change (3.1), the settings area (3.2), name
-editing (3.3) and in-app muting (3.4). Next is two-factor sign-in (section 4),
-which needs its own plan first. Reviewed against the code on 16 Dec, which
+editing (3.3) and in-app muting (3.4). Next is two-factor sign-in, which has
+its own plan: [`two-factor.md`](two-factor.md). Reviewed against the code on
+16 Dec, which
 found the first version wrong in five places and two of its designs unsafe;
 this version folds in the fixes. Section 6 records what was cut and why, so
 nobody re-proposes it without new information.
@@ -224,22 +225,12 @@ Landed once migration 076 was confirmed live.
 
 ---
 
-## 4. Stage 2 — two-factor sign-in (write its own plan first)
+## 4. Stage 2 — two-factor sign-in
 
-The most valuable thing after Stage 1 for a product that sells on its audit
-trail, and too large to be a line item here. What the review established, for
-whoever writes that plan:
-
-- Enrolment and the sign-in challenge are client-side (sign-in happens in the
-  browser). **Enforcement is not**: it belongs in the cached resolver in
-  `src/lib/auth.ts`, reading the assurance level from the session token,
-  which is a local decode and not a second network call. Pages and wrapped
-  routes both go through that resolver, so one check covers both.
-- SSO users are exempt; their identity provider owns the second factor.
-- Supabase offers no recovery codes. The recovery path is an admin removing
-  the factor with the service role, audited.
-- A workspace setting to require it comes last, with a grace period, or
-  everyone is locked out the morning it is switched on.
+Has its own plan: [`two-factor.md`](two-factor.md). Writing it corrected two
+things this section used to say. A check in the resolver is not enough on its
+own, because the browser can read eleven tables straight from the database.
+And Supabase does not stop an SSO account enrolling a factor.
 
 ## 5. Later, each when someone asks for it
 
