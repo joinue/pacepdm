@@ -7,6 +7,9 @@ import { fetchJson, errorMessage, isAbortError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import type { PartSearchResult } from "../types";
 
+/** How many matches the picker lists. Searching narrows; it does not scroll. */
+const RESULTS_SHOWN = 8;
+
 /**
  * Search the parts library and pick one. The one picker every BOM screen
  * uses: Add item, "Link to part" on a line, and the part a new BOM builds.
@@ -51,11 +54,14 @@ export function PartPicker({
     setSearching(true);
     const timer = setTimeout(async () => {
       try {
-        const data = await fetchJson<PartSearchResult[]>(`/api/parts?q=${encodeURIComponent(q)}`, {
-          signal: controller.signal,
-        });
-        const list = (Array.isArray(data) ? data : []).filter((p) => !excludeIds?.has(p.id));
-        setResults(list.slice(0, 8));
+        // `GET /api/parts` answers `{ parts, total }`. Asks for one more than
+        // it shows, so a part excluded here still leaves eight to show.
+        const data = await fetchJson<{ parts: PartSearchResult[] }>(
+          `/api/parts?q=${encodeURIComponent(q)}&limit=${RESULTS_SHOWN + 1}`,
+          { signal: controller.signal }
+        );
+        const list = (data.parts ?? []).filter((p) => !excludeIds?.has(p.id));
+        setResults(list.slice(0, RESULTS_SHOWN));
         setActive(0);
         setError(null);
       } catch (err) {

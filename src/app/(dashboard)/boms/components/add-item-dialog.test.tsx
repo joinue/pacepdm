@@ -83,7 +83,7 @@ async function pickLibraryPart(user: ReturnType<typeof userEvent.setup>) {
 beforeEach(() => {
   vi.clearAllMocks();
   fetchJson.mockImplementation(async (url: string) => {
-    if (url.startsWith("/api/parts?q=")) return [PART];
+    if (url.startsWith("/api/parts?q=")) return { parts: [PART], total: 1 };
     if (url === "/api/parts") return { id: "part-new", partNumber: "P-0042" };
     return { id: "item-new", itemNumber: "005", linkedBomId: null };
   });
@@ -226,7 +226,7 @@ describe("AddItemDialog — retries", () => {
     const user = userEvent.setup();
     let fail = true;
     fetchJson.mockImplementation(async (url: string) => {
-      if (url.startsWith("/api/parts?q=")) return [PART];
+      if (url.startsWith("/api/parts?q=")) return { parts: [PART], total: 1 };
       if (fail) {
         fail = false;
         throw new Error("network");
