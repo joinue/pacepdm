@@ -90,7 +90,7 @@ export function ReleasePageClient({ release }: { release: ReleaseRow }) {
                   {manifest.parts.map((p) => (
                     <tr key={p.partId} className="border-t">
                       <td className="px-3 py-2 font-mono text-xs">
-                        <Link href={`/parts/${p.partId}`} className="hover:underline">
+                        <Link href={`/parts?partId=${p.partId}`} className="hover:underline">
                           {p.partNumber}
                         </Link>
                       </td>

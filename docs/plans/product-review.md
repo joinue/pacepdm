@@ -160,15 +160,10 @@ and paste each migration the items produce.
 
 Small, independent, and each one is something a new user trips on.
 
-### Q1. The release page's part link is a 404 — observed
+### ~~Q1. The release page's part link is a 404 — observed~~ Done 2026-12-16
 
-`src/app/(dashboard)/releases/[releaseId]/release-page-client.tsx` near line 93
-links to `/parts/{id}`. There is no such route; parts open at
-`/parts?partId={id}`.
-
-- **Build:** fix the link. Grep for any other `/parts/${` href.
-- **Done when:** clicking a part number on a release opens that part's sheet.
-  Depends on Q4 for parts outside the first page.
+The link now goes to `/parts?partId={id}`. No other `/parts/{id}` href exists
+in `src/` or `e2e/`.
 
 ### Q2. Attaching a file while creating a part always fails — observed
 
