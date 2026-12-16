@@ -6,8 +6,9 @@ import { useEffect, useRef, type KeyboardEvent, type RefObject } from "react";
  * Form behaviour shared by every pop-up that holds fields (Dialog, Sheet),
  * matching the Pace Management Portal so the two products behave alike:
  *
- *   - Opening puts the cursor in the first text field (`firstTextField`, used
- *     as the popup's `initialFocus`).
+ *   - Opening puts the cursor in the first text field (`popupInitialFocus`,
+ *     used as the popup's `initialFocus`), except on a touch screen, where
+ *     that would raise the keyboard over the form before anyone has read it.
  *   - Enter in a single-line field presses the pop-up's main button; Ctrl+Enter
  *     (Cmd+Enter) does the same from a multi-line box (`onPopupKeyDown`).
  *   - Esc asks before closing if anything was typed (`useConfirmDiscard`).
@@ -16,6 +17,9 @@ import { useEffect, useRef, type KeyboardEvent, type RefObject } from "react";
  * footer, or failing that anywhere in the pop-up. A pop-up whose fields sit
  * in a <form> with its own submit button is left to the browser: Enter
  * already submits it, and pressing the button too would save twice.
+ *
+ * On a touch screen the pop-up also keeps clear of the on-screen keyboard
+ * (`useTouchKeyboard`).
  */
 
 const TEXT_INPUT =
@@ -34,6 +38,27 @@ export function firstTextField(root: HTMLElement | null): HTMLElement | null {
     return el;
   }
   return null;
+}
+
+/** A phone or tablet: the main pointer is a finger, and typing raises a keyboard. */
+function touchFirst(): boolean {
+  return typeof window !== "undefined" && window.matchMedia("(pointer: coarse)").matches;
+}
+
+function isTextField(el: Element | null): el is HTMLElement {
+  if (!(el instanceof HTMLElement)) return false;
+  if (el instanceof HTMLTextAreaElement || el.isContentEditable) return true;
+  return el instanceof HTMLInputElement && TEXT_INPUT.test(el.type);
+}
+
+/**
+ * What a pop-up focuses when it opens: its first text field. On a touch
+ * screen it is the pop-up itself, so the keyboard stays down until the person
+ * taps the field they want.
+ */
+export function popupInitialFocus(root: HTMLElement | null): HTMLElement | true {
+  if (root && touchFirst()) return root;
+  return firstTextField(root) ?? true;
 }
 
 function mainButton(root: HTMLElement): HTMLButtonElement | null {
@@ -107,11 +132,65 @@ export function useConfirmDiscard(popupRef: RefObject<HTMLElement | null>) {
   }, [popupRef]);
 }
 
+/** Below this, a shorter visual viewport is a browser toolbar, not a keyboard. */
+const KEYBOARD_MIN_HEIGHT = 80;
+
 /**
- * Renders nothing; mounts `useConfirmDiscard` with the pop-up itself, so the
- * guard starts clean each time the pop-up opens. Place it inside the Popup.
+ * Keeps a pop-up usable beside an on-screen keyboard. Does nothing where the
+ * main pointer is a mouse.
+ *
+ *   - A field marked `autoFocus` takes focus as the pop-up mounts, whatever
+ *     `initialFocus` says. Focus goes back to the pop-up.
+ *   - A browser does not lay the page out again for its keyboard: it draws the
+ *     keyboard over the bottom of it. While it is up the pop-up carries
+ *     `--keyboard-inset` (how much of the bottom is covered) and
+ *     `--visible-height` (what is left), and its classes use them to stay in
+ *     the part of the screen that can be seen.
  */
-export function ConfirmDiscard({ popupRef }: { popupRef: RefObject<HTMLElement | null> }) {
+export function useTouchKeyboard(popupRef: RefObject<HTMLElement | null>) {
+  useEffect(() => {
+    const root = popupRef.current;
+    if (!root || !touchFirst()) return;
+
+    const focused = document.activeElement;
+    if (focused !== root && root.contains(focused) && isTextField(focused)) {
+      root.focus({ preventScroll: true });
+    }
+
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const update = () => {
+      const covered = window.innerHeight - viewport.height - viewport.offsetTop;
+      // A pinch-zoom shrinks the visual viewport too; that is not a keyboard.
+      if (covered < KEYBOARD_MIN_HEIGHT || viewport.scale > 1.05) {
+        root.style.removeProperty("--keyboard-inset");
+        root.style.removeProperty("--visible-height");
+        return;
+      }
+      root.style.setProperty("--keyboard-inset", `${Math.round(covered)}px`);
+      root.style.setProperty("--visible-height", `${Math.round(viewport.height)}px`);
+      // The pop-up has just become shorter: keep the field being typed in on show.
+      const field = document.activeElement;
+      if (root.contains(field) && isTextField(field)) {
+        requestAnimationFrame(() => field.scrollIntoView({ block: "nearest" }));
+      }
+    };
+    update();
+    viewport.addEventListener("resize", update);
+    viewport.addEventListener("scroll", update);
+    return () => {
+      viewport.removeEventListener("resize", update);
+      viewport.removeEventListener("scroll", update);
+    };
+  }, [popupRef]);
+}
+
+/**
+ * Renders nothing; mounts the pop-up's behaviour with the pop-up itself, so
+ * the discard guard starts clean each time it opens. Place it inside the Popup.
+ */
+export function PopupBehaviour({ popupRef }: { popupRef: RefObject<HTMLElement | null> }) {
   useConfirmDiscard(popupRef);
+  useTouchKeyboard(popupRef);
   return null;
 }

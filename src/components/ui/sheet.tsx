@@ -6,7 +6,7 @@ import { Dialog as SheetPrimitive } from "@base-ui/react/dialog";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { XIcon } from "lucide-react";
-import { ConfirmDiscard, firstTextField, onPopupKeyDown } from "@/components/ui/popup-form";
+import { PopupBehaviour, onPopupKeyDown, popupInitialFocus } from "@/components/ui/popup-form";
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />;
@@ -57,18 +57,20 @@ function SheetContent({
         data-slot="sheet-content"
         data-side={side}
         ref={popupRef}
-        initialFocus={initialFocus ?? (() => firstTextField(popupRef.current) ?? true)}
+        initialFocus={initialFocus ?? (() => popupInitialFocus(popupRef.current))}
         onKeyDown={(e) => {
           onKeyDown?.(e);
           onPopupKeyDown(e);
         }}
         className={cn(
-          "fixed z-50 flex flex-col gap-4 overflow-hidden rounded-sheet bg-sheet text-sm text-foreground shadow-sheet backdrop-blur-2xl backdrop-saturate-150 transition-[translate] duration-420 ease-ios data-ending-style:duration-260 data-[side=bottom]:inset-x-2 data-[side=bottom]:bottom-2 data-[side=bottom]:h-auto data-[side=bottom]:data-ending-style:translate-y-[calc(100%+1rem)] data-[side=bottom]:data-starting-style:translate-y-[calc(100%+1rem)] data-[side=left]:inset-y-2 data-[side=left]:left-2 data-[side=left]:w-3/4 data-[side=left]:data-ending-style:-translate-x-[calc(100%+1rem)] data-[side=left]:data-starting-style:-translate-x-[calc(100%+1rem)] data-[side=right]:inset-y-2 data-[side=right]:right-2 data-[side=right]:w-[calc(100%-1rem)] data-[side=right]:data-ending-style:translate-x-[calc(100%+1rem)] data-[side=right]:data-starting-style:translate-x-[calc(100%+1rem)] data-[side=top]:inset-x-2 data-[side=top]:top-2 data-[side=top]:h-auto data-[side=top]:data-ending-style:-translate-y-[calc(100%+1rem)] data-[side=top]:data-starting-style:-translate-y-[calc(100%+1rem)] data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm",
+          // The bottom edge of every side but the top stops above an on-screen
+          // keyboard: the variable is set only while one is up (popup-form.ts).
+          "fixed z-50 flex flex-col gap-4 overflow-hidden rounded-sheet bg-sheet text-sm text-foreground shadow-sheet backdrop-blur-2xl backdrop-saturate-150 transition-[translate] duration-420 ease-ios data-ending-style:duration-260 data-[side=bottom]:inset-x-2 data-[side=bottom]:bottom-[calc(var(--keyboard-inset,0rem)+0.5rem)] data-[side=bottom]:h-auto data-[side=bottom]:data-ending-style:translate-y-[calc(100%+1rem)] data-[side=bottom]:data-starting-style:translate-y-[calc(100%+1rem)] data-[side=left]:inset-y-2 data-[side=left]:bottom-[calc(var(--keyboard-inset,0rem)+0.5rem)] data-[side=left]:left-2 data-[side=left]:w-3/4 data-[side=left]:data-ending-style:-translate-x-[calc(100%+1rem)] data-[side=left]:data-starting-style:-translate-x-[calc(100%+1rem)] data-[side=right]:inset-y-2 data-[side=right]:right-2 data-[side=right]:bottom-[calc(var(--keyboard-inset,0rem)+0.5rem)] data-[side=right]:w-[calc(100%-1rem)] data-[side=right]:data-ending-style:translate-x-[calc(100%+1rem)] data-[side=right]:data-starting-style:translate-x-[calc(100%+1rem)] data-[side=top]:inset-x-2 data-[side=top]:top-2 data-[side=top]:h-auto data-[side=top]:data-ending-style:-translate-y-[calc(100%+1rem)] data-[side=top]:data-starting-style:-translate-y-[calc(100%+1rem)] data-[side=left]:sm:max-w-sm data-[side=right]:sm:max-w-sm",
           className
         )}
         {...props}
       >
-        <ConfirmDiscard popupRef={popupRef} />
+        <PopupBehaviour popupRef={popupRef} />
         {children}
         {showCloseButton && (
           <SheetPrimitive.Close
@@ -76,7 +78,7 @@ function SheetContent({
             render={
               <Button
                 variant="ghost"
-                className="absolute top-4 right-4 bg-fill text-muted-foreground hover:bg-fill-hover hover:text-foreground"
+                className="absolute top-4 right-4 bg-fill text-muted-foreground hover:bg-fill-hover hover:text-foreground pointer-coarse:size-9"
                 size="icon-sm"
               />
             }

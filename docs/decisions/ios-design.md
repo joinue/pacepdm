@@ -9,6 +9,7 @@ PACE PDM uses the same iOS-inspired desktop design as the Pace Management Portal
 
 - **Palette.** Apple neutrals (frame `#E8E8ED`, panel `#F6F6F9`, text `#1D1D1F`, greys `#E5E5EA` / `#D1D1D6` / `#8E8E93` / `#6E6E73`) with one accent. The accent is PDM's own blue (`oklch(0.45 0.18 260)`, lifted in dark), not the Portal's purple: the owner kept the blue on 2026-12-15. The app icon stays Pace purple. The status colours match the Portal's.
 - **The frame.** The sidebar and top bar are one continuous grey surface (`bg-frame`). The work sits in a single rounded panel inset into it (`bg-panel`), like macOS Mail. The panel is the scroll container, so its own corners clip what scrolls under them. The sidebar docks from 1024px and becomes a frosted drawer below that; below 640px the panel runs edge to edge.
+- **On a phone, a dialog is a sheet.** Below 640px a `Dialog` rises from the bottom edge, as wide as the screen, with its footer buttons side by side at a height a thumb can hit. An `AlertDialog` stays a centred alert. On a touch screen a pop-up does not put the cursor in a field as it opens, because the keyboard would cover half the form before anyone had read it, and while the keyboard is up the pop-up stays in the part of the screen still showing. Menu and dropdown rows are 40px tall under a finger.
 - **Few lines.** Things are separated by spacing, background tone and shadow, not borders: no rules under card headers, between list rows, between sidebar sections, or around dialog headers and footers. `Separator` draws nothing and only keeps its place. Cards float on a two-layer shadow (`shadow-soft`).
 - **No one-sided colour stripes.** Where a colour means something, tint the whole box (`bg-warning/10`, `bg-primary-tint`). Where a badge already says it, drop the colour.
 - **Sentence-case labels**, not tiny tracked capitals (`SectionLabel`).
@@ -24,7 +25,7 @@ This codebase already keeps design in tokens and primitives, so the layer is spr
 | Colours, shadows (`shadow-soft`, `shadow-lift`, `shadow-pop`, `shadow-sheet`), radii (`rounded-control`/`card`/`sheet`), curves (`ease-ios`, `ease-spring`) | `src/app/globals.css`                                           |
 | Native fields, the open dropdown list (`appearance: base-select`), checkboxes, scrollbars, page and card motion, reduced motion                             | `src/app/ios.css` (element defaults sit in `@layer base`)       |
 | Buttons, fields, select, tabs (segmented, sliding thumb), cards, dialogs, sheets, menus, toasts                                                             | each primitive in `src/components/ui/`                          |
-| Pop-up form behaviour: focus the first field, Enter saves, Esc asks before discarding typing                                                                | `src/components/ui/popup-form.ts`, used by `Dialog` and `Sheet` |
+| Pop-up form behaviour: focus the first field, Enter saves, Esc asks before discarding typing; on a touch screen, keep clear of the keyboard                 | `src/components/ui/popup-form.ts`, used by `Dialog` and `Sheet` |
 | Page-wide form behaviour: no native submit reloads, number fields ignore the wheel, start/end pairs                                                         | `src/components/providers/form-qol.tsx`                         |
 | Page fade-up and the one-time card rise                                                                                                                     | `src/hooks/use-page-motion.ts`                                  |
 
@@ -33,6 +34,7 @@ Undoing it is a revert of the commit that introduced it, not deleting a styleshe
 ## Rules for new work
 
 - Compose from the primitives. A new bordered box is almost always wrong: reach for `bg-card shadow-soft rounded-card` (a panel) or `bg-fill rounded-lg` (an inset group).
+- Give a dialog its width as `sm:max-w-…` and put its buttons in `DialogFooter`; the phone layout then comes from the primitive. A bare `max-w-…` does nothing from 640px up, where the primitive's own `sm:max-w-sm` still applies. Do not add `autoFocus` to a field in a dialog or sheet: the first field is focused for you, where a keyboard will not get in the way.
 - Motion is 160 to 420ms on `ease-ios`; `ease-spring` only for things that pop (menus, checkmarks, the theme knob). `prefers-reduced-motion` switches it all off in `ios.css`; keep it that way.
 - Entrance animations use fill-mode `backwards`, never `both`: a transform held after an animation breaks `position: fixed` children.
 - Element defaults for raw `<input>`/`<select>` belong in `@layer base` inside `:where()`, so a component that reserves room for an icon keeps its padding.

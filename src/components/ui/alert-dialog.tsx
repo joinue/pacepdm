@@ -45,7 +45,10 @@ function AlertDialogContent({
         data-slot="alert-dialog-content"
         data-size={size}
         className={cn(
-          "group/alert-dialog-content fixed inset-0 z-50 m-auto grid h-fit w-full gap-4 rounded-sheet bg-card p-6 text-card-foreground shadow-sheet outline-none data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm transition-[opacity,scale,translate] duration-420 ease-spring data-starting-style:translate-y-6 data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:translate-y-4 data-ending-style:scale-97 data-ending-style:opacity-0 data-ending-style:duration-220 data-ending-style:ease-ios",
+          // Stays a centred alert on a phone. Placed by its insets, so it keeps
+          // a gutter on a narrow screen whatever max-width applies, and it
+          // scrolls rather than running off a short one.
+          "group/alert-dialog-content fixed inset-x-4 inset-y-0 z-50 m-auto grid h-fit max-h-[calc(100dvh-4rem)] gap-4 overflow-y-auto rounded-sheet bg-card p-6 text-card-foreground shadow-sheet outline-none data-[size=default]:max-w-xs data-[size=sm]:max-w-xs data-[size=default]:sm:max-w-sm transition-[opacity,scale,translate] duration-420 ease-spring data-starting-style:translate-y-6 data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:translate-y-4 data-ending-style:scale-97 data-ending-style:opacity-0 data-ending-style:duration-220 data-ending-style:ease-ios",
           className
         )}
         {...props}
@@ -72,7 +75,7 @@ function AlertDialogFooter({ className, ...props }: React.ComponentProps<"div">)
     <div
       data-slot="alert-dialog-footer"
       className={cn(
-        "flex flex-col-reverse gap-2 pt-2 group-data-[size=sm]/alert-dialog-content:grid group-data-[size=sm]/alert-dialog-content:grid-cols-2 sm:flex-row sm:justify-end",
+        "flex flex-col-reverse gap-2 pt-2 *:min-h-10 sm:*:min-h-auto group-data-[size=sm]/alert-dialog-content:grid group-data-[size=sm]/alert-dialog-content:grid-cols-2 sm:flex-row sm:justify-end",
         className
       )}
       {...props}

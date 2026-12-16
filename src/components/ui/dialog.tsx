@@ -6,7 +6,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { XIcon } from "lucide-react";
-import { ConfirmDiscard, firstTextField, onPopupKeyDown } from "@/components/ui/popup-form";
+import { PopupBehaviour, onPopupKeyDown, popupInitialFocus } from "@/components/ui/popup-form";
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />;
@@ -54,24 +54,33 @@ function DialogContent({
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         ref={popupRef}
-        initialFocus={initialFocus ?? (() => firstTextField(popupRef.current) ?? true)}
+        initialFocus={initialFocus ?? (() => popupInitialFocus(popupRef.current))}
         onKeyDown={(e) => {
           onKeyDown?.(e);
           onPopupKeyDown(e);
         }}
         className={cn(
-          // max-h + overflow-y-auto cap every dialog at the viewport so tall
-          // forms (and in-flow search result lists) scroll inside the modal
-          // instead of bleeding past its bottom edge. 4rem is 2rem top + 2rem
-          // bottom gap so the dialog doesn't touch the viewport edges.
-          // Centred with inset + auto margins rather than a transform, so the
-          // transform is free for the sheet-style entrance and exit.
-          "fixed inset-0 z-50 m-auto grid h-fit w-full max-w-[calc(100%-2rem)] max-h-[calc(100vh-4rem)] gap-4 overflow-y-auto rounded-sheet bg-card p-6 text-sm text-card-foreground shadow-sheet outline-none sm:max-w-sm transition-[opacity,scale,translate] duration-420 ease-spring data-starting-style:translate-y-6 data-starting-style:scale-96 data-starting-style:opacity-0 data-ending-style:translate-y-4 data-ending-style:scale-97 data-ending-style:opacity-0 data-ending-style:duration-220 data-ending-style:ease-ios",
+          // On a phone a dialog is a sheet: it rises from the bottom edge, as
+          // wide as the screen, with its buttons where a thumb reaches. It is
+          // placed by its insets, not a width, so a max-width passed in from a
+          // call site cannot push it off the screen.
+          //
+          // max-h + overflow-y-auto cap every dialog at what can be seen, so a
+          // tall form scrolls inside the dialog instead of running past its
+          // edge. dvh, not vh: a phone's vh includes the strip under its
+          // toolbars. The two variables are set only while an on-screen
+          // keyboard is up (popup-form.ts); 4rem is the gap left around it.
+          // scroll-pb keeps a field that takes focus clear of the pinned footer.
+          "fixed inset-x-2 bottom-[calc(var(--keyboard-inset,0rem)+0.5rem)] z-50 grid max-h-[calc(var(--visible-height,100dvh)-4rem)] scroll-pb-24 gap-4 overflow-y-auto overscroll-contain rounded-sheet bg-card p-5 text-sm text-card-foreground shadow-sheet outline-none transition-[opacity,scale,translate] duration-420 ease-ios data-starting-style:translate-y-[calc(100%+1rem)] data-ending-style:translate-y-[calc(100%+1rem)] data-ending-style:duration-260",
+          // From sm up, the centred card. Centred with inset + auto margins
+          // rather than a transform, so the transform is free for the
+          // entrance and exit.
+          "sm:inset-0 sm:bottom-[var(--keyboard-inset,0rem)] sm:m-auto sm:h-fit sm:w-full sm:max-w-sm sm:p-6 sm:ease-spring sm:data-starting-style:translate-y-6 sm:data-starting-style:scale-96 sm:data-starting-style:opacity-0 sm:data-ending-style:translate-y-4 sm:data-ending-style:scale-97 sm:data-ending-style:opacity-0 sm:data-ending-style:duration-220 sm:data-ending-style:ease-ios",
           className
         )}
         {...props}
       >
-        <ConfirmDiscard popupRef={popupRef} />
+        <PopupBehaviour popupRef={popupRef} />
         {children}
         {showCloseButton && (
           <DialogPrimitive.Close
@@ -79,7 +88,7 @@ function DialogContent({
             render={
               <Button
                 variant="ghost"
-                className="absolute top-4 right-4 bg-fill text-muted-foreground hover:bg-fill-hover hover:text-foreground"
+                className="absolute top-4 right-4 bg-fill text-muted-foreground hover:bg-fill-hover hover:text-foreground pointer-coarse:size-9"
                 size="icon-sm"
               />
             }
@@ -117,7 +126,9 @@ function DialogFooter({
       className={cn(
         // Pinned to the bottom of a tall dialog, so Save never scrolls out of
         // reach. A frosted edge, not a rule, sets it apart from what scrolls.
-        "sticky -bottom-6 z-10 -mx-6 -mb-6 flex flex-col-reverse gap-2 rounded-b-sheet bg-card/85 px-6 pt-3 pb-6 backdrop-blur-xl sm:flex-row sm:justify-end",
+        // On a phone the buttons share the row at a height a thumb can hit,
+        // and wrap, main button on top, when their labels do not fit.
+        "sticky -bottom-5 z-10 -mx-5 -mb-5 flex flex-wrap-reverse gap-2 rounded-b-sheet bg-card/85 px-5 pt-3 pb-5 backdrop-blur-xl *:min-h-10 *:flex-1 sm:-bottom-6 sm:-mx-6 sm:-mb-6 sm:flex-nowrap sm:justify-end sm:px-6 sm:pb-6 sm:*:min-h-auto sm:*:flex-initial",
         className
       )}
       {...props}

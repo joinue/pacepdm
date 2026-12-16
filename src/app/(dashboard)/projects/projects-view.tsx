@@ -336,7 +336,7 @@ export function ProjectsView({
       )}
 
       <Sheet open={openId !== null} onOpenChange={(isOpen) => !isOpen && open(null)}>
-        <SheetContent className="flex flex-col overflow-hidden data-[side=right]:w-full data-[side=right]:sm:max-w-xl">
+        <SheetContent className="flex flex-col overflow-hidden data-[side=right]:sm:max-w-xl">
           {openId && (
             // One crash in the drawer should not blank the board behind it.
             <ErrorBoundary>
