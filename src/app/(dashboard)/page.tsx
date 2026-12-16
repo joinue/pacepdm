@@ -15,6 +15,9 @@ import {
 import Link from "next/link";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { auditActionLabel } from "@/lib/audit-labels";
+import { recordsForActivity, type ActivityRecord } from "@/lib/audit-log";
+import { createScopedDb } from "@/lib/tenant-db";
+import { canViewFolder, getFolderAccessScope } from "@/lib/folder-access";
 import { EmptyState } from "@/components/ui/empty-state";
 import { cookies } from "next/headers";
 import { GettingStarted } from "./components/getting-started";
@@ -64,6 +67,23 @@ function oldestAgeSubtitle(days: number | null): string | null {
   if (days === 0) return "Oldest: today";
   if (days === 1) return "Oldest: 1 day ago";
   return `Oldest: ${days} days ago`;
+}
+
+/** The record an activity row is about: a link, or its name once it is deleted. */
+function ActivityRecordName({ record }: { record: ActivityRecord | undefined }) {
+  if (!record) return null;
+  return (
+    <>
+      <span className="text-muted-foreground">{" · "}</span>
+      {record.href ? (
+        <Link href={record.href} className="text-primary hover:underline">
+          {record.label}
+        </Link>
+      ) : (
+        <span>{record.label}</span>
+      )}
+    </>
+  );
 }
 
 export default async function DashboardPage() {
@@ -173,6 +193,24 @@ export default async function DashboardPage() {
   }).length;
 
   const latestEcoUpdate = latestEco?.[0]?.updatedAt ?? null;
+
+  // Which record each activity row is about, so the feed can name it and link
+  // to it. The feed is not behind `audit.view`, so a file in a folder this
+  // person cannot open stays unnamed. Folder access is only resolved when a
+  // row is about a file.
+  const activity = (recentActivity ?? []) as Array<{
+    id: string;
+    entityType: string;
+    entityId: string;
+  }>;
+  const folderScope = activity.some((row) => row.entityType === "file")
+    ? await getFolderAccessScope(tenantUser)
+    : null;
+  const activityRecords = await recordsForActivity(
+    createScopedDb(tenantId),
+    activity,
+    (folderId) => !!folderScope && canViewFolder(folderScope, folderId)
+  );
   const gettingStartedDismissed = (await cookies()).get(GETTING_STARTED_COOKIE)?.value === "1";
 
   return (
@@ -334,6 +372,7 @@ export default async function DashboardPage() {
                       {" · "}
                       {auditActionLabel(log.action)}
                     </span>
+                    <ActivityRecordName record={activityRecords.get(log.id)} />
                   </p>
                   <FormattedDate
                     date={log.createdAt}

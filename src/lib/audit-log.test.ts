@@ -2,7 +2,13 @@ import { describe, it, expect } from "vitest";
 import { createFakeSupabase } from "@/lib/__mocks__/fake-supabase";
 import type { ScopedDb } from "./tenant-db";
 import type { HistoryContext } from "./record-history-text";
-import { loadAuditLog, plainSummary, recordOf, resolveAuditSearch } from "./audit-log";
+import {
+  loadAuditLog,
+  plainSummary,
+  recordOf,
+  recordsForActivity,
+  resolveAuditSearch,
+} from "./audit-log";
 
 /**
  * The audit log read: paged, searched on the server, each row naming its
@@ -192,5 +198,50 @@ describe("plainSummary", () => {
     expect(plainSummary({ name: "Checker", signatureLabel: "Released" }, ctx, "Checker")).toBe(
       "signature label: Released"
     );
+  });
+});
+
+/**
+ * The dashboard's "Recent activity" read "{person} · File Upload", with no
+ * record. Everyone sees that feed, so it names only what the reader may open.
+ */
+describe("recordsForActivity", () => {
+  const rows = [
+    { id: "r1", entityType: "file", entityId: FILE },
+    { id: "r2", entityType: "part", entityId: PART },
+    { id: "r3", entityType: "eco", entityId: ECO },
+    { id: "r4", entityType: "bom", entityId: BOM },
+    { id: "r5", entityType: "role", entityId: "role-1" },
+    { id: "r6", entityType: "file", entityId: "deleted-or-unknown" },
+  ];
+
+  it("names each record that has a page, and links to it", async () => {
+    const records = await recordsForActivity(setup([]), rows, () => true);
+
+    expect(Object.fromEntries(records)).toEqual({
+      r1: { label: "bracket-drawing.pdf", href: `/vault?fileId=${FILE}` },
+      r2: { label: "RVW-1001", href: `/parts?partId=${PART}` },
+      r3: { label: "ECO-0011", href: `/ecos/${ECO}` },
+      r4: { label: "Frame assembly Rev R2", href: `/boms/${BOM}` },
+    });
+  });
+
+  it("still names a deleted record, with no link to a page that is gone", async () => {
+    const fake = createFakeSupabase({
+      ecos: [{ id: ECO, tenantId: "t1", ecoNumber: "ECO-0015", deletedAt: "2026-12-16T12:00:00Z" }],
+    });
+    const records = await recordsForActivity(
+      fake.client as unknown as ScopedDb,
+      [{ id: "r3", entityType: "eco", entityId: ECO }],
+      () => true
+    );
+    expect(records.get("r3")).toEqual({ label: "ECO-0015", href: null });
+  });
+
+  it("leaves a file unnamed when the reader cannot open its folder", async () => {
+    const records = await recordsForActivity(setup([]), rows, () => false);
+
+    expect(records.has("r1")).toBe(false);
+    expect(records.get("r2")?.label).toBe("RVW-1001");
   });
 });

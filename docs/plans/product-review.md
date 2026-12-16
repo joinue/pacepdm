@@ -1,6 +1,6 @@
 # Product review — what a first-time team hits, and what to fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R and C done, and H1 and H2; H3 is next
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R and C done, and H1 to H3; H4 is next
 
 <!-- plan-metrics
 released-version-readers: 13
@@ -464,12 +464,19 @@ Things the next person should know:
 - The page's `audit.view` check still stands, and the new endpoint declares
   the same permission: there are now two gates, and both are needed.
 
-### H3. Dashboard activity names the record — observed
+### ~~H3. Dashboard activity names the record — observed~~ Done 2026-12-16
 
-"Recent activity" reads "{person} · File Upload" with no record and no link
-(`src/app/(dashboard)/page.tsx`, near 321–338).
+Each row of "Recent activity" now names the record and links to it:
+"Indy Bones · File Upload · RVW-1001-bracket-drawing.pdf". Files, parts, ECOs
+and BOMs are named (`recordsForActivity` in `src/lib/audit-log.ts`).
 
-- **Done when:** each row names the record and links to it.
+- **This feed is not behind `audit.view`**, so a file in a folder the reader
+  cannot open stays unnamed, as before, and nothing is taken from the row's
+  stored details. Folder access is only resolved when a row is about a file.
+- A deleted record is still named, as text: "ECO Delete · ECO-0015" has no
+  page left to open.
+- Rows about settings, roles and people are left as they were. They have no
+  record page, and their names are not everyone's to read.
 
 ### H4. The reason for a change travels with the release — read in code
 

@@ -330,3 +330,82 @@ export function plainSummary(
   }
   return parts.join(", ");
 }
+
+/**
+ * The record each of these rows is about, for a feed everyone sees (the
+ * dashboard's "Recent activity"): keyed by row id, and only records that
+ * have a page.
+ *
+ * Unlike the audit log, this is not behind `audit.view`, so it names a file
+ * only when `canSeeFolder` says the reader may open its folder, and never
+ * from the row's stored details. A row about anything else, or about a file
+ * out of the reader's sight, is simply left without a name.
+ */
+export interface ActivityRecord {
+  label: string;
+  /** Null once the record is deleted: it is named, with nowhere to go. */
+  href: string | null;
+}
+
+export async function recordsForActivity(
+  db: ScopedDb,
+  rows: Array<{ id: string; entityType: string; entityId: string }>,
+  canSeeFolder: (folderId: string) => boolean
+): Promise<Map<string, ActivityRecord>> {
+  const idsOf = (type: string) =>
+    unique(rows.filter((r) => r.entityType === type).map((r) => r.entityId));
+  type Deletable = { id: string; deletedAt: string | null };
+
+  const [files, parts, ecos, boms] = await Promise.all([
+    selectAllIn<Deletable & { name: string; folderId: string }>(idsOf("file"), (chunk, from, to) =>
+      db
+        .from("files")
+        .select("id, name, folderId, deletedAt")
+        .in("id", chunk)
+        .order("id")
+        .range(from, to)
+    ),
+    selectAllIn<Deletable & { partNumber: string }>(idsOf("part"), (chunk, from, to) =>
+      db
+        .from("parts")
+        .select("id, partNumber, deletedAt")
+        .in("id", chunk)
+        .order("id")
+        .range(from, to)
+    ),
+    selectAllIn<Deletable & { ecoNumber: string }>(idsOf("eco"), (chunk, from, to) =>
+      db.from("ecos").select("id, ecoNumber, deletedAt").in("id", chunk).order("id").range(from, to)
+    ),
+    selectAllIn<Deletable & { name: string; revision: string | null }>(
+      idsOf("bom"),
+      (chunk, from, to) =>
+        db
+          .from("boms")
+          .select("id, name, revision, deletedAt")
+          .in("id", chunk)
+          .order("id")
+          .range(from, to)
+    ),
+  ]);
+
+  // A deleted record is still named, so "ECO Delete" says which ECO; it has
+  // no page left to link to.
+  const byRecord = new Map<string, ActivityRecord>();
+  const put = (key: string, record: Deletable, label: string, href: string) =>
+    byRecord.set(key, { label, href: record.deletedAt ? null : href });
+  for (const f of files) {
+    if (canSeeFolder(f.folderId)) put(`file:${f.id}`, f, f.name, `/vault?fileId=${f.id}`);
+  }
+  for (const p of parts) put(`part:${p.id}`, p, p.partNumber, `/parts?partId=${p.id}`);
+  for (const e of ecos) put(`eco:${e.id}`, e, e.ecoNumber, `/ecos/${e.id}`);
+  for (const b of boms) {
+    put(`bom:${b.id}`, b, b.revision ? `${b.name} Rev ${b.revision}` : b.name, `/boms/${b.id}`);
+  }
+
+  const byRow = new Map<string, ActivityRecord>();
+  for (const row of rows) {
+    const record = byRecord.get(`${row.entityType}:${row.entityId}`);
+    if (record) byRow.set(row.id, record);
+  }
+  return byRow;
+}
