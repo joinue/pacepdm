@@ -19,7 +19,7 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { LogOut, User, Menu, PanelLeft, Bell, ChevronRight, CheckCheck } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
@@ -179,13 +179,6 @@ export function Header({
     }
   }
 
-  const initials = user.fullName
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
-
   async function handleSignOut() {
     try {
       const { error } = await supabase.auth.signOut();
@@ -314,14 +307,6 @@ export function Header({
               ) : (
                 <div className="flex flex-col" role="list">
                   {notifications.map((notif) => {
-                    const actorInitials = notif.actor?.fullName
-                      ? notif.actor.fullName
-                          .split(" ")
-                          .map((n) => n[0])
-                          .join("")
-                          .toUpperCase()
-                          .slice(0, 2)
-                      : null;
                     return (
                       <button
                         key={notif.id}
@@ -338,12 +323,14 @@ export function Header({
                             <span className="block w-2 h-2" />
                           )}
                         </div>
-                        {/* Actor avatar (falls back to a Bell icon for system events) */}
-                        <Avatar className="w-6 h-6 mt-0.5 shrink-0">
-                          <AvatarFallback className="text-4xs bg-foreground/8 text-foreground font-medium">
-                            {actorInitials ?? <Bell className="w-3 h-3" />}
-                          </AvatarFallback>
-                        </Avatar>
+                        {/* Who did it; a bell for a system event, which nobody did */}
+                        <UserAvatar
+                          userId={notif.actor?.id}
+                          name={notif.actor?.fullName}
+                          fallback={notif.actor ? undefined : <Bell className="w-3 h-3" />}
+                          className="w-6 h-6 mt-0.5 shrink-0"
+                          fallbackClassName="text-4xs bg-foreground/8 text-foreground font-medium"
+                        />
                         {/* Content */}
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 mb-0.5">
@@ -390,11 +377,12 @@ export function Header({
                 variant="ghost"
                 className="flex items-center gap-2 h-8 rounded-full px-1.5 sm:pr-3"
               >
-                <Avatar className="w-6 h-6">
-                  <AvatarFallback className="text-3xs bg-foreground/8 text-foreground font-medium">
-                    {initials}
-                  </AvatarFallback>
-                </Avatar>
+                <UserAvatar
+                  userId={user.id}
+                  name={user.fullName}
+                  className="w-6 h-6"
+                  fallbackClassName="text-3xs bg-foreground/8 text-foreground font-medium"
+                />
                 <span className="text-sm hidden sm:inline">{user.fullName}</span>
               </Button>
             }

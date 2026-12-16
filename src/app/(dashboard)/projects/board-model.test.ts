@@ -6,7 +6,6 @@ import {
   dateMoved,
   fieldsBefore,
   formatDay,
-  initials,
   nameIn,
   needsApprover,
   patchProject,
@@ -177,22 +176,6 @@ describe("boardColumns", () => {
   it("is empty for a board with no cards, and for a line the map has never heard of", () => {
     expect(boardColumns(lines, new Map())).toEqual([]);
     expect(boardColumns(lines, new Map([["mounting", []]]))).toEqual([]);
-  });
-});
-
-describe("initials", () => {
-  it("takes the first and last name", () => {
-    expect(initials("Raul Gomez")).toBe("RG");
-    expect(initials("Ana María de la Cruz")).toBe("AC");
-  });
-
-  it("takes two letters of a single name", () => {
-    expect(initials("Cristian")).toBe("CR");
-  });
-
-  it("has an answer for nobody", () => {
-    expect(initials(null)).toBe("?");
-    expect(initials("   ")).toBe("?");
   });
 });
 

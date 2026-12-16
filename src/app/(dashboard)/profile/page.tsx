@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/client";
 import { useFetch } from "@/hooks/use-fetch";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { useTenantUser } from "@/components/providers/tenant-provider";
+import { useAvatars } from "@/components/providers/avatar-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -21,6 +22,7 @@ import {
   NOTIFICATION_TYPE_INFO,
   type EmailPrefs,
 } from "@/lib/notification-types";
+import { AvatarCard } from "./components/avatar-card";
 
 // One checkbox per notification type, in the order the shared list gives
 // them, with the label and hint the type declares for itself. This page
@@ -30,6 +32,7 @@ const PREF_ROWS = NOTIFICATION_TYPES.map((key) => ({ key, ...NOTIFICATION_TYPE_I
 
 export default function ProfilePage() {
   const user = useTenantUser();
+  const { available: avatarsAvailable } = useAvatars();
   const supabase = createClient();
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -96,6 +99,7 @@ export default function ProfilePage() {
   return (
     <PageContainer width="narrow">
       <PageHeader title="Profile" />
+      {avatarsAvailable && <AvatarCard />}
       <Card>
         <CardHeader>
           <CardTitle>Account Details</CardTitle>

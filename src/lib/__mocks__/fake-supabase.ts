@@ -216,6 +216,12 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}) {
         filters.push((r) => (r[column] ?? null) === value);
         return query;
       },
+      /** Only the negation the app uses: `.not(column, "is", null)`. */
+      not(column: string, operator: string, value: unknown) {
+        if (operator !== "is") throw new Error(`fake-supabase: .not() with "${operator}"`);
+        filters.push((r) => (r[column] ?? null) !== value);
+        return query;
+      },
       // Ordered comparisons, as Postgres makes them on dates and ISO
       // timestamps held as text: a null never matches.
       gt(column: string, value: string | number) {

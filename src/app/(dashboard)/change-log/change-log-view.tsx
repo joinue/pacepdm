@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -38,7 +38,7 @@ import {
   ATTACHMENTS_PER_POST,
 } from "@/lib/change-log";
 import { CommentThread, type Comment } from "./comment-thread";
-import { initials, personName, type Person } from "./people";
+import { personName, type Person } from "./people";
 
 /**
  * The change log: what engineering changed, for the people who answer
@@ -330,9 +330,12 @@ export function ChangeLogView() {
                   >
                     <CardContent className="space-y-3 py-4">
                       <div className="flex flex-wrap items-center gap-2">
-                        <Avatar size="sm">
-                          <AvatarFallback className="text-2xs">{initials(author)}</AvatarFallback>
-                        </Avatar>
+                        <UserAvatar
+                          userId={post.authorId}
+                          name={author}
+                          size="sm"
+                          fallbackClassName="text-2xs"
+                        />
                         <span className="text-sm font-medium">{author}</span>
                         <CategoryMark category={post.category} />
                         <span className="text-xs text-muted-foreground">
@@ -401,15 +404,14 @@ export function ChangeLogView() {
                             <>
                               <span className="flex -space-x-1.5">
                                 {post.readBy.slice(0, 5).map((r) => (
-                                  <Avatar
+                                  <UserAvatar
                                     key={r.userId}
+                                    userId={r.userId}
+                                    name={personName(r.reader)}
                                     size="sm"
                                     title={personName(r.reader) ?? ""}
-                                  >
-                                    <AvatarFallback className="text-2xs">
-                                      {initials(personName(r.reader))}
-                                    </AvatarFallback>
-                                  </Avatar>
+                                    fallbackClassName="text-2xs"
+                                  />
                                 ))}
                               </span>
                               <span>

@@ -1,10 +1,11 @@
-import { Avatar, AvatarFallback, AvatarGroup, AvatarGroupCount } from "@/components/ui/avatar";
-import { avatarRow, initials, nameIn, type BoardPerson } from "../board-model";
+import { AvatarGroup, AvatarGroupCount } from "@/components/ui/avatar";
+import { UserAvatar } from "@/components/ui/user-avatar";
+import { avatarRow, nameIn, type BoardPerson } from "../board-model";
 
 /**
- * A card's team as a row of initials: the lead first, then contributors, then
- * "+N" for whoever does not fit. Initials only, because a person has no
- * picture stored.
+ * A card's team as a row of faces: the lead first, then contributors, then
+ * "+N" for whoever does not fit. Someone with no profile picture shows as
+ * their initials.
  */
 export function PeopleAvatars({
   leadId,
@@ -28,9 +29,13 @@ export function PeopleAvatars({
       {shown.map((id) => {
         const name = nameIn(people, id);
         return (
-          <Avatar key={id} size="sm" title={id === leadId ? `${name} (lead)` : name}>
-            <AvatarFallback>{initials(name)}</AvatarFallback>
-          </Avatar>
+          <UserAvatar
+            key={id}
+            userId={id}
+            name={name}
+            size="sm"
+            title={id === leadId ? `${name} (lead)` : name}
+          />
         );
       })}
       {extra > 0 && <AvatarGroupCount>+{extra}</AvatarGroupCount>}

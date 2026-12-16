@@ -7,7 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Bell, CheckCheck, Clock, Trash2 } from "lucide-react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { UserAvatar } from "@/components/ui/user-avatar";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -22,15 +22,6 @@ import {
   zeroByType,
   type NotificationType,
 } from "@/lib/notification-types";
-
-function initialsOf(name: string): string {
-  return name
-    .split(" ")
-    .map((n) => n[0])
-    .join("")
-    .toUpperCase()
-    .slice(0, 2);
-}
 
 interface NotificationActor {
   id: string;
@@ -310,15 +301,13 @@ export function NotificationsView() {
                               aria-hidden="true"
                               className={`w-2 h-2 rounded-full mt-1.5 shrink-0 ${!notif.isRead ? "bg-primary" : "bg-transparent"}`}
                             />
-                            <Avatar className="w-8 h-8 shrink-0">
-                              <AvatarFallback className="text-2xs bg-foreground/8 text-foreground font-medium">
-                                {notif.actor ? (
-                                  initialsOf(notif.actor.fullName)
-                                ) : (
-                                  <Bell className="w-4 h-4" />
-                                )}
-                              </AvatarFallback>
-                            </Avatar>
+                            <UserAvatar
+                              userId={notif.actor?.id}
+                              name={notif.actor?.fullName}
+                              fallback={notif.actor ? undefined : <Bell className="w-4 h-4" />}
+                              className="w-8 h-8 shrink-0"
+                              fallbackClassName="text-2xs bg-foreground/8 text-foreground font-medium"
+                            />
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2 flex-wrap">
                                 <span className="text-sm font-medium">{notif.title}</span>

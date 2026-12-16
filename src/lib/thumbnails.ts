@@ -61,8 +61,14 @@ export function thumbnailKeyFor(
  *
  * Throws `ApiFailure`, so a route handler can call this at the top and let the
  * wrapper map the status — 400 for a missing file, 422 for one we refuse.
+ *
+ * `maxBytes` is for the one caller with a different ceiling: a profile
+ * picture is re-encoded before it is stored, so it may arrive larger.
  */
-export async function readThumbnailUpload(request: Request): Promise<File> {
+export async function readThumbnailUpload(
+  request: Request,
+  maxBytes = THUMBNAIL_MAX_BYTES
+): Promise<File> {
   let form: FormData;
   try {
     form = await request.formData();
@@ -73,10 +79,8 @@ export async function readThumbnailUpload(request: Request): Promise<File> {
   const file = form.get("file");
   if (!(file instanceof File)) throw badRequest("Missing file");
   if (file.size === 0) throw badRequest("File is empty");
-  if (file.size > THUMBNAIL_MAX_BYTES) {
-    throw unprocessable(
-      `Image is too large (max ${Math.round(THUMBNAIL_MAX_BYTES / 1024 / 1024)} MB)`
-    );
+  if (file.size > maxBytes) {
+    throw unprocessable(`Image is too large (max ${Math.round(maxBytes / 1024 / 1024)} MB)`);
   }
   if (!(file.type in ALLOWED_MIME)) {
     throw unprocessable(`Unsupported image type — use ${Object.keys(ALLOWED_MIME).join(", ")}`);
