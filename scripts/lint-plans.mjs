@@ -127,6 +127,11 @@ const METRICS = {
       : 0,
   /** Route files for a person's own account (docs/plans/user-settings.md). */
   "profile-routes": () => countFiles(join(ROOT, "src/app/api/profile"), isRoute),
+  /** Help article files (docs/plans/help-center.md). 0 until the first is written. */
+  "help-category-files": () => {
+    const dir = join(ROOT, "src/lib/help/categories");
+    return existsSync(dir) ? countFiles(dir, (p) => /\.ts$/.test(p) && !/\.test\.ts$/.test(p)) : 0;
+  },
   /** Route files for two-factor sign-in (docs/plans/two-factor.md). 0 until it is built. */
   "two-factor-routes": () =>
     countFiles(
