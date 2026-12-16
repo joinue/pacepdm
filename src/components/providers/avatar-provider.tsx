@@ -27,11 +27,6 @@ interface AvatarDirectory {
 }
 
 interface AvatarContextValue {
-  /**
-   * False until `tenant_users.avatarKey` exists (migration 069). Nothing
-   * offers an upload or asks for the list before then.
-   */
-  available: boolean;
   /** The address of a person's picture, or null when they have none. */
   urlFor: (tenantUserId: string | null | undefined) => string | null;
   /** Show this as the signed-in person's picture (null: none) wherever they appear. */
@@ -44,7 +39,6 @@ interface AvatarContextValue {
  * answer, so it is the default rather than a thrown error.
  */
 const AvatarContext = createContext<AvatarContextValue>({
-  available: false,
   urlFor: () => null,
   setOwn: () => {},
 });
@@ -55,17 +49,15 @@ const STALE_AFTER_MS = 10 * 60 * 1000;
 export function AvatarProvider({
   selfId,
   selfAvatarUrl,
-  available,
   children,
 }: {
   selfId: string;
   /** The signed-in person's picture as the server rendered the page. */
   selfAvatarUrl: string | null;
-  available: boolean;
   children: ReactNode;
 }) {
   const fetchedAt = useRef(0);
-  const { data, refetch } = useFetch<AvatarDirectory>(available ? AVATARS_URL : null, {
+  const { data, refetch } = useFetch<AvatarDirectory>(AVATARS_URL, {
     onSuccess: () => {
       fetchedAt.current = Date.now();
     },
@@ -78,7 +70,6 @@ export function AvatarProvider({
   // A colleague's new picture reaches a tab that is already open the next
   // time someone looks at it. Never on a timer: a background tab stays quiet.
   useEffect(() => {
-    if (!available) return;
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
       if (Date.now() - fetchedAt.current < STALE_AFTER_MS) return;
@@ -87,11 +78,10 @@ export function AvatarProvider({
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [available, refetch]);
+  }, [refetch]);
 
   const value = useMemo<AvatarContextValue>(
     () => ({
-      available,
       setOwn,
       urlFor: (id) => {
         if (!id) return null;
@@ -100,7 +90,7 @@ export function AvatarProvider({
         return id === selfId ? selfAvatarUrl : null;
       },
     }),
-    [available, data, ownOverride, selfAvatarUrl, selfId]
+    [data, ownOverride, selfAvatarUrl, selfId]
   );
 
   return <AvatarContext.Provider value={value}>{children}</AvatarContext.Provider>;

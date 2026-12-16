@@ -5,7 +5,6 @@ import { createClient } from "@/lib/supabase/client";
 import { useFetch } from "@/hooks/use-fetch";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { useTenantUser } from "@/components/providers/tenant-provider";
-import { useAvatars } from "@/components/providers/avatar-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -32,7 +31,6 @@ const PREF_ROWS = NOTIFICATION_TYPES.map((key) => ({ key, ...NOTIFICATION_TYPE_I
 
 export default function ProfilePage() {
   const user = useTenantUser();
-  const { available: avatarsAvailable } = useAvatars();
   const supabase = createClient();
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
@@ -99,7 +97,7 @@ export default function ProfilePage() {
   return (
     <PageContainer width="narrow">
       <PageHeader title="Profile" />
-      {avatarsAvailable && <AvatarCard />}
+      <AvatarCard />
       <Card>
         <CardHeader>
           <CardTitle>Account Details</CardTitle>

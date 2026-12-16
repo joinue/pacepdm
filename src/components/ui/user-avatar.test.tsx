@@ -17,12 +17,9 @@ vi.mock("@/lib/api-client", async (original) => ({
   fetchJson,
 }));
 
-function renderIn(
-  ui: React.ReactNode,
-  { available = true, selfAvatarUrl = null as string | null } = {}
-) {
+function renderIn(ui: React.ReactNode, { selfAvatarUrl = null as string | null } = {}) {
   return render(
-    <AvatarProvider selfId="me" selfAvatarUrl={selfAvatarUrl} available={available}>
+    <AvatarProvider selfId="me" selfAvatarUrl={selfAvatarUrl}>
       {ui}
     </AvatarProvider>
   );
@@ -74,16 +71,6 @@ describe("UserAvatar", () => {
 
     expect(screen.getByText("bell")).toBeInTheDocument();
     expect(screen.queryByText("?")).toBeNull();
-  });
-
-  it("asks for nothing while pictures are not available", () => {
-    const { container } = renderIn(<UserAvatar userId="ana" name="Ana Cruz" />, {
-      available: false,
-    });
-
-    expect(fetchJson).not.toHaveBeenCalled();
-    expect(picture(container)).toBeNull();
-    expect(screen.getByText("AC")).toBeInTheDocument();
   });
 
   it("draws initials outside the provider instead of throwing", () => {

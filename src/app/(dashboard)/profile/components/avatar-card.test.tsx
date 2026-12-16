@@ -38,7 +38,7 @@ const me = {
 function renderCard(selfAvatarUrl: string | null = null) {
   return render(
     <TenantProvider tenantUser={me}>
-      <AvatarProvider selfId="me" selfAvatarUrl={selfAvatarUrl} available>
+      <AvatarProvider selfId="me" selfAvatarUrl={selfAvatarUrl}>
         <AvatarCard />
       </AvatarProvider>
     </TenantProvider>

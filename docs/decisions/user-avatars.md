@@ -82,8 +82,7 @@ at again. It is never polled.
 
 ## Switching on
 
-The feature needs `migration-069-user-avatars.sql`. Until that is applied the
-app does not offer it: the dashboard layout checks whether the row it read
-with `select *` has an `avatarKey`, and passes that to `AvatarProvider` as
-`available`. Once 069 is live, that check is always true and should be removed
-along with the `available` prop.
+The feature needs `migration-069-user-avatars.sql`, which is live (confirmed
+by `npm run probe:schema` on 2026-12-15). The temporary `available` switch the
+app shipped with, which hid the feature until the column existed, has been
+removed: a workspace on this database always has `avatarKey`.
