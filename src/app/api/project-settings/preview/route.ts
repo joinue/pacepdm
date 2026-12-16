@@ -2,6 +2,7 @@ import { withTenant, badRequest } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { previewForTenant } from "@/lib/project-notices";
 import { isTimeZone, minutesOf, zonedInstant } from "@/lib/project-reminders";
+import { isIsoDate } from "@/lib/projects";
 import { z } from "@/lib/validation";
 
 /**
@@ -19,10 +20,8 @@ import { z } from "@/lib/validation";
 
 const QuerySchema = z
   .object({
-    date: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2027-01-04")
-      .optional(),
+    // A real calendar date: "2027-02-31" would otherwise roll over to March.
+    date: z.string().refine(isIsoDate, "Use a date like 2027-01-04").optional(),
     time: z
       .string()
       .regex(/^([01]\d|2[0-3]):[0-5]\d$/, "Use a 24-hour time like 09:00")

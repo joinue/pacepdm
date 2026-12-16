@@ -105,6 +105,18 @@ vi.mock("@/lib/auth", () => ({
 
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn().mockResolvedValue(undefined) }));
 
+// The per-level walk the route falls back to while migration 070 is missing.
+// Its own tests cover the walk; here it only has to be the thing called.
+vi.mock("@/lib/folder-ancestors", () => ({
+  getFolderAncestors: vi.fn(async () => ({
+    folder: {},
+    ancestors: [
+      { id: "root-1", name: "Vault" },
+      { id: "33333333-3333-4333-8333-333333333333", name: "Gearbox" },
+    ],
+  })),
+}));
+
 vi.mock("@/lib/folder-access", async () => {
   const actual = await vi.importActual<typeof import("@/lib/folder-access")>("@/lib/folder-access");
   return {
@@ -124,6 +136,7 @@ vi.mock("@/lib/folder-access", async () => {
 
 import { GET, PUT, DELETE } from "./route";
 import { logAudit } from "@/lib/audit";
+import { getFolderAncestors } from "@/lib/folder-ancestors";
 
 const FOLDER_ID = "33333333-3333-4333-8333-333333333333";
 
@@ -231,6 +244,39 @@ describe("GET /api/folders/[folderId]", () => {
       fn: "folder_ancestors",
       args: { p_tenant_id: "tenant-1", p_folder_id: FOLDER_ID },
     });
+  });
+});
+
+describe("GET /api/folders/[folderId] before migration 070", () => {
+  it("falls back to the per-level walk when folder_ancestors does not exist", async () => {
+    harness.tableResults.folders = { data: gearbox, error: null };
+    harness.rpc.result = {
+      data: null,
+      error: { code: "PGRST202", message: "Could not find the function folder_ancestors" },
+    };
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const res = await get();
+
+    expect(res.status).toBe(200);
+    expect((await res.json()).ancestors).toEqual([
+      { id: "root-1", name: "Vault" },
+      { id: FOLDER_ID, name: "Gearbox" },
+    ]);
+    expect(vi.mocked(getFolderAncestors)).toHaveBeenCalledWith(
+      expect.anything(),
+      "tenant-1",
+      FOLDER_ID
+    );
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("migration 070"));
+    warn.mockRestore();
+  });
+
+  it("still fails loudly on any other database error", async () => {
+    harness.tableResults.folders = { data: gearbox, error: null };
+    harness.rpc.result = { data: null, error: { code: "57014", message: "statement timeout" } };
+    expect((await get()).status).toBe(500);
+    expect(vi.mocked(getFolderAncestors)).not.toHaveBeenCalled();
   });
 });
 

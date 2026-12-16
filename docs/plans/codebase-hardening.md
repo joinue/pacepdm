@@ -144,13 +144,13 @@ them.** There is no second copy of the BOM of record anywhere. An untested
 restore is not a backup. Nothing in this repo can do it; it is a Supabase
 console task.
 
-**6. Paste migration 070** (`folder_child_summaries` and `folder_ancestors`),
-then `npm run probe:schema` to confirm both RPCs are exposed. Until it is
-applied the folder listing logs a warning and falls back to the old
-direct-contents counts, and deep-link breadcrumbs walk one query per level —
-the vault keeps working, it just keeps saying "0 files" about folders organised
-into subfolders. If `PGRST202` persists after pasting, see item 1: it is the
-schema cache.
+**~~6. Paste migration 070.~~ Closed 2026-12-16: already live.**
+`folder_child_summaries` and `folder_ancestors` were on the live database
+before the code that calls them landed; the file was first written as 054 in
+September, and the functions were evidently pasted then. Checked by calling
+both through PostgREST with the code's own arguments and reading back the
+columns the routes use. The routes keep their fallback for a database that
+lacks them (it logs a warning naming 070), but production does not need it.
 
 ---
 
@@ -179,9 +179,9 @@ Remaining by domain: `files` 16, `parts` 7, `boms` 6, `lifecycle` 5, `workflows`
 listing's contents counts (a folder organised into subfolders read "0 files").
 The domain gained `loadFolder` (below), two SQL helpers in migration 070 that
 replace a two-queries-per-folder count and a one-query-per-level ancestor
-walk, and route tests for every handler. Until 070 is pasted, both routes fall
-back to the old queries and log a warning naming it. One thing learned on the
-way: the tree helpers had to walk `parentId`, because `folders.path` is stale
+walk, and route tests for every handler. 070 turned out to be live already
+(item 6); the routes would fall back to the old queries, with a warning, on a
+database without it. One thing learned on the way: the tree helpers had to walk `parentId`, because `folders.path` is stale
 for every descendant of a renamed folder — see
 [Product gaps](#product-gaps-found-along-the-way).
 

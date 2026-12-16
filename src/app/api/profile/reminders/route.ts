@@ -1,7 +1,7 @@
 import { withTenant, badRequest } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
-import { REMINDER_PAUSE_DAYS_MAX } from "@/lib/projects";
+import { REMINDER_PAUSE_DAYS_MAX, isIsoDate } from "@/lib/projects";
 import { addDays, localMoment } from "@/lib/project-reminders";
 import { eligiblePeople, loadSettings } from "@/lib/project-store";
 import type { ScopedDb } from "@/lib/tenant-db";
@@ -24,10 +24,9 @@ import { z, nonEmptyString } from "@/lib/validation";
 
 const SaveSchema = z
   .object({
-    pausedUntil: z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2027-01-15")
-      .nullable(),
+    // A real calendar date: the column is a `date`, and "2027-02-31" would
+    // otherwise reach the database and come back as a 500.
+    pausedUntil: z.string().refine(isIsoDate, "Use a date like 2027-01-15").nullable(),
     coverId: nonEmptyString.nullable().optional(),
   })
   .refine((v) => v.pausedUntil !== null || !v.coverId, {

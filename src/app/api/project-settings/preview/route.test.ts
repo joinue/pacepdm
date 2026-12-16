@@ -70,6 +70,11 @@ describe("GET /api/project-settings/preview", () => {
     expect(state.calls[0].now.toISOString()).toBe("2027-01-04T16:00:00.000Z");
   });
 
+  it("refuses a date that does not exist instead of rolling it over", async () => {
+    expect((await preview("?date=2027-02-31&time=09:00")).status).toBe(400);
+    expect(state.calls).toHaveLength(0);
+  });
+
   it("asks for both a date and a time, or neither", async () => {
     expect((await preview("?date=2027-01-04")).status).toBe(400);
   });

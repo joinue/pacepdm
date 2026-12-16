@@ -115,6 +115,12 @@ describe("PUT /api/profile/reminders", () => {
     );
   });
 
+  it("refuses a date that does not exist, rather than letting the database fail on it", async () => {
+    const res = await put({ pausedUntil: "2027-02-31" });
+    expect(res.status).toBe(400);
+    expect(me()).not.toHaveProperty("remindersPausedUntil");
+  });
+
   it("refuses a date in the past, on the workspace's clock", async () => {
     const res = await put({ pausedUntil: "2027-01-03" });
     expect(res.status).toBe(400);
