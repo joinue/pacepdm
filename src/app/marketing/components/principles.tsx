@@ -30,7 +30,7 @@ export function Principles() {
       <SectionHeading title="For whoever has to sign off on it" />
       <div className="mt-14 grid gap-x-8 gap-y-10 sm:grid-cols-2 lg:grid-cols-4">
         {ITEMS.map(({ icon: Icon, title, body }) => (
-          <div key={title} className="space-y-3">
+          <div key={title} className="mk-reveal space-y-3">
             <span className="flex h-9 w-9 items-center justify-center rounded-lg border border-foreground/10 bg-foreground/5">
               <Icon className="h-4 w-4 text-primary" aria-hidden="true" />
             </span>

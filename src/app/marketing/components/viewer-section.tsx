@@ -44,7 +44,7 @@ export function ViewerSection() {
           </div>
         </div>
 
-        <div className="relative aspect-square overflow-hidden rounded-2xl border border-foreground/8 bg-panel/60">
+        <div className="mk-reveal relative aspect-square overflow-hidden rounded-2xl border border-foreground/8 bg-panel/60">
           <div
             aria-hidden="true"
             className="absolute inset-0 bg-[linear-gradient(to_right,var(--color-foreground)_1px,transparent_1px),linear-gradient(to_bottom,var(--color-foreground)_1px,transparent_1px)] bg-[size:2rem_2rem] opacity-[0.04]"
@@ -53,7 +53,7 @@ export function ViewerSection() {
             aria-hidden="true"
             className="absolute inset-0 bg-[radial-gradient(circle_at_50%_45%,color-mix(in_oklab,var(--color-primary)_20%,transparent),transparent_60%)]"
           />
-          <IsoPart className="relative h-full w-full p-16" />
+          <IsoPart className="mk-float relative h-full w-full p-16" />
           <div className="absolute inset-x-4 bottom-4 flex items-center justify-between rounded-lg border border-foreground/8 bg-frame/70 px-3 py-2 backdrop-blur">
             <span className="text-xs">Motor mount bracket.step</span>
             <span className="font-mono text-2xs text-muted-foreground">Rev C · v4</span>

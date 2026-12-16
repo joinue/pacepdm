@@ -42,7 +42,7 @@ export function Faq() {
             .
           </p>
         </div>
-        <div className="divide-y divide-foreground/8 border-y border-foreground/8 lg:col-span-2">
+        <div className="mk-reveal divide-y divide-foreground/8 border-y border-foreground/8 lg:col-span-2">
           {QUESTIONS.map(({ q, a }) => (
             <details key={q} className="group">
               <summary className="flex cursor-pointer list-none items-center justify-between gap-6 py-5 text-left font-medium transition-colors hover:text-primary [&::-webkit-details-marker]:hidden">
@@ -52,7 +52,9 @@ export function Faq() {
                   aria-hidden="true"
                 />
               </summary>
-              <p className="-mt-1 pb-5 pr-10 text-sm leading-relaxed text-muted-foreground">{a}</p>
+              <p className="mk-answer -mt-1 pb-5 pr-10 text-sm leading-relaxed text-muted-foreground">
+                {a}
+              </p>
             </details>
           ))}
         </div>

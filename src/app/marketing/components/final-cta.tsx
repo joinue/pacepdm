@@ -9,13 +9,13 @@ export function FinalCta() {
         <div className="absolute -bottom-48 left-1/2 h-[28rem] w-[48rem] -translate-x-1/2 rounded-full bg-primary/20 blur-[8rem]" />
       </div>
       <div className="mx-auto max-w-6xl px-6 py-28 text-center lg:py-40">
-        <h2 className="mx-auto max-w-3xl text-balance bg-gradient-to-b from-foreground to-foreground/60 bg-clip-text text-4xl font-semibold tracking-tighter text-transparent sm:text-6xl">
+        <h2 className="mk-reveal mx-auto max-w-3xl text-balance bg-gradient-to-b from-foreground to-foreground/60 bg-clip-text text-4xl font-semibold tracking-tighter text-transparent sm:text-6xl">
           Know which revision is the real one.
         </h2>
-        <p className="mx-auto mt-6 max-w-lg text-lg text-muted-foreground">
+        <p className="mk-reveal mx-auto mt-6 max-w-lg text-lg text-muted-foreground">
           Setting up a workspace takes a couple of minutes.
         </p>
-        <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
+        <div className="mk-reveal mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
           <a
             href={REGISTER_URL}
             className="group inline-flex h-11 items-center gap-2 rounded-full bg-foreground px-6 text-sm font-medium text-frame transition-opacity hover:opacity-90"

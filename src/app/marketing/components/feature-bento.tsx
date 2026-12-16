@@ -17,14 +17,16 @@ function Card({
   return (
     <div
       className={cn(
-        "group relative flex flex-col overflow-hidden rounded-2xl border border-foreground/8 bg-panel/60 transition-colors hover:border-foreground/15",
+        "mk-reveal group relative flex flex-col overflow-hidden rounded-2xl border border-foreground/8 bg-panel/60 transition-colors duration-500 hover:border-foreground/15",
         className
       )}
     >
-      <div className="relative flex min-h-48 flex-1 items-center justify-center overflow-hidden border-b border-foreground/5 bg-[radial-gradient(ellipse_at_top,color-mix(in_oklab,var(--color-foreground)_5%,transparent),transparent_70%)] p-6">
-        {children}
+      <div className="relative flex h-64 shrink-0 items-center justify-center overflow-hidden border-b border-foreground/5 bg-[radial-gradient(ellipse_at_top,color-mix(in_oklab,var(--color-foreground)_5%,transparent),transparent_70%)] p-6">
+        <div className="flex w-full justify-center transition-transform duration-700 ease-ios group-hover:-translate-y-1">
+          {children}
+        </div>
       </div>
-      <div className="space-y-1.5 p-6">
+      <div className="flex-1 space-y-1.5 p-6">
         <h3 className="font-medium tracking-tight">{title}</h3>
         <p className="text-sm leading-relaxed text-muted-foreground">{body}</p>
       </div>
@@ -59,7 +61,7 @@ function Revisions() {
             className={cn(
               "rounded-xl border px-3 py-2.5 text-center",
               i === revs.length - 1
-                ? "border-primary/40 bg-primary/10 shadow-lg shadow-primary/10"
+                ? "mk-glow border-primary/40 bg-primary/10"
                 : "border-foreground/10 bg-foreground/3 opacity-70"
             )}
           >
@@ -120,6 +122,12 @@ function Approvals() {
             <span className="w-4 font-mono text-3xs text-muted-foreground">{i + 1}</span>
             <Initials>{s.name}</Initials>
             <span className="flex-1">{s.who}</span>
+            {s.state === "PENDING" && (
+              <span className="relative flex h-1.5 w-1.5" aria-hidden="true">
+                <span className="absolute inline-flex h-full w-full rounded-full bg-warning opacity-60 motion-safe:animate-ping" />
+                <span className="relative h-1.5 w-1.5 rounded-full bg-warning" />
+              </span>
+            )}
             <StatusBadge kind="approval" status={s.state} />
           </li>
         ))}
@@ -283,14 +291,14 @@ export function FeatureBento() {
         <Card
           className="md:col-span-2"
           title="Releases"
-          body="Implementing an ECO makes a release of its files and BOM that you can send a vendor as a link."
+          body="An implemented ECO becomes a release you can share by link."
         >
           <Release />
         </Card>
         <Card
           className="md:col-span-2"
           title="History"
-          body="Files, parts, BOMs and ECOs each keep a record of who changed what and when."
+          body="Who changed what and when, on every file, part, BOM and ECO."
         >
           <Audit />
         </Card>

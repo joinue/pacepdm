@@ -14,7 +14,7 @@ export function Comparison() {
   return (
     <Section id="compare">
       <SectionHeading title="How it compares" center />
-      <div className="mt-14 overflow-x-auto">
+      <div className="mk-reveal mt-14 overflow-x-auto">
         <table className="w-full min-w-[36rem] border-separate border-spacing-0 text-sm">
           <thead>
             <tr>

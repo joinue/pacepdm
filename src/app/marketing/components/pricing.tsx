@@ -11,7 +11,7 @@ export function Pricing() {
           keep a discount, and you&apos;ll hear about it well before then.
         </SectionHeading>
 
-        <div className="relative">
+        <div className="mk-reveal relative">
           <div
             aria-hidden="true"
             className="absolute -inset-px rounded-2xl bg-gradient-to-b from-primary/40 via-foreground/10 to-transparent"

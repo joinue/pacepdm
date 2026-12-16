@@ -1,0 +1,137 @@
+/*
+ * Motion for the public site. Plain CSS, no library: a load-in for the hero,
+ * a reveal as sections scroll into view, and a few slow ambient touches.
+ *
+ * Everything here starts from, and falls back to, the resting state. A
+ * browser without scroll-driven animations shows the page as it is, and
+ * anyone who asks for reduced motion gets none of it.
+ */
+
+@keyframes mk-rise {
+  from {
+    opacity: 0;
+    transform: translateY(0.875rem);
+    filter: blur(0.375rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+/* The hero window starts tipped back and settles flat. */
+@keyframes mk-settle {
+  from {
+    opacity: 0;
+    transform: perspective(100rem) rotateX(14deg) translateY(2.5rem) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes mk-reveal {
+  from {
+    opacity: 0;
+    transform: translateY(1.5rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes mk-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-0.5rem);
+  }
+}
+
+@keyframes mk-breathe {
+  0%,
+  100% {
+    opacity: 0.75;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes mk-glow {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 color-mix(in oklab, var(--color-primary) 0%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 1.75rem 0 color-mix(in oklab, var(--color-primary) 28%, transparent);
+  }
+}
+
+@keyframes mk-open {
+  from {
+    opacity: 0;
+    transform: translateY(-0.25rem);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+/* On load. Stagger with style={{ "--mk-delay": "120ms" }}. */
+.mk-enter {
+  animation: mk-rise 1s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--mk-delay, 0ms);
+}
+
+.mk-settle {
+  animation: mk-settle 1.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: var(--mk-delay, 0ms);
+  transform-origin: 50% 0%;
+}
+
+/* As it scrolls into view. Tied to scroll position, so it plays in both
+   directions and never replays on its own. */
+@supports (animation-timeline: view()) {
+  .mk-reveal {
+    animation: mk-reveal linear both;
+    animation-timeline: view();
+    animation-range: entry 0% entry 70%;
+  }
+}
+
+.mk-float {
+  animation: mk-float 7s ease-in-out infinite;
+}
+
+.mk-breathe {
+  animation: mk-breathe 9s ease-in-out infinite;
+}
+
+.mk-glow {
+  animation: mk-glow 4s ease-in-out infinite;
+}
+
+details[open] > .mk-answer {
+  animation: mk-open 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mk-enter,
+  .mk-settle,
+  .mk-reveal,
+  .mk-float,
+  .mk-breathe,
+  .mk-glow,
+  details[open] > .mk-answer {
+    animation: none !important;
+  }
+}

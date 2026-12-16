@@ -1,3 +1,4 @@
+import "./motion.css";
 import { SiteFooter } from "./site-footer";
 import { SiteNav } from "./site-nav";
 
