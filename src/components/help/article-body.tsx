@@ -1,0 +1,117 @@
+import * as React from "react";
+import Link from "next/link";
+import { HELP_LINK_RE, slugifyHeading } from "@/lib/help/blocks";
+import type { HelpBlock } from "@/lib/help/types";
+
+// Renders an article's typed blocks. One renderer for the help page and (in
+// Stage 2) the in-app help sheet, so the two cannot drift. Inline
+// `[label](href)` links are the only rich syntax, and where a link goes is the
+// one thing a caller may change (`renderLink`): in the sheet a help link
+// swaps the article in place instead of leaving the screen.
+
+export const HELP_INLINE_LINK =
+  "font-medium text-primary underline decoration-current/40 underline-offset-2 hover:decoration-current";
+
+export type HelpLinkRenderer = (link: { href: string; label: string }) => React.ReactNode;
+
+const pageLink: HelpLinkRenderer = ({ href, label }) =>
+  href.startsWith("/") ? (
+    <Link href={href} className={HELP_INLINE_LINK}>
+      {label}
+    </Link>
+  ) : (
+    <a href={href} className={HELP_INLINE_LINK}>
+      {label}
+    </a>
+  );
+
+function renderInline(text: string, renderLink: HelpLinkRenderer): React.ReactNode {
+  const parts: React.ReactNode[] = [];
+  let last = 0;
+  for (const match of text.matchAll(HELP_LINK_RE)) {
+    const [full, label, href] = match;
+    const index = match.index ?? 0;
+    if (index > last) parts.push(text.slice(last, index));
+    parts.push(
+      <React.Fragment key={`${index}-${href}`}>{renderLink({ href, label })}</React.Fragment>
+    );
+    last = index + full.length;
+  }
+  if (last < text.length) parts.push(text.slice(last));
+  return parts.length === 1 ? parts[0] : parts;
+}
+
+export function HelpArticleBody({
+  blocks,
+  renderLink = pageLink,
+  anchors = true,
+}: {
+  blocks: HelpBlock[];
+  renderLink?: HelpLinkRenderer;
+  /** Give each heading its `id`, so `#section` lands on it. Off where the body
+   * sits over another page (the sheet), so its ids cannot collide with that
+   * page's; there a section is found by `data-help-section`. */
+  anchors?: boolean;
+}) {
+  const inline = (text: string) => renderInline(text, renderLink);
+  return (
+    <div className="space-y-5">
+      {blocks.map((block, i) => {
+        switch (block.type) {
+          case "h2": {
+            const id = slugifyHeading(block.text);
+            return (
+              <h2
+                key={i}
+                id={anchors ? id : undefined}
+                data-help-section={id}
+                className="scroll-mt-24 pt-3 text-lg font-semibold tracking-tight text-foreground"
+              >
+                {block.text}
+              </h2>
+            );
+          }
+          case "p":
+            return (
+              <p key={i} className="leading-relaxed text-muted-foreground">
+                {inline(block.text)}
+              </p>
+            );
+          case "steps":
+            return (
+              <ol key={i} className="space-y-3">
+                {block.items.map((item, j) => (
+                  <li key={j} className="flex gap-3">
+                    <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary tabular-nums">
+                      {j + 1}
+                    </span>
+                    <span className="leading-relaxed text-muted-foreground">{inline(item)}</span>
+                  </li>
+                ))}
+              </ol>
+            );
+          case "list":
+            return (
+              <ul key={i} className="space-y-2.5">
+                {block.items.map((item, j) => (
+                  <li key={j} className="flex gap-3">
+                    <span className="mt-2.5 size-1.5 shrink-0 rounded-full bg-primary" />
+                    <span className="leading-relaxed text-muted-foreground">{inline(item)}</span>
+                  </li>
+                ))}
+              </ul>
+            );
+          case "note":
+            return (
+              <div
+                key={i}
+                className="rounded-xl border border-primary/20 bg-primary/10 px-4 py-3.5 text-sm leading-relaxed text-foreground"
+              >
+                {inline(block.text)}
+              </div>
+            );
+        }
+      })}
+    </div>
+  );
+}

@@ -32,7 +32,7 @@ import type { ECO, ECOItem, ApprovalData, EcoApprovalResponse, EcoSignOff } from
 import { ecoAwaitsApproval } from "@/lib/status-flows";
 import { EcoDecisionDialog } from "./components/eco-decision-dialog";
 import { ReleaseChangesDialog } from "./components/release-changes-dialog";
-import { VALID_TRANSITIONS, DELETABLE_STATUSES, approvalStatusConfig } from "./constants";
+import { availableTransitions, DELETABLE_STATUSES, approvalStatusConfig } from "./constants";
 import { ECO_STATUS_LABELS } from "@/lib/status-flows";
 import { RecordHistory } from "@/components/history/record-history";
 import { CreateEcoDialog } from "./components/create-eco-dialog";
@@ -320,19 +320,20 @@ export function EcosView() {
   // this an Engineer sees "Approve", clicks it, and gets a 403 for a
   // control they were shown.
   const canApprove = can(PERMISSIONS.ECO_APPROVE);
-  // With a workflow assigned to ECOs, approving is the workflow's job: the
-  // route answers a direct Approve with a 409, so the button is not offered.
-  // (A direct Reject stays: it releases nothing and is how such an ECO gets
-  // back to draft.)
+  // What the route would refuse is not offered: see availableTransitions.
   const workflowGoverns = !!signOff?.workflow;
-  const transitions = (selectedEco ? VALID_TRANSITIONS[selectedEco.status] || [] : []).filter(
-    (t) =>
-      (canApprove || (t.status !== "APPROVED" && t.status !== "REJECTED")) &&
-      !(t.status === "APPROVED" && workflowGoverns)
-  );
+  const requestPending =
+    !!selectedEco && approvalOf === selectedEco.id && approval?.status === "PENDING";
+  const transitions = selectedEco
+    ? availableTransitions(selectedEco.status, { canApprove, workflowGoverns, requestPending })
+    : [];
   // Someone who cannot decide it is told who can, instead of seeing nothing.
   const waitingOn =
-    selectedEco && ecoAwaitsApproval(selectedEco.status) && !canApprove && !workflowGoverns
+    selectedEco &&
+    ecoAwaitsApproval(selectedEco.status) &&
+    !canApprove &&
+    !workflowGoverns &&
+    !requestPending
       ? (signOff?.approvers ?? []).filter((a) => a.id !== user.id)
       : null;
   const canDelete = selectedEco && DELETABLE_STATUSES.includes(selectedEco.status);
@@ -587,6 +588,13 @@ export function EcosView() {
                 </Button>
               ))}
             </div>
+          )}
+
+          {requestPending && (
+            <p className="mb-5 rounded-lg bg-fill p-2.5 text-xs text-muted-foreground">
+              An approval request for this ECO is open. Its approvers decide it on the Approvals
+              page, and whoever sent it can recall it there.
+            </p>
           )}
 
           {waitingOn && (

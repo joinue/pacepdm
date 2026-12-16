@@ -427,6 +427,7 @@ interface PublicContext<TBody, TQuery, TParams> {
  *   - onboarding, up to the point a tenant_users row exists
  *   - the public share viewer, authorised by a share token rather than a session
  *   - health checks
+ *   - the help center's static JSON (`/api/help/*`), public by design
  *
  * The handler gets validation and error mapping, but no session, no permission
  * check, and no tenant scoping. Whatever authorises the request — a share
@@ -470,7 +471,12 @@ export function withPublicRoute<
         params: params as ParamsOf<TParams>,
         body: body as Inferred<TBody>,
         query: query as Inferred<TQuery>,
-        db: getServiceClient(),
+        // Made on first use, so a route that never touches the database (the
+        // help center's static files, prerendered at build) never needs the
+        // service key to answer.
+        get db() {
+          return getServiceClient();
+        },
       });
 
       return toResponse(result);

@@ -1,14 +1,14 @@
 # Help center: articles at pacepdm.com/help that open inside the app
 
 **Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Approved by
-the owner on 16 Dec, with the address `pacepdm.com/help`. Stage 1 in
-progress. Modelled on Joinue's help center, which is live and documented in
+the owner on 16 Dec, with the address `pacepdm.com/help`. **Stage 1 built**
+(16 Dec): public pages, search, link checks and three topics. Next is
+Stage 2, and the remaining topics. Modelled on Joinue's help center, which is live and documented in
 Joinue's `docs/decisions/help-center.md`. Checked against both codebases on
 16 Dec.
 
 <!-- plan-metrics
-help-category-files: 0
--->
+help-category-files: 3-->
 
 > These numbers are verified by `npm run lint:plans`. `help-category-files`
 > counts the article files under `src/lib/help/categories/`, so the first
@@ -97,24 +97,42 @@ and Changes and approvals** and the remaining categories follow.
 
 ## 3. Stages
 
-### Stage 1: the help center (public pages, search, link checks)
+### Stage 1: the help center (built 16 Dec)
 
-1. Port `types.ts`, `blocks.ts`, `search/search.ts` and their tests into
-   `src/lib/help/`; article data in `src/lib/help/categories/*.ts`.
-2. Port the renderer, table of contents and search field into
-   `src/components/help/`, using the PACE primitives and tokens.
-3. `src/app/help/`: hub, category and article pages. Static, with
-   `generateStaticParams`, `generateMetadata`, `not-found.tsx` and the
-   marketing header and footer. PACE has no `sitemap.ts` or `robots.ts`
-   yet; add both, listing the marketing page and every article.
-4. `/api/help/search-index` and `/api/help/articles/[category]/[slug]` as
-   `withPublicRoute` handlers that return static JSON.
-5. Proxy: `/help` and `/api/help` are public on both hosts. Help _pages_
-   on `app.` redirect to the apex, the same way marketing already does. The
-   API routes are served on both.
-6. Tests: every inline link and `related` ref resolves (`index.test.ts`).
-7. A "Help" link in the marketing footer and the FAQ.
-8. The first three categories of articles.
+What is there, for the next person:
+
+- **Data and engine** in `src/lib/help/`: `types.ts` (blocks are `p`, `h2`,
+  `steps`, `list`, `note`; no pictures yet), `blocks.ts`, `index.ts` (the
+  category order, lookups, the search index), `search/search.ts` (Joinue's
+  engine, unchanged). Articles in `categories/*.ts`.
+- **UI** in `src/components/help/`: `article-body.tsx` (takes a `renderLink`
+  so the Stage 2 sheet can swap articles in place), `help-toc.tsx`,
+  `help-search.tsx` (fetches the index with `useFetch` on first focus),
+  `help-chrome.tsx`, `help-contact.tsx`.
+- **Pages** in `src/app/help/`, inside the marketing shell, prerendered with
+  `dynamicParams = false` so an unknown slug is a real 404.
+- **Static JSON** at `/api/help/search-index` and
+  `/api/help/articles/<category>/<slug>`, both `withPublicRoute`. The wrapper
+  now makes its service client on first use, so these never need the key.
+- **Proxy:** `src/lib/site-paths.ts` names the public site's pages (marketing,
+  legal, help, `sitemap.xml`, `robots.txt`). The apex serves them; `app.`
+  redirects them there. On localhost, as with marketing, that redirect has
+  nowhere useful to go: preview help with a non-`localhost` host name.
+- **`src/app/sitemap.ts` and `robots.ts`**, on `siteOrigin()`
+  (`src/lib/site-url.ts`).
+- **Tests** (`src/lib/help/index.test.ts`): every inline link and related ref
+  resolves, including `#section` anchors; slugs and anchors are unique; no em
+  dashes; the popular cap holds. Articles link only to help pages or out of
+  the site, because a path into the app sends a signed-out reader to login.
+- **Topics written:** Getting started, Vault, Changes and approvals. No
+  effectivity article: the fields are stored and nothing visible reads them.
+
+Found while writing, not yet acted on:
+
+- The shortcuts list (`shortcuts-dialog.tsx`) leaves out Ctrl+Enter in the
+  search palette (opens a result in a new tab).
+- While a workflow approval is open, an ECO still shows "Begin Review" and
+  "Reject", and the server refuses both with a 409.
 
 ### Stage 2: built into the app
 

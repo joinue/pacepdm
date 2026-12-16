@@ -39,6 +39,7 @@ const GROUPS: { title: string; shortcuts: Shortcut[] }[] = [
     shortcuts: [
       { keys: [["↑"], ["↓"]], does: "Move through results" },
       { keys: [["Enter"]], does: "Open the result" },
+      { keys: [["mod", "Enter"]], does: "Open the result in a new tab" },
       { keys: [["Esc"]], does: "Close search" },
     ],
   },

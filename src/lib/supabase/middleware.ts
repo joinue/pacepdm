@@ -2,6 +2,7 @@ import { publicEnv } from "@/lib/env";
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { safeNextPath } from "@/lib/safe-redirect";
+import { isSitePath } from "@/lib/site-paths";
 
 export async function updateSession(request: NextRequest) {
   let supabaseResponse = NextResponse.next({
@@ -49,9 +50,7 @@ export async function updateSession(request: NextRequest) {
   // for shared links / API calls).
   const isPublicPath =
     pathname === "/" ||
-    pathname.startsWith("/marketing") ||
-    pathname === "/privacy" ||
-    pathname === "/terms" ||
+    isSitePath(pathname) ||
     pathname.startsWith("/share/") ||
     pathname.startsWith("/api");
 
@@ -84,11 +83,9 @@ export async function updateSession(request: NextRequest) {
 
   // ── App subdomain (app.pacepdm.com) / localhost ─────────────────────
 
-  // Marketing / legal pages on the app subdomain → redirect to apex.
-  const isMarketingPath =
-    pathname.startsWith("/marketing") || pathname === "/privacy" || pathname === "/terms";
-
-  if (isMarketingPath) {
+  // The public site's pages (marketing, legal, help) on the app subdomain →
+  // redirect to apex.
+  if (isSitePath(pathname)) {
     const apexOrigin =
       publicEnv.marketingUrl?.replace(/\/$/, "") || `https://${host.replace(/^app\./, "")}`;
     return NextResponse.redirect(new URL(pathname + request.nextUrl.search, apexOrigin));

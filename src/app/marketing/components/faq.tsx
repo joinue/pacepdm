@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Plus } from "@/components/icons";
 import { CONTACT_URL } from "@/components/marketing/links";
 import { Section, SectionHeading } from "./section-heading";
@@ -32,12 +33,19 @@ export function Faq() {
         <div className="space-y-6">
           <SectionHeading title="Questions" />
           <p className="text-sm text-muted-foreground">
-            Something else?{" "}
+            How a feature works is in the{" "}
+            <Link
+              href="/help"
+              className="text-foreground underline underline-offset-4 hover:text-primary"
+            >
+              help center
+            </Link>
+            . Anything else,{" "}
             <a
               href={CONTACT_URL}
               className="text-foreground underline underline-offset-4 hover:text-primary"
             >
-              Write to us
+              write to us
             </a>
             .
           </p>

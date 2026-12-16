@@ -6,6 +6,7 @@ const LINKS = [
   { href: "/#compare", label: "Compare" },
   { href: "/#pricing", label: "Pricing" },
   { href: "/#questions", label: "FAQ" },
+  { href: "/help", label: "Help" },
 ] as const;
 
 export function SiteNav() {

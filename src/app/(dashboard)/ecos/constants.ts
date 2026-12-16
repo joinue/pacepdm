@@ -56,6 +56,38 @@ export const VALID_TRANSITIONS: Record<
   CLOSED: [],
 };
 
+/**
+ * The status buttons an ECO's page offers, given who is looking. The route
+ * decides (`/api/ecos/[ecoId]` PUT); this only keeps the page from offering
+ * what it would refuse:
+ *
+ * - Approve and Reject need the "Approve ECOs" permission.
+ * - With a workflow assigned to ECOs, a direct Approve is refused (409). A
+ *   direct Reject stays: it releases nothing, and it is how such an ECO gets
+ *   back to draft.
+ * - While an approval request is open, every direct change is refused (409):
+ *   the approvers decide on the Approvals page. So nothing is offered.
+ */
+export function availableTransitions(
+  status: string,
+  {
+    canApprove,
+    workflowGoverns,
+    requestPending,
+  }: {
+    canApprove: boolean;
+    workflowGoverns: boolean;
+    requestPending: boolean;
+  }
+) {
+  if (requestPending) return [];
+  return (VALID_TRANSITIONS[status] || []).filter(
+    (t) =>
+      (canApprove || (t.status !== "APPROVED" && t.status !== "REJECTED")) &&
+      !(t.status === "APPROVED" && workflowGoverns)
+  );
+}
+
 // One definition, in lib/status-flows.ts: the release that carries an ECO's
 // reason out of the ECO names it with the same words.
 export const reasonLabels = ECO_REASON_LABELS;
