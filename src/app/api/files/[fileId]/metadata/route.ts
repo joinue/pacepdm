@@ -1,11 +1,12 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
-import { logAudit } from "@/lib/audit";
 import { v4 as uuid } from "uuid";
-import { z, parseBody, optionalString } from "@/lib/validation";
-import { requireFileAccess } from "@/lib/folder-access-guards";
+import { withTenant, ApiFailure, conflict, notFound } from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/permissions";
+import { logAudit } from "@/lib/audit";
+import { z, uuid as uuidSchema, optionalString } from "@/lib/validation";
+import { loadFile } from "@/lib/folder-access-guards";
 import { fileChangeRefusal } from "@/lib/eco-content-lock";
+
+const ParamsSchema = z.object({ fileId: uuidSchema });
 
 const MetadataSchema = z.object({
   partNumber: optionalString,
@@ -21,76 +22,57 @@ const MetadataSchema = z.object({
     .optional(),
 });
 
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: Promise<{ fileId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    const { fileId } = await params;
+/**
+ * PUT /api/files/[fileId]/metadata: a file's part number, description,
+ * category and custom field values.
+ *
+ * `loadFile` applies the tenant filter, the soft-delete exclusion and the
+ * folder ACL (edit). Then, in order: a frozen file is admin-only; a file
+ * awaiting approval is locked (lib/eco-content-lock.ts), again with the admin
+ * exception; and a file checked out by someone else is locked for everyone.
+ */
+export const PUT = withTenant(
+  { permission: PERMISSIONS.FILE_EDIT, params: ParamsSchema, body: MetadataSchema },
+  async ({ db, tenantUser, params, body, permissions }) => {
+    const { fileId } = params;
+    const { metadata, partNumber, description, category } = body;
+    const isAdmin = permissions.includes("*");
 
-    if (!hasPermission(permissions, PERMISSIONS.FILE_EDIT)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const file = (await loadFile(db, tenantUser, fileId, "edit")) as {
+      name: string;
+      isFrozen: boolean;
+      isCheckedOut: boolean;
+      checkedOutById: string | null;
+    };
 
-    const parsed = await parseBody(request, MetadataSchema);
-    if (!parsed.ok) return parsed.response;
-    const { metadata, partNumber, description, category } = parsed.data;
-
-    const db = getServiceClient();
-
-    const { data: file } = await db.from("files").select("*").eq("id", fileId).single();
-    if (!file || file.tenantId !== tenantUser.tenantId || file.deletedAt) {
-      return NextResponse.json({ error: "File not found" }, { status: 404 });
-    }
-
-    const access = await requireFileAccess(tenantUser, file, "edit");
-    if (!access.ok) return access.response;
-
-    // Frozen files can only be edited by admins
-    if (file.isFrozen && !permissions.includes("*")) {
-      return NextResponse.json(
-        { error: "Cannot edit a frozen/released file. Revise it first." },
-        { status: 409 }
-      );
+    if (file.isFrozen && !isAdmin) {
+      throw conflict("Cannot edit a frozen/released file. Revise it first.");
     }
 
     // Part number, description and custom fields are released with the file,
     // so they lock while it is under review, with the same admin exception as
     // the frozen check above — an admin can edit them once released anyway.
-    // See lib/pending-approval.ts.
-    if (!permissions.includes("*")) {
+    if (!isAdmin) {
       const refusal = await fileChangeRefusal(tenantUser.tenantId, fileId, "edited");
-      if (refusal) {
-        return NextResponse.json({ error: refusal }, { status: 409 });
-      }
+      if (refusal) throw conflict(refusal);
     }
 
     // Checked-out files can only be edited by the checkout owner — no exceptions.
     if (file.isCheckedOut && file.checkedOutById !== tenantUser.id) {
-      return NextResponse.json({ error: "File is checked out by another user" }, { status: 423 });
+      throw new ApiFailure("File is checked out by another user", 423);
     }
 
-    // If the caller supplied custom metadata field values, verify every
-    // fieldId belongs to this tenant before any writes. Without this,
-    // metadata_values can reference foreign-tenant fields, breaking the
-    // same-tenant invariant on that table.
+    // Every custom field must be this tenant's before anything is written;
+    // otherwise metadata_values could reference another tenant's fields.
     if (metadata && metadata.length > 0) {
       const fieldIds = Array.from(new Set(metadata.map((m) => m.fieldId)));
       const { data: ownedFields } = await db
         .from("metadata_fields")
         .select("id")
-        .eq("tenantId", tenantUser.tenantId)
         .in("id", fieldIds);
-      const ownedIds = new Set((ownedFields || []).map((f) => f.id));
-      const foreign = fieldIds.filter((id) => !ownedIds.has(id));
-      if (foreign.length > 0) {
-        return NextResponse.json(
-          { error: "One or more metadata fields not found" },
-          { status: 404 }
-        );
+      const ownedIds = new Set(((ownedFields ?? []) as Array<{ id: string }>).map((f) => f.id));
+      if (fieldIds.some((id) => !ownedIds.has(id))) {
+        throw notFound("One or more metadata fields not found");
       }
     }
 
@@ -100,54 +82,46 @@ export async function PUT(
     if (category) updates.category = category;
 
     const { error: fileError } = await db.from("files").update(updates).eq("id", fileId);
-    if (fileError) {
-      return NextResponse.json(
-        { error: `Could not update the file: ${fileError.message}` },
-        { status: 500 }
-      );
-    }
+    if (fileError) throw new Error(`Could not update the file: ${fileError.message}`);
 
     // Fields that could not be written. Collected rather than thrown on the
     // first one, so a single bad field does not silently abandon the rest —
     // and reported, because the alternative is `{ success: true }` over a
     // value the user watches disappear on their next refresh.
     const unsaved: string[] = [];
+    for (const { fieldId, value } of metadata ?? []) {
+      // lint-conventions-allow: child-table-direct-query — keyed on the file
+      // loadFile resolved, and on a field checked against the tenant above.
+      const { data: existing } = await db
+        .from("metadata_values")
+        .select("id")
+        .eq("fileId", fileId)
+        .eq("fieldId", fieldId)
+        .maybeSingle();
 
-    if (metadata && Array.isArray(metadata)) {
-      for (const { fieldId, value } of metadata) {
-        const { data: existing } = await db
+      if (existing) {
+        // lint-conventions-allow: child-table-direct-query — the row just read.
+        const { error } = await db
           .from("metadata_values")
-          .select("id")
-          .eq("fileId", fileId)
-          .eq("fieldId", fieldId)
-          .single();
-
-        if (existing) {
-          const { error } = await db
-            .from("metadata_values")
-            .update({ value: String(value) })
-            .eq("id", existing.id);
-          if (error) unsaved.push(fieldId);
-        } else {
-          const { error } = await db.from("metadata_values").insert({
-            id: uuid(),
-            fileId,
-            fieldId,
-            value: String(value),
-          });
-          if (error) unsaved.push(fieldId);
-        }
+          .update({ value: String(value) })
+          .eq("id", existing.id);
+        if (error) unsaved.push(fieldId);
+      } else {
+        // lint-conventions-allow: child-table-direct-query — as above.
+        const { error } = await db.from("metadata_values").insert({
+          id: uuid(),
+          fileId,
+          fieldId,
+          value: String(value),
+        });
+        if (error) unsaved.push(fieldId);
       }
     }
 
     if (unsaved.length > 0) {
-      return NextResponse.json(
-        {
-          error: `${unsaved.length} metadata field(s) could not be saved`,
-          fieldIds: unsaved,
-        },
-        { status: 500 }
-      );
+      throw new ApiFailure(`${unsaved.length} metadata field(s) could not be saved`, 500, {
+        fieldIds: unsaved,
+      });
     }
 
     await logAudit({
@@ -159,10 +133,6 @@ export async function PUT(
       details: { name: file.name },
     });
 
-    return NextResponse.json({ success: true });
-  } catch (err) {
-    console.error("Failed to update metadata:", err);
-    const message = err instanceof Error ? err.message : "Failed to update metadata";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return { success: true };
   }
-}
+);

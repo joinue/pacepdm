@@ -1,59 +1,43 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
+import { withTenant, ApiFailure, conflict } from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
-import { z, parseBody, nonEmptyString } from "@/lib/validation";
-import { requireFileAccess } from "@/lib/folder-access-guards";
+import { z, uuid, nonEmptyString } from "@/lib/validation";
+import { loadFile } from "@/lib/folder-access-guards";
 import { fileChangeRefusal } from "@/lib/eco-content-lock";
 
+const ParamsSchema = z.object({ fileId: uuid });
 const RenameSchema = z.object({ name: nonEmptyString });
 
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: Promise<{ fileId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    const { fileId } = await params;
+/**
+ * PUT /api/files/[fileId]/rename. `loadFile` applies the tenant filter, the
+ * soft-delete exclusion and the folder ACL (edit). A frozen file is never
+ * renamed, nor one whose release is under review; one checked out by
+ * someone else only by an admin.
+ */
+export const PUT = withTenant(
+  { permission: PERMISSIONS.FILE_EDIT, params: ParamsSchema, body: RenameSchema },
+  async ({ db, tenantUser, params, body, permissions }) => {
+    const { fileId } = params;
+    const { name } = body;
 
-    if (!hasPermission(permissions, PERMISSIONS.FILE_EDIT)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-
-    const parsed = await parseBody(request, RenameSchema);
-    if (!parsed.ok) return parsed.response;
-    const { name } = parsed.data;
-
-    const db = getServiceClient();
-
-    const { data: file } = await db.from("files").select("*").eq("id", fileId).single();
-    if (!file || file.tenantId !== tenantUser.tenantId || file.deletedAt) {
-      return NextResponse.json({ error: "File not found" }, { status: 404 });
-    }
-
-    const access = await requireFileAccess(tenantUser, file, "edit");
-    if (!access.ok) return access.response;
+    const file = (await loadFile(db, tenantUser, fileId, "edit")) as {
+      name: string;
+      isFrozen: boolean;
+      isCheckedOut: boolean;
+      checkedOutById: string | null;
+    };
 
     // Released/Obsolete files are immutable — name is part of the
     // audit trail. Use Revise to drop back to WIP first.
-    if (file.isFrozen) {
-      return NextResponse.json(
-        { error: "Cannot rename a frozen/released file. Revise it first." },
-        { status: 409 }
-      );
-    }
-    // Nor while a release of it is under review: the name reviewers approved
-    // is the name that should be released. See lib/pending-approval.ts.
-    const refusal = await fileChangeRefusal(tenantUser.tenantId, fileId, "renamed");
-    if (refusal) {
-      return NextResponse.json({ error: refusal }, { status: 409 });
-    }
+    if (file.isFrozen) throw conflict("Cannot rename a frozen/released file. Revise it first.");
 
-    // Checked-out files can only be renamed by the checkout owner (or admins)
+    // Nor while a release of it is under review: the name reviewers approved
+    // is the name that should be released.
+    const refusal = await fileChangeRefusal(tenantUser.tenantId, fileId, "renamed");
+    if (refusal) throw conflict(refusal);
+
     if (file.isCheckedOut && file.checkedOutById !== tenantUser.id && !permissions.includes("*")) {
-      return NextResponse.json({ error: "File is checked out by another user" }, { status: 423 });
+      throw new ApiFailure("File is checked out by another user", 423);
     }
 
     const oldName = file.name;
@@ -61,15 +45,9 @@ export async function PUT(
       .from("files")
       .update({ name, updatedAt: new Date().toISOString() })
       .eq("id", fileId);
-
     if (error) {
-      if (error.code === "23505") {
-        return NextResponse.json(
-          { error: "A file with this name already exists" },
-          { status: 409 }
-        );
-      }
-      throw error;
+      if (error.code === "23505") throw conflict("A file with this name already exists");
+      throw new Error(error.message);
     }
 
     await logAudit({
@@ -80,11 +58,6 @@ export async function PUT(
       entityId: fileId,
       details: { oldName, newName: name },
     });
-
-    return NextResponse.json({ success: true });
-  } catch (err) {
-    console.error("Failed to rename file:", err);
-    const message = err instanceof Error ? err.message : "Failed to rename file";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return { success: true };
   }
-}
+);

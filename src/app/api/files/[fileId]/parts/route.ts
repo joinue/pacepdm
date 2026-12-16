@@ -1,10 +1,26 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
 import { v4 as uuid } from "uuid";
+import { withTenant, ApiFailure, conflict, notFound } from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
-import { z, parseBody, nonEmptyString } from "@/lib/validation";
+import { z, uuid as uuidSchema, nonEmptyString } from "@/lib/validation";
 import { selectAll } from "@/lib/paged-query";
+import { loadFile } from "@/lib/folder-access-guards";
+import { ecoLockMessage, lockingEcoForPart } from "@/lib/eco-content-lock";
+
+/**
+ * /api/files/[fileId]/parts: the parts a file is linked to. The same link
+ * as /api/parts/[partId]/files, made from the file's side, and held to the
+ * same rules. Before this it was not:
+ *
+ *   - No folder ACL. A user denied a folder could still list, add and remove
+ *     part links on the files in it. `loadFile` now gates view for GET and
+ *     edit for the writes, like every other file route.
+ *   - No ECO lock. `implement_eco` releases every file linked to a part the
+ *     ECO carries, so the part side refuses link changes while one is in
+ *     flight (AUD-003 CHG-2); this side let the same change through.
+ */
+
+const ParamsSchema = z.object({ fileId: uuidSchema });
 
 const LinkPartSchema = z.object({
   partId: nonEmptyString,
@@ -13,94 +29,61 @@ const LinkPartSchema = z.object({
 
 const UnlinkPartSchema = z.object({ partId: nonEmptyString });
 
-export async function GET(
-  _request: NextRequest,
-  { params }: { params: Promise<{ fileId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const { fileId } = await params;
-    const db = getServiceClient();
+type FileRow = { id: string; name: string; isCheckedOut: boolean; checkedOutById: string | null };
 
-    // Verify the file belongs to this tenant before exposing linked parts.
-    const { data: fileRecord } = await db
-      .from("files")
-      .select("id")
-      .eq("id", fileId)
-      .eq("tenantId", tenantUser.tenantId)
-      .is("deletedAt", null)
-      .single();
-    if (!fileRecord) return NextResponse.json({ error: "File not found" }, { status: 404 });
-
-    // Paged (src/lib/paged-query.ts): PostgREST stops at 1,000 rows with no error.
-    const data = await selectAll((from, to) =>
-      db
-        .from("part_files")
-        .select(
-          "id, role, isPrimary, createdAt, part:parts!part_files_partId_fkey(id, partNumber, name, lifecycleState, category)"
-        )
-        .eq("fileId", fileId)
-        .order("id")
-        .range(from, to)
-    );
-
-    return NextResponse.json(data);
-  } catch (err) {
-    console.error("Failed to fetch linked parts:", err);
-    const message = err instanceof Error ? err.message : "Failed to fetch linked parts";
-    return NextResponse.json({ error: message }, { status: 500 });
+/** Checked-out files can only have links changed by the checkout owner (or admins). */
+function refuseIfCheckedOutByOther(file: FileRow, userId: string, isAdmin: boolean) {
+  if (file.isCheckedOut && file.checkedOutById !== userId && !isAdmin) {
+    throw new ApiFailure("File is checked out by another user", 423);
   }
 }
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ fileId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.FILE_EDIT)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+export const GET = withTenant({ params: ParamsSchema }, async ({ db, tenantUser, params }) => {
+  await loadFile(db, tenantUser, params.fileId, "view", "id, folderId");
 
-    const parsed = await parseBody(request, LinkPartSchema);
-    if (!parsed.ok) return parsed.response;
-    const body = parsed.data;
+  // Paged (src/lib/paged-query.ts): PostgREST stops at 1,000 rows with no error.
+  return selectAll((from, to) =>
+    // lint-conventions-allow: child-table-direct-query — keyed on the file
+    // loadFile resolved through the scoped client.
+    db
+      .from("part_files")
+      .select(
+        "id, role, isPrimary, createdAt, part:parts!part_files_partId_fkey(id, partNumber, name, lifecycleState, category)"
+      )
+      .eq("fileId", params.fileId)
+      .order("id")
+      .range(from, to)
+  );
+});
 
-    const { fileId } = await params;
-    const db = getServiceClient();
+export const POST = withTenant(
+  { permission: PERMISSIONS.FILE_EDIT, params: ParamsSchema, body: LinkPartSchema },
+  async ({ db, tenantUser, params, body, permissions }) => {
+    const { fileId } = params;
+    const file = (await loadFile(
+      db,
+      tenantUser,
+      fileId,
+      "edit",
+      "id, name, folderId, isCheckedOut, checkedOutById"
+    )) as FileRow;
+    refuseIfCheckedOutByOther(file, tenantUser.id, permissions.includes("*"));
 
-    // Verify file belongs to this tenant.
-    const { data: fileRecord } = await db
-      .from("files")
-      .select("id, name, isCheckedOut, checkedOutById")
-      .eq("id", fileId)
-      .eq("tenantId", tenantUser.tenantId)
-      .is("deletedAt", null)
-      .single();
-    if (!fileRecord) return NextResponse.json({ error: "File not found" }, { status: 404 });
-
-    // Checked-out files can only have links changed by the checkout owner (or admins)
-    if (
-      fileRecord.isCheckedOut &&
-      fileRecord.checkedOutById !== tenantUser.id &&
-      !permissions.includes("*")
-    ) {
-      return NextResponse.json({ error: "File is checked out by another user" }, { status: 423 });
-    }
-
-    // Verify part belongs to this tenant.
-    const { data: partRecord } = await db
+    const { data: part } = await db
       .from("parts")
       .select("id, partNumber, name")
       .eq("id", body.partId)
-      .eq("tenantId", tenantUser.tenantId)
       .is("deletedAt", null)
-      .single();
-    if (!partRecord) return NextResponse.json({ error: "Part not found" }, { status: 404 });
+      .maybeSingle();
+    if (!part) throw notFound("Part not found");
 
+    const lockingEco = await lockingEcoForPart(tenantUser.tenantId, body.partId);
+    if (lockingEco) {
+      throw conflict(ecoLockMessage(lockingEco, "This part", "given new file links"));
+    }
+
+    // lint-conventions-allow: child-table-direct-query — both ends were
+    // resolved through the scoped client above.
     const { data: pf, error } = await db
       .from("part_files")
       .insert({
@@ -113,15 +96,9 @@ export async function POST(
       })
       .select()
       .single();
-
     if (error) {
-      if (error.code === "23505") {
-        return NextResponse.json(
-          { error: "This file is already linked to this part" },
-          { status: 409 }
-        );
-      }
-      throw error;
+      if (error.code === "23505") throw conflict("This file is already linked to this part");
+      throw new Error(error.message);
     }
 
     await logAudit({
@@ -130,74 +107,48 @@ export async function POST(
       action: "part.file_link",
       entityType: "part",
       entityId: body.partId,
-      details: { fileId, fileName: fileRecord.name, role: body.role || "DRAWING" },
+      details: { fileId, fileName: file.name, role: body.role || "DRAWING" },
     });
-
-    return NextResponse.json(pf);
-  } catch (err) {
-    console.error("Failed to link part:", err);
-    const message = err instanceof Error ? err.message : "Failed to link part";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return pf;
   }
-}
+);
 
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ fileId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.FILE_EDIT)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+export const DELETE = withTenant(
+  { permission: PERMISSIONS.FILE_EDIT, params: ParamsSchema, body: UnlinkPartSchema },
+  async ({ db, tenantUser, params, body, permissions }) => {
+    const { fileId } = params;
+    const { partId } = body;
+    const file = (await loadFile(
+      db,
+      tenantUser,
+      fileId,
+      "edit",
+      "id, name, folderId, isCheckedOut, checkedOutById"
+    )) as FileRow;
+    refuseIfCheckedOutByOther(file, tenantUser.id, permissions.includes("*"));
 
-    const parsed = await parseBody(request, UnlinkPartSchema);
-    if (!parsed.ok) return parsed.response;
-    const { partId } = parsed.data;
-
-    const { fileId } = await params;
-    const db = getServiceClient();
-
-    // Verify file belongs to this tenant and check checkout lock.
-    const { data: fileRecord } = await db
-      .from("files")
-      .select("id, isCheckedOut, checkedOutById")
-      .eq("id", fileId)
-      .eq("tenantId", tenantUser.tenantId)
-      .is("deletedAt", null)
-      .single();
-    if (!fileRecord) return NextResponse.json({ error: "File not found" }, { status: 404 });
-
-    if (
-      fileRecord.isCheckedOut &&
-      fileRecord.checkedOutById !== tenantUser.id &&
-      !permissions.includes("*")
-    ) {
-      return NextResponse.json({ error: "File is checked out by another user" }, { status: 423 });
-    }
-
-    // Snapshot part name for audit before deleting the link.
-    const { data: partRecord } = await db
+    // Snapshot the part for the audit entry before the link is gone.
+    const { data: part } = await db
       .from("parts")
       .select("partNumber, name")
       .eq("id", partId)
-      .eq("tenantId", tenantUser.tenantId)
-      .is("deletedAt", null)
-      .single();
+      .maybeSingle();
 
+    // Unlinking drops the file from what a carrying ECO releases, after its
+    // reviewers approved it as part of the change.
+    const lockingEco = await lockingEcoForPart(tenantUser.tenantId, partId);
+    if (lockingEco) {
+      throw conflict(ecoLockMessage(lockingEco, "This part", "unlinked from its files"));
+    }
+
+    // lint-conventions-allow: child-table-direct-query — keyed on the file
+    // loadFile resolved through the scoped client.
     const { error: unlinkError } = await db
       .from("part_files")
       .delete()
       .eq("partId", partId)
       .eq("fileId", fileId);
-    if (unlinkError) {
-      return NextResponse.json(
-        { error: `Could not unlink file: ${unlinkError.message}` },
-        { status: 409 }
-      );
-    }
+    if (unlinkError) throw conflict(`Could not unlink file: ${unlinkError.message}`);
 
     await logAudit({
       tenantId: tenantUser.tenantId,
@@ -205,13 +156,8 @@ export async function DELETE(
       action: "part.file_unlink",
       entityType: "part",
       entityId: partId,
-      details: { fileId, partNumber: partRecord?.partNumber ?? null },
+      details: { fileId, partNumber: part?.partNumber ?? null },
     });
-
-    return NextResponse.json({ success: true });
-  } catch (err) {
-    console.error("Failed to unlink part:", err);
-    const message = err instanceof Error ? err.message : "Failed to unlink part";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return { success: true };
   }
-}
+);

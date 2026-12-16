@@ -13,7 +13,17 @@ const { tableResults, updateCalls, mockFrom } = vi.hoisted(() => {
     const filters: Record<string, unknown> = {};
     const chain: Record<string, (...args: unknown[]) => unknown> = {};
 
-    const resolvable = () => tableResults[table] || { data: null, error: null };
+    // Honours a tenantId filter the way the database would: the scoped client
+    // adds one to every tenant table, and a row from another tenant is then
+    // simply not found.
+    const resolvable = () => {
+      const result = tableResults[table] || { data: null, error: null };
+      const row = result.data as { tenantId?: unknown } | null;
+      if ("tenantId" in filters && row && !Array.isArray(row) && row.tenantId !== undefined) {
+        if (row.tenantId !== filters.tenantId) return { data: null, error: null };
+      }
+      return result;
+    };
 
     for (const m of ["select", "eq", "in", "neq", "is", "order", "limit", "match"] as const) {
       chain[m] = (...args: unknown[]) => {
@@ -104,11 +114,15 @@ vi.mock("@/lib/approval-engine", () => ({
   findWorkflowForTrigger: mockFindWorkflow,
 }));
 
-vi.mock("@/lib/folder-access-guards", () => ({
-  requireFileAccess: vi.fn().mockResolvedValue({ ok: true }),
-}));
+// Only the ACL scope resolver is stubbed — `loadFile` itself runs for real.
+vi.mock("@/lib/folder-access", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/folder-access")>("@/lib/folder-access");
+  return { ...actual, getFolderAccessScope: vi.fn(async () => actual.openScope()) };
+});
 
 import { POST } from "./route";
+
+const FILE_ID = "11111111-1111-4111-8111-111111111111";
 import { logAudit } from "@/lib/audit";
 
 // ── Helpers ─────────────────────────────────────────────────────────────
@@ -120,14 +134,14 @@ function resetMockState() {
 }
 
 function makeRequest(transitionId = "trans-1"): NextRequest {
-  return new NextRequest("http://localhost/api/files/file-1/transition", {
+  return new NextRequest(`http://localhost/api/files/${FILE_ID}/transition`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ transitionId }),
   });
 }
 
-const params = Promise.resolve({ fileId: "file-1" });
+const params = Promise.resolve({ fileId: FILE_ID });
 
 const engineer = {
   id: "user-1",
@@ -137,7 +151,7 @@ const engineer = {
 };
 
 const wipFile = {
-  id: "file-1",
+  id: FILE_ID,
   tenantId: "tenant-1",
   name: "bracket.sldprt",
   isFrozen: false,
@@ -328,7 +342,7 @@ describe("POST /api/files/[fileId]/transition", () => {
       expect.objectContaining({
         tenantId: "tenant-1",
         workflowId: "wf-1",
-        entityId: "file-1",
+        entityId: FILE_ID,
         type: "FILE_TRANSITION",
       })
     );

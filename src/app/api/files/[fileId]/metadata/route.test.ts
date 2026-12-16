@@ -96,13 +96,17 @@ vi.mock("@/lib/audit", () => ({
 
 vi.mock("uuid", () => ({ v4: () => "mock-uuid" }));
 
-vi.mock("@/lib/folder-access-guards", () => ({
-  requireFileAccess: vi.fn().mockResolvedValue({ ok: true }),
-}));
+// Only the ACL scope resolver is stubbed — `loadFile` itself runs for real.
+vi.mock("@/lib/folder-access", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/folder-access")>("@/lib/folder-access");
+  return { ...actual, getFolderAccessScope: vi.fn(async () => actual.openScope()) };
+});
 
 import { PUT } from "./route";
 
 // ── Helpers ─────────────────────────────────────────────────────────────
+
+const FILE_ID = "11111111-1111-4111-8111-111111111111";
 
 function resetMockState() {
   vi.clearAllMocks();
@@ -111,14 +115,14 @@ function resetMockState() {
 }
 
 function makeRequest(body: Record<string, unknown> = {}): NextRequest {
-  return new NextRequest("http://localhost/api/files/file-1/metadata", {
+  return new NextRequest(`http://localhost/api/files/${FILE_ID}/metadata`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
 }
 
-const params = Promise.resolve({ fileId: "file-1" });
+const params = Promise.resolve({ fileId: FILE_ID });
 
 const editor = {
   id: "user-1",
@@ -135,7 +139,7 @@ const admin = {
 };
 
 const wipFile = {
-  id: "file-1",
+  id: FILE_ID,
   tenantId: "tenant-1",
   name: "bracket.sldprt",
   isFrozen: false,

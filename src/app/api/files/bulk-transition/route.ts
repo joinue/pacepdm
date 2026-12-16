@@ -1,8 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
+import { withTenant, badRequest } from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
-import { z, parseBody, nonEmptyString } from "@/lib/validation";
+import { findWorkflowForTrigger } from "@/lib/approval-engine";
+import { z, nonEmptyString } from "@/lib/validation";
 import { canEditFolder, canViewFolder, getFolderAccessScope } from "@/lib/folder-access";
 import { nextRevision } from "@/lib/revision";
 import { lockingEcoForFile } from "@/lib/eco-content-lock";
@@ -12,24 +12,41 @@ const BulkTransitionSchema = z.object({
   transitionId: nonEmptyString,
 });
 
-export async function POST(request: NextRequest) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
+type TransitionRow = {
+  lifecycleId: string;
+  fromState: { name: string };
+  toState: { name: string };
+  lifecycle: { tenantId: string } | null;
+};
 
-    if (!hasPermission(permissions, PERMISSIONS.FILE_TRANSITION)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+type FileRow = {
+  name: string;
+  folderId: string;
+  revision: string;
+  lifecycleId: string | null;
+  lifecycleState: string;
+  isCheckedOut: boolean;
+};
 
-    const parsed = await parseBody(request, BulkTransitionSchema);
-    if (!parsed.ok) return parsed.response;
-    const { fileIds, transitionId } = parsed.data;
-
-    const db = getServiceClient();
+/**
+ * POST /api/files/bulk-transition: move many files through one lifecycle
+ * transition, reporting each file that could not move and why.
+ *
+ * Only for transitions without an approval workflow: each gated file needs
+ * its own request. Whether a workflow applies is asked of the approval
+ * engine, the same question the single-file route asks. This used to read
+ * the assignment table itself, which also counted a deactivated workflow, so
+ * the two routes could disagree about the same transition.
+ */
+export const POST = withTenant(
+  { permission: PERMISSIONS.FILE_TRANSITION, body: BulkTransitionSchema },
+  async ({ db, tenantUser, body }) => {
+    const { fileIds, transitionId } = body;
     const scope = await getFolderAccessScope(tenantUser);
 
-    const { data: transition } = await db
+    // lint-conventions-allow: child-table-direct-query — `lifecycle_transitions`
+    // has no tenantId; the joined lifecycle's tenant is checked just below.
+    const { data: transitionRow } = await db
       .from("lifecycle_transitions")
       .select(
         `
@@ -40,38 +57,24 @@ export async function POST(request: NextRequest) {
       `
       )
       .eq("id", transitionId)
-      .single();
-
-    if (!transition) {
-      return NextResponse.json({ error: "Invalid transition" }, { status: 400 });
-    }
+      .maybeSingle();
+    const transition = transitionRow as TransitionRow | null;
+    if (!transition) throw badRequest("Invalid transition");
 
     // Tenant scoping: see /api/files/[fileId]/transition for the
     // rationale. Without this, a foreign-tenant transition slips past
     // the workflow gate (no assignment matches in this tenant) into
     // direct bulk execution.
-    const txnLifecycle = transition.lifecycle as unknown as { tenantId: string } | null;
-    if (!txnLifecycle || txnLifecycle.tenantId !== tenantUser.tenantId) {
-      return NextResponse.json({ error: "Invalid transition" }, { status: 400 });
+    if (!transition.lifecycle || transition.lifecycle.tenantId !== tenantUser.tenantId) {
+      throw badRequest("Invalid transition");
     }
 
     // Workflow-gated transitions can't be bulk-applied — every file
     // needs its own approval request, so route the user through the
     // single-file flow instead.
-    const { data: workflowAssignment } = await db
-      .from("approval_workflow_assignments")
-      .select("id")
-      .eq("tenantId", tenantUser.tenantId)
-      .eq("transitionId", transitionId)
-      .limit(1);
-
-    if (workflowAssignment && workflowAssignment.length > 0) {
-      return NextResponse.json(
-        {
-          error: "This transition requires approval. Transition files individually.",
-        },
-        { status: 400 }
-      );
+    const workflow = await findWorkflowForTrigger({ tenantId: tenantUser.tenantId, transitionId });
+    if (workflow) {
+      throw badRequest("This transition requires approval. Transition files individually.");
     }
 
     const now = new Date().toISOString();
@@ -79,9 +82,16 @@ export async function POST(request: NextRequest) {
     const errors: string[] = [];
 
     for (const fileId of fileIds) {
-      const { data: file } = await db.from("files").select("*").eq("id", fileId).single();
-
-      if (!file || file.tenantId !== tenantUser.tenantId || file.deletedAt) {
+      // Through the scoped client: another tenant's file is "not found",
+      // exactly like an id that does not exist.
+      const { data: fileRow } = await db
+        .from("files")
+        .select("*")
+        .eq("id", fileId)
+        .is("deletedAt", null)
+        .maybeSingle();
+      const file = fileRow as FileRow | null;
+      if (!file) {
         errors.push(`File ${fileId}: not found`);
         continue;
       }
@@ -163,15 +173,6 @@ export async function POST(request: NextRequest) {
       transitioned++;
     }
 
-    return NextResponse.json({
-      success: true,
-      transitioned,
-      errors,
-      newState: transition.toState.name,
-    });
-  } catch (err) {
-    console.error("Failed to perform bulk transition:", err);
-    const message = err instanceof Error ? err.message : "Failed to perform bulk transition";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return { success: true, transitioned, errors, newState: transition.toState.name };
   }
-}
+);

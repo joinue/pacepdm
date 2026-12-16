@@ -214,6 +214,7 @@ const FILE_ID = "22222222-2222-4222-8222-222222222222";
 const FOLDER_ID = "33333333-3333-4333-8333-333333333333";
 const BOM_ID = "44444444-4444-4444-8444-444444444444";
 const PART_ID = "55555555-5555-4555-8555-555555555555";
+const META_FILE_ID = "66666666-6666-4666-8666-666666666666";
 
 const userInTenantA = {
   id: "user-a",
@@ -507,7 +508,7 @@ describe("Multi-tenant isolation (API routes)", () => {
       // metadata_fields query is filtered by tenantId — return empty so the
       // requested fieldId is treated as foreign.
       supabaseResponses.set("metadata_fields", { data: [], error: null });
-      const req = new Request("http://test.local/api/files/file-1/metadata", {
+      const req = new Request(`http://test.local/api/files/${META_FILE_ID}/metadata`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({
@@ -515,24 +516,28 @@ describe("Multi-tenant isolation (API routes)", () => {
         }),
       });
       const res = await putFileMetadata(req as never, {
-        params: Promise.resolve({ fileId: "file-1" }),
+        params: Promise.resolve({ fileId: META_FILE_ID }),
       });
       expect(res.status).toBe(404);
       expect((await res.json()).error).toMatch(/metadata fields not found/i);
     });
 
     it("returns 404 when the file is soft-deleted", async () => {
-      supabaseResponses.set("files", {
-        data: { ...ownFile, deletedAt: new Date().toISOString() },
-        error: null,
-      });
-      const req = new Request("http://test.local/api/files/file-1/metadata", {
+      // The route excludes deleted files in the query (`loadFile`), so answer
+      // the way the database would: with that filter applied, no row.
+      const deleted = { ...ownFile, deletedAt: new Date().toISOString() };
+      supabaseResponses.set("files", (filters) =>
+        filters.deletedState === "null"
+          ? { data: null, error: null }
+          : { data: deleted, error: null }
+      );
+      const req = new Request(`http://test.local/api/files/${META_FILE_ID}/metadata`, {
         method: "PUT",
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ description: "x" }),
       });
       const res = await putFileMetadata(req as never, {
-        params: Promise.resolve({ fileId: "file-1" }),
+        params: Promise.resolve({ fileId: META_FILE_ID }),
       });
       expect(res.status).toBe(404);
       expect((await res.json()).error).toMatch(/file not found/i);

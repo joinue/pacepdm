@@ -1,39 +1,37 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser } from "@/lib/auth";
+import { withTenant, notFound } from "@/lib/api-route";
 import { logAudit } from "@/lib/audit";
-import { requireFileAccess } from "@/lib/folder-access-guards";
+import { loadFile } from "@/lib/folder-access-guards";
+import { z, uuid } from "@/lib/validation";
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ fileId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const { fileId } = await params;
-    const { searchParams } = new URL(request.url);
-    const versionNum = searchParams.get("version");
-    const db = getServiceClient();
+const ParamsSchema = z.object({ fileId: uuid });
+const QuerySchema = z.object({
+  /** A version number; the file's current version when absent. */
+  version: z.coerce.number().int().positive().optional(),
+});
 
-    const { data: file } = await db.from("files").select("*").eq("id", fileId).single();
-    if (!file || file.tenantId !== tenantUser.tenantId || file.deletedAt) {
-      return NextResponse.json({ error: "File not found" }, { status: 404 });
-    }
+/**
+ * GET /api/files/[fileId]/download?version=N: a short-lived signed URL for
+ * one version of a file. `loadFile` applies the tenant filter, the
+ * soft-delete exclusion and the folder ACL (view) in one call.
+ */
+export const GET = withTenant(
+  { params: ParamsSchema, query: QuerySchema },
+  async ({ db, tenantUser, params, query }) => {
+    const file = (await loadFile(db, tenantUser, params.fileId, "view")) as {
+      id: string;
+      name: string;
+      currentVersion: number;
+    };
 
-    const access = await requireFileAccess(tenantUser, file, "view");
-    if (!access.ok) return access.response;
-
+    // lint-conventions-allow: child-table-direct-query — keyed on the file
+    // loadFile resolved through the scoped client.
     const { data: version } = await db
       .from("file_versions")
       .select("*")
-      .eq("fileId", fileId)
-      .eq("version", versionNum ? parseInt(versionNum) : file.currentVersion)
-      .single();
-
-    if (!version) {
-      return NextResponse.json({ error: "Version not found" }, { status: 404 });
-    }
+      .eq("fileId", params.fileId)
+      .eq("version", query.version ?? file.currentVersion)
+      .maybeSingle();
+    if (!version) throw notFound("Version not found");
 
     // `download` makes storage answer with Content-Disposition: attachment and
     // the file's real name. Without it the browser named the file after its
@@ -42,23 +40,17 @@ export async function GET(
     const { data, error } = await db.storage
       .from("vault")
       .createSignedUrl(version.storageKey, 60, { download: file.name });
-
-    if (error || !data) {
-      return NextResponse.json({ error: "Failed to generate download URL" }, { status: 500 });
-    }
+    if (error || !data) throw new Error("Failed to generate download URL");
 
     await logAudit({
       tenantId: tenantUser.tenantId,
       userId: tenantUser.id,
       action: "file.download",
       entityType: "file",
-      entityId: fileId,
+      entityId: params.fileId,
       details: { name: file.name, version: version.version },
     });
 
-    return NextResponse.json({ url: data.signedUrl });
-  } catch (err) {
-    console.error("GET /api/files/[fileId]/download failed:", err);
-    return NextResponse.json({ error: "Failed to download file" }, { status: 500 });
+    return { url: data.signedUrl };
   }
-}
+);

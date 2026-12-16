@@ -65,16 +65,19 @@ vi.mock("@/lib/auth", () => ({
   PERMISSIONS: { FILE_EDIT: "file.edit" },
 }));
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn().mockResolvedValue(undefined) }));
-vi.mock("@/lib/folder-access-guards", () => ({
-  requireFileAccess: vi.fn().mockResolvedValue({ ok: true }),
-}));
+// Only the ACL scope resolver is stubbed — `loadFile` itself runs for real.
+vi.mock("@/lib/folder-access", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/folder-access")>("@/lib/folder-access");
+  return { ...actual, getFolderAccessScope: vi.fn(async () => actual.openScope()) };
+});
 
 import { PUT } from "./route";
 
-const params = Promise.resolve({ fileId: "file-1" });
+const FILE_ID = "11111111-1111-4111-8111-111111111111";
+const params = Promise.resolve({ fileId: FILE_ID });
 
 function req(): NextRequest {
-  return new NextRequest("http://localhost/api/files/file-1/rename", {
+  return new NextRequest(`http://localhost/api/files/${FILE_ID}/rename`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name: "bracket-v2.sldprt" }),
@@ -87,7 +90,7 @@ beforeEach(() => {
   for (const k of Object.keys(tableResults)) delete tableResults[k];
   tableResults.files = {
     data: {
-      id: "file-1",
+      id: FILE_ID,
       tenantId: "tenant-1",
       name: "bracket.sldprt",
       folderId: "folder-1",

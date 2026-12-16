@@ -1,47 +1,52 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
+import { withTenant, badRequest, conflict } from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { notifyFileTransition, sideEffect } from "@/lib/notifications";
 import { startWorkflow, findWorkflowForTrigger } from "@/lib/approval-engine";
-import { z, parseBody, nonEmptyString } from "@/lib/validation";
-import { requireFileAccess } from "@/lib/folder-access-guards";
+import { z, uuid, nonEmptyString } from "@/lib/validation";
+import { loadFile } from "@/lib/folder-access-guards";
 import { lockingEcoForFile, ecoLockMessage } from "@/lib/eco-content-lock";
 import { nextRevision } from "@/lib/revision";
 
+const ParamsSchema = z.object({ fileId: uuid });
 const TransitionSchema = z.object({ transitionId: nonEmptyString });
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ fileId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    const { fileId } = await params;
+type FileRow = {
+  name: string;
+  revision: string;
+  lifecycleState: string;
+  lifecycleId: string | null;
+  isCheckedOut: boolean;
+  folderId: string | null;
+  createdById: string | null;
+};
 
-    if (!hasPermission(permissions, PERMISSIONS.FILE_TRANSITION)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+type TransitionRow = {
+  name: string;
+  lifecycleId: string;
+  fromState: { name: string };
+  toState: { name: string };
+  lifecycle: { tenantId: string } | null;
+};
 
-    const parsed = await parseBody(request, TransitionSchema);
-    if (!parsed.ok) return parsed.response;
-    const { transitionId } = parsed.data;
+/**
+ * POST /api/files/[fileId]/transition: move a file to another lifecycle
+ * state, through its approval workflow when the transition has one.
+ *
+ * `loadFile` applies the tenant filter, the soft-delete exclusion and the
+ * folder ACL (edit). The transition must belong to the caller's tenant and
+ * to the file's own lifecycle, and start from the file's current state.
+ */
+export const POST = withTenant(
+  { permission: PERMISSIONS.FILE_TRANSITION, params: ParamsSchema, body: TransitionSchema },
+  async ({ db, tenantUser, params, body, request }) => {
+    const { fileId } = params;
+    const { transitionId } = body;
 
-    const db = getServiceClient();
+    const file = (await loadFile(db, tenantUser, fileId, "edit")) as FileRow;
+    const actorName = tenantUser.fullName ?? tenantUser.email ?? "Unknown user";
 
-    const { data: file } = await db.from("files").select("*").eq("id", fileId).single();
-    if (!file || file.tenantId !== tenantUser.tenantId || file.deletedAt) {
-      return NextResponse.json({ error: "File not found" }, { status: 404 });
-    }
-
-    const access = await requireFileAccess(tenantUser, file, "edit");
-    if (!access.ok) return access.response;
-
-    if (file.isCheckedOut) {
-      return NextResponse.json({ error: "Cannot transition a checked-out file" }, { status: 409 });
-    }
+    if (file.isCheckedOut) throw conflict("Cannot transition a checked-out file");
 
     // A change order carrying the file decides its release. Moving it by hand
     // meanwhile — releasing it early, sending it to review, obsoleting it —
@@ -49,13 +54,12 @@ export async function POST(
     // not find in WIP without saying so.
     const lockingEco = await lockingEcoForFile(tenantUser.tenantId, fileId);
     if (lockingEco) {
-      return NextResponse.json(
-        { error: ecoLockMessage(lockingEco, "This file", "moved to another lifecycle state") },
-        { status: 409 }
-      );
+      throw conflict(ecoLockMessage(lockingEco, "This file", "moved to another lifecycle state"));
     }
 
-    const { data: transition } = await db
+    // lint-conventions-allow: child-table-direct-query — `lifecycle_transitions`
+    // has no tenantId; the joined lifecycle's tenant is checked just below.
+    const { data: transitionRow } = await db
       .from("lifecycle_transitions")
       .select(
         `
@@ -66,20 +70,17 @@ export async function POST(
       `
       )
       .eq("id", transitionId)
-      .single();
-
-    if (!transition) {
-      return NextResponse.json({ error: "Invalid transition" }, { status: 400 });
-    }
+      .maybeSingle();
+    const transition = transitionRow as TransitionRow | null;
+    if (!transition) throw badRequest("Invalid transition");
 
     // Tenant scoping: a transition's lifecycle must live in the caller's
     // tenant. Without this a user could pass a foreign tenant's
     // transition ID and — because the workflow assignment lookup is
     // keyed on (tenantId, transitionId) and would find nothing — slip
     // straight past the approval gate into direct execution.
-    const txnLifecycle = transition.lifecycle as unknown as { tenantId: string } | null;
-    if (!txnLifecycle || txnLifecycle.tenantId !== tenantUser.tenantId) {
-      return NextResponse.json({ error: "Invalid transition" }, { status: 400 });
+    if (!transition.lifecycle || transition.lifecycle.tenantId !== tenantUser.tenantId) {
+      throw badRequest("Invalid transition");
     }
 
     // Lifecycle pinning: a file tied to a specific lifecycle must use
@@ -88,17 +89,11 @@ export async function POST(
     // lifecycle) lets a user mix transitions across lifecycles to dodge
     // the approval requirement on the file's actual lifecycle.
     if (file.lifecycleId && transition.lifecycleId !== file.lifecycleId) {
-      return NextResponse.json(
-        { error: "Transition does not belong to this file's lifecycle" },
-        { status: 400 }
-      );
+      throw badRequest("Transition does not belong to this file's lifecycle");
     }
 
     if (transition.fromState.name !== file.lifecycleState) {
-      return NextResponse.json(
-        { error: "Transition not valid from current state" },
-        { status: 400 }
-      );
+      throw badRequest("Transition not valid from current state");
     }
 
     // Workflow gate: if a workflow is assigned to this transition, route
@@ -121,7 +116,7 @@ export async function POST(
       const result = await startWorkflow({
         tenantId: tenantUser.tenantId,
         userId: tenantUser.id,
-        userFullName: tenantUser.fullName,
+        userFullName: actorName,
         workflowId: workflow.id,
         type: "FILE_TRANSITION",
         entityType: "file",
@@ -132,11 +127,8 @@ export async function POST(
         clientRequestKey: idempotencyKey,
       });
 
-      if (!result.success) {
-        return NextResponse.json({ error: result.error }, { status: 400 });
-      }
-
-      return NextResponse.json(result);
+      if (!result.success) throw badRequest(result.error ?? "Could not start the approval");
+      return result;
     }
 
     // No workflow — execute immediately
@@ -154,13 +146,9 @@ export async function POST(
       // corrupting the field a release is identified by.
       const next = nextRevision(file.revision);
       if (!next) {
-        return NextResponse.json(
-          {
-            error:
-              `Cannot work out the revision after "${file.revision}". ` +
-              `Set the next revision on the file by hand, then reopen it.`,
-          },
-          { status: 409 }
+        throw conflict(
+          `Cannot work out the revision after "${file.revision}". ` +
+            `Set the next revision on the file by hand, then reopen it.`
         );
       }
       updateData.revision = next.next;
@@ -174,10 +162,7 @@ export async function POST(
     // describing a state the file is not in.
     const { error: transitionError } = await db.from("files").update(updateData).eq("id", fileId);
     if (transitionError) {
-      return NextResponse.json(
-        { error: `Could not move the file to ${toStateName}: ${transitionError.message}` },
-        { status: 500 }
-      );
+      throw new Error(`Could not move the file to ${toStateName}: ${transitionError.message}`);
     }
 
     await logAudit({
@@ -202,15 +187,12 @@ export async function POST(
         folderId: file.folderId ?? null,
         toStateName,
         actorId: tenantUser.id,
-        actorFullName: tenantUser.fullName,
+        actorFullName: actorName,
         createdById: file.createdById ?? null,
       }),
       `notify about transition of file ${fileId} to ${toStateName}`
     );
 
-    return NextResponse.json({ success: true, newState: transition.toState.name });
-  } catch (err) {
-    const message = err instanceof Error ? err.message : "Failed to transition file";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return { success: true, newState: transition.toState.name };
   }
-}
+);

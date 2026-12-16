@@ -23,10 +23,15 @@ const { rows, signCalls, mockFrom, mockStorage } = vi.hoisted(() => {
       filters.push((r) => r[col as string] === val);
       return chain;
     };
-    chain.single = () => {
+    chain.is = (col: unknown, val: unknown) => {
+      filters.push((r) => (r[col as string] ?? null) === val);
+      return chain;
+    };
+    chain.maybeSingle = () => {
       const match = (rows[table] ?? []).find((r) => filters.every((f) => f(r)));
       return Promise.resolve({ data: match ?? null, error: null });
     };
+    chain.single = chain.maybeSingle;
     return chain;
   }
 
@@ -48,15 +53,20 @@ vi.mock("@/lib/auth", () => ({
   getApiTenantUser: () =>
     Promise.resolve({ id: "user-1", tenantId: "tenant-1", role: { permissions: ["*"] } }),
 }));
-vi.mock("@/lib/folder-access-guards", () => ({
-  requireFileAccess: () => Promise.resolve({ ok: true }),
-}));
+// Only the ACL scope resolver is stubbed — `loadFile` itself runs for real, so
+// the tenant filter it applies is under test rather than mocked away.
+vi.mock("@/lib/folder-access", async () => {
+  const actual = await vi.importActual<typeof import("@/lib/folder-access")>("@/lib/folder-access");
+  return { ...actual, getFolderAccessScope: vi.fn(async () => actual.openScope()) };
+});
 
 import { GET } from "./route";
 
+const FILE_ID = "11111111-1111-4111-8111-111111111111";
+
 function download(query = "") {
-  return GET(new NextRequest(`http://localhost/api/files/file-1/download${query}`), {
-    params: Promise.resolve({ fileId: "file-1" }),
+  return GET(new NextRequest(`http://localhost/api/files/${FILE_ID}/download${query}`), {
+    params: Promise.resolve({ fileId: FILE_ID }),
   });
 }
 
@@ -64,7 +74,7 @@ beforeEach(() => {
   signCalls.length = 0;
   rows.files = [
     {
-      id: "file-1",
+      id: FILE_ID,
       tenantId: "tenant-1",
       folderId: "folder-1",
       name: "Bracket.SLDPRT",
@@ -73,8 +83,8 @@ beforeEach(() => {
     },
   ];
   rows.file_versions = [
-    { fileId: "file-1", version: 1, storageKey: "tenant-1/folder-1/1726000000000-Bracket.SLDPRT" },
-    { fileId: "file-1", version: 2, storageKey: "tenant-1/folder-1/1726100000000-Bracket.SLDPRT" },
+    { fileId: FILE_ID, version: 1, storageKey: "tenant-1/folder-1/1726000000000-Bracket.SLDPRT" },
+    { fileId: FILE_ID, version: 2, storageKey: "tenant-1/folder-1/1726100000000-Bracket.SLDPRT" },
   ];
 });
 

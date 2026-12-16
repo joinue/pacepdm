@@ -1,89 +1,70 @@
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
-import { logAudit } from "@/lib/audit";
 import { v4 as uuid } from "uuid";
-import { z, parseBody } from "@/lib/validation";
-import { requireFileAccess } from "@/lib/folder-access-guards";
+import { withTenant, badRequest, conflict, notFound } from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/permissions";
+import { logAudit } from "@/lib/audit";
+import { z, uuid as uuidSchema } from "@/lib/validation";
+import { loadFile } from "@/lib/folder-access-guards";
 import { fileChangeRefusal } from "@/lib/eco-content-lock";
 
+const ParamsSchema = z.object({ fileId: uuidSchema });
 const RestoreSchema = z.object({
   version: z.number().int().positive(),
 });
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ fileId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    const { fileId } = await params;
+/**
+ * POST /api/files/[fileId]/restore: make an earlier version current again,
+ * by adding a new version that points at its stored content. Nothing is
+ * overwritten; the version history only grows.
+ *
+ * `loadFile` applies the tenant filter, the soft-delete exclusion and the
+ * folder ACL (edit). A checked-out or frozen file is not restored, nor one
+ * whose release is under review: the restore would become what the approval
+ * releases.
+ */
+export const POST = withTenant(
+  { permission: PERMISSIONS.FILE_CHECKIN, params: ParamsSchema, body: RestoreSchema },
+  async ({ db, tenantUser, params, body }) => {
+    const { fileId } = params;
+    const targetVersion = body.version;
 
-    if (!hasPermission(permissions, PERMISSIONS.FILE_CHECKIN)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+    const file = (await loadFile(db, tenantUser, fileId, "edit")) as {
+      name: string;
+      revision: string;
+      currentVersion: number;
+      thumbnailKey: string | null;
+      isCheckedOut: boolean;
+      isFrozen: boolean;
+    };
 
-    const db = getServiceClient();
-    const { data: file } = await db.from("files").select("*").eq("id", fileId).single();
-    if (!file || file.tenantId !== tenantUser.tenantId || file.deletedAt) {
-      return NextResponse.json({ error: "File not found" }, { status: 404 });
-    }
+    if (file.isCheckedOut) throw conflict("Cannot restore while file is checked out");
+    if (file.isFrozen) throw conflict("Cannot restore a frozen file. Use Change State first.");
 
-    const access = await requireFileAccess(tenantUser, file, "edit");
-    if (!access.ok) return access.response;
-
-    if (file.isCheckedOut) {
-      return NextResponse.json(
-        { error: "Cannot restore while file is checked out" },
-        { status: 409 }
-      );
-    }
-    if (file.isFrozen) {
-      return NextResponse.json(
-        { error: "Cannot restore a frozen file. Use Change State first." },
-        { status: 409 }
-      );
-    }
-    // A restore is a new version, and would become what the approval
-    // releases. See lib/pending-approval.ts.
     const refusal = await fileChangeRefusal(
       tenantUser.tenantId,
       fileId,
       "restored to an earlier version"
     );
-    if (refusal) {
-      return NextResponse.json({ error: refusal }, { status: 409 });
-    }
-
-    const parsed = await parseBody(request, RestoreSchema);
-    if (!parsed.ok) return parsed.response;
-    const targetVersion = parsed.data.version;
+    if (refusal) throw conflict(refusal);
 
     if (targetVersion >= file.currentVersion) {
-      return NextResponse.json(
-        { error: "Cannot restore current or future version" },
-        { status: 400 }
-      );
+      throw badRequest("Cannot restore current or future version");
     }
 
-    // Fetch the version to restore
+    // lint-conventions-allow: child-table-direct-query — keyed on the file
+    // loadFile resolved through the scoped client.
     const { data: sourceVersion } = await db
       .from("file_versions")
       .select("*")
       .eq("fileId", fileId)
       .eq("version", targetVersion)
-      .single();
+      .maybeSingle();
+    if (!sourceVersion) throw notFound("Version not found");
 
-    if (!sourceVersion) {
-      return NextResponse.json({ error: "Version not found" }, { status: 404 });
-    }
-
-    // Create a new version entry that points to the same storage key as the old version
+    // A new version entry that points to the same storage key as the old one.
     const newVersion = file.currentVersion + 1;
     const now = new Date().toISOString();
 
+    // lint-conventions-allow: child-table-direct-query — as above.
     const { error: versionError } = await db.from("file_versions").insert({
       id: uuid(),
       fileId,
@@ -101,10 +82,7 @@ export async function POST(
     // is the recovery path, so it is the last place that should invent a new
     // way to lose a version.
     if (versionError) {
-      return NextResponse.json(
-        { error: `Could not create the restored version: ${versionError.message}` },
-        { status: 500 }
-      );
+      throw new Error(`Could not create the restored version: ${versionError.message}`);
     }
 
     // Refuse before the audit row. A restore that reports success without
@@ -119,9 +97,8 @@ export async function POST(
       })
       .eq("id", fileId);
     if (bumpError) {
-      return NextResponse.json(
-        { error: `The restored version was created but not made current: ${bumpError.message}` },
-        { status: 500 }
+      throw new Error(
+        `The restored version was created but not made current: ${bumpError.message}`
       );
     }
 
@@ -134,10 +111,6 @@ export async function POST(
       details: { name: file.name, fromVersion: targetVersion, newVersion },
     });
 
-    return NextResponse.json({ success: true, newVersion });
-  } catch (err) {
-    console.error("Failed to restore version:", err);
-    const message = err instanceof Error ? err.message : "Failed to restore version";
-    return NextResponse.json({ error: message }, { status: 500 });
+    return { success: true, newVersion };
   }
-}
+);

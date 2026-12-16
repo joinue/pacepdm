@@ -62,55 +62,11 @@
   "src/app/api/ecos/[ecoId]/implement/route.ts": {
     "raw-console": 4
   },
-  "src/app/api/files/[fileId]/download/route.ts": {
-    "raw-console": 1,
-    "unwrapped-route": 4
-  },
-  "src/app/api/files/[fileId]/metadata/route.ts": {
-    "raw-console": 1,
-    "unwrapped-route": 4
-  },
-  "src/app/api/files/[fileId]/move/route.ts": {
-    "raw-console": 1,
-    "unwrapped-route": 4
-  },
-  "src/app/api/files/[fileId]/parts/route.ts": {
-    "raw-console": 3,
-    "unwrapped-route": 8
-  },
-  "src/app/api/files/[fileId]/preview/route.ts": {
-    "raw-console": 2,
-    "unwrapped-route": 4
-  },
   "src/app/api/files/[fileId]/purge/route.ts": {
     "raw-console": 1
   },
-  "src/app/api/files/[fileId]/rename/route.ts": {
-    "raw-console": 1,
-    "unwrapped-route": 4
-  },
-  "src/app/api/files/[fileId]/restore/route.ts": {
-    "raw-console": 1,
-    "unwrapped-route": 4
-  },
-  "src/app/api/files/[fileId]/thumbnail/regenerate/route.ts": {
-    "raw-console": 3,
-    "unwrapped-route": 4
-  },
-  "src/app/api/files/[fileId]/thumbnail/set/route.ts": {
-    "raw-console": 2,
-    "unwrapped-route": 4
-  },
-  "src/app/api/files/[fileId]/transition/route.ts": {
-    "unwrapped-route": 4
-  },
-  "src/app/api/files/bulk-transition/route.ts": {
-    "raw-console": 1,
-    "unwrapped-route": 4
-  },
   "src/app/api/files/route.ts": {
-    "raw-console": 3,
-    "unwrapped-route": 2
+    "raw-console": 2
   },
   "src/app/api/folders/[folderId]/route.ts": {
     "raw-console": 1

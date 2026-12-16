@@ -4,8 +4,8 @@
 
 <!-- plan-metrics
 routes-total: 149
-routes-wrapped: 115
-unwrapped-route: 160
+routes-wrapped: 126
+unwrapped-route: 110
 raw-fetch: 27
 generic-error-toast: 4
 swallowed-error: 6
@@ -173,7 +173,7 @@ Makes tenant isolation correct by construction rather than by review. Note the r
 node scripts/lint-conventions.mjs --list unwrapped-route
 ```
 
-Remaining by domain (files, 2026-12-16): `files` 12, `lifecycle` 5, `workflows` 4, `admin` 4, `approval-groups` 3, `approvals` 2, then singles. Run the `--list` command above rather than trusting this line; it drifts.
+Remaining by domain (files, 2026-12-16): `lifecycle` 5, `workflows` 4, `admin` 4, `approval-groups` 3, `approvals` 2, then singles. Run the `--list` command above rather than trusting this line; it drifts.
 
 **`folders` is done (2026-12-15)** — all five files, converted while fixing the
 listing's contents counts (a folder organised into subfolders read "0 files").
@@ -193,6 +193,23 @@ assembly links into `src/lib/bom-revision-links.ts`; migration 071 added the
 items route's idempotency key and cleared the cost copies. One thing learned:
 the converted routes validate `bomId` as a UUID, so a test fixture with an id
 like `"bom-1"` now gets a 400 before the route runs. Give fixtures real UUIDs.
+
+**`files` is done (2026-12-16)**: the last eleven file routes (download,
+metadata, move, parts, preview, rename, restore, both thumbnail routes,
+transition, bulk transition), and the listing's thumbnail backfill now takes
+`db.unscoped(reason)` instead of importing the raw client. Every one loads
+its file through `loadFile`, so the tenant filter, the soft-delete exclusion
+and the folder ACL are one call. Found on the way:
+
+- **`/api/files/[fileId]/parts` checked no folder ACL and no ECO lock.** A
+  user denied a folder could list, add and remove part links on its files,
+  and a link to a part an in-flight ECO carries could be changed from the
+  file's side although the part's side refused it (AUD-003 CHG-2).
+- **Regenerating a thumbnail ignored a pending approval**, which setting one
+  by hand refuses.
+- **Bulk transition decided "needs approval" from the assignment table**
+  rather than the engine the single-file route asks, so a deactivated
+  workflow blocked a bulk move while the single move went through.
 
 **`parts` is done (2026-12-16)**: the list and create, single-part, files,
 vendors and export routes (import was already wrapped, and only needed its

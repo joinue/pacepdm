@@ -2,7 +2,8 @@ import { randomUUID } from "node:crypto";
 import { withTenant, badRequest, conflict, forbidden, notFound } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
-import { getServiceClient } from "@/lib/db";
+import { log } from "@/lib/log";
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getFolderAccessScope, canViewFolder, canEditFolder } from "@/lib/folder-access";
 import { categoryForExtension } from "@/lib/file-categories";
 import { runAfterResponse } from "@/lib/notifications";
@@ -151,7 +152,14 @@ export const GET = withTenant({ query: ListQuerySchema }, async ({ db, tenantUse
     if (!existing || req.status === "PENDING") approvalMap.set(req.entityId, req.status);
   }
 
-  queueThumbnailBackfill(tenantUser.tenantId, files, currentVersionOf);
+  queueThumbnailBackfill(
+    // It runs after the response, with no request to scope it, so it takes
+    // the raw client and filters by the tenant it is handed on every write.
+    db.unscoped("thumbnail backfill runs after the response and filters by tenantId itself"),
+    tenantUser.tenantId,
+    files,
+    currentVersionOf
+  );
 
   // Thumbnails come from `thumbnailKey`; SVG is served from the file itself,
   // which browsers render. Signed in one call rather than one per file.
@@ -212,6 +220,7 @@ export const GET = withTenant({ query: ListQuerySchema }, async ({ db, tenantUse
  * thumbnail reaches the screen through the file row's realtime update.
  */
 function queueThumbnailBackfill(
+  service: SupabaseClient,
   tenantId: string,
   files: RawFileRow[],
   currentVersionOf: (file: RawFileRow) => VersionRow | undefined
@@ -229,7 +238,6 @@ function queueThumbnailBackfill(
   if (targets.length === 0) return;
 
   runAfterResponse(async () => {
-    const service = getServiceClient();
     for (const { file, current } of targets) {
       const { data: claimed, error } = await service
         .from("files")
@@ -239,10 +247,12 @@ function queueThumbnailBackfill(
         .is("thumbnailAttemptedAt", null)
         .select("id");
       if (error) {
-        console.warn(
-          `[files/list] could not claim thumbnail backfill for ${file.id}:`,
-          error.message
-        );
+        log.warn("Could not claim a file for thumbnail backfill", {
+          tenantId,
+          fileId: file.id,
+          route: "GET /api/files",
+          error: error.message,
+        });
         continue;
       }
       if (!claimed || claimed.length === 0) continue;
