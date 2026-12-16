@@ -87,6 +87,7 @@ export function PartsView() {
   const [selectedPartId, setSelectedPartId] = useState<string | null>(null);
   const [detail, setDetail] = useState<PartDetail | null>(null);
   const [partWhereUsed, setPartWhereUsed] = useState<PartWhereUsed | null>(null);
+  const [whereUsedFailed, setWhereUsedFailed] = useState(false);
   const [loadingDetail, setLoadingDetail] = useState(false);
 
   // CSV import
@@ -214,11 +215,18 @@ export function PartsView() {
       try {
         const [detailData, whereUsedData] = await Promise.all([
           fetchJson<PartDetail>(`/api/parts/${partId}`),
-          fetchJson<PartWhereUsed>(`/api/parts/${partId}/where-used`).catch(() => null),
+          // A failure here must not read as "used nowhere": that is the one
+          // wrong answer to give someone about to change a part. It is kept
+          // apart from the part itself, which can still be shown.
+          fetchJson<PartWhereUsed>(`/api/parts/${partId}/where-used`).then(
+            (data) => ({ data, failed: false }),
+            () => ({ data: null, failed: true })
+          ),
         ]);
         if (!isCurrent()) return;
         setDetail(detailData);
-        setPartWhereUsed(whereUsedData);
+        setPartWhereUsed(whereUsedData.data);
+        setWhereUsedFailed(whereUsedData.failed);
         return true;
       } catch (err) {
         if (!isCurrent()) return;
@@ -680,6 +688,7 @@ export function PartsView() {
                   detail={detail}
                   loading={loadingDetail}
                   partWhereUsed={partWhereUsed}
+                  whereUsedFailed={whereUsedFailed}
                   onClose={closeDetail}
                   onThumbnailUpload={handleThumbnailUpload}
                   onShowLinkFile={() => setShowLinkFile(true)}

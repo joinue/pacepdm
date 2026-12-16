@@ -26,6 +26,8 @@ interface PartDetailPanelProps {
   detail: PartDetail | null;
   loading: boolean;
   partWhereUsed: PartWhereUsed | null;
+  /** The where-used read failed: say so, never "not used anywhere". */
+  whereUsedFailed?: boolean;
   onClose: () => void;
   /** Called with the chosen image; the page owns the upload. */
   onThumbnailUpload: (file: File) => void;
@@ -43,6 +45,7 @@ export function PartDetailPanel({
   detail,
   loading,
   partWhereUsed,
+  whereUsedFailed = false,
   onClose,
   onThumbnailUpload,
   onShowLinkFile,
@@ -230,6 +233,11 @@ export function PartDetailPanel({
             onNavigatePart={(partId) => onNavigatePartDetail(partId)}
             onNavigateEco={(ecoId) => router.push(`/ecos/${ecoId}`)}
           />
+        ) : whereUsedFailed ? (
+          <p role="alert" className="text-xs text-destructive">
+            Where this part is used could not be loaded. Reopen the part to try again, and do not
+            take this as &ldquo;not used anywhere&rdquo;.
+          </p>
         ) : (
           <p className="text-xs text-muted-foreground">Not used anywhere yet.</p>
         )}

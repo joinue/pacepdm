@@ -660,8 +660,9 @@ roughly this order within an area.
   because the add-line dialog copies the part's cost into a permanent line
   override.
 - Releasing a sub-assembly revision detaches it from its parent in the tree.
-- Where-used never reaches parent assemblies — it walks `boms.fileId`, which
-  nothing sets.
+- ~~Where-used never reaches parent assemblies — it walks `boms.fileId`, which
+  nothing sets.~~ Done 2026-12-16: the walk follows `boms.partId` and
+  `bom_items.linkedBomId` (`src/lib/where-used.ts`).
 - The build-list import cannot link to sub-assemblies that already exist, and has
   no cycle check. It also overwrites part revisions (an R3 part back to R2),
   writes no audit rows, and reads the file as UTF-8 where QuickBooks writes

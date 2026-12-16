@@ -1461,6 +1461,7 @@ export function FileDetailPanel({
           {whereUsedData &&
             whereUsedData.boms.length +
               whereUsedData.representsBoms.length +
+              (whereUsedData.partBoms?.length ?? 0) +
               whereUsedData.ecos.length >
               0 && (
               <>
@@ -1468,6 +1469,8 @@ export function FileDetailPanel({
                 <WhereUsedSection
                   boms={whereUsedData.boms}
                   representsBoms={whereUsedData.representsBoms}
+                  // A drawing is used wherever the part it documents is.
+                  partBoms={whereUsedData.partBoms}
                   ecos={whereUsedData.ecos}
                   onNavigateBom={(bomId) => router.push(`/boms/${bomId}`)}
                   onNavigateEco={(ecoId) => router.push(`/ecos/${ecoId}`)}

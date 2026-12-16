@@ -16,6 +16,7 @@
 // category is empty — the parent can decide whether to show an
 // empty-state message or just drop the section.
 
+import { useState } from "react";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { fileRoleLabel } from "@/lib/file-roles";
 import { ECO_ITEM_CHANGE_LABELS } from "@/lib/status-flows";
@@ -32,6 +33,8 @@ export interface WhereUsedSectionProps {
   boms?: WhereUsedBom[];
   /** "BOMs this item represents" (files only — when boms.fileId = fileId). */
   representsBoms?: WhereUsedBom[];
+  /** BOMs that list a part this file is linked to (files only). */
+  partBoms?: WhereUsedBom[];
   linkedParts?: WhereUsedPart[];
   linkedFiles?: WhereUsedFile[];
   /** Transitive parent assemblies (parts only). */
@@ -48,6 +51,7 @@ export function WhereUsedSection({
   title = "Where used",
   boms = [],
   representsBoms = [],
+  partBoms = [],
   linkedParts = [],
   linkedFiles = [],
   parentParts = [],
@@ -60,6 +64,7 @@ export function WhereUsedSection({
   const total =
     boms.length +
     representsBoms.length +
+    partBoms.length +
     linkedParts.length +
     linkedFiles.length +
     parentParts.length +
@@ -99,17 +104,12 @@ export function WhereUsedSection({
         </SubSection>
       )}
 
-      {boms.length > 0 && (
-        <SubSection
-          label="Used in BOMs"
-          count={boms.length}
-          icon={<EcosIcon className="w-3 h-3" />}
-        >
-          {boms.map((b) => (
-            <BomRow key={`${b.bomId}-${b.quantity}`} bom={b} onClick={onNavigateBom} />
-          ))}
-        </SubSection>
-      )}
+      <BomList label="Used in BOMs" boms={boms} onNavigateBom={onNavigateBom} />
+      <BomList
+        label="Used in BOMs, through its parts"
+        boms={partBoms}
+        onNavigateBom={onNavigateBom}
+      />
 
       {linkedParts.length > 0 && (
         <SubSection
@@ -186,6 +186,51 @@ function RowShell({ onClick, children }: { onClick?: () => void; children: React
   return <div className={className}>{children}</div>;
 }
 
+/**
+ * A list of BOMs with the ones nobody builds from any more folded away.
+ *
+ * A part on five revisions of one assembly used to show five rows, and the one
+ * that matters (the revision in effect) was somewhere among them. The current
+ * revisions are listed; the superseded and obsolete ones are a click away.
+ */
+function BomList({
+  label,
+  boms,
+  onNavigateBom,
+}: {
+  label: string;
+  boms: WhereUsedBom[];
+  onNavigateBom?: (bomId: string) => void;
+}) {
+  const [showSuperseded, setShowSuperseded] = useState(false);
+  if (boms.length === 0) return null;
+  const current = boms.filter((b) => !b.superseded);
+  const superseded = boms.filter((b) => b.superseded);
+  const shown = showSuperseded ? [...current, ...superseded] : current;
+
+  return (
+    <SubSection label={label} count={current.length} icon={<EcosIcon className="w-3 h-3" />}>
+      {shown.map((b, i) => (
+        <BomRow key={`${b.bomId}-${b.viaPartNumber ?? ""}-${i}`} bom={b} onClick={onNavigateBom} />
+      ))}
+      {current.length === 0 && !showSuperseded && (
+        <p className="text-xs text-muted-foreground">Not on any BOM in effect.</p>
+      )}
+      {superseded.length > 0 && (
+        <button
+          type="button"
+          className="text-xs text-primary hover:underline"
+          onClick={() => setShowSuperseded((v) => !v)}
+        >
+          {showSuperseded
+            ? "Hide superseded revisions"
+            : `Show ${superseded.length} superseded revision${superseded.length === 1 ? "" : "s"}`}
+        </button>
+      )}
+    </SubSection>
+  );
+}
+
 function BomRow({
   bom,
   showQuantity = true,
@@ -197,7 +242,12 @@ function BomRow({
 }) {
   return (
     <RowShell onClick={onClick ? () => onClick(bom.bomId) : undefined}>
-      <span className="font-medium truncate flex-1">{bom.bomName}</span>
+      <span className="font-medium truncate flex-1">
+        {bom.bomName}
+        {bom.viaPartNumber && (
+          <span className="font-normal text-muted-foreground"> · through {bom.viaPartNumber}</span>
+        )}
+      </span>
       {showQuantity && bom.quantity > 0 && (
         <span className="text-3xs text-muted-foreground shrink-0 font-mono">
           ×{bom.quantity} {bom.unit}

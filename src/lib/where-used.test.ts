@@ -22,7 +22,9 @@ function bom(i: number, overrides: Record<string, unknown> = {}) {
     status: "DRAFT",
     tenantId: TENANT,
     deletedAt: null,
-    fileId: `file-${i}`,
+    // The part this BOM builds: the assembly itself.
+    partId: `assy-part-${i}`,
+    supersededById: null,
     ...overrides,
   };
 }
@@ -53,13 +55,9 @@ function fastenerOnAssemblies(n: number) {
       unit: "EA",
       bom: b,
     })),
-    // Each BOM's file is the drawing of its own assembly part.
-    part_files: boms.map((b, i) => ({
-      id: `link-${i}`,
-      fileId: b.fileId,
-      partId: `assy-part-${i}`,
-      part: assemblyPart(i),
-    })),
+    // Each BOM builds its own assembly part (`boms.partId`).
+    parts: boms.map((_, i) => assemblyPart(i)),
+    part_files: [],
     eco_items: [],
   });
 }
@@ -130,5 +128,147 @@ describe("getFileWhereUsed", () => {
     });
     const result = await getFileWhereUsed(client(fake), TENANT, "file-shared");
     expect(result.boms).toHaveLength(1100);
+  });
+});
+
+/**
+ * The walk used to follow `boms.fileId`, a link nothing sets, so where-used
+ * never reached a parent assembly. It follows the part each BOM builds and
+ * the sub-assembly lines between BOMs.
+ */
+describe("getPartWhereUsed — parent assemblies", () => {
+  const part = (id: string, partNumber: string) => ({ ...assemblyPart(0), id, partNumber });
+  const line = (id: string, bomId: string, extra: Record<string, unknown>) => ({
+    id,
+    bomId,
+    partId: null,
+    linkedBomId: null,
+    quantity: 1,
+    unit: "EA",
+    ...extra,
+  });
+
+  it("climbs through a sub-assembly to the assembly above it", async () => {
+    // fastener → BRACKET (bom-sub builds it) → FRAME (bom-top carries bom-sub as a line)
+    const sub = bom(1, { id: "bom-sub", partId: "p-bracket" });
+    const top = bom(2, { id: "bom-top", partId: "p-frame" });
+    const fake = createFakeSupabase({
+      boms: [sub, top],
+      parts: [part("p-bracket", "BRACKET"), part("p-frame", "FRAME")],
+      bom_items: [
+        line("l1", "bom-sub", { partId: PART, bom: sub }),
+        line("l2", "bom-top", { linkedBomId: "bom-sub", bom: top }),
+      ],
+      part_files: [],
+      eco_items: [],
+    });
+
+    const { parentParts } = await getPartWhereUsed(client(fake), TENANT, PART);
+
+    expect(parentParts.map((p) => [p.partNumber, p.depth])).toEqual([
+      ["BRACKET", 1],
+      ["FRAME", 2],
+    ]);
+  });
+
+  it("also climbs when the assembly is listed above as an ordinary part line", async () => {
+    const sub = bom(1, { id: "bom-sub", partId: "p-bracket" });
+    const top = bom(2, { id: "bom-top", partId: "p-frame" });
+    const fake = createFakeSupabase({
+      boms: [sub, top],
+      parts: [part("p-bracket", "BRACKET"), part("p-frame", "FRAME")],
+      bom_items: [
+        line("l1", "bom-sub", { partId: PART, bom: sub }),
+        line("l2", "bom-top", { partId: "p-bracket", bom: top }),
+      ],
+      part_files: [],
+      eco_items: [],
+    });
+
+    const { parentParts } = await getPartWhereUsed(client(fake), TENANT, PART);
+    expect(parentParts.map((p) => p.partNumber)).toEqual(["BRACKET", "FRAME"]);
+  });
+
+  it("ends a loop instead of following it round", async () => {
+    // bom-a carries bom-b and bom-b carries bom-a: bad data, not a hang.
+    const a = bom(1, { id: "bom-a", partId: "p-a" });
+    const b = bom(2, { id: "bom-b", partId: "p-b" });
+    const fake = createFakeSupabase({
+      boms: [a, b],
+      parts: [part("p-a", "A-ASSY"), part("p-b", "B-ASSY")],
+      bom_items: [
+        line("l1", "bom-a", { partId: PART, bom: a }),
+        line("l2", "bom-b", { linkedBomId: "bom-a", bom: b }),
+        line("l3", "bom-a", { linkedBomId: "bom-b", bom: a }),
+      ],
+      part_files: [],
+      eco_items: [],
+    });
+
+    const { parentParts } = await getPartWhereUsed(client(fake), TENANT, PART);
+    expect(parentParts.map((p) => p.partNumber).sort()).toEqual(["A-ASSY", "B-ASSY"]);
+  });
+
+  it("marks the revisions nobody builds from, so the list can lead with the rest", async () => {
+    const old = bom(1, { id: "bom-old", revision: "R2", supersededById: "bom-new" });
+    const current = bom(2, { id: "bom-new", revision: "R3" });
+    const dead = bom(3, { id: "bom-dead", status: "OBSOLETE" });
+    const fake = createFakeSupabase({
+      boms: [old, current, dead],
+      parts: [],
+      bom_items: [old, current, dead].map((b, i) => line(`l${i}`, b.id, { partId: PART, bom: b })),
+      part_files: [],
+      eco_items: [],
+    });
+
+    const { boms } = await getPartWhereUsed(client(fake), TENANT, PART);
+    expect(Object.fromEntries(boms.map((b) => [b.bomId, b.superseded]))).toEqual({
+      "bom-old": true,
+      "bom-new": false,
+      "bom-dead": true,
+    });
+  });
+});
+
+/** A drawing is rarely a BOM line itself: it is used wherever its part is. */
+describe("getFileWhereUsed — through the file's parts", () => {
+  it("lists the BOMs that carry a part the file is linked to, naming the part", async () => {
+    const frame = bom(1, { id: "bom-frame", name: "Frame assembly", revision: "R2" });
+    const fake = createFakeSupabase({
+      boms: [frame],
+      bom_items: [
+        {
+          id: "l1",
+          bomId: "bom-frame",
+          partId: "p-bracket",
+          fileId: null,
+          quantity: 2,
+          unit: "EA",
+          bom: frame,
+        },
+      ],
+      part_files: [
+        {
+          id: "pf1",
+          fileId: "file-drawing",
+          partId: "p-bracket",
+          part: { ...assemblyPart(0), id: "p-bracket", partNumber: "RVW-1001" },
+        },
+      ],
+      eco_items: [],
+    });
+
+    const result = await getFileWhereUsed(client(fake), TENANT, "file-drawing");
+
+    expect(result.boms).toEqual([]);
+    expect(result.partBoms).toEqual([
+      expect.objectContaining({
+        bomId: "bom-frame",
+        bomName: "Frame assembly",
+        bomRevision: "R2",
+        viaPartNumber: "RVW-1001",
+        superseded: false,
+      }),
+    ]);
   });
 });

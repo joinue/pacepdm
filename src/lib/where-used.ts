@@ -4,19 +4,19 @@
 // the core PDM question before any revision. Both entity types produce a
 // unified result shape so the UI can render them through one component.
 //
-// The non-trivial bit is `parentParts` for a part: the schema doesn't
-// directly link a BOM to its "owning" assembly part. The convention used
-// across the app is that an assembly BOM is attached to a file (via
-// `boms.fileId`), and that same file is linked to the assembly part via
-// `part_files`. So to walk up the tree we follow:
+// The non-trivial bit is `parentParts` for a part: the assemblies it ends up
+// in, however many levels up. Two links carry the structure, and the walk
+// follows both (docs/decisions/bom-structure.md):
 //
-//   part.id → bom_items.partId → boms.fileId → part_files.fileId → parent part
+//   boms.partId            the part a BOM builds: the assembly itself
+//   bom_items.linkedBomId  a line that is a sub-assembly: the BOM it points to
 //
-// That chain is heuristic — a file linked to the BOM might be a drawing
-// shared by multiple parts, or the BOM might have no file at all. The
-// walker returns every candidate it finds and stops at MAX_DEPTH to
-// bound worst-case work. Cycles are prevented by a visited set keyed
-// on part id.
+//   part → the BOMs that list it → the part each of those builds (a parent),
+//          and the BOMs that carry each of those as a sub-assembly → …
+//
+// It used to walk `boms.fileId` → `part_files`, a link nothing sets, so a
+// part's where-used never reached a single parent assembly. It stops at
+// MAX_DEPTH, and a visited set on BOM id and part id ends any cycle.
 //
 // Every read is paged (src/lib/paged-query.ts). PostgREST stops at 1,000
 // rows without an error, so a common part (a fastener on every assembly)
@@ -37,6 +37,14 @@ export interface WhereUsedBom {
   bomStatus: string;
   quantity: number;
   unit: string;
+  /**
+   * A later revision of this BOM has replaced it, or it is obsolete: nobody
+   * builds from it. Shown behind a toggle, so the list answers "what is this
+   * in today" first.
+   */
+  superseded?: boolean;
+  /** For a file: the linked part that puts the file on this BOM. */
+  viaPartNumber?: string;
 }
 
 export interface WhereUsedPart {
@@ -82,7 +90,7 @@ export interface WhereUsedEco {
 export interface PartWhereUsed {
   /** BOMs that list this part directly as a line item. */
   boms: WhereUsedBom[];
-  /** Assembly parts that (transitively) contain this one via the BOM→file→part chain. */
+  /** Assembly parts that contain this one, at any depth: the part each parent BOM builds. */
   parentParts: WhereUsedPart[];
   /** Files attached to the part via part_files. */
   linkedFiles: WhereUsedFile[];
@@ -97,6 +105,11 @@ export interface FileWhereUsed {
   representsBoms: WhereUsedBom[];
   /** Parts that have this file attached via part_files. */
   linkedParts: WhereUsedPart[];
+  /**
+   * BOMs that list one of those parts. A drawing is rarely a BOM line itself;
+   * it is "used" wherever the part it documents is.
+   */
+  partBoms: WhereUsedBom[];
   /** ECOs that have touched this file via eco_items (most recent first). */
   ecos: WhereUsedEco[];
 }
@@ -135,7 +148,7 @@ export async function getPartWhereUsed(
       db
         .from("bom_items")
         .select(
-          "quantity, unit, bom:boms!bom_items_bomId_fkey(id, name, revision, status, tenantId, deletedAt)"
+          "quantity, unit, bom:boms!bom_items_bomId_fkey(id, name, revision, status, tenantId, deletedAt, supersededById)"
         )
         .eq("partId", partId)
         .order("id")
@@ -181,6 +194,7 @@ export async function getPartWhereUsed(
       bomStatus: bom.status,
       quantity: (row.quantity as number) ?? 0,
       unit: (row.unit as string) ?? "EA",
+      superseded: isSuperseded(bom),
     });
   }
 
@@ -245,102 +259,94 @@ export async function getPartWhereUsed(
   };
 }
 
+/** Nobody builds from a BOM a later revision has replaced, or an obsolete one. */
+function isSuperseded(bom: { status?: string | null; supersededById?: string | null }): boolean {
+  return !!bom.supersededById || bom.status === "OBSOLETE";
+}
+
 /**
- * Breadth-first walk up the assembly tree. We expand one level at a
- * time so each database round-trip can batch-query all candidates for
- * that level, rather than firing one query per candidate.
+ * Breadth-first walk up the assembly tree, a level at a time so each round
+ * trip batches every candidate for that level.
+ *
+ * A level is a set of BOMs. Each one names the assembly it builds
+ * (`boms.partId`), which is a parent of the part we started from; and each
+ * may itself be a sub-assembly line on other BOMs (`bom_items.linkedBomId`),
+ * which are the next level, as are the BOMs that list those parent parts as
+ * ordinary lines.
  */
 async function walkParentAssemblies(
   db: DbClient,
   tenantId: string,
   startPartId: string
 ): Promise<WhereUsedPart[]> {
-  const visited = new Set<string>([startPartId]);
+  const seenParts = new Set<string>([startPartId]);
+  const seenBoms = new Set<string>();
   const found: WhereUsedPart[] = [];
-  let frontier = [startPartId];
+
+  const bomsListing = async (column: "partId" | "linkedBomId", ids: string[]) => {
+    const rows = await selectAllIn<AnyRow>(ids, (chunk, from, to) =>
+      db.from("bom_items").select("id, bomId").in(column, chunk).order("id").range(from, to)
+    );
+    return rows.map((row) => row.bomId as string).filter((id) => typeof id === "string");
+  };
+
+  let frontier = [...new Set(await bomsListing("partId", [startPartId]))];
 
   for (let depth = 1; depth <= MAX_DEPTH && frontier.length > 0; depth++) {
-    // Step 1: for every part in the frontier, find BOMs that contain it.
-    const bomItems = await selectAllIn<AnyRow>(frontier, (chunk, from, to) =>
-      db
-        .from("bom_items")
-        .select("id, partId, bomId")
-        .in("partId", chunk)
-        .order("id")
-        .range(from, to)
-    );
+    for (const id of frontier) seenBoms.add(id);
 
-    const bomIds = Array.from(
-      new Set(
-        bomItems
-          .map((row) => (row as { bomId?: string }).bomId)
-          .filter((id): id is string => typeof id === "string")
+    const boms = (
+      await selectAllIn<AnyRow>(frontier, (chunk, from, to) =>
+        db
+          .from("boms")
+          .select("id, partId, tenantId")
+          .in("id", chunk)
+          .is("deletedAt", null)
+          .order("id")
+          .range(from, to)
       )
-    );
-    if (bomIds.length === 0) break;
+    ).filter((b) => b.tenantId === tenantId);
+    const liveBomIds = boms.map((b) => b.id as string);
 
-    // Step 2: fetch the files those BOMs are attached to.
-    const boms = await selectAllIn<AnyRow>(bomIds, (chunk, from, to) =>
-      db
-        .from("boms")
-        .select("id, fileId, tenantId")
-        .in("id", chunk)
-        .is("deletedAt", null)
-        .order("id")
-        .range(from, to)
-    );
-
-    const fileIds = Array.from(
-      new Set(
+    // The assembly each of these BOMs builds.
+    const parentIds = [
+      ...new Set(
         boms
-          .filter((b) => (b as { tenantId?: string }).tenantId === tenantId)
-          .map((b) => (b as { fileId?: string | null }).fileId)
-          .filter((id): id is string => typeof id === "string")
-      )
-    );
-    if (fileIds.length === 0) break;
-
-    // Step 3: resolve those files to their linked parts via part_files,
-    // joining the parts row so we can return a proper display payload
-    // without a second round-trip.
-    const links = await selectAllIn<AnyRow>(fileIds, (chunk, from, to) =>
+          .map((b) => b.partId as string | null)
+          .filter((id): id is string => typeof id === "string" && !seenParts.has(id))
+      ),
+    ];
+    const parents = await selectAllIn<AnyRow>(parentIds, (chunk, from, to) =>
       db
-        .from("part_files")
-        .select(
-          "id, partId, part:parts!part_files_partId_fkey(id, partNumber, name, revision, lifecycleState, category, tenantId, deletedAt)"
-        )
-        .in("fileId", chunk)
+        .from("parts")
+        .select("id, partNumber, name, revision, lifecycleState, category, tenantId, deletedAt")
+        .in("id", chunk)
         .order("id")
         .range(from, to)
     );
-
-    const nextFrontier: string[] = [];
-    for (const row of links) {
-      const part = row.part as {
-        id: string;
-        partNumber: string;
-        name: string;
-        revision: string;
-        lifecycleState: string;
-        category: string;
-        tenantId: string;
-        deletedAt: string | null;
-      } | null;
-      if (!part || part.tenantId !== tenantId || part.deletedAt) continue;
-      if (visited.has(part.id)) continue;
-      visited.add(part.id);
+    const reached: string[] = [];
+    for (const part of parents) {
+      if (part.tenantId !== tenantId || part.deletedAt) continue;
+      seenParts.add(part.id as string);
+      reached.push(part.id as string);
       found.push({
-        partId: part.id,
-        partNumber: part.partNumber,
-        name: part.name,
-        revision: part.revision,
-        lifecycleState: part.lifecycleState,
-        category: part.category,
+        partId: part.id as string,
+        partNumber: part.partNumber as string,
+        name: part.name as string,
+        revision: part.revision as string,
+        lifecycleState: part.lifecycleState as string,
+        category: part.category as string,
         depth,
       });
-      nextFrontier.push(part.id);
     }
-    frontier = nextFrontier;
+
+    // One level up: BOMs that carry these as sub-assemblies, and BOMs that
+    // list the assemblies just found as ordinary lines.
+    const [bySubAssembly, byPart] = await Promise.all([
+      bomsListing("linkedBomId", liveBomIds),
+      bomsListing("partId", reached),
+    ]);
+    frontier = [...new Set([...bySubAssembly, ...byPart])].filter((id) => !seenBoms.has(id));
   }
 
   return found;
@@ -487,10 +493,48 @@ export async function getFileWhereUsed(
     });
   }
 
+  // The BOMs the file's parts are on. A drawing is rarely a BOM line itself:
+  // it is used wherever the part it documents is used.
+  const partNumberById = new Map(linkedParts.map((p) => [p.partId, p.partNumber]));
+  const partLines = await selectAllIn<AnyRow>([...partNumberById.keys()], (chunk, from, to) =>
+    db
+      .from("bom_items")
+      .select(
+        "id, partId, quantity, unit, bom:boms!bom_items_bomId_fkey(id, name, revision, status, tenantId, deletedAt, supersededById)"
+      )
+      .in("partId", chunk)
+      .order("id")
+      .range(from, to)
+  );
+  const partBoms: WhereUsedBom[] = [];
+  for (const row of partLines) {
+    const bom = row.bom as {
+      id: string;
+      name: string;
+      revision: string;
+      status: string;
+      tenantId: string;
+      deletedAt: string | null;
+      supersededById?: string | null;
+    } | null;
+    if (!bom || bom.tenantId !== tenantId || bom.deletedAt) continue;
+    partBoms.push({
+      bomId: bom.id,
+      bomName: bom.name,
+      bomRevision: bom.revision,
+      bomStatus: bom.status,
+      quantity: (row.quantity as number) ?? 0,
+      unit: (row.unit as string) ?? "EA",
+      superseded: isSuperseded(bom),
+      viaPartNumber: partNumberById.get(row.partId as string),
+    });
+  }
+
   return {
     boms,
     representsBoms,
     linkedParts,
+    partBoms,
     ecos: sortEcosByRecency(ecos),
   };
 }

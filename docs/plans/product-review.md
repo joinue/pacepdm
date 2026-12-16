@@ -1,6 +1,6 @@
 # Product review — what a first-time team hits, and what to fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H, C and V done (the owner delegated the four revision decisions), and F1 to F3; F4 is next
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R, H, C and V done (the owner delegated the four revision decisions), and F1 to F4; F5 is the last item
 
 <!-- plan-metrics
 released-version-readers: 13
@@ -932,13 +932,26 @@ account (`tenant_users.preferences`), so it stays closed in every browser.
   a file's own panel (C5), so there is no single dialog to open.
 - The three extra counts the card needs are only fetched while it is showing.
 
-### F4. Where-used answers the question — section observed, rest read in code
+### ~~F4. Where-used answers the question — section observed, rest read in code~~ Done 2026-12-16
 
-Reaching parent assemblies is already tracked (see below). When it is done,
-also: one row per assembly at its current revision, with superseded revisions
-behind a toggle; a failed load says so (today it reads "Not used anywhere
-yet.", `src/app/(dashboard)/parts/parts-view.tsx` near 213–216); and the file
-panel shows where-used through the file's linked parts.
+Where-used now reaches parent assemblies, which is the tracked finding this
+item waited on (`functional-audit.md`, "Still open — BOMs"; struck there too).
+The walk follows the two links that carry structure: the part each BOM builds
+(`boms.partId`) and sub-assembly lines (`bom_items.linkedBomId`). It used to
+follow `boms.fileId`, which nothing sets, so it never found a parent.
+
+- **One row per assembly at its current revision.** BOMs a later revision has
+  replaced, and obsolete ones, are folded behind "Show N superseded
+  revisions"; the count on the heading is the BOMs in effect. A part that is
+  only on superseded BOMs says "Not on any BOM in effect."
+- **A failed load says so.** The part sheet used to swallow the error and
+  show "Not used anywhere yet.", the one wrong answer to give someone about
+  to change a part. It now says the list could not be loaded.
+- **A file shows where its parts are used.** A drawing is rarely a BOM line
+  itself; the file panel lists the BOMs that carry a part the file is linked
+  to, as "Used in BOMs, through its parts … through RVW-1001".
+- The walk goes up eight levels and ends a loop (two BOMs carrying each
+  other) instead of following it round.
 
 ### F5. Building a BOM by hand — picker observed, rest read in code
 
@@ -963,7 +976,7 @@ Found again by this review. Do each once, and strike it in both plans.
 | ~~The audit viewer loads the newest 200 rows~~ Done in H2                                                                                                                           | `functional-audit.md`, AUD-1 to AUD-5                  |
 | Settings that do nothing: ~~Revision Scheme~~ (removed in V2), Release Number Prefix, Require checkout comment, Maximum Upload Size, Allowed File Extensions (confirm each by grep) | `functional-audit.md`, Stage 4, "dead settings"        |
 | Lifecycle states are matched by name, so renaming "Released" strands the freeze, the share links and everything in Stage R                                                          | `functional-audit.md`, "Still open — Vault", and CHG-5 |
-| Where-used never reaches parent assemblies                                                                                                                                          | `functional-audit.md`, "Still open — BOMs"             |
+| ~~Where-used never reaches parent assemblies~~ Done in F4                                                                                                                           | `functional-audit.md`, "Still open — BOMs"             |
 | `GET /api/parts` stops at 200 with no paging                                                                                                                                        | `functional-audit.md`, "Still open — Parts"            |
 | Effectivity is recorded on an ECO and ignored when it is implemented                                                                                                                | [`change-control.md`](change-control.md), item 3       |
 
