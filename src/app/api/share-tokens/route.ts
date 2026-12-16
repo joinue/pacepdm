@@ -1,3 +1,4 @@
+import { requestOrigin } from "@/lib/app-url";
 import { publicEnv } from "@/lib/env";
 import { NextResponse } from "next/server";
 import { withTenant, notFound, badRequest } from "@/lib/api-route";
@@ -67,12 +68,13 @@ const ListSchema = z.object({
 /**
  * Absolute base URL for constructed share URLs. Prefers
  * NEXT_PUBLIC_APP_URL; falls back to the request origin so preview
- * deployments and localhost both produce working links.
+ * deployments and localhost both produce working links. Never `http` for a
+ * real host, from either source: see lib/app-url.ts.
  */
 function baseUrlFrom(request: Request): string {
   const explicit = publicEnv.appUrl;
   if (explicit) return explicit.replace(/\/$/, "");
-  return new URL(request.url).origin;
+  return requestOrigin(request);
 }
 
 export const POST = withTenant(

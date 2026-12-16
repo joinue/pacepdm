@@ -1,3 +1,4 @@
+import { requestOrigin } from "@/lib/app-url";
 import { withPublicRoute, badRequest, notFound, ApiFailure } from "@/lib/api-route";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { appEmailConfigured, sendSignupConfirmationEmail } from "@/lib/email/send";
@@ -29,7 +30,7 @@ export const POST = withPublicRoute(
   { body: Schema },
   async ({ body, request }): Promise<ResendResult> => {
     const { email } = body;
-    const origin = new URL(request.url).origin;
+    const origin = requestOrigin(request);
 
     if (appEmailConfigured()) {
       const admin = createAuthAdminClient();

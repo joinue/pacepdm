@@ -1,3 +1,4 @@
+import { requestOrigin } from "@/lib/app-url";
 import { withTenant, notFound, conflict, ApiFailure } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
@@ -38,7 +39,7 @@ export const POST = withTenant(
       );
     }
 
-    const origin = new URL(request.url).origin;
+    const origin = requestOrigin(request);
     const prepared = await prepareInvitation(createAuthAdminClient(), {
       email: member.email,
       fullName: member.fullName,

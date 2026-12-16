@@ -33,6 +33,8 @@
  * `.env.example` for what each variable is for.
  */
 
+import { httpsUnlessLocal } from "./app-url";
+
 function required(name: string, value: string | undefined): string {
   if (!value) {
     throw new Error(`Missing environment variable ${name}. See .env.example.`);
@@ -42,6 +44,14 @@ function required(name: string, value: string | undefined): string {
 
 function optional(value: string | undefined): string | undefined {
   return value || undefined;
+}
+
+/**
+ * An origin variable, never `http` for a real host: a variable typed as
+ * `http://app.example.com` once put that on every share link. See app-url.ts.
+ */
+function origin(value: string | undefined): string | undefined {
+  return value ? httpsUnlessLocal(value) : undefined;
 }
 
 /** Safe in the browser: these are public by definition. */
@@ -56,7 +66,7 @@ export const publicEnv = {
   },
   /** The origin the app is served from. Callers fall back when it is unset. */
   get appUrl(): string | undefined {
-    return optional(process.env.NEXT_PUBLIC_APP_URL);
+    return origin(process.env.NEXT_PUBLIC_APP_URL);
   },
   /** The marketing site, when it is not simply the apex of the app's domain. */
   get marketingUrl(): string | undefined {
@@ -84,7 +94,7 @@ export const serverEnv = {
   },
   /** Server-side origin for links in email. Falls back to the public one. */
   get appUrl(): string | undefined {
-    return optional(process.env.APP_URL);
+    return origin(process.env.APP_URL);
   },
 };
 

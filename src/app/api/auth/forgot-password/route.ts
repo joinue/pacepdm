@@ -1,3 +1,4 @@
+import { requestOrigin } from "@/lib/app-url";
 import { publicEnv } from "@/lib/env";
 import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
@@ -19,7 +20,7 @@ export async function POST(request: NextRequest) {
     auth: { autoRefreshToken: false, persistSession: false, flowType: "implicit" },
   });
 
-  const origin = new URL(request.url).origin;
+  const origin = requestOrigin(request);
   const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
     redirectTo: `${origin}/auth/confirm?next=/reset-password`,
   });

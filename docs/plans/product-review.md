@@ -193,21 +193,21 @@ the part by id whether or not the list holds it. What was left was the wording
 for a part that is gone; a link to one now says "That part no longer exists. It
 may have been deleted." instead of "Part not found".
 
-### Q5. Share links are copied as `http://` — observed
+### ~~Q5. Share links are copied as `http://` — observed~~ Done 2026-12-16
 
-A link created on the deployed app reads `http://app.pacepdm.com/share/…`.
-`src/app/api/share-tokens/route.ts` near line 73 builds it from
-`NEXT_PUBLIC_APP_URL` and falls back to the request's origin. The review did
-not check which of the two produced the `http`: either the variable is set
-that way, or it is unset and the origin is.
+`httpsUnlessLocal` in `src/lib/app-url.ts` upgrades `http` for any host that is
+not `localhost`, `127.0.0.1` or `*.localhost`. Both app-URL getters in
+`env.ts` pass through it, so a mis-set variable is corrected for every reader
+at once, and `requestOrigin(request)` does the same for the fallback. The
+share-link route and the five routes that build an emailed link from the
+request (invite, resend invite, register, resend confirmation, forgot
+password) use it.
 
-- **Owner action:** Vercel → the project → Settings → Environment Variables →
-  set `NEXT_PUBLIC_APP_URL` and `APP_URL` to `https://app.pacepdm.com` → redeploy.
-- **Build:** make the helper upgrade `http` to `https` for any host that is not
-  `localhost` or `127.0.0.1`, with a test, so a mis-set variable cannot hand a
-  supplier an insecure link again. Check the other readers of the app URL
-  (invitation and notification emails).
-- **Done when:** a link created in production starts with `https://`.
+**Still for the owner:** set `NEXT_PUBLIC_APP_URL` and `APP_URL` to
+`https://app.pacepdm.com` in Vercel and redeploy. The live marketing page
+carries no absolute app link, which suggests the variable is unset; links are
+`https` either way now, but notification emails need the variable to build a
+link at all.
 
 ### Q6. "Check Out" is offered on a released file, then refused — observed
 
