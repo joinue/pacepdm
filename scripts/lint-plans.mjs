@@ -120,6 +120,11 @@ const METRICS = {
     ),
   /** Change-log route files (docs/plans/sales-visibility.md). 0 until the feed exists. */
   "change-log-routes": () => countFiles(join(ROOT, "src/app/api/change-log"), isRoute),
+  /** Issue route files (docs/plans/issues.md). 0 until issues exist. */
+  "issue-routes": () =>
+    existsSync(join(ROOT, "src/app/api/issues"))
+      ? countFiles(join(ROOT, "src/app/api/issues"), isRoute)
+      : 0,
   /** Route files for a person's own account (docs/plans/user-settings.md). */
   "profile-routes": () => countFiles(join(ROOT, "src/app/api/profile"), isRoute),
   /** Route files for two-factor sign-in (docs/plans/two-factor.md). 0 until it is built. */
