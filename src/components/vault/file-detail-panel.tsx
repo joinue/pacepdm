@@ -715,12 +715,17 @@ export function FileDetailPanel({
       return;
     }
     setLinkPartSearching(true);
+    // `GET /api/parts` answers `{ parts, total }`; eight is all this list shows.
+    // It used to read a bare array and treat anything else as no results, so
+    // when the shape changed every search came back empty with no error.
     try {
-      const res = await fetch(`/api/parts?q=${encodeURIComponent(q)}`);
-      const data = await res.json();
-      setLinkPartResults((Array.isArray(data) ? data : []).slice(0, 8));
-    } catch {
+      const data = await fetchJson<{ parts: { id: string; partNumber: string; name: string }[] }>(
+        `/api/parts?q=${encodeURIComponent(q)}&limit=8`
+      );
+      setLinkPartResults(data.parts);
+    } catch (err) {
       setLinkPartResults([]);
+      toast.error(errorMessage(err));
     }
     setLinkPartSearching(false);
   }
@@ -934,6 +939,7 @@ export function FileDetailPanel({
                   <Button
                     variant="ghost"
                     size="icon-xs"
+                    aria-label="Link a part"
                     onClick={() => {
                       setShowLinkPart((v) => !v);
                       setLinkPartSearch("");

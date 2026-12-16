@@ -191,13 +191,13 @@
     "raw-fetch": 1
   },
   "src/components/vault/file-detail-panel.tsx": {
-    "raw-fetch": 9
+    "raw-fetch": 8
   },
   "src/components/vault/folder-access-dialog.tsx": {
     "swallowed-error": 1
   },
   "src/components/vault/upload-file-dialog.tsx": {
-    "raw-fetch": 2,
+    "raw-fetch": 1,
     "swallowed-error": 1
   },
   "src/components/vault/vault-file-list.tsx": {

@@ -136,11 +136,18 @@ export function UploadFileDialog({
       queueMicrotask(() => setPartSearchResults([]));
       return;
     }
+    // `GET /api/parts` answers `{ parts, total }`; eight is all this list shows.
+    // It used to read a bare array and treat anything else as no results, so
+    // when the shape changed every search came back empty with no error.
     const timeout = setTimeout(() => {
-      fetch(`/api/parts?q=${encodeURIComponent(partSearchQuery)}`)
-        .then((r) => (r.ok ? r.json() : []))
-        .then((d) => setPartSearchResults(Array.isArray(d) ? d.slice(0, 8) : []))
-        .catch(() => setPartSearchResults([]));
+      fetchJson<{ parts: { id: string; partNumber: string; name: string }[] }>(
+        `/api/parts?q=${encodeURIComponent(partSearchQuery)}&limit=8`
+      )
+        .then((d) => setPartSearchResults(d.parts))
+        .catch((err) => {
+          setPartSearchResults([]);
+          toast.error(errorMessage(err));
+        });
     }, 300);
     return () => clearTimeout(timeout);
   }, [partSearchQuery, linkToPart, linkMode]);

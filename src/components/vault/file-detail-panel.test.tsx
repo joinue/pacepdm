@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor, act, within } from "@testing-library/react";
+import { render, screen, waitFor, act, within, fireEvent } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 /**
@@ -25,6 +25,7 @@ const server = vi.hoisted(() => ({
   saves: [] as Array<Record<string, unknown>>,
   failSave: null as string | null,
   revisions: [] as Array<Record<string, unknown>>,
+  partSearches: [] as string[],
 }));
 vi.mock("@/lib/api-client", () => ({
   fetchJson: vi.fn(async (url: string, init?: { method?: string; body?: unknown }) => {
@@ -37,6 +38,10 @@ vi.mock("@/lib/api-client", () => ({
     }
     if (url.endsWith("/where-used")) return { boms: [], representsBoms: [], ecos: [] };
     if (url.endsWith("/revisions")) return structuredClone(server.revisions);
+    if (url.startsWith("/api/parts?q=")) {
+      server.partSearches.push(url);
+      return { parts: [{ id: "p77", partNumber: "PN-77", name: "Mounting bracket" }], total: 1 };
+    }
     if (url.endsWith("/parts")) return [];
     return structuredClone(server.file);
   }),
@@ -264,5 +269,21 @@ describe("FileDetailPanel — record links", () => {
     await user.click(screen.getByRole("tab", { name: "Versions" }));
     const link = await screen.findByRole("link", { name: /released by ECO-0007/i });
     expect(link).toHaveAttribute("href", "/ecos/eco-7");
+  });
+});
+
+describe("FileDetailPanel — linking a part", () => {
+  it("lists the parts the search finds", async () => {
+    // GET /api/parts answers { parts, total }. This search read a bare array
+    // and treated anything else as no results, so when the shape changed
+    // every search came back empty, with no error.
+    server.partSearches = [];
+    await renderPanel();
+    fireEvent.click(screen.getByRole("button", { name: "Link a part" }));
+    fireEvent.change(screen.getByPlaceholderText("Search parts..."), {
+      target: { value: "brac" },
+    });
+    expect(await screen.findByText("PN-77")).toBeInTheDocument();
+    expect(server.partSearches).toEqual(["/api/parts?q=brac&limit=8"]);
   });
 });
