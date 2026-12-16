@@ -4,7 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Lock, AlertTriangle, Loader2 } from "lucide-react";
+import { AlertTriangle, Loader2, Lock } from "@/components/icons";
 import { fetchJson, errorMessage, ApiError } from "@/lib/api-client";
 import type { ResolvedMetadata, Content } from "./share-types";
 import { FileContentView } from "./file-content-view";

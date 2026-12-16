@@ -1,4 +1,4 @@
-import { Download, Globe, KeyRound, ShieldCheck } from "lucide-react";
+import { Download, Globe, KeyRound, ShieldCheck } from "@/components/icons";
 import { Section, SectionHeading } from "./section-heading";
 
 const ITEMS = [

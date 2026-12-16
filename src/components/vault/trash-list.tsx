@@ -4,7 +4,7 @@ import { TableSkeleton } from "@/components/ui/page-skeleton";
 import { cn } from "@/lib/utils";
 import { useState } from "react";
 import { toast } from "sonner";
-import { Trash2, Undo2, Loader2, ShieldAlert } from "lucide-react";
+import { Loader2, ShieldAlert, Trash2, Undo2 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";

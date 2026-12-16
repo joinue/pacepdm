@@ -1,4 +1,4 @@
-import { ArrowRight, Check } from "lucide-react";
+import { ArrowRight, Check } from "@/components/icons";
 import { REGISTER_URL } from "@/components/marketing/links";
 import { Section, SectionHeading } from "./section-heading";
 

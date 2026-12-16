@@ -38,21 +38,21 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet";
 import {
+  ArrowUpRight,
+  ExternalLink,
+  ImageDown,
+  Loader2,
+  Mail,
+  MoreHorizontal,
+  Package,
+  Pencil,
+  Phone,
   Plus,
   Search,
-  Loader2,
-  Building2,
-  MoreHorizontal,
-  Pencil,
   Trash2,
-  ExternalLink,
-  Mail,
-  Phone,
   User,
-  Package,
-  ArrowUpRight,
-  ImageDown,
-} from "lucide-react";
+  VendorsIcon,
+} from "@/components/icons";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/page-header";
 import { TableSkeleton } from "@/components/ui/page-skeleton";
@@ -279,7 +279,7 @@ export function VendorsView() {
       ) : vendors.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center text-muted-foreground">
-            <Building2 className="w-10 h-10 mx-auto mb-3 opacity-50" />
+            <VendorsIcon className="w-10 h-10 mx-auto mb-3 opacity-50" />
             <p className="text-sm">No vendors yet.</p>
             <p className="text-xs mt-1">Add one, then link it to the parts it supplies.</p>
             <Button size="sm" className="mt-4" onClick={openCreate}>

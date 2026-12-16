@@ -16,29 +16,29 @@ import {
 } from "@/components/ui/table";
 import { Badge } from "@/components/ui/badge";
 import {
-  FolderOpen,
-  MoreHorizontal,
-  Download,
-  LogIn,
-  LogOut,
-  GitBranch,
-  Eye,
-  File as FileIcon,
-  FileText,
-  Pencil,
-  Trash2,
-  FolderInput,
+  ArrowDown,
   ArrowRightLeft,
-  Lock,
+  ArrowUp,
+  ChevronsUpDown,
   Clock,
-  XCircle,
-  Shield,
+  Download,
+  Eye,
+  File,
+  FileText,
+  FolderInput,
+  FolderOpen,
+  GitBranch,
   ImagePlus,
   Loader2,
-  ArrowUp,
-  ArrowDown,
-  ChevronsUpDown,
-} from "lucide-react";
+  Lock,
+  LogIn,
+  LogOut,
+  MoreHorizontal,
+  Pencil,
+  Shield,
+  Trash2,
+  XCircle,
+} from "@/components/icons";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -171,7 +171,7 @@ function FileThumb({
   return (
     <div className={cn("group relative flex shrink-0 items-center justify-center", box)}>
       {file.category === "PART" || file.category === "ASSEMBLY" || file.category === "MODEL_3D" ? (
-        <FileIcon className={cn(icon, "text-warning")} />
+        <File className={cn(icon, "text-warning")} />
       ) : file.category === "DRAWING" || file.category === "DRAWING_2D" ? (
         <FileText className={cn(icon, "text-success")} />
       ) : (

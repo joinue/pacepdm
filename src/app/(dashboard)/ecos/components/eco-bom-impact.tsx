@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { Loader2, Layers, ChevronDown, ChevronRight } from "lucide-react";
+import { ChevronDown, ChevronRight, Layers, Loader2 } from "@/components/icons";
 import { fetchJson } from "@/lib/api-client";
 import Link from "next/link";
 

@@ -9,7 +9,7 @@
 
 import { BOM_STATUS_LABELS } from "@/lib/status-flows";
 import { Button } from "@/components/ui/button";
-import { Download } from "lucide-react";
+import { Download } from "@/components/icons";
 import type { BomContent } from "./share-types";
 
 // ─── BOM view ──────────────────────────────────────────────────────────────

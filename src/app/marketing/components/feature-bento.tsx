@@ -1,4 +1,4 @@
-import { Check, Link2, Lock, Package } from "lucide-react";
+import { Check, Link2, Lock, Package } from "@/components/icons";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { cn } from "@/lib/utils";
 import { Section, SectionHeading } from "./section-heading";

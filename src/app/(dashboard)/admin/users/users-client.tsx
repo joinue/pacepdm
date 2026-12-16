@@ -37,7 +37,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { UserPlus, AlertTriangle, MoreHorizontal, UserMinus, MailPlus } from "lucide-react";
+import { AlertTriangle, MailPlus, MoreHorizontal, UserMinus, UserPlus } from "@/components/icons";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";

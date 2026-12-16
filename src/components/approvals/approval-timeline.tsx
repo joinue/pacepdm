@@ -3,19 +3,18 @@
 import { Badge } from "@/components/ui/badge";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import {
-  Clock,
-  CheckCircle,
-  CheckCircle2,
-  XCircle,
-  Play,
+  AlertTriangle,
   ArrowRight,
-  Undo2,
+  CheckCircle,
+  Clock,
+  History,
+  type IconType,
+  Play,
   RotateCcw,
   Send,
-  AlertTriangle,
-  History,
-} from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+  Undo2,
+  XCircle,
+} from "@/components/icons";
 
 /**
  * Shared approval-timeline renderer. Used by both the ECO approval tab
@@ -134,69 +133,68 @@ function TimelineEventRow({ event, elapsedMs, isFirst, isLast }: TimelineEventRo
  * row, and the colors for the icon disc and label text. `DEFAULT` catches
  * any event type the engine adds later that we haven't styled yet.
  */
-const eventStyles: Record<string, { icon: LucideIcon; title: string; bg: string; label: string }> =
-  {
-    CREATED: {
-      icon: Play,
-      title: "Created",
-      bg: "bg-info/10 text-info /50 ",
-      label: "text-info",
-    },
-    STEP_ACTIVATED: {
-      icon: ArrowRight,
-      title: "Step activated",
-      bg: "bg-muted text-muted-foreground /50 ",
-      label: "text-muted-foreground",
-    },
-    APPROVED: {
-      icon: CheckCircle,
-      title: "Approved",
-      bg: "bg-success/10 text-success /50 ",
-      label: "text-success",
-    },
-    REJECTED: {
-      icon: XCircle,
-      title: "Rejected",
-      bg: "bg-destructive/10 text-destructive /50 ",
-      label: "text-destructive",
-    },
-    RECALLED: {
-      icon: Undo2,
-      title: "Recalled",
-      bg: "bg-muted text-muted-foreground /50 ",
-      label: "text-muted-foreground",
-    },
-    REWORK_REQUESTED: {
-      icon: RotateCcw,
-      title: "Rework requested",
-      bg: "bg-chart-4/10 text-chart-4 /50 ",
-      label: "text-chart-4",
-    },
-    RESUBMITTED: {
-      icon: Send,
-      title: "Resubmitted",
-      bg: "bg-info/10 text-info /50 ",
-      label: "text-info",
-    },
-    COMPLETED: {
-      icon: CheckCircle2,
-      title: "Completed",
-      bg: "bg-success/10 text-success /50 ",
-      label: "text-success",
-    },
-    DEADLINE_WARNING: {
-      icon: AlertTriangle,
-      title: "Deadline warning",
-      bg: "bg-warning/10 text-warning /50 ",
-      label: "text-warning",
-    },
-    DEFAULT: {
-      icon: Clock,
-      title: "Event",
-      bg: "bg-muted text-muted-foreground",
-      label: "text-foreground",
-    },
-  };
+const eventStyles: Record<string, { icon: IconType; title: string; bg: string; label: string }> = {
+  CREATED: {
+    icon: Play,
+    title: "Created",
+    bg: "bg-info/10 text-info /50 ",
+    label: "text-info",
+  },
+  STEP_ACTIVATED: {
+    icon: ArrowRight,
+    title: "Step activated",
+    bg: "bg-muted text-muted-foreground /50 ",
+    label: "text-muted-foreground",
+  },
+  APPROVED: {
+    icon: CheckCircle,
+    title: "Approved",
+    bg: "bg-success/10 text-success /50 ",
+    label: "text-success",
+  },
+  REJECTED: {
+    icon: XCircle,
+    title: "Rejected",
+    bg: "bg-destructive/10 text-destructive /50 ",
+    label: "text-destructive",
+  },
+  RECALLED: {
+    icon: Undo2,
+    title: "Recalled",
+    bg: "bg-muted text-muted-foreground /50 ",
+    label: "text-muted-foreground",
+  },
+  REWORK_REQUESTED: {
+    icon: RotateCcw,
+    title: "Rework requested",
+    bg: "bg-chart-4/10 text-chart-4 /50 ",
+    label: "text-chart-4",
+  },
+  RESUBMITTED: {
+    icon: Send,
+    title: "Resubmitted",
+    bg: "bg-info/10 text-info /50 ",
+    label: "text-info",
+  },
+  COMPLETED: {
+    icon: CheckCircle,
+    title: "Completed",
+    bg: "bg-success/10 text-success /50 ",
+    label: "text-success",
+  },
+  DEADLINE_WARNING: {
+    icon: AlertTriangle,
+    title: "Deadline warning",
+    bg: "bg-warning/10 text-warning /50 ",
+    label: "text-warning",
+  },
+  DEFAULT: {
+    icon: Clock,
+    title: "Event",
+    bg: "bg-muted text-muted-foreground",
+    label: "text-foreground",
+  },
+};
 
 /**
  * Strip a leading "Actor Name:" or "Actor Name " prefix from a details

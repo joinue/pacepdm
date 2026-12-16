@@ -20,7 +20,7 @@ import {
   DialogTitle,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/icons";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import type { BOM, CompareResult } from "../types";
 

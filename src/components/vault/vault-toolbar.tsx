@@ -18,17 +18,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  FolderOpen,
-  FolderPlus,
-  Upload,
-  Download,
-  FolderDown,
-  Trash2,
-  Search,
   ArrowLeft,
   ChevronLeft,
-  Vault as VaultIcon,
-} from "lucide-react";
+  Download,
+  FolderDown,
+  FolderOpen,
+  FolderPlus,
+  Search,
+  Trash2,
+  Upload,
+  VaultIcon,
+} from "@/components/icons";
 import type { VaultBrowserState } from "@/hooks/use-vault-browser";
 import { useHoverIntent } from "@/hooks/use-hover-intent";
 import { usePermissions } from "@/hooks/use-permissions";

@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Bell, CheckCheck, Clock, Trash2 } from "lucide-react";
+import { Bell, CheckCheck, Clock, Trash2 } from "@/components/icons";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { EmptyState } from "@/components/ui/empty-state";

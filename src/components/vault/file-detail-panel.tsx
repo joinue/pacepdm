@@ -26,29 +26,30 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  X,
-  Download,
-  Save,
-  FileText,
-  Package,
-  ClipboardList,
   ArrowLeft,
-  MoreHorizontal,
-  LogOut,
-  LogIn,
   ArrowRightLeft,
-  Pencil,
-  Trash2,
-  RotateCcw,
-  Sparkles,
-  Loader2,
-  ImagePlus,
-  Plus,
-  Search,
-  LockOpen,
-  GitBranch,
+  Download,
+  EcosIcon,
   Eye,
-} from "lucide-react";
+  FileText,
+  GitBranch,
+  ImagePlus,
+  Link as LinkIcon,
+  Loader2,
+  LockOpen,
+  LogIn,
+  LogOut,
+  MoreHorizontal,
+  Package,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Save,
+  Search,
+  Sparkles,
+  Trash2,
+  X,
+} from "@/components/icons";
 import { useRef } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -75,7 +76,7 @@ import { WhereUsedSection } from "@/components/where-used-section";
 import type { FileWhereUsed } from "@/lib/where-used";
 import { CadViewer } from "@/components/vault/cad-viewer-lazy";
 import { ShareDialog } from "@/components/share/share-dialog";
-import { Link as LinkIcon } from "lucide-react";
+
 import {
   dirtyFields,
   discardChanges,
@@ -1524,7 +1525,7 @@ export function FileDetailPanel({
                     href={`/ecos/${v.eco.id}`}
                     className="flex items-center gap-1.5 text-xs text-primary hover:underline"
                   >
-                    <ClipboardList className="w-3 h-3" />
+                    <EcosIcon className="w-3 h-3" />
                     Released by {v.eco.ecoNumber} &mdash; {v.eco.title}
                   </Link>
                 )}

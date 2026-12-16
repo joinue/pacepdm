@@ -28,7 +28,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { ArrowRightLeft } from "lucide-react";
+import { ArrowRightLeft } from "@/components/icons";
 import type { VaultBrowserState } from "@/hooks/use-vault-browser";
 import { TransitionReasonDialog } from "./transition-reason-dialog";
 import { listNames } from "@/lib/file-lifecycle";

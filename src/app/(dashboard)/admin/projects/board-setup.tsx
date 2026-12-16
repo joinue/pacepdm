@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { ArrowDown, ArrowUp, Archive, Pencil, Plus, SquareKanban } from "lucide-react";
+import { Archive, ArrowDown, ArrowUp, Pencil, Plus, ProjectsIcon } from "@/components/icons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -206,7 +206,7 @@ export function BoardSetup({
         description="What the project board is built from, and its weekly reporting."
         actions={
           <Link href="/projects" className={buttonVariants({ variant: "outline", size: "sm" })}>
-            <SquareKanban />
+            <ProjectsIcon />
             Open the board
           </Link>
         }

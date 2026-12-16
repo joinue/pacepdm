@@ -12,7 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { MentionInput } from "@/components/ui/mention-input";
 import { Label } from "@/components/ui/label";
-import { Upload } from "lucide-react";
+import { Upload } from "@/components/icons";
 import { toast } from "sonner";
 import { errorMessage, fetchJson, isAbortError } from "@/lib/api-client";
 import { formatBytes, uploadNewVersion } from "@/lib/vault-upload-client";

@@ -17,7 +17,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import { KeyRound, Trash2, Loader2, Copy, CheckCircle2, AlertCircle, Clock } from "lucide-react";
+import {
+  AlertCircle,
+  CheckCircle,
+  Clock,
+  Copy,
+  KeyRound,
+  Loader2,
+  Trash2,
+} from "@/components/icons";
 import { toast } from "sonner";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { useFetch } from "@/hooks/use-fetch";
@@ -282,7 +290,7 @@ function DomainCard({ domain, onChange }: { domain: SsoDomain; onChange: () => v
 
   const statusIcon =
     domain.status === "active" ? (
-      <CheckCircle2 className="w-4 h-4 text-primary" />
+      <CheckCircle className="w-4 h-4 text-primary" />
     ) : domain.status === "error" ? (
       <AlertCircle className="w-4 h-4 text-destructive" />
     ) : (

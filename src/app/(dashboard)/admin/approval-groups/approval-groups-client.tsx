@@ -34,7 +34,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Plus, Trash2, Users, Shield, X, Archive, ArchiveRestore } from "lucide-react";
+import { Archive, ArchiveRestore, Plus, Shield, Trash2, UsersIcon, X } from "@/components/icons";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/page-header";
 import { CardStackSkeleton } from "@/components/ui/page-skeleton";
@@ -291,7 +291,7 @@ export function ApprovalGroupsClient({ users }: { users: User[] }) {
       ) : activeGroups.length === 0 ? (
         <Card>
           <CardContent className="py-8 text-center text-muted-foreground">
-            <Users className="w-8 h-8 mx-auto mb-2 opacity-50" />
+            <UsersIcon className="w-8 h-8 mx-auto mb-2 opacity-50" />
             <p className="text-sm">
               No active approval groups. Create one to set up approval workflows.
             </p>

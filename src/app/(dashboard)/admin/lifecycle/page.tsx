@@ -36,7 +36,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Plus, Trash2, ArrowRight, Tag, AlertTriangle } from "lucide-react";
+import { AlertTriangle, ArrowRight, Plus, Tag, Trash2 } from "@/components/icons";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";

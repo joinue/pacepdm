@@ -19,7 +19,7 @@
 import { StatusBadge } from "@/components/ui/status-badge";
 import { fileRoleLabel } from "@/lib/file-roles";
 import { ECO_ITEM_CHANGE_LABELS } from "@/lib/status-flows";
-import { Package, FileText, GitBranch, ClipboardList, ArrowUpRight, Star } from "lucide-react";
+import { ArrowUpRight, EcosIcon, FileText, GitBranch, Package, Star } from "@/components/icons";
 import type { WhereUsedBom, WhereUsedPart, WhereUsedFile, WhereUsedEco } from "@/lib/where-used";
 
 // Status text and colour come from StatusBadge, and roles from
@@ -91,7 +91,7 @@ export function WhereUsedSection({
         <SubSection
           label="Represents BOM"
           count={representsBoms.length}
-          icon={<ClipboardList className="w-3 h-3" />}
+          icon={<EcosIcon className="w-3 h-3" />}
         >
           {representsBoms.map((b) => (
             <BomRow key={b.bomId} bom={b} showQuantity={false} onClick={onNavigateBom} />
@@ -103,7 +103,7 @@ export function WhereUsedSection({
         <SubSection
           label="Used in BOMs"
           count={boms.length}
-          icon={<ClipboardList className="w-3 h-3" />}
+          icon={<EcosIcon className="w-3 h-3" />}
         >
           {boms.map((b) => (
             <BomRow key={`${b.bomId}-${b.quantity}`} bom={b} onClick={onNavigateBom} />

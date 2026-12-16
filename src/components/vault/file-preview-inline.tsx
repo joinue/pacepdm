@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { FileText } from "lucide-react";
+import { FileText } from "@/components/icons";
 import { useFetch } from "@/hooks/use-fetch";
 import { CadViewer } from "./cad-viewer-lazy";
 

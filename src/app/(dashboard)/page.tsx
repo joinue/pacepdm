@@ -3,15 +3,15 @@ import { getServiceClient } from "@/lib/db";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
-  FileText,
-  ClipboardList,
-  CheckCircle,
-  Inbox,
-  Bell,
   AlertTriangle,
+  Bell,
+  CheckCircle,
   ChevronRight,
-  Folder as FolderIcon,
-} from "lucide-react";
+  EcosIcon,
+  FileText,
+  Folder,
+  Inbox,
+} from "@/components/icons";
 import Link from "next/link";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { auditActionLabel } from "@/lib/audit-labels";
@@ -286,7 +286,7 @@ export default async function DashboardPage() {
           // lint-conventions-allow: list-route-navigation — a summary card
           // for a count of records; the index is the destination.
           href="/ecos"
-          icon={ClipboardList}
+          icon={EcosIcon}
           title="My open ECOs"
           count={openEcoCount ?? 0}
           emptyLabel="No open ECOs"
@@ -341,7 +341,7 @@ export default async function DashboardPage() {
                         <div className="text-sm font-medium truncate">{file.name}</div>
                         {folderName && (
                           <div className="text-xs text-muted-foreground flex items-center gap-1 truncate">
-                            <FolderIcon className="w-3 h-3 shrink-0" />
+                            <Folder className="w-3 h-3 shrink-0" />
                             <span className="truncate">{folderName}</span>
                           </div>
                         )}

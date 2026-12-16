@@ -6,7 +6,7 @@ import { UserAvatar } from "@/components/ui/user-avatar";
 import { Button } from "@/components/ui/button";
 import { MentionInput } from "@/components/ui/mention-input";
 import { Textarea } from "@/components/ui/textarea";
-import { Loader2, Pencil, Trash2 } from "lucide-react";
+import { Loader2, Pencil, Trash2 } from "@/components/icons";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { COMMENT_MAX_LENGTH, THREAD_PREVIEW } from "@/lib/change-log";
 import { personName } from "./people";

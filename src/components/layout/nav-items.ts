@@ -14,6 +14,7 @@ import {
   BomsIcon,
   EcosIcon,
   HomeIcon,
+  type IconType,
   KitchenSinkIcon,
   LeadTimesIcon,
   LifecycleIcon,
@@ -29,8 +30,7 @@ import {
   VaultIcon,
   VendorsIcon,
   WorkflowsIcon,
-  type SectionIcon,
-} from "@/components/icons/section-icons";
+} from "@/components/icons";
 
 /** "approvals" is a task count; every other kind is unread notifications in that section. */
 export type BadgeKind = "approvals" | NotificationCategory;
@@ -38,7 +38,7 @@ export type BadgeKind = "approvals" | NotificationCategory;
 export type NavItem = {
   name: string;
   href: string;
-  icon: SectionIcon;
+  icon: IconType;
   badge?: BadgeKind;
   /** If set, item is only shown when user has this permission. */
   permission?: string;

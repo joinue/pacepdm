@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Loader2, AlertTriangle, Layers } from "lucide-react";
+import { AlertTriangle, Layers, Loader2 } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { fetchJson, errorMessage } from "@/lib/api-client";

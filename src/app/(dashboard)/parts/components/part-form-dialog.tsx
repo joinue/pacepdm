@@ -21,7 +21,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
-import { Upload, Search, X, FileText, Loader2 } from "lucide-react";
+import { FileText, Loader2, Search, Upload, X } from "@/components/icons";
 import { ThumbnailPicker } from "@/components/ui/entity-thumbnail";
 import { fetchJson, uploadFile, errorMessage } from "@/lib/api-client";
 import { toast } from "sonner";

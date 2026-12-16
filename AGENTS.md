@@ -102,6 +102,7 @@ The app's slowness was never query time. Full rationale in [`docs/decisions/perc
 
 - Tailwind v4 with shadcn tokens in `src/app/globals.css`. Use semantic token utilities: `bg-background`, `text-muted-foreground`, `border-border`, `bg-card`, `text-destructive`.
 - **No raw palette classes** (`text-gray-500`, `bg-red-100`) and **no arbitrary pixel values** (`h-[72px]`, `text-[13px]`). Use a token or the spacing scale. Status colors come from the shared status token map, not from ad-hoc `bg-green-100` on each call site.
+- Icons come from `@/components/icons`, drawn in-house; never an icon library (`icon-library-import`).
 - `npm run lint:tokens` fails the build on violations. The allowlist is a decision, not a default.
 
 ## Layout primitives

@@ -7,7 +7,14 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { FormattedDate } from "@/components/ui/formatted-date";
-import { Download, Link as LinkIcon, Package, FileText, Layers, ExternalLink } from "lucide-react";
+import {
+  Download,
+  ExternalLink,
+  FileText,
+  Layers,
+  Link as LinkIcon,
+  Package,
+} from "@/components/icons";
 import { ShareDialog } from "@/components/share/share-dialog";
 import type { ReleaseRow } from "@/lib/releases";
 import { ReleaseReason } from "@/components/releases/release-reason";

@@ -32,7 +32,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
-import { Plus, Trash2, KeyRound, Copy, Eye, AlertTriangle, Lock } from "lucide-react";
+import { AlertTriangle, Copy, Eye, KeyRound, Lock, Plus, Trash2 } from "@/components/icons";
 import { toast } from "sonner";
 import {
   PERMISSIONS,

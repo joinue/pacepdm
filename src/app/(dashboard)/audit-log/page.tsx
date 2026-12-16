@@ -4,7 +4,7 @@ import { getCurrentTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
 import { AuditLogClient, type AuditUser } from "./audit-log-client";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
-import { ShieldAlert } from "lucide-react";
+import { ShieldAlert } from "@/components/icons";
 import { preload } from "react-dom";
 
 export default async function AuditLogPage() {

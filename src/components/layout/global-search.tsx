@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { Search } from "lucide-react";
+import { Search } from "@/components/icons";
 import { useTenantUser } from "@/components/providers/tenant-provider";
 import { anchoredBox, type AnchoredBox } from "@/lib/search/anchored-box";
 import { useIsMac } from "@/hooks/use-is-mac";

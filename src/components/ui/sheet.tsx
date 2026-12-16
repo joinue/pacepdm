@@ -5,7 +5,7 @@ import { Dialog as SheetPrimitive } from "@base-ui/react/dialog";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { XIcon } from "lucide-react";
+import { X } from "@/components/icons";
 import { PopupBehaviour, onPopupKeyDown, popupInitialFocus } from "@/components/ui/popup-form";
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
@@ -83,7 +83,7 @@ function SheetContent({
               />
             }
           >
-            <XIcon />
+            <X />
             <span className="sr-only">Close</span>
           </SheetPrimitive.Close>
         )}

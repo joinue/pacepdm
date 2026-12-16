@@ -1,4 +1,4 @@
-import { Plus } from "lucide-react";
+import { Plus } from "@/components/icons";
 import { CONTACT_URL } from "@/components/marketing/links";
 import { Section, SectionHeading } from "./section-heading";
 

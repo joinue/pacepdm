@@ -20,7 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { FormattedDate } from "@/components/ui/formatted-date";
-import { GitBranch, ArrowRight } from "lucide-react";
+import { ArrowRight, GitBranch } from "@/components/icons";
 import { BomPanelRowsSkeleton } from "./bom-skeletons";
 import { bomRevisionsUrl } from "../initial-requests";
 

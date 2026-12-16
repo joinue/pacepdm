@@ -19,7 +19,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Plus, Loader2, X, ArrowRight, Trash2, Package } from "lucide-react";
+import { ArrowRight, Loader2, Package, Plus, Trash2, X } from "@/components/icons";
 import Link from "next/link";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { usePermissions } from "@/hooks/use-permissions";

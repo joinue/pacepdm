@@ -17,7 +17,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Pencil } from "lucide-react";
+import { Pencil } from "@/components/icons";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import {
   EFFECTIVITY_LABELS,

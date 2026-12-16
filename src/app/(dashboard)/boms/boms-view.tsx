@@ -21,22 +21,22 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
-  Plus,
-  Download,
-  Upload,
-  Trash2,
-  Package,
-  MoreHorizontal,
-  Pencil,
+  AlertTriangle,
+  ArrowRight,
   Check,
   ChevronDown,
-  X,
-  ArrowRight,
-  Link as LinkIcon,
-  TriangleAlert,
-  GitBranch,
   ChevronRight,
-} from "lucide-react";
+  Download,
+  GitBranch,
+  Link as LinkIcon,
+  MoreHorizontal,
+  Package,
+  Pencil,
+  Plus,
+  Trash2,
+  Upload,
+  X,
+} from "@/components/icons";
 import { ShareDialog } from "@/components/share/share-dialog";
 import { toast } from "sonner";
 import { BOM_STATUS_FLOW } from "@/lib/status-flows";
@@ -855,7 +855,7 @@ export function BomsView() {
                           onClick={() => selectBom(selectedBomData.supersededById!)}
                           className="mt-2 flex w-full items-center gap-2 rounded-lg bg-destructive/10 px-2.5 py-1.5 text-left text-xs hover:bg-destructive/15"
                         >
-                          <TriangleAlert
+                          <AlertTriangle
                             className="w-3.5 h-3.5 shrink-0 text-destructive"
                             aria-hidden="true"
                           />
@@ -1266,7 +1266,7 @@ function BomTreeRow({
               {bom.orphanHint && (
                 <div className="mt-1 rounded-lg bg-warning/10 p-1.5 max-w-xl">
                   <p className="text-3xs text-warning flex items-start gap-1">
-                    <TriangleAlert className="w-3 h-3 shrink-0 mt-px" aria-hidden="true" />
+                    <AlertTriangle className="w-3 h-3 shrink-0 mt-px" aria-hidden="true" />
                     <span className="min-w-0">
                       Not linked — a line references &ldquo;{bom.orphanHint}&rdquo;
                     </span>

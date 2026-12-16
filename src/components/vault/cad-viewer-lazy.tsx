@@ -1,7 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { Loader2 } from "lucide-react";
+import { Loader2 } from "@/components/icons";
 
 /**
  * Lazy entry point for the CAD viewer. Import this, not `./cad-viewer`.

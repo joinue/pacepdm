@@ -1,4 +1,4 @@
-import { ArrowRight } from "lucide-react";
+import { ArrowRight } from "@/components/icons";
 import { LOGIN_URL, REGISTER_URL } from "@/components/marketing/links";
 import { ProductWindow } from "./product-window";
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { SquareKanban } from "lucide-react";
+import { ProjectsIcon } from "@/components/icons";
 import {
   Select,
   SelectContent,
@@ -56,7 +56,7 @@ export function ProjectPicker({
         <SelectValue>
           {(selected) => (
             <>
-              <SquareKanban className="text-muted-foreground" />
+              <ProjectsIcon className="text-muted-foreground" />
               {selected === NONE ? (
                 <span className="text-muted-foreground">Project</span>
               ) : (

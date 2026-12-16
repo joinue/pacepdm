@@ -8,7 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
-import { FolderOpen, Plus } from "lucide-react";
+import { FolderOpen, Plus } from "@/components/icons";
 import { BOM_STATUS_FLOW, ECO_STATUS_FLOW } from "@/lib/status-flows";
 
 /**

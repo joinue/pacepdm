@@ -3,7 +3,7 @@
 import { Checkbox as CheckboxPrimitive } from "@base-ui/react/checkbox";
 
 import { cn } from "@/lib/utils";
-import { CheckIcon } from "lucide-react";
+import { Check } from "@/components/icons";
 
 function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
   return (
@@ -19,7 +19,7 @@ function Checkbox({ className, ...props }: CheckboxPrimitive.Root.Props) {
         data-slot="checkbox-indicator"
         className="grid place-content-center text-current transition-[scale] duration-260 ease-spring data-starting-style:scale-0 data-ending-style:scale-0 data-ending-style:duration-100 [&>svg]:size-3"
       >
-        <CheckIcon strokeWidth={3.5} />
+        <Check strokeWidth={3.5} />
       </CheckboxPrimitive.Indicator>
     </CheckboxPrimitive.Root>
   );

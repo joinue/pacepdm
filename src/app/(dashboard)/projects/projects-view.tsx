@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { AlertTriangle, Plus, Settings, SquareKanban } from "lucide-react";
+import { AlertTriangle, Plus, ProjectsIcon, SettingsIcon } from "@/components/icons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
@@ -223,7 +223,7 @@ export function ProjectsView({
                 href="/admin/projects"
                 className={buttonVariants({ variant: "outline", size: "sm" })}
               >
-                <Settings />
+                <SettingsIcon />
                 Board setup
               </Link>
             )}
@@ -239,7 +239,7 @@ export function ProjectsView({
 
       {lines.length === 0 ? (
         <EmptyState
-          icon={SquareKanban}
+          icon={ProjectsIcon}
           title="The board has no columns yet"
           description={
             canConfigure
@@ -269,7 +269,7 @@ export function ProjectsView({
         <BoardSkeleton />
       ) : shownLines.length === 0 ? (
         <EmptyState
-          icon={SquareKanban}
+          icon={ProjectsIcon}
           title="No projects yet"
           description={
             canCreate

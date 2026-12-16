@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { Search, Loader2, Cpu } from "lucide-react";
+import { Loader2, PartsIcon, Search } from "@/components/icons";
 import { Input } from "@/components/ui/input";
 import { fetchJson, errorMessage, isAbortError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
@@ -156,7 +156,7 @@ export function PartPicker({
                   />
                 ) : (
                   <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded bg-background">
-                    <Cpu className="h-3.5 w-3.5 text-muted-foreground" />
+                    <PartsIcon className="h-3.5 w-3.5 text-muted-foreground" />
                   </span>
                 )}
                 <span className="min-w-0 flex-1">

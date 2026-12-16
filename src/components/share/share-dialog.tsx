@@ -17,14 +17,14 @@ import { Separator } from "@/components/ui/separator";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { toast } from "sonner";
 import {
-  Copy,
-  Trash2,
-  ExternalLink,
-  Link as LinkIcon,
-  Lock,
   ChevronDown,
   ChevronRight,
-} from "lucide-react";
+  Copy,
+  ExternalLink,
+  Link,
+  Lock,
+  Trash2,
+} from "@/components/icons";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { useFetch } from "@/hooks/use-fetch";
 import { ShareActivityPanel } from "./share-activity-panel";
@@ -216,7 +216,7 @@ export function ShareDialog({
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <LinkIcon className="w-5 h-5" />
+            <Link className="w-5 h-5" />
             Share {RESOURCE_LABELS[resourceType]}
           </DialogTitle>
         </DialogHeader>

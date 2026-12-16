@@ -21,24 +21,24 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  Search,
-  SearchX,
-  FileText,
-  ClipboardList,
-  Cpu,
-  Package,
-  X,
-  SlidersHorizontal,
+  ArrowUpDown,
   Bookmark,
   BookmarkPlus,
-  ArrowUpDown,
   Clock,
-  SortAsc,
-  Users,
+  EcosIcon,
+  FileText,
   FolderOpen,
   Hash,
+  Package,
+  PartsIcon,
+  Search,
+  SearchX,
+  SettingsIcon,
+  SortAsc,
   Tag,
-} from "lucide-react";
+  UsersIcon,
+  X,
+} from "@/components/icons";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
@@ -352,7 +352,7 @@ export function SearchView() {
                 onClick={() => applySavedSearch(saved)}
                 className="inline-flex items-center gap-1.5 h-7 px-2.5 text-xs rounded-l-control bg-fill text-muted-foreground hover:bg-fill-hover hover:text-foreground transition-colors cursor-pointer"
               >
-                {saved.isShared && <Users className="w-3 h-3" />}
+                {saved.isShared && <UsersIcon className="w-3 h-3" />}
                 {saved.name}
               </button>
               <button
@@ -398,7 +398,7 @@ export function SearchView() {
             className="h-8 gap-1.5 shrink-0"
             onClick={() => setShowFilters(!showFilters)}
           >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <SettingsIcon className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Filters</span>
             {hasActiveFilters && (
               <span className="ml-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-primary-foreground/20 text-3xs font-bold">
@@ -626,7 +626,7 @@ export function SearchView() {
                 )}
               </TabsTrigger>
               <TabsTrigger value="ecos" disabled={ecos.length === 0 && searchType !== "ecos"}>
-                <ClipboardList className="w-3.5 h-3.5" />
+                <EcosIcon className="w-3.5 h-3.5" />
                 ECOs
                 {ecos.length > 0 && (
                   <Badge variant="secondary" className="ml-1 text-3xs px-1.5 py-0">
@@ -635,7 +635,7 @@ export function SearchView() {
                 )}
               </TabsTrigger>
               <TabsTrigger value="parts" disabled={parts.length === 0 && searchType !== "parts"}>
-                <Cpu className="w-3.5 h-3.5" />
+                <PartsIcon className="w-3.5 h-3.5" />
                 Parts
                 {parts.length > 0 && (
                   <Badge variant="secondary" className="ml-1 text-3xs px-1.5 py-0">

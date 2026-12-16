@@ -4,40 +4,13 @@
  * each one says something about a PDM (a nut for parts, a tree for BOMs, a
  * delta on a sheet for an ECO) instead of the generic glyph every app shares.
  *
- * One grid for all of them, so they sit together and beside any library icon
- * still used for actions: a 24×24 viewBox, a 2-unit stroke in the current
- * text colour, round caps and joins, no fill. Size them with a class
- * (`size-4`), as you would any other icon; the 24px default only applies
- * where nothing sizes them.
+ * The grid and the stroke are draw.tsx's. The in-page icons (icons.tsx)
+ * reuse these where a page shows the same thing: a part is the nut wherever
+ * it appears.
  */
-import type { ComponentType, ReactNode, SVGProps } from "react";
+import { draw, type IconType } from "./draw";
 
-export type SectionIcon = ComponentType<SVGProps<SVGSVGElement>>;
-
-function draw(name: string, art: ReactNode): SectionIcon {
-  function Icon(props: SVGProps<SVGSVGElement>) {
-    return (
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 24 24"
-        width={24}
-        height={24}
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-        focusable="false"
-        {...props}
-      >
-        {art}
-      </svg>
-    );
-  }
-  Icon.displayName = `${name}Icon`;
-  return Icon;
-}
+export type { IconType };
 
 /** A house with its door. */
 export const HomeIcon = draw(

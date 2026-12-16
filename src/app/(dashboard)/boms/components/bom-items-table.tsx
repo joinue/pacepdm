@@ -18,18 +18,18 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
-  Pencil,
-  Check,
-  X,
-  ChevronRight,
-  ChevronDown,
-  Trash2,
-  FileText,
-  Cpu,
-  Package,
-  Link2,
   ArrowUpCircle,
-} from "lucide-react";
+  Check,
+  ChevronDown,
+  ChevronRight,
+  FileText,
+  Link2,
+  Package,
+  PartsIcon,
+  Pencil,
+  Trash2,
+  X,
+} from "@/components/icons";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { COST_BASIS_DESCRIPTIONS, COST_BASIS_LABELS } from "@/lib/bom-cost-basis";
 import { EntityThumbnail, type ThumbnailKind } from "@/components/ui/entity-thumbnail";
@@ -738,7 +738,7 @@ export function ItemSourceCell({
     const movedSince = releasedRevision !== null && releasedRevision !== part.revision;
     return (
       <div className="flex items-center gap-1.5">
-        <Cpu className="w-3 h-3 text-muted-foreground shrink-0" />
+        <PartsIcon className="w-3 h-3 text-muted-foreground shrink-0" />
         <button
           type="button"
           className="text-xs hover:underline truncate max-w-28"

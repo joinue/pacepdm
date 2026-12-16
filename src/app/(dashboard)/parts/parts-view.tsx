@@ -36,17 +36,17 @@ import { useRealtimeEchoGuard } from "@/hooks/use-realtime-echo-guard";
 import { useTenantUser } from "@/components/providers/tenant-provider";
 import type { PartWhereUsed } from "@/lib/where-used";
 import {
+  Download,
+  Loader2,
+  MoreHorizontal,
+  Package,
+  Pencil,
   Plus,
   Search,
-  Loader2,
-  Package,
-  MoreHorizontal,
-  Pencil,
+  SearchX,
   Trash2,
   Upload,
-  Download,
-  SearchX,
-} from "lucide-react";
+} from "@/components/icons";
 import { toast } from "sonner";
 import { ApiError, fetchJson, errorMessage, uploadFile } from "@/lib/api-client";
 import type { Part, PartDetail, PartDocument } from "./parts-types";

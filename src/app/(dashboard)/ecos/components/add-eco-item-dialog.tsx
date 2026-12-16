@@ -25,7 +25,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Search, Loader2, X, FileText, Package, Layers } from "lucide-react";
+import { FileText, Layers, Loader2, Package, Search, X } from "@/components/icons";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { nextRevision } from "@/lib/revision";
 import type { SearchFile, SearchPart } from "../types";

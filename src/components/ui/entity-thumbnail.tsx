@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useRef } from "react";
-import { Building2, Cpu, ImageIcon, Layers, Upload, X } from "lucide-react";
+import { Image, Layers, PartsIcon, Upload, VendorsIcon, X } from "@/components/icons";
 import { cn } from "@/lib/utils";
 
 /**
@@ -44,10 +44,10 @@ const SIZE_CLASSES: Record<ThumbnailSize, { box: string; icon: string; radius: s
  * information rather than reading as a broken image.
  */
 const KIND_ICONS: Record<ThumbnailKind, React.ComponentType<{ className?: string }>> = {
-  part: Cpu,
+  part: PartsIcon,
   bom: Layers,
-  vendor: Building2,
-  generic: ImageIcon,
+  vendor: VendorsIcon,
+  generic: Image,
 };
 
 interface EntityThumbnailProps {

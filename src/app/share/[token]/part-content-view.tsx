@@ -10,7 +10,7 @@
 import { fileRoleLabel } from "@/lib/file-roles";
 import { BOM_STATUS_LABELS } from "@/lib/status-flows";
 import { buttonVariants } from "@/components/ui/button";
-import { Download, AlertTriangle, FileText, Layers } from "lucide-react";
+import { AlertTriangle, Download, FileText, Layers } from "@/components/icons";
 import type { PartContent } from "./share-types";
 
 // ─── Part view ─────────────────────────────────────────────────────────────

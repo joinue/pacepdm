@@ -14,16 +14,16 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import {
-  Lock,
-  Download,
-  SearchX,
-  FileText,
-  ClipboardList,
-  Cpu,
-  Package,
-  FolderOpen,
   ChevronRight,
-} from "lucide-react";
+  Download,
+  EcosIcon,
+  FileText,
+  FolderOpen,
+  Lock,
+  Package,
+  PartsIcon,
+  SearchX,
+} from "@/components/icons";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { StatusBadge, STATUS_TONES } from "@/components/ui/status-badge";
 import { categoryLabels } from "./search-types";
@@ -201,7 +201,7 @@ export function ECOResults({
 }) {
   return (
     <ResultSection
-      icon={<ClipboardList className="w-4 h-4" />}
+      icon={<EcosIcon className="w-4 h-4" />}
       title="Engineering Change Orders"
       count={ecos.length}
     >
@@ -262,7 +262,7 @@ export function PartResults({
   onNavigate: (url: string) => void;
 }) {
   return (
-    <ResultSection icon={<Cpu className="w-4 h-4" />} title="Parts" count={parts.length}>
+    <ResultSection icon={<PartsIcon className="w-4 h-4" />} title="Parts" count={parts.length}>
       {parts.map((part) => (
         <div
           key={part.id}

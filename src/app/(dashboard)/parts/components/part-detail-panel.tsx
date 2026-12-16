@@ -11,7 +11,7 @@ import { fileRoleLabel } from "@/lib/file-roles";
 import { RecordHistory } from "@/components/history/record-history";
 import type { PartWhereUsed } from "@/lib/where-used";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Plus, X, FileText, Building2, Loader2, Link as LinkIcon, Download } from "lucide-react";
+import { Download, FileText, Link, Loader2, Plus, VendorsIcon, X } from "@/components/icons";
 import { ThumbnailPicker } from "@/components/ui/entity-thumbnail";
 import { ShareDialog } from "@/components/share/share-dialog";
 import { usePermissions } from "@/hooks/use-permissions";
@@ -126,7 +126,7 @@ export function PartDetailPanel({
               className="flex-1"
               onClick={() => setShareOpen(true)}
             >
-              <LinkIcon className="w-3.5 h-3.5 mr-1.5" /> Share with supplier
+              <Link className="w-3.5 h-3.5 mr-1.5" /> Share with supplier
             </Button>
             <a
               href={`/api/parts/${detail.id}/zip`}
@@ -352,7 +352,7 @@ function VendorsSection({
           {vendors.map((v) => (
             <div key={v.id} className="text-sm bg-fill rounded-lg p-2 group relative">
               <div className="flex items-center gap-1.5">
-                <Building2 className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                <VendorsIcon className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                 <span className="font-medium">{v.vendor?.name ?? "(unknown vendor)"}</span>
                 {v.isPrimary && (
                   <Badge variant="info" className="text-4xs px-1 py-0">

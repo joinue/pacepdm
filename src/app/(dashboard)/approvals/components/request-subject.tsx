@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Eye, ExternalLink } from "lucide-react";
+import { ExternalLink, Eye } from "@/components/icons";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Dialog,

@@ -6,14 +6,14 @@ import {
   Check,
   FileSpreadsheet,
   FileText,
-  Image as ImageIcon,
+  Image,
   Link2,
   MessageSquare,
   MoreHorizontal,
   Pencil,
-  SquareKanban,
+  ProjectsIcon,
   Trash2,
-} from "lucide-react";
+} from "@/components/icons";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -55,7 +55,7 @@ import { PostPictures } from "./post-pictures";
 import { ProjectPicker } from "./project-picker";
 import type { Post, ProjectRef } from "./types";
 
-const FILE_ICON = { image: ImageIcon, sheet: FileSpreadsheet, document: FileText } as const;
+const FILE_ICON = { image: Image, sheet: FileSpreadsheet, document: FileText } as const;
 
 /**
  * One post: who said it and when, what kind of change and which project, the
@@ -277,7 +277,7 @@ export function PostItem({
                   title={`Show updates about ${post.project.name}`}
                   className="inline-flex max-w-full min-w-0 cursor-pointer items-center gap-1 rounded-sm text-xs font-medium text-primary outline-none hover:underline focus-visible:ring-4 focus-visible:ring-focus-ring"
                 >
-                  <SquareKanban className="size-3.5 shrink-0" />
+                  <ProjectsIcon className="size-3.5 shrink-0" />
                   <span className="truncate">{post.project.name}</span>
                 </button>
               )}

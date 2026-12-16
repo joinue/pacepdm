@@ -16,15 +16,15 @@ import {
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-  Save,
-  Building2,
-  HardDrive,
-  FileType,
   Bell,
+  FileType,
+  HardDrive,
   Hash,
-  ShieldCheck,
   LayoutGrid,
-} from "lucide-react";
+  Save,
+  ShieldCheck,
+  VendorsIcon,
+} from "@/components/icons";
 import { useRouter } from "next/navigation";
 import { SECTION_IDS, WORKSPACE_SECTIONS, enabledSections } from "@/lib/workspace-sections";
 import { toast } from "sonner";
@@ -129,7 +129,7 @@ export function SettingsClient({
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
-              <Building2 className="w-4 h-4 text-primary" />
+              <VendorsIcon className="w-4 h-4 text-primary" />
               Workspace
             </CardTitle>
             <CardDescription>General workspace identity</CardDescription>

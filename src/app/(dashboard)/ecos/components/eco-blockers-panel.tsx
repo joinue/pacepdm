@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Loader2, RotateCw, X } from "lucide-react";
+import { AlertTriangle, Loader2, RotateCw, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { ApiError } from "@/lib/api-client";
 

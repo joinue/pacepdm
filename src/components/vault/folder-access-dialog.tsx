@@ -33,7 +33,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Trash2, Plus, Shield, Clock, Globe, Lock } from "lucide-react";
+import { Clock, Globe, Lock, Plus, Shield, Trash2 } from "@/components/icons";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 
 interface AccessRow {

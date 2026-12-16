@@ -8,7 +8,7 @@
  */
 
 import { buttonVariants } from "@/components/ui/button";
-import { Download, Package, FileText, Layers } from "lucide-react";
+import { Download, FileText, Layers, Package } from "@/components/icons";
 import type { ReleaseContent } from "./share-types";
 import { ReleaseReason } from "@/components/releases/release-reason";
 

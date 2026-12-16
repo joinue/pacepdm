@@ -314,6 +314,17 @@ const RULES = [
     find: (source) => matchAll(source, /\bconsole\.(?:error|warn|log|info|debug)\s*\(/g),
   },
   {
+    id: "icon-library-import",
+    message:
+      "icon imported from a library — the app draws its own. Import from @/components/icons, or draw the missing one there with draw()",
+    applies: () => true,
+    find: (source) =>
+      matchAll(
+        source,
+        /\bfrom\s*["'](?:lucide-react|@heroicons\/[^"']*|react-icons[^"']*|@radix-ui\/react-icons|@tabler\/icons-react|@phosphor-icons\/[^"']*)["']/g
+      ),
+  },
+  {
     id: "raw-env",
     message:
       "process.env read outside src/lib/env.ts — read it through publicEnv / serverEnv, which names the variable when it is missing instead of failing somewhere downstream",

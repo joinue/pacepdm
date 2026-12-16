@@ -7,17 +7,17 @@ import { Button } from "@/components/ui/button";
 import { fetchJson } from "@/lib/api-client";
 import { GETTING_STARTED_COOKIE } from "./getting-started-cookie";
 import {
-  Upload,
-  Package,
-  ListTree,
-  ClipboardList,
-  Check,
-  X,
-  Rocket,
   BadgeCheck,
+  Check,
+  EcosIcon,
+  type IconType,
+  ListTree,
+  Package,
+  ReleasesIcon,
+  Upload,
   UserPlus,
-  type LucideIcon,
-} from "lucide-react";
+  X,
+} from "@/components/icons";
 
 interface GettingStartedProps {
   hasFiles: boolean;
@@ -57,7 +57,7 @@ interface Step {
   label: string;
   /** Opens the action itself, not the list it is on. */
   href: string;
-  icon: LucideIcon;
+  icon: IconType;
 }
 
 export function GettingStarted({
@@ -119,7 +119,7 @@ export function GettingStarted({
       done: hasSubmittedEco,
       label: "Submit an engineering change",
       href: "/ecos?new=1",
-      icon: ClipboardList,
+      icon: EcosIcon,
     },
     ...(canInvite
       ? [
@@ -146,7 +146,7 @@ export function GettingStarted({
     <Card className="relative overflow-hidden bg-primary-tint">
       <CardHeader className="flex flex-row items-start justify-between pb-3">
         <div className="flex items-center gap-2">
-          <Rocket className="w-4 h-4 text-primary" />
+          <ReleasesIcon className="w-4 h-4 text-primary" />
           <CardTitle className="text-base">Getting started</CardTitle>
           <span className="text-xs text-muted-foreground ml-1">
             {completedCount}/{steps.length}

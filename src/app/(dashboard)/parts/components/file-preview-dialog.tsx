@@ -11,7 +11,7 @@ import {
   DialogFooter,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { FileText, Download, ExternalLink } from "lucide-react";
+import { Download, ExternalLink, FileText } from "@/components/icons";
 import { toast } from "sonner";
 import { errorMessage } from "@/lib/api-client";
 import { downloadVaultFile } from "@/lib/file-download";

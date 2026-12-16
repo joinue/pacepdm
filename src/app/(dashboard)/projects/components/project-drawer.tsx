@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import Link from "next/link";
-import { Archive, Megaphone, Pencil, RotateCcw } from "lucide-react";
+import { Archive, Pencil, RotateCcw, UpdatesIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -205,7 +205,7 @@ export function ProjectDrawer({
       href={updatesAboutProjectHref(project.id)}
       className={buttonVariants({ variant: "ghost", size: "sm" })}
     >
-      <Megaphone />
+      <UpdatesIcon />
       Updates
     </Link>
   );

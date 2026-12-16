@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { toast } from "sonner";
-import { AlertCircle, Eye, Download, Lock, Link2, Archive } from "lucide-react";
+import { AlertCircle, Archive, Download, Eye, Link2, Lock } from "@/components/icons";
 
 // Server payload shape — mirrors `ShareAccessRowWithFile` but only the
 // fields we render.

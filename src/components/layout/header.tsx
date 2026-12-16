@@ -4,7 +4,17 @@ import { useState, useEffect, useMemo } from "react";
 import { useFetch } from "@/hooks/use-fetch";
 import { errorMessage } from "@/lib/api-client";
 import { Skeleton } from "@/components/ui/skeleton";
-import { AdminIcon } from "@/components/icons/section-icons";
+import {
+  AdminIcon,
+  Bell,
+  CheckCheck,
+  ChevronLeft,
+  ChevronRight,
+  LogOut,
+  Menu,
+  PanelLeft,
+  SettingsIcon,
+} from "@/components/icons";
 import { adminItems, navGroups, visibleAdminItems } from "@/components/layout/nav-items";
 import { useTenantUser } from "@/components/providers/tenant-provider";
 import { useNotifications } from "@/components/providers/notification-provider";
@@ -26,16 +36,6 @@ import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { UserAvatar } from "@/components/ui/user-avatar";
 import { WorkspaceLogo } from "@/components/ui/workspace-logo";
-import {
-  LogOut,
-  Settings,
-  Menu,
-  PanelLeft,
-  Bell,
-  ChevronLeft,
-  ChevronRight,
-  CheckCheck,
-} from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
 import { GlobalSearch } from "@/components/layout/global-search";
@@ -465,7 +465,7 @@ export function Header({
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => router.push("/settings/profile")}>
-              <Settings className="w-4 h-4 mr-2" />
+              <SettingsIcon className="w-4 h-4 mr-2" />
               Settings
             </DropdownMenuItem>
             {canAdmin && (

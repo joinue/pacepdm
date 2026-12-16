@@ -22,7 +22,7 @@ import {
   DialogFooter,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { Search, X, Cpu, Package } from "lucide-react";
+import { Package, PartsIcon, Search, X } from "@/components/icons";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { PART_CATEGORIES } from "@/lib/part-categories";
 import { cn } from "@/lib/utils";
@@ -285,7 +285,7 @@ export function AddItemDialog({
             {mode === "part" &&
               (part ? (
                 <SelectedCard
-                  icon={<Cpu className="h-4 w-4 text-muted-foreground" />}
+                  icon={<PartsIcon className="h-4 w-4 text-muted-foreground" />}
                   thumbnailUrl={part.thumbnailUrl}
                   title={part.partNumber}
                   subtitle={part.name}

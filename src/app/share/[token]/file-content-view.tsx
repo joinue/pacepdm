@@ -9,7 +9,7 @@
 
 import { useEffect, useState } from "react";
 import { buttonVariants } from "@/components/ui/button";
-import { AlertTriangle, Ban, Clock, Download, Loader2 } from "lucide-react";
+import { AlertTriangle, Ban, Clock, Download, Loader2 } from "@/components/icons";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { CadViewer } from "@/components/vault/cad-viewer-lazy";
 import type { FileContent } from "./share-types";

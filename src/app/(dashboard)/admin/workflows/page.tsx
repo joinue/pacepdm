@@ -27,15 +27,15 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
-  Plus,
-  Trash2,
-  GitBranch,
+  AlertTriangle,
   ArrowDown,
   Clock,
-  Shield,
+  GitBranch,
   Link2,
-  AlertTriangle,
-} from "lucide-react";
+  Plus,
+  Shield,
+  Trash2,
+} from "@/components/icons";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";

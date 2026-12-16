@@ -1,5 +1,5 @@
 import { requireWorkspaceSection } from "@/lib/workspace-sections-server";
-import { ShieldAlert } from "lucide-react";
+import { ShieldAlert } from "@/components/icons";
 import { getCurrentTenantUser } from "@/lib/auth";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { createScopedDb } from "@/lib/tenant-db";

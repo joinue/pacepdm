@@ -27,18 +27,18 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { AuditDetails } from "./audit-details";
 import {
-  History,
-  X,
-  Search,
-  Download,
-  Loader2,
-  SlidersHorizontal,
-  Calendar,
-  User,
-  Zap,
   Box,
+  Calendar,
   CalendarRange,
-} from "lucide-react";
+  Download,
+  History,
+  Loader2,
+  Search,
+  SettingsIcon,
+  User,
+  X,
+  Zap,
+} from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { FormattedDate } from "@/components/ui/formatted-date";
 
@@ -319,7 +319,7 @@ export function AuditLogClient({ users }: { users: AuditUser[] }) {
             className="h-8 gap-1.5 shrink-0"
             onClick={() => setShowFilters(!showFilters)}
           >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
+            <SettingsIcon className="w-3.5 h-3.5" />
             <span className="hidden sm:inline">Filters</span>
             {activeFilterCount > 0 && (
               <span className="ml-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-primary-foreground/20 text-3xs font-bold">

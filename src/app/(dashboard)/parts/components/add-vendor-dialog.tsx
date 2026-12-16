@@ -14,7 +14,7 @@ import {
   DialogFooter,
   DialogDescription,
 } from "@/components/ui/dialog";
-import { Plus, X, Building2, Loader2 } from "lucide-react";
+import { Loader2, Plus, VendorsIcon, X } from "@/components/icons";
 import { toast } from "sonner";
 import type { VendorSearchResult } from "../parts-types";
 
@@ -147,7 +147,7 @@ export function AddVendorDialog({ open, onOpenChange, partId, onAdded }: AddVend
               <Label className="text-xs">Vendor</Label>
               {selectedVendorId ? (
                 <div className="flex items-center gap-2 rounded-control px-2 py-1.5 text-sm bg-fill">
-                  <Building2 className="w-3.5 h-3.5 text-muted-foreground" />
+                  <VendorsIcon className="w-3.5 h-3.5 text-muted-foreground" />
                   <span className="flex-1 truncate">{selectedVendorName}</span>
                   <button
                     type="button"
@@ -182,7 +182,7 @@ export function AddVendorDialog({ open, onOpenChange, partId, onAdded }: AddVend
                           onClick={() => selectVendor(v)}
                           className="w-full text-left px-2 py-1.5 text-sm rounded-lg hover:bg-accent flex items-center gap-2"
                         >
-                          <Building2 className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                          <VendorsIcon className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
                           <span className="truncate">{v.name}</span>
                         </button>
                       ))}

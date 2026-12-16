@@ -1,16 +1,16 @@
 import {
-  Boxes,
-  CircleCheck,
+  ApprovalsIcon,
+  BomsIcon,
+  EcosIcon,
   FileBox,
-  Folder,
-  FolderKanban,
-  House,
+  HomeIcon,
   Lock,
-  Rocket,
+  PartsIcon,
+  ProjectsIcon,
+  ReleasesIcon,
   Search,
-  Cpu,
-  ClipboardList,
-} from "lucide-react";
+  VaultIcon,
+} from "@/components/icons";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { cn } from "@/lib/utils";
 import { IsoPart } from "./iso-part";
@@ -22,14 +22,14 @@ import { IsoPart } from "./iso-part";
  */
 
 const NAV = [
-  { icon: House, label: "Home" },
-  { icon: FolderKanban, label: "Projects" },
-  { icon: Folder, label: "Vault", active: true },
-  { icon: Cpu, label: "Parts" },
-  { icon: Boxes, label: "BOMs" },
-  { icon: ClipboardList, label: "ECOs" },
-  { icon: CircleCheck, label: "Approvals", count: 3 },
-  { icon: Rocket, label: "Releases" },
+  { icon: HomeIcon, label: "Home" },
+  { icon: ProjectsIcon, label: "Projects" },
+  { icon: VaultIcon, label: "Vault", active: true },
+  { icon: PartsIcon, label: "Parts" },
+  { icon: BomsIcon, label: "BOMs" },
+  { icon: EcosIcon, label: "ECOs" },
+  { icon: ApprovalsIcon, label: "Approvals", count: 3 },
+  { icon: ReleasesIcon, label: "Releases" },
 ];
 
 const ROWS = [

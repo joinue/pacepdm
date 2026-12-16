@@ -5,7 +5,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
-import { XIcon } from "lucide-react";
+import { X } from "@/components/icons";
 import { PopupBehaviour, onPopupKeyDown, popupInitialFocus } from "@/components/ui/popup-form";
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
@@ -96,7 +96,7 @@ function DialogContent({
               />
             }
           >
-            <XIcon />
+            <X />
             <span className="sr-only">Close</span>
           </DialogPrimitive.Close>
         )}

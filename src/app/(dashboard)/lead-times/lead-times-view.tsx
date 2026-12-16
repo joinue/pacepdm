@@ -47,17 +47,17 @@ import { LEAD_TIMES_URL } from "./initial-requests";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  Check,
+  Clock,
+  Download,
+  Flag,
   History,
   Loader2,
   Plus,
   Search,
-  Clock,
-  Download,
-  Flag,
-  Check,
+  SettingsIcon,
   StickyNote,
-  SlidersHorizontal,
-} from "lucide-react";
+} from "@/components/icons";
 import { useFetch } from "@/hooks/use-fetch";
 import { usePermissions } from "@/hooks/use-permissions";
 import { useRealtimeTable } from "@/hooks/use-realtime-table";
@@ -448,7 +448,7 @@ export function LeadTimesView() {
             </Button>
             {canEdit && (
               <Button variant="outline" size="sm" onClick={() => setShowOptions(true)}>
-                <SlidersHorizontal className="w-4 h-4 mr-2" />
+                <SettingsIcon className="w-4 h-4 mr-2" />
                 Options
               </Button>
             )}

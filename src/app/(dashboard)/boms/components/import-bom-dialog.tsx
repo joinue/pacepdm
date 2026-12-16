@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { Upload, FileWarning, CircleCheck, TriangleAlert } from "lucide-react";
+import { AlertTriangle, CheckCircle, FileWarning, Upload } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import {
@@ -250,7 +250,7 @@ export function ImportBomDialog({ open, onOpenChange, onImported }: ImportBomDia
                       <span className="truncate font-medium">{r.partNumber}</span>
                       {r.status === "created" ? (
                         <span className="flex shrink-0 items-center gap-1 text-xs text-success">
-                          <CircleCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                          <CheckCircle className="w-3.5 h-3.5" aria-hidden="true" />
                           {r.itemCount} line{r.itemCount === 1 ? "" : "s"}
                         </span>
                       ) : (
@@ -322,7 +322,7 @@ function IssueList({ title, items, footer }: { title: string; items: string[]; f
   return (
     <div className="rounded-lg bg-warning/10 p-3">
       <p className="flex items-center gap-2 text-sm font-medium text-warning">
-        <TriangleAlert className="w-4 h-4 shrink-0" aria-hidden="true" />
+        <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
         {title}
       </p>
       <ul className="mt-2 max-h-32 space-y-1 overflow-y-auto text-xs text-muted-foreground">

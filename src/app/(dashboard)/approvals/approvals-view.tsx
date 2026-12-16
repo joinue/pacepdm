@@ -18,15 +18,15 @@ import {
 } from "@/components/ui/dialog";
 import {
   CheckCircle,
-  XCircle,
-  Clock,
-  Shield,
-  Loader2,
-  RotateCcw,
   ChevronRight,
+  Clock,
+  Loader2,
   MessageSquare,
+  RotateCcw,
+  Shield,
   Undo2,
-} from "lucide-react";
+  XCircle,
+} from "@/components/icons";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { EmptyState } from "@/components/ui/empty-state";
 import type { EcoAwaitingDecision } from "@/lib/eco-sign-off";

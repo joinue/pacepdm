@@ -7,7 +7,7 @@ import { useTenantUser } from "@/components/providers/tenant-provider";
 import { useNotifications } from "@/components/providers/notification-provider";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Logo } from "./logo";
-import { AdminIcon } from "@/components/icons/section-icons";
+import { AdminIcon } from "@/components/icons";
 import { visibleNavGroups, visibleAdminItems, type BadgeKind, type NavItem } from "./nav-items";
 
 function isItemActive(pathname: string, href: string) {

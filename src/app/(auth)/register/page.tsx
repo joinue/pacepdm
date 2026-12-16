@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Logo } from "@/components/layout/logo";
-import { Eye, EyeOff, Mail } from "lucide-react";
+import { Eye, EyeOff, Mail } from "@/components/icons";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { PASSWORD_HINT, PASSWORD_MIN_LENGTH } from "@/lib/password";
 

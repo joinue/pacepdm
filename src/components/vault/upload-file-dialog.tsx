@@ -27,7 +27,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Upload, Search, AlertTriangle, Box } from "lucide-react";
+import { AlertTriangle, Box, Search, Upload } from "@/components/icons";
 import { toast } from "sonner";
 import { useTenantUser } from "@/components/providers/tenant-provider";
 import { errorMessage, fetchJson, isAbortError } from "@/lib/api-client";

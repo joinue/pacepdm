@@ -25,7 +25,7 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { FormattedDate } from "@/components/ui/formatted-date";
-import { Archive, Camera, Download, Eye, Loader2 } from "lucide-react";
+import { Archive, Camera, Download, Eye, Loader2 } from "@/components/icons";
 import { baselineCsv } from "../baseline-csv";
 import { BomPanelRowsSkeleton } from "./bom-skeletons";
 import { bomBaselinesUrl } from "../initial-requests";

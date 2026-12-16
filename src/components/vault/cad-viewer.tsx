@@ -25,7 +25,7 @@ import * as THREE from "three";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import { Loader2, AlertTriangle } from "lucide-react";
+import { AlertTriangle, Loader2 } from "@/components/icons";
 
 // Loose typing for occt-import-js's dynamic module — the package
 // ships no .d.ts, so we keep the surface we use to a minimum and

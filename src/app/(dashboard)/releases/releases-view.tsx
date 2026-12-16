@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { Search, Package, FileText, Layers, Download, Rocket } from "lucide-react";
+import { Download, FileText, Layers, Package, ReleasesIcon, Search } from "@/components/icons";
 import { useFetch } from "@/hooks/use-fetch";
 import { errorMessage } from "@/lib/api-client";
 import { PageContainer } from "@/components/ui/page-container";
@@ -92,7 +92,7 @@ export function ReleasesView() {
       ) : releases.length === 0 ? (
         <Card>
           <EmptyState
-            icon={Rocket}
+            icon={ReleasesIcon}
             title={debounced.trim() ? "No matching releases" : "No releases yet"}
             description={
               debounced.trim()

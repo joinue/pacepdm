@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { GitBranch, Loader2 } from "lucide-react";
+import { GitBranch, Loader2 } from "@/components/icons";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { errorMessage, fetchJson } from "@/lib/api-client";

@@ -19,7 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Search, FileText, Loader2 } from "lucide-react";
+import { FileText, Loader2, Search } from "@/components/icons";
 import { toast } from "sonner";
 import { FILE_ROLE_LABELS } from "../parts-types";
 

@@ -14,7 +14,7 @@ import { PERMISSIONS } from "@/lib/permissions";
 import { errorMessage } from "@/lib/api-client";
 import { readDroppedFiles, type DroppedFile } from "@/lib/dropped-files";
 import { toast } from "sonner";
-import { Upload } from "lucide-react";
+import { Upload } from "@/components/icons";
 import { CreateFolderDialog } from "./create-folder-dialog";
 import { UploadFileDialog } from "./upload-file-dialog";
 import { FileDetailPanel, type PanelFile } from "./file-detail-panel";

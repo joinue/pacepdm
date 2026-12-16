@@ -2,7 +2,7 @@
 
 import { useTheme } from "next-themes";
 import { Toaster as Sonner, type ToasterProps } from "sonner";
-import { Loader2Icon } from "lucide-react";
+import { Loader2 } from "@/components/icons";
 
 /** The coloured dot a toast carries in place of an icon. */
 function Dot({ className }: { className: string }) {
@@ -23,7 +23,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
         info: <Dot className="bg-info" />,
         warning: <Dot className="bg-warning" />,
         error: <Dot className="bg-destructive" />,
-        loading: <Loader2Icon className="size-4 animate-spin text-muted-foreground" />,
+        loading: <Loader2 className="size-4 animate-spin text-muted-foreground" />,
       }}
       style={
         {

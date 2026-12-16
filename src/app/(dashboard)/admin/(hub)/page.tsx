@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight } from "@/components/icons";
 import { getCurrentTenantUser } from "@/lib/auth";
 import { ADMIN_SECTIONS, visibleAdminItems } from "@/components/layout/nav-items";
 import { enabledSections } from "@/lib/workspace-sections";

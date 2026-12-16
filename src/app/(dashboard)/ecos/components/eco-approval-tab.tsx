@@ -5,7 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { FormattedDate } from "@/components/ui/formatted-date";
-import { Loader2, CheckCircle, XCircle, Clock, Shield, MessageSquare } from "lucide-react";
+import { CheckCircle, Clock, Loader2, MessageSquare, Shield, XCircle } from "@/components/icons";
 import { approvalStatusConfig, modeLabels } from "../constants";
 import type { ApprovalData, ApprovalDecision, EcoSignOff } from "../types";
 import Link from "next/link";

@@ -2,7 +2,7 @@
 
 import { StatusBadge } from "@/components/ui/status-badge";
 import { FormattedDate } from "@/components/ui/formatted-date";
-import { ClipboardList, Plus } from "lucide-react";
+import { EcosIcon, Plus } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { EcoListSkeleton } from "./eco-skeletons";
 import type { ECO } from "../types";
@@ -27,7 +27,7 @@ export function EcoList({ ecos, loading, selectedEcoId, onSelect, onCreate }: Ec
   if (ecos.length === 0) {
     return (
       <div className="text-center py-16 text-muted-foreground">
-        <ClipboardList className="w-10 h-10 mx-auto mb-3 opacity-30" />
+        <EcosIcon className="w-10 h-10 mx-auto mb-3 opacity-30" />
         <p className="font-medium">No ECOs yet</p>
         <p className="text-sm mt-1">
           An ECO carries a change to released parts, files or BOMs through approval.

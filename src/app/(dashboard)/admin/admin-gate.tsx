@@ -1,7 +1,7 @@
 import { Suspense } from "react";
 import { getCurrentTenantUser } from "@/lib/auth";
 import { hasPermission } from "@/lib/permissions";
-import { ShieldAlert } from "lucide-react";
+import { ShieldAlert } from "@/components/icons";
 import { PageContainer } from "@/components/ui/page-container";
 
 /**

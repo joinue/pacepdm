@@ -2,7 +2,7 @@
 
 import { useRef, useState } from "react";
 import { toast } from "sonner";
-import { X, Cpu } from "lucide-react";
+import { PartsIcon, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -102,7 +102,7 @@ export function CreateBomDialog({ open, onOpenChange, onCreated }: CreateBomDial
               {part ? (
                 <div className="flex items-center gap-3 rounded-lg bg-primary-tint px-3 py-2">
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-background">
-                    <Cpu className="h-4 w-4 text-muted-foreground" />
+                    <PartsIcon className="h-4 w-4 text-muted-foreground" />
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate font-mono text-sm">{part.partNumber}</span>

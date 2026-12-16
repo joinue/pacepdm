@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowUpRight, Megaphone, SquareKanban, X } from "lucide-react";
+import { ArrowUpRight, ProjectsIcon, UpdatesIcon, X } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -201,7 +201,7 @@ export function ChangeLogView({
       <div className="space-y-3">
         {projectId && (
           <div className="flex flex-wrap items-center gap-2 rounded-control bg-primary-tint px-3 py-2">
-            <SquareKanban className="size-4 shrink-0 text-primary" />
+            <ProjectsIcon className="size-4 shrink-0 text-primary" />
             <p className="min-w-0 flex-1 truncate text-sm">
               <span className="text-muted-foreground">Updates about </span>
               <span className="font-semibold">{about?.name ?? "this project"}</span>
@@ -288,7 +288,7 @@ export function ChangeLogView({
         </Card>
       ) : shown.length === 0 ? (
         <Card>
-          <EmptyState icon={Megaphone} title={nothing.title} description={nothing.description} />
+          <EmptyState icon={UpdatesIcon} title={nothing.title} description={nothing.description} />
         </Card>
       ) : (
         <div className="space-y-6">
