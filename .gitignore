@@ -58,3 +58,6 @@ next-env.d.ts
 # parser is pinned by a small synthetic fixture instead.
 *-qb-parts-export.CSV
 *-qb-parts-export.csv
+
+# Agent worktrees: full copies of the repo the dev server would otherwise watch
+.claude/worktrees/
