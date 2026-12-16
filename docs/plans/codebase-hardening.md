@@ -3,8 +3,8 @@
 **Started:** 2026-08-04 · **Last updated:** 2026-08-06 · **Status:** in progress
 
 <!-- plan-metrics
-routes-total: 150
-routes-wrapped: 130
+routes-total: 151
+routes-wrapped: 131
 unwrapped-route: 102
 raw-fetch: 26
 generic-error-toast: 2
@@ -167,8 +167,9 @@ lacks them (it logs a warning naming 070), but production does not need it.
 > That is the shape to copy: convert the handler you are already inside, in
 > the same commit as the feature.
 >
-> `POST /api/vendors/import` (2026-12-16) is another route wrapped from the
-> start; it adds to both totals and leaves the unwrapped count where it was.
+> `POST /api/vendors/import` and `POST /api/vendors/[vendorId]/logo-from-website`
+> (2026-12-16) are wrapped from the start; they add to both totals and leave
+> the unwrapped count where it was.
 
 Makes tenant isolation correct by construction rather than by review. Note the reprioritisation above: with a single tenant this is readability and testability rather than a live isolation risk, so it no longer outranks the operational items.
 

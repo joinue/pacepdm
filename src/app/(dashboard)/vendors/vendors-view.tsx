@@ -51,6 +51,7 @@ import {
   User,
   Package,
   ArrowUpRight,
+  ImageDown,
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/page-header";
@@ -215,6 +216,18 @@ export function VendorsView() {
     }
   }
 
+  /** Take the logo from the icon the vendor's own website publishes. */
+  async function handleLogoFromWebsite(v: Vendor) {
+    const id = toast.loading(`Fetching ${v.name}'s logo from its website…`);
+    try {
+      await fetchJson(`/api/vendors/${v.id}/logo-from-website`, { method: "POST" });
+      toast.success(`Logo set for ${v.name}.`, { id });
+      void loadVendors();
+    } catch (err) {
+      toast.error(errorMessage(err), { id });
+    }
+  }
+
   async function handleDelete(v: Vendor) {
     if (!confirm(`Delete vendor "${v.name}"? This cannot be undone.`)) return;
     try {
@@ -337,6 +350,11 @@ export function VendorsView() {
                           <DropdownMenuItem onClick={() => openEdit(v)}>
                             <Pencil className="w-3.5 h-3.5 mr-2" /> Edit
                           </DropdownMenuItem>
+                          {v.website ? (
+                            <DropdownMenuItem onClick={() => void handleLogoFromWebsite(v)}>
+                              <ImageDown className="w-3.5 h-3.5 mr-2" /> Get logo from website
+                            </DropdownMenuItem>
+                          ) : null}
                           <DropdownMenuItem
                             onClick={() => handleDelete(v)}
                             className="text-destructive"
