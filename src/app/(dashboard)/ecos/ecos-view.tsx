@@ -1,7 +1,10 @@
 "use client";
 
 import { HelpArticleLink } from "@/components/help/help-article-link";
+import { useFetch } from "@/hooks/use-fetch";
 import { useOpenOnQuery } from "@/hooks/use-open-on-query";
+import { LinkedIssues } from "@/components/issues/linked-issues";
+import { takeIssueParam, type IssueSeed } from "@/lib/issues";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { toast } from "sonner";
@@ -122,7 +125,19 @@ export function EcosView() {
   // Approve or Reject, waiting on the comment dialog.
   const [pendingDecision, setPendingDecision] = useState<"APPROVED" | "REJECTED" | null>(null);
   // `/ecos?new=1`, from the getting-started checklist, opens New ECO.
-  useOpenOnQuery("new", () => setShowCreate(true));
+  // With `&issue=<id>`, from "Start an ECO" on an issue, it opens filled in
+  // from that issue.
+  const [fromIssueId, setFromIssueId] = useState<string | null>(null);
+  useOpenOnQuery("new", () => {
+    setFromIssueId(takeIssueParam());
+    setShowCreate(true);
+  });
+  const { data: fromIssue, error: fromIssueError } = useFetch<IssueSeed>(
+    fromIssueId ? `/api/issues/${fromIssueId}` : null
+  );
+  useEffect(() => {
+    if (fromIssueError) toast.error(errorMessage(fromIssueError));
+  }, [fromIssueError]);
   // "Release changes" asked, and showing what it will release before it runs.
   const [confirmingRelease, setConfirmingRelease] = useState(false);
   // The ECO the latest detail requests were for. A slower answer for an ECO
@@ -145,6 +160,9 @@ export function EcosView() {
   // trigger its own render — the effect that consumes it is already firing
   // on the selectedEcoId change that this navigation causes.
   const justCreatedRef = useRef<string | null>(null);
+  // Set by the create dialog when it has already added the new ECO's first
+  // item (the part of the issue it was started from).
+  const firstItemAddedRef = useRef(false);
   // Soft-warning gate: when the user requests a "world-changing" transition
   // (submit, implement) on an ECO that has zero affected items, we hold the
   // intended next status here and prompt "really?" before calling the API.
@@ -234,7 +252,10 @@ export function EcosView() {
     if (justCreatedRef.current === selectedEcoId) {
       justCreatedRef.current = null;
       setDetailTab("items");
-      setShowAddItem(true);
+      // Started from an issue whose part is already on the ECO: show it, and
+      // do not ask for a first item that is there.
+      if (!firstItemAddedRef.current) setShowAddItem(true);
+      firstItemAddedRef.current = false;
     } else {
       setDetailTab("details");
     }
@@ -700,6 +721,7 @@ export function EcosView() {
 
             <TabsContent value="details" className="mt-4">
               <EcoDetailsTab eco={selectedEco} onUpdated={handleEcoUpdated} />
+              <LinkedIssues url={`/api/issues?eco=${selectedEco.id}`} className="mt-6 space-y-2" />
             </TabsContent>
 
             <TabsContent value="items" className="mt-4">
@@ -737,8 +759,17 @@ export function EcosView() {
 
       {/* Dialogs */}
       <CreateEcoDialog
-        open={showCreate}
-        onOpenChange={setShowCreate}
+        // The form starts from the issue, so it is made once the issue is here.
+        key={fromIssue?.id ?? "blank"}
+        open={showCreate && (!fromIssueId || !!fromIssue)}
+        fromIssue={fromIssueId ? fromIssue : null}
+        onFirstItemAdded={() => {
+          firstItemAddedRef.current = true;
+        }}
+        onOpenChange={(open) => {
+          setShowCreate(open);
+          if (!open) setFromIssueId(null);
+        }}
         onCreated={handleEcoCreated}
       />
       {selectedEco && (

@@ -11,8 +11,10 @@ import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { ToneBadge } from "@/components/projects/tone-badge";
-import { useTenantUser } from "@/components/providers/tenant-provider";
+import { useTenantUser, useWorkspaceSections } from "@/components/providers/tenant-provider";
 import { useFetch } from "@/hooks/use-fetch";
+import { useOpenOnQuery } from "@/hooks/use-open-on-query";
+import { takeIssueParam, type IssueSeed } from "@/lib/issues";
 import { usePermissions } from "@/hooks/use-permissions";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { PERMISSIONS } from "@/lib/permissions";
@@ -84,6 +86,25 @@ export function ProjectsView({
 
   const [openId, setOpenId] = useState<string | null>(initialProjectId);
   const [form, setForm] = useState<{ project: BoardProject | null; lineId?: string } | null>(null);
+  // `/projects?new=1` opens New project; with `&issue=<id>`, from "Start a
+  // project" on an issue, the form is filled in from that issue.
+  const [fromIssueId, setFromIssueId] = useState<string | null>(null);
+  useOpenOnQuery("new", () => {
+    const issueId = takeIssueParam();
+    if (issueId) setFromIssueId(issueId);
+    else setForm({ project: null });
+  });
+  const { data: fromIssue, error: fromIssueError } = useFetch<IssueSeed>(
+    fromIssueId ? `/api/issues/${fromIssueId}` : null
+  );
+  useEffect(() => {
+    if (fromIssueError) toast.error(errorMessage(fromIssueError));
+  }, [fromIssueError]);
+  // How many issues each card answers, in one call, where the workspace uses Issues.
+  const sections = useWorkspaceSections();
+  const { data: issueCounts } = useFetch<{ projects: Record<string, number> }>(
+    sections.issues ? "/api/issues/link-counts" : null
+  );
   // A move waiting on its dialog: to one stage, or to another type, whose
   // stage the dialog asks for.
   const [stageMove, setStageMove] = useState<{
@@ -198,8 +219,10 @@ export function ProjectsView({
       : liveStages.filter((stage) => stage.id === stageMove.stageId);
 
   function saved(project: BoardProject) {
-    const creating = form?.project === null;
+    // Started from an issue there is no `form`: that is a new card too.
+    const creating = form ? form.project === null : true;
     setForm(null);
+    setFromIssueId(null);
     if (creating) {
       setData((prev) => prev && { ...prev, projects: [...prev.projects, project] });
     } else {
@@ -210,6 +233,16 @@ export function ProjectsView({
 
   const openProject = data?.projects.find((project) => project.id === openId);
   const canCreate = canEdit && lines.length > 0 && liveStages.length > 0;
+  // Sent here from an issue to start a project, on a board that cannot take
+  // one yet. Without this the person lands on an empty board and the form
+  // they came for never opens, with nothing to say why.
+  const cannotStartFromIssue = fromIssueId !== null && !loading && !!data && !canCreate;
+  useEffect(() => {
+    if (!cannotStartFromIssue) return;
+    toast.error(
+      "A project cannot be started yet: the board needs a product line and a stage first. Set them up, then start it from the issue again."
+    );
+  }, [cannotStartFromIssue]);
 
   return (
     <PageContainer>
@@ -327,6 +360,7 @@ export function ProjectsView({
                     onMoveLine={(lineId) => void moveLine(project, lineId)}
                     onMoveStage={(stageId) => requestStageMove(project, stageId)}
                     onChangeType={(typeId) => setStageMove({ project, typeId })}
+                    issueCount={issueCounts?.projects?.[project.id] ?? 0}
                   />
                 ))}
               </section>
@@ -372,17 +406,21 @@ export function ProjectsView({
         </SheetContent>
       </Sheet>
 
-      {form && (
+      {(form || (fromIssueId && fromIssue && canCreate)) && (
         <ProjectFormDialog
-          project={form.project}
+          project={form?.project ?? null}
+          fromIssue={form ? null : fromIssue}
           lines={lines}
           types={liveTypes}
           stages={liveStages}
           people={people}
           names={names}
-          defaultLineId={form.lineId}
+          defaultLineId={form?.lineId}
           meId={me.id}
-          onClose={() => setForm(null)}
+          onClose={() => {
+            setForm(null);
+            setFromIssueId(null);
+          }}
           onSaved={saved}
         />
       )}

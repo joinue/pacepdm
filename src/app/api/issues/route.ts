@@ -1,5 +1,6 @@
 import { v4 as newId } from "uuid";
-import { withTenant, badRequest, conflict } from "@/lib/api-route";
+import { withTenant, badRequest, conflict, forbidden } from "@/lib/api-route";
+import { PERMISSIONS, hasPermission } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { notify, sideEffect } from "@/lib/notifications";
 import {
@@ -18,6 +19,7 @@ import {
   displayOf,
   highestIssueNumber,
   issueAboutFields,
+  issuesAnsweredBy,
   isIssueNumberCollision,
   issueManagers,
   linksOf,
@@ -25,7 +27,7 @@ import {
 } from "@/lib/issue-store";
 import { ISSUE_CLOSED_STATUSES } from "@/lib/status-flows";
 import { checkedRecordIds } from "@/lib/record-refs-server";
-import { z, nonEmptyString, optionalString } from "@/lib/validation";
+import { z, nonEmptyString, optionalString, uuid } from "@/lib/validation";
 
 /**
  * Issues: a problem reported to engineering, and the list of them.
@@ -43,6 +45,10 @@ import { z, nonEmptyString, optionalString } from "@/lib/validation";
 const ListQuerySchema = z.object({
   tab: z.enum(["new", "handled", "closed", "reported", "assigned"]).optional(),
   offset: z.coerce.number().int().min(0).max(100_000).optional(),
+  /** The issues this ECO answers, for the ECO's own page. */
+  eco: uuid.optional(),
+  /** The issues this project answers. Needs `project.view`. */
+  project: uuid.optional(),
 });
 
 const NewIssueSchema = z.object({
@@ -65,6 +71,39 @@ const NUMBER_ATTEMPTS = 5;
 export const GET = withTenant(
   { query: ListQuerySchema },
   async ({ db, tenantUser, permissions, query }) => {
+    // The reverse view: what an ECO or a project answers. Served from here
+    // and not from `/api/ecos` or `/api/projects`, so that switching Issues
+    // off closes it along with everything else under this prefix.
+    if (query.eco || query.project) {
+      if (query.project && !hasPermission(permissions, PERMISSIONS.PROJECT_VIEW)) {
+        throw forbidden("Seeing a project's issues needs access to the project board.");
+      }
+      const answered = await issuesAnsweredBy(
+        db,
+        query.eco ? { ecoId: query.eco } : { projectId: query.project as string }
+      );
+      const [linksOfThese, aboutThese] = await Promise.all([
+        linksOf(
+          db,
+          permissions,
+          answered.map((issue) => issue.id)
+        ),
+        aboutFor(db, tenantUser, answered),
+      ]);
+      return {
+        issues: answered.map((issue) => {
+          const linked = linksOfThese.get(issue.id) ?? [];
+          return {
+            ...issue,
+            display: displayOf(issue, linked),
+            linkCount: linked.length,
+            about: aboutThese(issue),
+          };
+        }),
+        hasMore: false,
+      };
+    }
+
     const tab = query.tab ?? DEFAULT_ISSUE_TAB;
     const offset = query.offset ?? 0;
 

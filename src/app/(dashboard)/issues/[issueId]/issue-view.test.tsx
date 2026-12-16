@@ -230,6 +230,36 @@ describe("IssueView — the work that answers it", () => {
   });
 });
 
+describe("IssueView — starting work from the issue", () => {
+  it("offers an ECO to someone who can create one, and a project only with the board", async () => {
+    me.permissions = ["issue.manage", "eco.create"];
+    show();
+
+    const eco = await screen.findByRole("link", { name: /Start an ECO/ });
+    expect(eco).toHaveAttribute("href", `/ecos?new=1&issue=${ISSUE_ID}`);
+    expect(screen.queryByRole("link", { name: /Start a project/ })).not.toBeInTheDocument();
+  });
+
+  it("offers a project to someone who can see and edit the board", async () => {
+    me.permissions = ["issue.manage", "project.view", "project.edit"];
+    show();
+
+    expect(await screen.findByRole("link", { name: /Start a project/ })).toHaveAttribute(
+      "href",
+      `/projects?new=1&issue=${ISSUE_ID}`
+    );
+    expect(screen.queryByRole("link", { name: /Start an ECO/ })).not.toBeInTheDocument();
+  });
+
+  it("offers neither on a closed issue, or to someone who cannot manage issues", async () => {
+    me.permissions = ["eco.create", "project.view", "project.edit"];
+    show();
+
+    await screen.findByRole("heading", { name: "Bracket cracks at the weld" });
+    expect(screen.queryByRole("link", { name: /Start an ECO/ })).not.toBeInTheDocument();
+  });
+});
+
 describe("IssueView — closing and reopening", () => {
   it("closes with the sentence the reporter is sent", async () => {
     const user = userEvent.setup();

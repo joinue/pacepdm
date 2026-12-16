@@ -25,6 +25,7 @@ import {
   projectLink,
   type ProjectRow,
 } from "@/lib/project-store";
+import { issueOpenForLinking, linkNewWorkToIssue } from "@/lib/issue-store";
 import { z, nonEmptyString, optionalString, uuid } from "@/lib/validation";
 
 /**
@@ -58,6 +59,8 @@ const CreateSchema = z.object({
   isAccessory: z.boolean().optional(),
   customerName: optionalString,
   memberIds: z.array(nonEmptyString).max(MEMBERS_MAX).optional(),
+  /** The issue this project is being started from. It is linked as the work that answers it. */
+  issueId: uuid.optional(),
 });
 
 export const GET = withTenant(
@@ -98,7 +101,26 @@ export const GET = withTenant(
 
 export const POST = withTenant(
   { permission: PERMISSIONS.PROJECT_EDIT, body: CreateSchema },
-  async ({ db, tenantUser, body, request }) => {
+  async ({ db, tenantUser, permissions, body, request }) => {
+    // Started from an issue: whether it may be linked is settled before
+    // anything is created, so a refusal leaves no card behind. The link is
+    // written once the card exists, on a replay too.
+    const fromIssue = body.issueId
+      ? await issueOpenForLinking(db, tenantUser, permissions, body.issueId)
+      : null;
+    const linked = async (project: { id: string; name: string }) => {
+      if (fromIssue) {
+        await linkNewWorkToIssue(
+          db,
+          tenantUser,
+          permissions,
+          fromIssue,
+          { projectId: project.id },
+          project.name
+        );
+      }
+    };
+
     // A retried create returns the card the first attempt made, rather than
     // a second one. src/app/api/boms/route.ts is the reference for both
     // halves: this pre-check, and the 23505 race below.
@@ -115,6 +137,7 @@ export const POST = withTenant(
     if (idempotencyKey) {
       const earlier = await findByKey();
       if (earlier) {
+        await linked(earlier);
         const members = await membersOf(db, [earlier.id]);
         return { ...earlier, memberIds: members.get(earlier.id) ?? [] };
       }
@@ -161,6 +184,7 @@ export const POST = withTenant(
       if (error.code === "23505" && idempotencyKey) {
         const winner = await findByKey();
         if (winner) {
+          await linked(winner);
           const members = await membersOf(db, [winner.id]);
           return { ...winner, memberIds: members.get(winner.id) ?? [] };
         }
@@ -229,6 +253,10 @@ export const POST = withTenant(
         contributors: memberIds.length,
       },
     });
+
+    // Last: the card is complete by now, so if this fails the person is told
+    // the card exists and only the link is missing.
+    await linked(project);
 
     return { ...project, memberIds };
   }

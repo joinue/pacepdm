@@ -23,6 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { fetchJson, errorMessage } from "@/lib/api-client";
+import { formatIssueNumber, type IssueSeed } from "@/lib/issues";
 import { DATE_REASON_MAX, PROJECT_NAME_MAX, PROJECT_SOURCING } from "@/lib/projects";
 import {
   nameIn,
@@ -61,6 +62,7 @@ export function ProjectFormDialog({
   people,
   names,
   defaultLineId,
+  fromIssue = null,
   meId,
   onClose,
   onSaved,
@@ -76,12 +78,19 @@ export function ProjectFormDialog({
   /** Everyone the board can name, including people who can no longer be chosen. */
   names: readonly BoardPerson[];
   defaultLineId?: string;
+  /**
+   * The issue a new project is being started from: its title, description and
+   * customer fill the form, and the route links the card to it.
+   */
+  fromIssue?: IssueSeed | null;
   meId: string;
   onClose: () => void;
   onSaved: (saved: BoardProject) => void;
 }) {
-  const [name, setName] = useState(project?.name ?? "");
-  const [description, setDescription] = useState(project?.description ?? "");
+  const [name, setName] = useState(
+    project?.name ?? fromIssue?.title.slice(0, PROJECT_NAME_MAX) ?? ""
+  );
+  const [description, setDescription] = useState(project?.description ?? fromIssue?.body ?? "");
   const [productLineId, setProductLineId] = useState(
     project?.productLineId ?? defaultLineId ?? lines[0]?.id ?? ""
   );
@@ -102,7 +111,9 @@ export function ProjectFormDialog({
   const [targetDate, setTargetDate] = useState(project?.targetDate ?? "");
   const [reason, setReason] = useState("");
   const [memberIds, setMemberIds] = useState<string[]>(project?.memberIds ?? []);
-  const [customerName, setCustomerName] = useState(project?.customerName ?? "");
+  const [customerName, setCustomerName] = useState(
+    project?.customerName ?? fromIssue?.customer ?? ""
+  );
   const [sourcing, setSourcing] = useState(project?.sourcing ?? NO_SOURCING);
   const [isAccessory, setIsAccessory] = useState(project?.isAccessory ?? false);
   const [saving, setSaving] = useState(false);
@@ -141,6 +152,7 @@ export function ProjectFormDialog({
         customerName: customerName.trim(),
         sourcing: sourcing === NO_SOURCING ? null : sourcing,
         isAccessory,
+        ...(fromIssue ? { issueId: fromIssue.id } : {}),
       },
     });
     return { ...created, updateOverdue: false };
@@ -244,7 +256,9 @@ export function ProjectFormDialog({
         <DialogHeader>
           <DialogTitle>{project ? `Edit ${project.name}` : "New project"}</DialogTitle>
           <DialogDescription>
-            A name, a product line, a stage, a lead and a target date. The rest is optional.
+            {fromIssue && !project
+              ? `Started from ${formatIssueNumber(fromIssue.number)}. The project is linked to the issue, which stays open until someone resolves it.`
+              : "A name, a product line, a stage, a lead and a target date. The rest is optional."}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">

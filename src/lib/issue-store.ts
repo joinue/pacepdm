@@ -7,7 +7,14 @@
  */
 
 import { v4 as newId } from "uuid";
-import { badRequest, conflict, forbidden, notFound, type TenantUser } from "@/lib/api-route";
+import {
+  badRequest,
+  conflict,
+  forbidden,
+  notFound,
+  serverError,
+  type TenantUser,
+} from "@/lib/api-route";
 import { logAudit, type AuditValue } from "@/lib/audit";
 import { notify, sideEffect } from "@/lib/notifications";
 import { PERMISSIONS, hasPermission } from "@/lib/permissions";
@@ -417,34 +424,54 @@ export async function takeOn(
 // ─── Linking work ───────────────────────────────────────────────────────────
 
 /**
+ * The issue work is about to be linked to, or the reason it may not be: the
+ * Issues section is off, the caller cannot manage issues, the issue is not
+ * here, or it is closed.
+ *
+ * Checked here and not only on a route, because the project and ECO create
+ * routes link too, and they sit under other prefixes where the section gate
+ * in `withTenant` does not reach. They call this BEFORE creating anything, so
+ * a refusal leaves no project or ECO behind.
+ */
+export async function issueOpenForLinking(
+  db: ScopedDb,
+  actor: TenantUser,
+  permissions: readonly string[],
+  issueId: string
+): Promise<IssueRow> {
+  if (!enabledSections(actor.tenant?.settings).issues) throw notFound(sectionOffMessage("issues"));
+  if (!hasPermission([...permissions], PERMISSIONS.ISSUE_MANAGE)) {
+    throw forbidden("Linking work to an issue needs the right to manage issues.");
+  }
+  const issue = await loadIssue(db, issueId);
+  if (issueIsClosed(issue.status)) {
+    throw conflict("This issue is closed. Reopen it before linking work to it.");
+  }
+  return issue;
+}
+
+/**
  * Link an ECO or a project to an issue as the work that answers it.
  *
- * The one place a link is written. The links route calls it, and so will the
- * project and ECO create routes when they are handed an `issueId`; those sit
- * under other prefixes, where the section gate in `withTenant` does not
- * reach, which is why the switch and the permission are checked here as well
- * as on the route.
+ * The one place a link is written: the links route, and the project and ECO
+ * create routes when they are handed an `issueId`.
  *
  * An issue nobody owns becomes the linker's: whoever points it at the work is
  * taking it on.
+ *
+ * `duplicateIsFine` is for a retried create: the first attempt made the
+ * record and the link, and the retry finding the link there is not an error.
  */
 export async function linkWorkToIssue(
   db: ScopedDb,
   actor: TenantUser,
   permissions: readonly string[],
   issueId: string,
-  target: { ecoId: string } | { projectId: string }
-): Promise<{ issue: IssueRow; linkId: string }> {
+  target: { ecoId: string } | { projectId: string },
+  options: { duplicateIsFine?: boolean } = {}
+): Promise<{ issue: IssueRow; linkId: string | null }> {
   const sections = enabledSections(actor.tenant?.settings);
-  if (!sections.issues) throw notFound(sectionOffMessage("issues"));
-  if (!hasPermission([...permissions], PERMISSIONS.ISSUE_MANAGE)) {
-    throw forbidden("Linking work to an issue needs the right to manage issues.");
-  }
-
-  let issue = await loadIssue(db, issueId);
-  if (issueIsClosed(issue.status)) {
-    throw conflict("This issue is closed. Reopen it before linking work to it.");
-  }
+  let issue = await issueOpenForLinking(db, actor, permissions, issueId);
 
   let details: Record<string, AuditValue>;
   let values: { ecoId: string } | { projectId: string };
@@ -477,7 +504,10 @@ export async function linkWorkToIssue(
     createdAt: new Date().toISOString(),
   });
   if (error) {
-    if (error.code === "23505") throw conflict("That is already linked to this issue.");
+    if (error.code === "23505") {
+      if (options.duplicateIsFine) return { issue, linkId: null };
+      throw conflict("That is already linked to this issue.");
+    }
     throw new Error(`Could not link the work: ${error.message}`);
   }
 
@@ -492,6 +522,91 @@ export async function linkWorkToIssue(
 
   if (!issue.ownerId) issue = await takeOn(db, actor, issue, actor.id);
   return { issue, linkId };
+}
+
+/**
+ * Link a record that was just created from an issue, for the project and ECO
+ * create routes.
+ *
+ * By now the record exists, so a failure here must not read as "nothing
+ * happened": the person is told what was made and what to do about the link.
+ * `created` is how they know the record: "ECO-0123", or the project's name.
+ */
+export async function linkNewWorkToIssue(
+  db: ScopedDb,
+  actor: TenantUser,
+  permissions: readonly string[],
+  issue: { id: string; number: number },
+  target: { ecoId: string } | { projectId: string },
+  created: string
+): Promise<void> {
+  try {
+    await linkWorkToIssue(db, actor, permissions, issue.id, target, { duplicateIsFine: true });
+  } catch (err) {
+    throw serverError(
+      `${created} was created, but could not be linked to ${formatIssueNumber(issue.number)}. ` +
+        "Link it from the issue.",
+      err
+    );
+  }
+}
+
+/**
+ * The issues an ECO or a project answers: what its own page shows, so an
+ * engineer can see the work came from a customer. Withdrawn issues are left
+ * out. Bounded: a record answering more than this many issues shows the
+ * first of them.
+ */
+const REVERSE_LIMIT = 100;
+
+export async function issuesAnsweredBy(
+  db: ScopedDb,
+  target: { ecoId: string } | { projectId: string }
+): Promise<IssueRow[]> {
+  const [column, id] =
+    "ecoId" in target ? ["ecoId", target.ecoId] : ["projectId", target.projectId];
+  const { data: links, error } = await db
+    .from("issue_links")
+    .select("issueId")
+    .eq(column, id)
+    .order("createdAt")
+    .limit(REVERSE_LIMIT);
+  if (error) throw new Error(`Could not read the linked issues: ${error.message}`);
+  const ids = [...new Set(((links ?? []) as { issueId: string }[]).map((link) => link.issueId))];
+
+  const issues = await selectAllIn<IssueRow>(ids, (chunk, from, to) =>
+    db
+      .from("issues")
+      .select(ISSUE_COLUMNS)
+      .in("id", chunk)
+      .is("deletedAt", null)
+      .order("number")
+      .range(from, to)
+  );
+  return issues.sort((a, b) => a.number - b.number);
+}
+
+/** How many issues each project answers, for the whole board in one read. */
+export async function issueCountsByProject(db: ScopedDb): Promise<Record<string, number>> {
+  const links = await selectAll<{ issueId: string; projectId: string }>((from, to) =>
+    db
+      .from("issue_links")
+      .select("issueId, projectId")
+      .not("projectId", "is", null)
+      .order("id")
+      .range(from, to)
+  );
+  const issueIds = [...new Set(links.map((link) => link.issueId))];
+  const live = await selectAllIn<{ id: string }>(issueIds, (chunk, from, to) =>
+    db.from("issues").select("id").in("id", chunk).is("deletedAt", null).order("id").range(from, to)
+  );
+  const there = new Set(live.map((issue) => issue.id));
+
+  const counts: Record<string, number> = {};
+  for (const link of links) {
+    if (there.has(link.issueId)) counts[link.projectId] = (counts[link.projectId] ?? 0) + 1;
+  }
+  return counts;
 }
 
 // ─── Attachments ────────────────────────────────────────────────────────────

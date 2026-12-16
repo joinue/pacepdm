@@ -4,7 +4,8 @@ import { PERMISSIONS, hasPermission } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { notify, sideEffect } from "@/lib/notifications";
 import { selectAll } from "@/lib/paged-query";
-import { z, nonEmptyString, optionalString } from "@/lib/validation";
+import { issueOpenForLinking, linkNewWorkToIssue } from "@/lib/issue-store";
+import { z, nonEmptyString, optionalString, uuid as uuidSchema } from "@/lib/validation";
 
 const CreateEcoSchema = z.object({
   title: nonEmptyString,
@@ -12,6 +13,8 @@ const CreateEcoSchema = z.object({
   priority: z.enum(["LOW", "MEDIUM", "HIGH", "CRITICAL"]).optional(),
   reason: optionalString,
   changeType: optionalString,
+  /** The issue this ECO is being started from. It is linked as the work that answers it. */
+  issueId: uuidSchema.optional(),
 });
 
 const ECO_NUMBER_PATTERN = /^ECO-(\d+)$/;
@@ -61,13 +64,37 @@ export const GET = withTenant({}, async ({ db }) => {
  *
  * Accepts an `idempotency-key` header: a retried create returns the ECO the
  * first attempt made.
+ *
+ * With an `issueId` the new ECO is linked to that issue as the work that
+ * answers it (docs/plans/issues.md). The issue stays open.
  */
 export const POST = withTenant(
   { permission: PERMISSIONS.ECO_CREATE, body: CreateEcoSchema },
-  async ({ db, tenantUser, body, request }) => {
+  async ({ db, tenantUser, permissions, body, request }) => {
     const { title, description, priority, reason, changeType } = body;
     const now = new Date().toISOString();
     const idempotencyKey = request.headers.get("idempotency-key") || null;
+
+    // Started from an issue: whether it may be linked is settled before
+    // anything is created, so a refusal leaves no ECO behind. The link itself
+    // is written once the ECO exists, on a replay too: a retry is how a first
+    // attempt that made the ECO and then lost the link gets finished.
+    const fromIssue = body.issueId
+      ? await issueOpenForLinking(db, tenantUser, permissions, body.issueId)
+      : null;
+    const linked = async <T extends { id?: unknown; ecoNumber?: unknown }>(eco: T): Promise<T> => {
+      if (fromIssue) {
+        await linkNewWorkToIssue(
+          db,
+          tenantUser,
+          permissions,
+          fromIssue,
+          { ecoId: String(eco.id) },
+          String(eco.ecoNumber ?? "The ECO")
+        );
+      }
+      return eco;
+    };
 
     const existingForKey = async () => {
       if (!idempotencyKey) return null;
@@ -84,7 +111,7 @@ export const POST = withTenant(
     // is unique across deleted rows too, so skipping them here would make
     // a retry-after-delete fall through to an insert that can only 23505.
     const replay = await existingForKey();
-    if (replay) return replay;
+    if (replay) return linked(replay);
 
     // The next ECO number is one past the highest this tenant has ever
     // issued, soft-deleted rows included: ECO numbers appear on released
@@ -152,7 +179,7 @@ export const POST = withTenant(
       // Race: another request with the same idempotency key landed first.
       if (error.code === "23505" && idempotencyKey) {
         const raced = await existingForKey();
-        if (raced) return raced;
+        if (raced) return linked(raced);
       }
       throw new Error(error.message);
     }
@@ -200,6 +227,8 @@ export const POST = withTenant(
       );
     }
 
-    return eco;
+    // Last: the ECO is complete by now, so if the link fails the person is
+    // told the ECO exists and only the link is missing.
+    return linked(eco);
   }
 );

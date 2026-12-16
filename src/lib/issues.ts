@@ -9,6 +9,7 @@
 // and the notifications all read what an issue is from here. The database
 // side is in `issue-store.ts`.
 
+import type { RecordRef } from "@/lib/record-refs";
 import { ISSUE_STATUS_LABELS, issueIsClosed } from "@/lib/status-flows";
 
 export const ISSUES_PATH = "/issues";
@@ -119,6 +120,46 @@ export const ISSUE_DISPLAY_LABELS: Record<IssueDisplayStatus, string> = {
  * an issue, and is linked as work.
  */
 export const ISSUE_RECORD_KINDS = ["part", "file", "release"] as const;
+
+// ─── Starting work from an issue ────────────────────────────────────────────
+
+/**
+ * `?issue=<id>` beside `?new=1` on the ECO page and the project board: the
+ * issue the new record is being started from. The page opens its own create
+ * form, filled in from the issue, and its own create route writes the link.
+ */
+export const ISSUE_PARAM = "issue";
+export const startEcoFromIssueHref = (issueId: string) => `/ecos?new=1&${ISSUE_PARAM}=${issueId}`;
+export const startProjectFromIssueHref = (issueId: string) =>
+  `/projects?new=1&${ISSUE_PARAM}=${issueId}`;
+
+/** As much of an issue as an ECO or a project started from it needs. */
+export interface IssueSeed {
+  id: string;
+  number: number;
+  title: string;
+  body: string;
+  customer: string | null;
+  about?: RecordRef[];
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The issue named in the address, taken out of it so a reload does not start
+ * the same record again. Browser only; null when there is none.
+ */
+export function takeIssueParam(): string | null {
+  const url = new URL(window.location.href);
+  const id = url.searchParams.get(ISSUE_PARAM);
+  if (id === null) return null;
+  url.searchParams.delete(ISSUE_PARAM);
+  // Null, as `useOpenOnQuery` passes, and not the current state: Next takes a
+  // call carrying its own state object for one of its own and does not note
+  // the new address, then puts the old one back on its next update.
+  window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+  return UUID.test(id) ? id : null;
+}
 
 // ─── Attachments ────────────────────────────────────────────────────────────
 

@@ -25,6 +25,7 @@ vi.mock("@/lib/api-client", () => ({
 vi.mock("sonner", () => ({ toast: toastCalls }));
 vi.mock("@/components/providers/tenant-provider", () => ({
   useTenantUser: () => ({ id: "u-ana", fullName: "Ana", permissions: session.permissions }),
+  useWorkspaceSections: () => ({ projects: true, changeLog: true, leadTimes: true, issues: true }),
 }));
 
 const entry = (id: string, name: string, sortOrder: number, over = {}): BoardListEntry => ({
@@ -84,6 +85,7 @@ let mutate: (url: string, options: { method?: string; body?: unknown }) => Promi
 beforeEach(() => {
   vi.clearAllMocks();
   session.permissions = ["project.view", "project.edit"];
+  issueCounts = {};
   window.history.replaceState(null, "", "/projects");
   board = {
     projects: [
@@ -98,6 +100,10 @@ beforeEach(() => {
     if (options.method && options.method !== "GET") return mutate(url, options);
     if (url === "/api/projects") return structuredClone(board);
     if (url === "/api/projects/people") return { people };
+    // How many issues each card answers, and which, from the Issues section.
+    if (url === "/api/issues/link-counts") return { projects: issueCounts };
+    if (url === `/api/issues/${ISSUE.id}`) return ISSUE;
+    if (url.startsWith("/api/issues?project=")) return { issues: [] };
     return {
       project: board.projects.find((p) => url.endsWith(p.id)),
       updates: [],
@@ -106,6 +112,17 @@ beforeEach(() => {
     };
   });
 });
+
+/** Issues answered per card, as the Issues section reports them. */
+let issueCounts: Record<string, number> = {};
+/** An issue a project can be started from. */
+const ISSUE = {
+  id: "11111111-1111-4111-8111-111111111111",
+  number: 7,
+  title: "Arm sags under load",
+  body: "Reported by two customers.",
+  customer: "Acme",
+};
 
 const show = (over: Partial<Parameters<typeof ProjectsView>[0]> = {}) =>
   render(
@@ -463,5 +480,42 @@ describe("ProjectsView", () => {
       "href",
       "/admin/projects"
     );
+  });
+});
+
+describe("ProjectsView and the issues a project answers", () => {
+  it("says on a card how many reported issues it answers, and only where there are any", async () => {
+    issueCounts = { arm: 2 };
+    show();
+
+    expect(await screen.findByText("From 2 issues")).toBeInTheDocument();
+    expect(screen.getAllByText(/^From \d+ issues?$/)).toHaveLength(1);
+  });
+
+  it("opens New project filled in from the issue it was started from", async () => {
+    window.history.replaceState(null, "", `/projects?new=1&issue=${ISSUE.id}`);
+    show();
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/Started from ISS-0007/)).toBeInTheDocument();
+    expect(within(dialog).getByDisplayValue("Arm sags under load")).toBeInTheDocument();
+    expect(within(dialog).getByDisplayValue("Reported by two customers.")).toBeInTheDocument();
+    expect(within(dialog).getByDisplayValue("Acme")).toBeInTheDocument();
+    // Taken out of the address, so a reload does not start it again.
+    expect(window.location.search).toBe("");
+  });
+});
+
+describe("ProjectsView, sent from an issue to a board that is not set up", () => {
+  it("says why no project can be started, where the form would have opened", async () => {
+    window.history.replaceState(null, "", `/projects?new=1&issue=${ISSUE.id}`);
+    show({ lines: [] });
+
+    await waitFor(() =>
+      expect(toastCalls.error).toHaveBeenCalledWith(
+        expect.stringContaining("A project cannot be started yet")
+      )
+    );
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 });

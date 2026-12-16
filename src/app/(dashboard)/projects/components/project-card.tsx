@@ -53,8 +53,11 @@ export function ProjectCard({
   onMoveLine,
   onMoveStage,
   onChangeType,
+  issueCount = 0,
 }: {
   project: BoardProject;
+  /** How many reported issues this project answers. Shown when there are any. */
+  issueCount?: number;
   /** Live product lines, project types and stages: what the card can move to. */
   lines: readonly BoardListEntry[];
   types: readonly BoardListEntry[];
@@ -174,6 +177,13 @@ export function ProjectCard({
 
         {project.customerName && (
           <p className="text-xs wrap-break-word text-muted-foreground">{project.customerName}</p>
+        )}
+
+        {issueCount > 0 && (
+          // Why the work exists: someone reported a problem and this answers it.
+          <p className="text-xs font-medium text-muted-foreground">
+            From {issueCount} {issueCount === 1 ? "issue" : "issues"}
+          </p>
         )}
 
         <div className="flex items-center justify-between gap-2">

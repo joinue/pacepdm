@@ -1,10 +1,9 @@
 # Issues — problems reported to engineering, followed through to the fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** steps 1–5 built and live (report, own, link, close, reopen, and what an issue is about); steps 6–7 not started
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** steps 1–6 built (report, own, link, close, reopen, what an issue is about, and starting a project or ECO from one); step 7 not started
 
 <!-- plan-metrics
-issue-routes: 14
--->
+issue-routes: 15-->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them
 > from the codebase and fails the build if this plan has drifted.
@@ -35,9 +34,8 @@ sidebar beside Updates, with a badge for unread issue notifications
 
 **Still to build, in this order:**
 
-1. Starting a project or ECO from an issue, and the reverse markers (step 6).
-2. The prompts when linked work finishes or stops (step 7).
-3. Two workspace settings with no form yet: the severity list
+1. The prompts when linked work finishes or stops (step 7).
+2. Two workspace settings with no form yet: the severity list
    (`tenants.settings.issueSeverities`, read and enforced already) and showing
    or hiding the customer field (always shown today).
 
@@ -197,14 +195,14 @@ write, `loadRecordLookup` and `recordRefsOf` for a reader.
    description and customer filled in (`projects.customerName` exists). The
    person still picks the product line, stage, lead and target date, which a
    card cannot exist without. The form sends `issueId` to the existing
-   `POST /api/projects`. **Step 6.**
+   `POST /api/projects`. **Built.**
 4. **Start an ECO from it.** `/ecos?new=1&issue=<id>`; the ECO page already
    opens its dialog on `?new` through `useOpenOnQuery`. Title and description
    are filled in. The reason defaults to `CUSTOMER_REQUEST` when the issue
    names a customer and `DEFECT_FIX` otherwise. The dialog sends `issueId` to
    the existing `POST /api/ecos`, then adds the issue's part as the first
    affected item through the existing items route. If that second call fails
-   the ECO stands and the person is told to add the part by hand. **Step 6.**
+   the ECO stands and the person is told to add the part by hand. **Built.**
 5. **Resolve it, or close it as won't fix**, with a resolution sentence. The
    reporter is told, with that sentence. **Built.**
 
@@ -212,19 +210,28 @@ write, `loadRecordLookup` and `recordRefsOf` for a reader.
 not have, both create dialogs are private to their route folders, and one
 creation path per record is enough.
 
-For step 6, the two create routes accept an optional `issueId` and call
-`linkWorkToIssue` in `src/lib/issue-store.ts`, which the links route already
-uses. It checks that:
+The two create routes accept an optional `issueId`. Each calls
+`issueOpenForLinking` (`src/lib/issue-store.ts`) **before it creates
+anything**, so a refusal leaves no ECO or card behind. It checks that:
 
 - the Issues section is on (those routes sit under other prefixes, so the
   path gate in `withTenant` does not cover them);
 - the caller holds `issue.manage`;
 - the issue is in this tenant and not closed or withdrawn.
 
-If the record is created and the link then fails, throw `serverError` with
-the consequence: "ECO-0123 was created, but could not be linked to ISS-0042.
-Link it from the issue." The contributor failure in `POST /api/projects` is
-the shape.
+Once the record exists, `linkNewWorkToIssue` writes the link through
+`linkWorkToIssue`, the one place a link is written. If that fails, the
+answer is a `serverError` with the consequence: "ECO-0123 was created, but
+could not be linked to ISS-0042. Link it from the issue." A retried create
+(same idempotency key) links again and finds the link already there, which is
+how a first attempt that lost its link gets finished.
+
+On the page: an issue shows "Start an ECO" to someone who can create one and
+"Start a project" to someone who can see and edit the board, both only to
+someone who can manage issues and only while the issue is open. `IssueSeed`
+in `src/lib/issues.ts` is what the two forms read from the issue, and
+`takeIssueParam` takes the id out of the address so a reload does not start
+the record again.
 
 **Pictures are not copied.** Neither a project nor an ECO takes attachments.
 The new record shows the issue it came from, and the pictures stay there.
@@ -284,9 +291,10 @@ Following the project board's rule (optional, per workspace, nothing fixed):
   sections it is on for a workspace that existed before the switch and off
   for one created since (`newWorkspaceSectionSettings`).
 - **Issues is the first switchable section a core record links to.** With the
-  section off, the ECO page and the project card must show no issue markers
-  and the two create routes must refuse an `issueId` (step 6); the link rows
-  stay where they are, so switching it back on restores everything.
+  section off, the ECO page and the project card show no issue markers
+  (`LinkedIssues` and the board ask nothing), and the two create routes
+  refuse an `issueId`; the link rows stay where they are, so switching it
+  back on restores everything.
 - **Severity options**: a list in `tenants.settings.issueSeverities`, empty
   by default, meaning the field is hidden. The routes validate against it and
   the dialogs read it. **No form sets it yet.** Same approach as lead-time
@@ -296,7 +304,8 @@ Following the project board's rule (optional, per workspace, nothing fixed):
 
 ## Pages and routes
 
-- **`/issues`**: the list. Tabs: New (`OPEN`), Being handled
+- **`/issues`**: the list, as flat rows on the page with no card around them,
+  like every other list (`docs/decisions/ios-design.md`). Tabs: New (`OPEN`), Being handled
   (`ACKNOWLEDGED`), Closed, Reported by me, Assigned to me. Fifty at a time
   with "Show more", because Closed grows for ever. Tab counts come from the
   count endpoint. It opens on New for someone who can manage issues and on
@@ -317,31 +326,34 @@ Every issue audit row carries `number`, and each action has a sentence in
 Routes under `src/app/api/issues/`, all `withTenant`, every mutation
 `logAudit`:
 
-| Route                                           | Needs                                                |
-| ----------------------------------------------- | ---------------------------------------------------- |
-| `GET /api/issues`                               | a session. One tab, paged by `offset`                |
-| `POST /api/issues`                              | a session. Numbered and idempotent                   |
-| `GET /api/issues/count`                         | a session                                            |
-| `GET /api/issues/owners`                        | `issue.manage`. The people an issue can be given to  |
-| `GET /api/issues/[issueId]`                     | a session                                            |
-| `PATCH`, `DELETE /api/issues/[issueId]`         | the reporter, until acknowledged. `DELETE` withdraws |
-| `PATCH /api/issues/[issueId]/triage`            | `issue.manage`. Owner, severity, customer            |
-| `POST /api/issues/[issueId]/status`             | `issue.manage`. Acknowledge, resolve, won't fix      |
-| `POST /api/issues/[issueId]/reopen`             | the reporter, or `issue.manage`                      |
-| `POST`, `DELETE /api/issues/[issueId]/links`    | `issue.manage`                                       |
-| `GET /api/issues/[issueId]/history`             | a session                                            |
-| comments (two files), attachments (three files) | a session, laid out as under `/api/change-log`       |
+| Route                                           | Needs                                                                                                                                      |
+| ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `GET /api/issues`                               | a session. One tab, paged by `offset`; or `?eco=<id>` / `?project=<id>` for the issues a record answers (`?project=` needs `project.view`) |
+| `GET /api/issues/link-counts`                   | `project.view`. Issues answered per project, for the board                                                                                 |
+| `POST /api/issues`                              | a session. Numbered and idempotent                                                                                                         |
+| `GET /api/issues/count`                         | a session                                                                                                                                  |
+| `GET /api/issues/owners`                        | `issue.manage`. The people an issue can be given to                                                                                        |
+| `GET /api/issues/[issueId]`                     | a session                                                                                                                                  |
+| `PATCH`, `DELETE /api/issues/[issueId]`         | the reporter, until acknowledged. `DELETE` withdraws                                                                                       |
+| `PATCH /api/issues/[issueId]/triage`            | `issue.manage`. Owner, severity, customer                                                                                                  |
+| `POST /api/issues/[issueId]/status`             | `issue.manage`. Acknowledge, resolve, won't fix                                                                                            |
+| `POST /api/issues/[issueId]/reopen`             | the reporter, or `issue.manage`                                                                                                            |
+| `POST`, `DELETE /api/issues/[issueId]/links`    | `issue.manage`                                                                                                                             |
+| `GET /api/issues/[issueId]/history`             | a session                                                                                                                                  |
+| comments (two files), attachments (three files) | a session, laid out as under `/api/change-log`                                                                                             |
 
 `reopen` is the one handler that reads the permission list itself, because
 two different people may call it. The Updates feed does the same for project
 names.
 
-**Step 6: the reverse markers are served from `/api/issues`**, so the section
+**The reverse markers are served from `/api/issues`**, so the section
 switch covers them: `GET /api/issues?eco=<id>` and `?project=<id>` (the
 latter needing `project.view`) for a record's own page, and
 `GET /api/issues/link-counts` (`project.view`) for the whole board in one
-call. The board calls it only when `useWorkspaceSections()` has Issues on.
-Neither count is added to `/api/projects` or `/api/ecos`.
+call. Neither count is added to `/api/projects` or `/api/ecos`. On the
+page they are `src/components/issues/linked-issues.tsx` ("Issues this
+answers", on the ECO's Details tab and in the project drawer) and "From 3
+issues" on a project card. A withdrawn issue is not counted or listed.
 
 ## Shared pieces
 
@@ -385,8 +397,8 @@ What Updates and Issues both use now lives outside either route folder:
    "about" ids on the issue routes and the id checks on the Updates route.
    Built. An issue's reporter sets them while it is open; whoever manages it
    sets them afterwards, through triage.
-6. **Start a project or ECO from an issue**, and the reverse markers on the
-   project card and the ECO page.
+6. ~~**Start a project or ECO from an issue**~~, and the reverse markers on
+   the project card, the project drawer and the ECO page. Built.
 7. **Finished and stopped prompts**, from the five routes listed above.
 
 Steps 6–7 are what make it a PDM feature and not a shared inbox.

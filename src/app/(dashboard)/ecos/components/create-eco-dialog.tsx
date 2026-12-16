@@ -22,12 +22,25 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { fetchJson, errorMessage } from "@/lib/api-client";
+import { formatIssueNumber, type IssueSeed } from "@/lib/issues";
 import { reasonLabels, changeTypeLabelsEco } from "../constants";
 import { type ECO, type NewEcoForm, EMPTY_NEW_ECO } from "../types";
 
 interface CreateEcoDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /**
+   * The issue this ECO is being started from. The form opens with its title
+   * and description, the route links the ECO to it, and the issue's part
+   * becomes the first affected item. Give the dialog a `key` that changes
+   * with the issue, so the form starts from it.
+   */
+  fromIssue?: IssueSeed | null;
+  /**
+   * The issue's part went onto the new ECO as its first affected item. Called
+   * before `onCreated`, so the page knows not to ask for a first item.
+   */
+  onFirstItemAdded?: () => void;
   /** Called with the created ECO so the parent can select it. */
   onCreated: (eco: ECO) => void;
 }
@@ -36,8 +49,26 @@ interface CreateEcoDialogProps {
  * Create ECO dialog. Owns its own form state — the parent only controls
  * open/close and gets a callback with the created ECO.
  */
-export function CreateEcoDialog({ open, onOpenChange, onCreated }: CreateEcoDialogProps) {
-  const [form, setForm] = useState<NewEcoForm>(EMPTY_NEW_ECO);
+export function CreateEcoDialog({
+  open,
+  onOpenChange,
+  fromIssue = null,
+  onFirstItemAdded,
+  onCreated,
+}: CreateEcoDialogProps) {
+  const [form, setForm] = useState<NewEcoForm>(() =>
+    fromIssue
+      ? {
+          ...EMPTY_NEW_ECO,
+          title: fromIssue.title,
+          description: fromIssue.body,
+          // A complaint from a customer is a customer request; anything else
+          // reported as an issue is something that is wrong.
+          reason: fromIssue.customer ? "CUSTOMER_REQUEST" : "DEFECT_FIX",
+        }
+      : EMPTY_NEW_ECO
+  );
+  const issueLabel = fromIssue ? formatIssueNumber(fromIssue.number) : null;
   const [creating, setCreating] = useState(false);
 
   function close() {
@@ -61,9 +92,29 @@ export function CreateEcoDialog({ open, onOpenChange, onCreated }: CreateEcoDial
           priority: form.priority,
           reason: form.reason || null,
           changeType: form.changeType || null,
+          ...(fromIssue ? { issueId: fromIssue.id } : {}),
         },
       });
-      toast.success("ECO created");
+
+      // The issue's part is what the ECO is most likely to change, so it goes
+      // on as the first affected item. The ECO stands if this fails: the
+      // person is told, and adds the part themselves.
+      const part = fromIssue?.about?.find((ref) => ref.kind === "part" && ref.label !== null);
+      if (part) {
+        try {
+          await fetchJson(`/api/ecos/${created.id}/items`, {
+            method: "POST",
+            body: { partId: part.id, changeType: "MODIFY" },
+          });
+          onFirstItemAdded?.();
+        } catch (err) {
+          toast.error(
+            `${created.ecoNumber} was created, but ${part.label} could not be added to it: ${errorMessage(err)} Add it from the ECO.`
+          );
+        }
+      }
+
+      toast.success(issueLabel ? `ECO created and linked to ${issueLabel}` : "ECO created");
       close();
       onCreated(created);
     } catch (err) {
@@ -79,7 +130,9 @@ export function CreateEcoDialog({ open, onOpenChange, onCreated }: CreateEcoDial
         <DialogHeader>
           <DialogTitle>New Engineering Change Order</DialogTitle>
           <DialogDescription>
-            Create an ECO to propose and track an engineering change.
+            {issueLabel
+              ? `Started from ${issueLabel}. The ECO is linked to the issue, which stays open until someone resolves it.`
+              : "Create an ECO to propose and track an engineering change."}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit}>

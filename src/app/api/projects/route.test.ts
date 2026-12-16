@@ -1179,3 +1179,57 @@ describe("GET /api/projects/people", () => {
     expect((await PEOPLE(req("GET"), none)).status).toBe(403);
   });
 });
+
+describe("POST /api/projects with an issueId", () => {
+  const ISSUE = "abcdabcd-abcd-4bcd-8bcd-abcdabcdabcd";
+
+  beforeEach(() => {
+    state.fake.tables.issues = [
+      {
+        id: ISSUE,
+        tenantId: TENANT,
+        number: 7,
+        title: "Arm sags under load",
+        body: "Reported by two customers.",
+        status: "OPEN",
+        reporterId: "u-sam",
+        ownerId: null,
+        deletedAt: null,
+      },
+    ];
+    state.fake.tables.issue_links = [];
+    state.user = {
+      ...ana,
+      role: { permissions: ["project.view", "project.edit", "issue.manage"] },
+    };
+  });
+
+  it("creates the card and links it as the work that answers the issue", async () => {
+    const res = await POST(req("POST", { ...newCard, issueId: ISSUE }), none);
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(state.fake.rows("issue_links")).toEqual([
+      expect.objectContaining({ issueId: ISSUE, projectId: body.id, linkedById: "u-ana" }),
+    ]);
+    // It stays open, and whoever started the work has it.
+    expect(state.fake.rows("issues")[0]).toMatchObject({
+      status: "ACKNOWLEDGED",
+      ownerId: "u-ana",
+    });
+  });
+
+  it("creates no card when the issue may not be linked", async () => {
+    const before = projects().length;
+
+    state.fake.rows("issues")[0].status = "RESOLVED";
+    expect((await POST(req("POST", { ...newCard, issueId: ISSUE }), none)).status).toBe(409);
+
+    state.fake.rows("issues")[0].status = "OPEN";
+    state.user = ana;
+    expect((await POST(req("POST", { ...newCard, issueId: ISSUE }), none)).status).toBe(403);
+
+    expect(projects()).toHaveLength(before);
+    expect(state.fake.rows("issue_links")).toHaveLength(0);
+  });
+});

@@ -7,7 +7,7 @@ import { toast } from "sonner";
 import { CommentThread } from "@/components/feed/comment-thread";
 import { RecordHistory } from "@/components/history/record-history";
 import { RecordChips } from "@/components/records/record-chips";
-import { FileQuestion, Link2, Loader2, Pencil, RotateCcw, Trash2 } from "@/components/icons";
+import { FileQuestion, Link2, Loader2, Pencil, Plus, RotateCcw, Trash2 } from "@/components/icons";
 import { useTenantUser, useWorkspaceSections } from "@/components/providers/tenant-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -27,6 +27,8 @@ import {
   ISSUE_RESOLUTION_MAX,
   displayStatus,
   formatIssueNumber,
+  startEcoFromIssueHref,
+  startProjectFromIssueHref,
 } from "@/lib/issues";
 import { personName } from "@/lib/joined-person";
 import { PERMISSIONS } from "@/lib/permissions";
@@ -139,6 +141,11 @@ export function IssueView({
   const owner = personName(issue.owner);
   const isReporter = issue.reporterId === user.id;
   const canManage = can(PERMISSIONS.ISSUE_MANAGE);
+  // Offered on the rule each create route enforces, so neither button leads
+  // to a refusal.
+  const canStartEco = can(PERMISSIONS.ECO_CREATE);
+  const canStartProject =
+    sections.projects && can(PERMISSIONS.PROJECT_EDIT) && can(PERMISSIONS.PROJECT_VIEW);
   const statusUrl = `${issueUrl(issue.id)}/status`;
 
   async function pickUp() {
@@ -415,6 +422,30 @@ export function IssueView({
             busyId={busy}
             onUnlink={(link) => void unlink(link)}
           />
+          {canManage && !closed && (canStartEco || canStartProject) && (
+            // The record's own form opens, filled in from this issue, and
+            // links back here when it is saved. The issue stays open.
+            <div className="flex flex-wrap gap-2">
+              {canStartEco && (
+                <Link
+                  href={startEcoFromIssueHref(issue.id)}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  <Plus />
+                  Start an ECO
+                </Link>
+              )}
+              {canStartProject && (
+                <Link
+                  href={startProjectFromIssueHref(issue.id)}
+                  className={buttonVariants({ variant: "outline", size: "sm" })}
+                >
+                  <Plus />
+                  Start a project
+                </Link>
+              )}
+            </div>
+          )}
         </CardContent>
       </Card>
 

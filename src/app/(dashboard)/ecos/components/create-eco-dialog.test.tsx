@@ -98,3 +98,99 @@ describe("CreateEcoDialog", () => {
     expect(title).toHaveValue("Tighten bore tolerance");
   });
 });
+
+describe("CreateEcoDialog, started from an issue", () => {
+  const issue = {
+    id: "11111111-1111-4111-8111-111111111111",
+    number: 42,
+    title: "Bracket cracks at the weld",
+    body: "Third unit this month.",
+    customer: "Acme",
+    about: [
+      { kind: "part" as const, id: "part-1", label: "P-100 Bracket", href: "/parts?partId=part-1" },
+    ],
+  };
+
+  it("opens filled in from the issue, links the ECO to it, and adds the issue's part", async () => {
+    const user = userEvent.setup();
+    const created = { id: "eco-1", ecoNumber: "ECO-0007", title: issue.title };
+    fetchJsonMock.mockResolvedValue(created);
+    const onCreated = vi.fn();
+    const onFirstItemAdded = vi.fn();
+    render(
+      <CreateEcoDialog
+        open
+        onOpenChange={vi.fn()}
+        fromIssue={issue}
+        onFirstItemAdded={onFirstItemAdded}
+        onCreated={onCreated}
+      />
+    );
+
+    expect(await screen.findByLabelText("Title")).toHaveValue("Bracket cracks at the weld");
+    expect(screen.getByLabelText("Description")).toHaveValue("Third unit this month.");
+    expect(screen.getByText(/Started from ISS-0042/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Create ECO" }));
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(created));
+
+    expect(fetchJsonMock).toHaveBeenCalledWith("/api/ecos", {
+      method: "POST",
+      body: expect.objectContaining({
+        title: "Bracket cracks at the weld",
+        // It came from a customer.
+        reason: "CUSTOMER_REQUEST",
+        issueId: issue.id,
+      }),
+    });
+    expect(fetchJsonMock).toHaveBeenCalledWith("/api/ecos/eco-1/items", {
+      method: "POST",
+      body: { partId: "part-1", changeType: "MODIFY" },
+    });
+    expect(toastMock.success).toHaveBeenCalledWith("ECO created and linked to ISS-0042");
+    // The page is told the first item is on, so it does not ask for one.
+    expect(onFirstItemAdded).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps the ECO and says so when the part could not be added", async () => {
+    const user = userEvent.setup();
+    const created = { id: "eco-1", ecoNumber: "ECO-0007", title: issue.title };
+    fetchJsonMock.mockImplementation(async (url: string) => {
+      if (url.endsWith("/items"))
+        throw new ApiError("That part is already on another open ECO.", 409);
+      return created;
+    });
+    const onCreated = vi.fn();
+    render(<CreateEcoDialog open onOpenChange={vi.fn()} fromIssue={issue} onCreated={onCreated} />);
+
+    await user.click(await screen.findByRole("button", { name: "Create ECO" }));
+
+    await waitFor(() => expect(onCreated).toHaveBeenCalledWith(created));
+    expect(toastMock.error).toHaveBeenCalledWith(
+      expect.stringContaining("ECO-0007 was created, but P-100 Bracket could not be added to it")
+    );
+  });
+
+  it("calls it a defect fix when no customer is named", async () => {
+    const user = userEvent.setup();
+    fetchJsonMock.mockResolvedValue({ id: "eco-2", ecoNumber: "ECO-0008" });
+    render(
+      <CreateEcoDialog
+        open
+        onOpenChange={vi.fn()}
+        fromIssue={{ ...issue, customer: null, about: [] }}
+        onCreated={vi.fn()}
+      />
+    );
+
+    await user.click(await screen.findByRole("button", { name: "Create ECO" }));
+    await waitFor(() =>
+      expect(fetchJsonMock).toHaveBeenCalledWith(
+        "/api/ecos",
+        expect.objectContaining({ body: expect.objectContaining({ reason: "DEFECT_FIX" }) })
+      )
+    );
+    // No part on the issue, so nothing is added to the ECO.
+    expect(fetchJsonMock).toHaveBeenCalledTimes(1);
+  });
+});

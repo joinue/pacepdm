@@ -9,6 +9,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { SectionLabel } from "@/components/ui/section-label";
+import { LinkedIssues } from "@/components/issues/linked-issues";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   AlertDialog,
@@ -363,6 +364,8 @@ export function ProjectDrawer({
             />
           </section>
         )}
+
+        <LinkedIssues url={`/api/issues?project=${project.id}`} className="space-y-3" />
 
         <section className="space-y-3">
           <SectionLabel as="h3">Updates</SectionLabel>

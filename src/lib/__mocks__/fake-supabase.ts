@@ -27,6 +27,13 @@ const UNIQUE: Record<string, { columns: string[]; where?: (row: Row) => boolean 
   // project_notices_sent's primary key (migration 066): the claim that stops
   // a scheduled notice being sent twice.
   project_notices_sent: [{ columns: ["tenantId", "kind", "forDate", "recipientId"] }],
+  // issue_links_issue_eco_key and issue_links_issue_project_key (migration
+  // 082): the same work is linked to an issue once, which is what lets a
+  // retried "start an ECO from this issue" find its link already there.
+  issue_links: [
+    { columns: ["issueId", "ecoId"], where: (r) => (r.ecoId ?? null) !== null },
+    { columns: ["issueId", "projectId"], where: (r) => (r.projectId ?? null) !== null },
+  ],
 };
 
 export interface FakeObject {
