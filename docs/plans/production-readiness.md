@@ -4,7 +4,7 @@
 
 <!-- plan-metrics
 client-pages: 4
-preloading-pages: 15
+preloading-pages: 16
 router-replace-files: 0
 not-found-wired: 1
 instrumentation: 1

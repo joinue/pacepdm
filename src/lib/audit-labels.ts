@@ -115,6 +115,9 @@ const ACTION_LABELS: Record<string, string> = {
   "settings.update": "Settings Update",
 };
 
+/** Every action with a name here, for a filter that cannot list what it has not loaded. */
+export const KNOWN_AUDIT_ACTIONS: readonly string[] = Object.keys(ACTION_LABELS).sort();
+
 /** Entity prefixes that are acronyms, so the fallback does not write "Eco". */
 const ACRONYMS: Record<string, string> = { eco: "ECO", bom: "BOM", sso: "SSO" };
 

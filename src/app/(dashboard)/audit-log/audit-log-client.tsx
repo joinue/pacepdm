@@ -1,8 +1,13 @@
 "use client";
 
-import { auditActionLabel } from "@/lib/audit-labels";
+import { auditActionLabel, KNOWN_AUDIT_ACTIONS } from "@/lib/audit-labels";
 import { localDateString, parseLocalDate } from "@/lib/local-date";
-import { useState, useMemo, useCallback } from "react";
+import { useState, useMemo, useEffect } from "react";
+import Link from "next/link";
+import { toast } from "sonner";
+import { useFetch } from "@/hooks/use-fetch";
+import { errorMessage, fetchJson } from "@/lib/api-client";
+import type { AuditLogPage, AuditLogRow } from "@/lib/audit-log";
 import { Input } from "@/components/ui/input";
 import {
   Table,
@@ -25,10 +30,8 @@ import {
   History,
   X,
   Search,
-  ArrowUpDown,
-  ArrowUp,
-  ArrowDown,
   Download,
+  Loader2,
   SlidersHorizontal,
   Calendar,
   User,
@@ -39,18 +42,16 @@ import {
 import { Button } from "@/components/ui/button";
 import { FormattedDate } from "@/components/ui/formatted-date";
 
-interface AuditEntry {
+/** Someone in the workspace, for the "User" filter. */
+export interface AuditUser {
   id: string;
-  createdAt: string;
-  action: string;
-  entityType: string;
-  entityId: string;
-  details: Record<string, unknown> | null;
-  user: { fullName: string; email: string } | null;
+  fullName: string | null;
+  email: string | null;
 }
 
-type SortField = "createdAt" | "user" | "action" | "entityType";
-type SortDir = "asc" | "desc";
+/** The most an export walks. Past this, narrow the dates. */
+const EXPORT_MAX_ROWS = 10_000;
+const EXPORT_PAGE = 200;
 
 // Action category colors
 function getActionVariant(
@@ -118,90 +119,104 @@ const entityTypeLabels: Record<string, string> = {
   tenant: "Tenant",
 };
 
-export function AuditLogClient({ logs }: { logs: AuditEntry[] }) {
+/**
+ * The audit log. Search and every filter run on the server, over the whole
+ * log (`GET /api/audit-log`); this holds the pages read so far. It used to be
+ * handed the newest 200 rows and filter those, so the log ended at 200 and a
+ * search for a part number missed the ECO and BOM rows about that part.
+ */
+export function AuditLogClient({ users }: { users: AuditUser[] }) {
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedQuery, setDebouncedQuery] = useState("");
   const [actionFilter, setActionFilter] = useState<string>("all");
   const [entityTypeFilter, setEntityTypeFilter] = useState<string>("all");
   const [userFilter, setUserFilter] = useState<string>("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
-  const [sortField, setSortField] = useState<SortField>("createdAt");
-  const [sortDir, setSortDir] = useState<SortDir>("desc");
   const [showFilters, setShowFilters] = useState(false);
 
-  // Extract unique values for filter dropdowns
-  const entityTypes = useMemo(() => [...new Set(logs.map((l) => l.entityType))].sort(), [logs]);
-  const actions = useMemo(() => [...new Set(logs.map((l) => l.action))].sort(), [logs]);
-  const users = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const l of logs) {
-      if (l.user) map.set(l.user.email, l.user.fullName);
+  useEffect(() => {
+    const id = setTimeout(() => setDebouncedQuery(searchQuery.trim()), 300);
+    return () => clearTimeout(id);
+  }, [searchQuery]);
+
+  // What is asked of the server, without the cursor.
+  const filterParams = useMemo(() => {
+    const params = new URLSearchParams();
+    if (debouncedQuery) params.set("q", debouncedQuery);
+    if (actionFilter !== "all") params.set("action", actionFilter);
+    if (entityTypeFilter !== "all") params.set("entityType", entityTypeFilter);
+    if (userFilter !== "all") params.set("userId", userFilter);
+    // The pickers give calendar days; read them as local days, not UTC
+    // midnight, or "to 15 Dec" stops at 5pm on the 14th in Arizona.
+    const from = dateFrom ? parseLocalDate(dateFrom) : null;
+    if (from) params.set("from", from.toISOString());
+    const to = dateTo ? parseLocalDate(dateTo, true) : null;
+    if (to) params.set("to", to.toISOString());
+    return params.toString();
+  }, [debouncedQuery, actionFilter, entityTypeFilter, userFilter, dateFrom, dateTo]);
+
+  const pageUrl = (before?: string | null, limit?: number) => {
+    const params = new URLSearchParams(filterParams);
+    if (before) params.set("before", before);
+    if (limit) params.set("limit", String(limit));
+    const qs = params.toString();
+    return `/api/audit-log${qs ? `?${qs}` : ""}`;
+  };
+
+  const { data: first, loading, error } = useFetch<AuditLogPage>(pageUrl());
+
+  // Older pages, appended under the first. Kept with the filters they were
+  // read for, so a change of filter drops them without an effect to reset.
+  const [older, setOlder] = useState<{
+    key: string;
+    rows: AuditLogRow[];
+    nextBefore: string | null;
+  } | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const olderHere = older?.key === filterParams ? older : null;
+  const rows = useMemo(
+    () => [...(first?.rows ?? []), ...(olderHere?.rows ?? [])],
+    [first, olderHere]
+  );
+  const nextBefore = olderHere ? olderHere.nextBefore : (first?.nextBefore ?? null);
+
+  async function loadMore() {
+    if (!nextBefore) return;
+    setLoadingMore(true);
+    const key = filterParams;
+    try {
+      const page = await fetchJson<AuditLogPage>(pageUrl(nextBefore));
+      setOlder((prev) => ({
+        key,
+        rows: [...(prev?.key === key ? prev.rows : []), ...page.rows],
+        nextBefore: page.nextBefore,
+      }));
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setLoadingMore(false);
     }
-    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1]));
-  }, [logs]);
+  }
 
-  const filtered = useMemo(() => {
-    const q = searchQuery.toLowerCase().trim();
-    const results = logs.filter((log) => {
-      if (entityTypeFilter !== "all" && log.entityType !== entityTypeFilter) return false;
-      if (actionFilter !== "all" && log.action !== actionFilter) return false;
-      if (userFilter !== "all" && log.user?.email !== userFilter) return false;
-      // The pickers give calendar days; read them as local days, not UTC
-      // midnight, or "to 15 Dec" stops at 5pm on the 14th in Arizona.
-      const from = dateFrom ? parseLocalDate(dateFrom) : null;
-      if (from && new Date(log.createdAt) < from) return false;
-      const to = dateTo ? parseLocalDate(dateTo, true) : null;
-      if (to && new Date(log.createdAt) > to) return false;
-      if (q) {
-        const userName = log.user?.fullName?.toLowerCase() ?? "";
-        const userEmail = log.user?.email?.toLowerCase() ?? "";
-        const detailsStr = log.details ? JSON.stringify(log.details).toLowerCase() : "";
-        if (
-          !log.action.toLowerCase().includes(q) &&
-          !log.entityType.toLowerCase().includes(q) &&
-          !log.entityId.toLowerCase().includes(q) &&
-          !userName.includes(q) &&
-          !userEmail.includes(q) &&
-          !detailsStr.includes(q)
-        ) {
-          return false;
-        }
-      }
-      return true;
-    });
-
-    // Sort
-    results.sort((a, b) => {
-      let cmp = 0;
-      switch (sortField) {
-        case "createdAt":
-          cmp = new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime();
-          break;
-        case "user":
-          cmp = (a.user?.fullName ?? "").localeCompare(b.user?.fullName ?? "");
-          break;
-        case "action":
-          cmp = a.action.localeCompare(b.action);
-          break;
-        case "entityType":
-          cmp = a.entityType.localeCompare(b.entityType);
-          break;
-      }
-      return sortDir === "asc" ? cmp : -cmp;
-    });
-
-    return results;
-  }, [
-    logs,
-    searchQuery,
-    entityTypeFilter,
-    actionFilter,
-    userFilter,
-    dateFrom,
-    dateTo,
-    sortField,
-    sortDir,
-  ]);
+  // The filters list every action and entity type the app names, not only the
+  // ones on the rows loaded so far, plus any on screen it has no name for.
+  const actions = useMemo(
+    () => [...new Set([...KNOWN_AUDIT_ACTIONS, ...rows.map((r) => r.action)])].sort(),
+    [rows]
+  );
+  const entityTypes = useMemo(
+    () => [...new Set([...Object.keys(entityTypeLabels), ...rows.map((r) => r.entityType)])].sort(),
+    [rows]
+  );
+  const userOptions = useMemo(
+    () =>
+      users
+        .map((u) => ({ value: u.id, label: u.fullName ?? u.email ?? "Unnamed" }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    [users]
+  );
 
   const activeFilterCount =
     (entityTypeFilter !== "all" ? 1 : 0) +
@@ -210,7 +225,7 @@ export function AuditLogClient({ logs }: { logs: AuditEntry[] }) {
     (dateFrom ? 1 : 0) +
     (dateTo ? 1 : 0);
 
-  const hasFilters = activeFilterCount > 0 || searchQuery;
+  const hasFilters = activeFilterCount > 0 || !!searchQuery;
 
   function clearFilters() {
     setSearchQuery("");
@@ -221,51 +236,62 @@ export function AuditLogClient({ logs }: { logs: AuditEntry[] }) {
     setDateTo("");
   }
 
-  const toggleSort = useCallback(
-    (field: SortField) => {
-      if (sortField === field) {
-        setSortDir((d) => (d === "asc" ? "desc" : "asc"));
-      } else {
-        setSortField(field);
-        setSortDir(field === "createdAt" ? "desc" : "asc");
+  /**
+   * Everything the current search and filters match, not only the pages on
+   * screen: an export of "the rows I happened to scroll to" is no record.
+   */
+  async function exportCsv() {
+    setExporting(true);
+    try {
+      const all: AuditLogRow[] = [];
+      let before: string | null = null;
+      do {
+        const page: AuditLogPage = await fetchJson<AuditLogPage>(pageUrl(before, EXPORT_PAGE));
+        all.push(...page.rows);
+        before = page.nextBefore;
+      } while (before && all.length < EXPORT_MAX_ROWS);
+      if (before) {
+        toast.warning(
+          `Exported the newest ${all.length.toLocaleString()} entries. Narrow the dates to export the rest.`
+        );
       }
-    },
-    [sortField]
-  );
 
-  // Inline helper that returns the appropriate sort indicator for a column.
-  // Defined as a plain function (not a component) to satisfy
-  // react-hooks/component-stable-identity, which forbids declaring components
-  // inside another component's render body.
-  const sortIcon = (field: SortField) => {
-    if (sortField !== field) return <ArrowUpDown className="w-3 h-3 ml-1 opacity-40" />;
-    return sortDir === "asc" ? (
-      <ArrowUp className="w-3 h-3 ml-1" />
-    ) : (
-      <ArrowDown className="w-3 h-3 ml-1" />
-    );
-  };
-
-  function exportCsv() {
-    const escCsv = (v: string) => `"${v.replace(/"/g, '""')}"`;
-    const header = ["Timestamp", "User", "Email", "Action", "Entity Type", "Entity ID", "Details"];
-    const rows = filtered.map((log) => [
-      new Date(log.createdAt).toISOString(),
-      log.user?.fullName ?? "System",
-      log.user?.email ?? "",
-      log.action,
-      log.entityType,
-      log.entityId,
-      log.details ? JSON.stringify(log.details) : "",
-    ]);
-    const csv = [header, ...rows].map((r) => r.map(escCsv).join(",")).join("\n");
-    const blob = new Blob([csv], { type: "text/csv" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `audit-log-${localDateString()}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+      const escCsv = (v: string) => `"${v.replace(/"/g, '""')}"`;
+      const header = [
+        "Timestamp",
+        "User",
+        "Email",
+        "Action",
+        "Record type",
+        "Record",
+        "Summary",
+        "Record ID",
+        "Details",
+      ];
+      const lines = all.map((log) => [
+        new Date(log.createdAt).toISOString(),
+        log.user?.fullName ?? "System",
+        log.user?.email ?? "",
+        auditActionLabel(log.action),
+        entityTypeLabels[log.entityType] || log.entityType,
+        log.record?.label ?? "",
+        [log.summary, log.detail].filter(Boolean).join(" — "),
+        log.entityId,
+        log.details ? JSON.stringify(log.details) : "",
+      ]);
+      const csv = [header, ...lines].map((r) => r.map(escCsv).join(",")).join("\n");
+      const blob = new Blob([csv], { type: "text/csv" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `audit-log-${localDateString()}.csv`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setExporting(false);
+    }
   }
 
   return (
@@ -278,7 +304,8 @@ export function AuditLogClient({ logs }: { logs: AuditEntry[] }) {
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
             <Input
               type="search"
-              placeholder="Search actions, users, entities, details..."
+              placeholder="Search a part number, file, ECO, BOM, person or action"
+              aria-label="Search the audit log"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               className="pl-8"
@@ -307,9 +334,13 @@ export function AuditLogClient({ logs }: { logs: AuditEntry[] }) {
             size="sm"
             onClick={exportCsv}
             className="h-8 gap-1.5 shrink-0"
-            disabled={filtered.length === 0}
+            disabled={rows.length === 0 || exporting}
           >
-            <Download className="w-3.5 h-3.5" />
+            {exporting ? (
+              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+            ) : (
+              <Download className="w-3.5 h-3.5" />
+            )}
             <span className="hidden sm:inline">CSV</span>
           </Button>
         </div>
@@ -338,7 +369,7 @@ export function AuditLogClient({ logs }: { logs: AuditEntry[] }) {
               label="User"
               value={userFilter}
               onChange={setUserFilter}
-              options={users.map(([email, name]) => ({ value: email, label: name }))}
+              options={userOptions}
               allLabel="All users"
             />
             <div className="flex items-end gap-2">
@@ -403,7 +434,7 @@ export function AuditLogClient({ logs }: { logs: AuditEntry[] }) {
             )}
             {userFilter !== "all" && (
               <FilterChip
-                label={users.find(([e]) => e === userFilter)?.[1] || userFilter}
+                label={userOptions.find((u) => u.value === userFilter)?.label || userFilter}
                 onRemove={() => setUserFilter("all")}
               />
             )}
@@ -420,17 +451,24 @@ export function AuditLogClient({ logs }: { logs: AuditEntry[] }) {
 
         {/* Results count */}
         <div className="flex items-center justify-between">
-          <p className="text-xs text-muted-foreground">
-            {hasFilters ? (
-              <>
-                <span className="font-medium text-foreground">{filtered.length}</span> of{" "}
-                {logs.length} entries
-              </>
-            ) : (
-              <>{logs.length} entries</>
-            )}
+          <p className="text-xs text-muted-foreground" data-testid="audit-count">
+            <span className="font-medium text-foreground">{rows.length.toLocaleString()}</span>{" "}
+            {rows.length === 1 ? "entry" : "entries"}
+            {hasFilters ? " matching" : ""}
+            {nextBefore ? ", newest first. More below." : "."}
           </p>
         </div>
+        {first?.searchTruncated && (
+          <p role="status" className="rounded-lg bg-warning/10 p-2.5 text-xs">
+            That search matches a lot of records, so entries about some of them may be missing. Add
+            a few more characters to narrow it.
+          </p>
+        )}
+        {error && (
+          <p role="alert" className="rounded-lg bg-destructive/10 p-2.5 text-xs text-destructive">
+            {errorMessage(error)}
+          </p>
+        )}
       </div>
 
       {/* Table */}
@@ -438,43 +476,22 @@ export function AuditLogClient({ logs }: { logs: AuditEntry[] }) {
         <Table>
           <TableHeader>
             <TableRow>
-              <TableHead>
-                <button
-                  className="flex items-center hover:text-foreground cursor-pointer"
-                  onClick={() => toggleSort("createdAt")}
-                >
-                  Timestamp{sortIcon("createdAt")}
-                </button>
-              </TableHead>
-              <TableHead>
-                <button
-                  className="flex items-center hover:text-foreground cursor-pointer"
-                  onClick={() => toggleSort("user")}
-                >
-                  User{sortIcon("user")}
-                </button>
-              </TableHead>
-              <TableHead>
-                <button
-                  className="flex items-center hover:text-foreground cursor-pointer"
-                  onClick={() => toggleSort("action")}
-                >
-                  Action{sortIcon("action")}
-                </button>
-              </TableHead>
-              <TableHead>
-                <button
-                  className="flex items-center hover:text-foreground cursor-pointer"
-                  onClick={() => toggleSort("entityType")}
-                >
-                  Entity{sortIcon("entityType")}
-                </button>
-              </TableHead>
-              <TableHead>Details</TableHead>
+              <TableHead>When</TableHead>
+              <TableHead>Who</TableHead>
+              <TableHead>Action</TableHead>
+              <TableHead>Record</TableHead>
+              <TableHead>What happened</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filtered.length === 0 ? (
+            {loading && !first ? (
+              <TableRow>
+                <TableCell colSpan={5} className="py-16 text-center text-sm text-muted-foreground">
+                  <Loader2 className="mx-auto mb-2 size-5 animate-spin" />
+                  Reading the log…
+                </TableCell>
+              </TableRow>
+            ) : rows.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={5} className="text-center py-16">
                   <History className="w-10 h-10 mx-auto mb-3 text-muted-foreground/20" />
@@ -494,7 +511,7 @@ export function AuditLogClient({ logs }: { logs: AuditEntry[] }) {
                 </TableCell>
               </TableRow>
             ) : (
-              filtered.map((log) => (
+              rows.map((log) => (
                 <TableRow key={log.id} className="group">
                   <TableCell className="text-xs text-muted-foreground whitespace-nowrap">
                     <FormattedDate date={log.createdAt} />
@@ -514,17 +531,25 @@ export function AuditLogClient({ logs }: { logs: AuditEntry[] }) {
                       {auditActionLabel(log.action)}
                     </Badge>
                   </TableCell>
-                  <TableCell>
-                    <span className="text-xs text-muted-foreground">
+                  <TableCell className="max-w-56">
+                    <span className="block text-3xs text-muted-foreground">
                       {entityTypeLabels[log.entityType] || log.entityType}
                     </span>
+                    {log.record ? (
+                      log.record.href ? (
+                        <Link
+                          href={log.record.href}
+                          className="block truncate text-sm font-medium text-primary hover:underline"
+                        >
+                          {log.record.label}
+                        </Link>
+                      ) : (
+                        <span className="block truncate text-sm">{log.record.label}</span>
+                      )
+                    ) : null}
                   </TableCell>
-                  <TableCell className="text-sm text-muted-foreground max-w-xs">
-                    {log.details ? (
-                      <AuditDetails details={log.details} />
-                    ) : (
-                      <span className="text-muted-foreground/40">--</span>
-                    )}
+                  <TableCell className="text-sm text-muted-foreground max-w-md">
+                    <AuditDetails summary={log.summary} detail={log.detail} details={log.details} />
                   </TableCell>
                 </TableRow>
               ))
@@ -532,6 +557,15 @@ export function AuditLogClient({ logs }: { logs: AuditEntry[] }) {
           </TableBody>
         </Table>
       </div>
+
+      {nextBefore && (
+        <div className="flex justify-center">
+          <Button variant="outline" size="sm" onClick={loadMore} disabled={loadingMore}>
+            {loadingMore && <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />}
+            Load older entries
+          </Button>
+        </div>
+      )}
     </div>
   );
 }

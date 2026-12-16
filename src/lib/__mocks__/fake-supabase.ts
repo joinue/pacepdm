@@ -52,6 +52,82 @@ function ilikePattern(pattern: string): RegExp {
   return new RegExp(`^${re}$`, "i");
 }
 
+/**
+ * A PostgREST `or=(…)` expression as a row predicate: the grammar the app's
+ * `.or()` calls use, not all of PostgREST's.
+ *
+ *   a.eq.1,b.ilike."%x%"            any of these
+ *   and(a.eq.1,b.lt.2)              all of these, as one term
+ *   id.in.(x,y)   details->>name.ilike."%bracket%"
+ */
+function orPredicate(expression: string): (row: Row) => boolean {
+  /** Split on top-level commas: not inside quotes or parentheses. */
+  const split = (text: string): string[] => {
+    const parts: string[] = [];
+    let depth = 0;
+    let quoted = false;
+    let current = "";
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) {
+        current += c;
+        if (c === "\\") current += text[++i] ?? "";
+        else if (c === '"') quoted = false;
+        continue;
+      }
+      if (c === '"') quoted = true;
+      if (c === "(") depth++;
+      if (c === ")") depth--;
+      if (c === "," && depth === 0) {
+        parts.push(current);
+        current = "";
+      } else current += c;
+    }
+    if (current) parts.push(current);
+    return parts;
+  };
+  const unquote = (value: string) =>
+    value.startsWith('"') && value.endsWith('"')
+      ? value.slice(1, -1).replace(/\\(.)/g, "$1")
+      : value;
+  const read = (row: Row, column: string): unknown => {
+    const [base, key] = column.split("->>");
+    return key === undefined ? row[base] : (row[base] as Row | null | undefined)?.[key];
+  };
+
+  const term = (text: string): ((row: Row) => boolean) => {
+    if (text.startsWith("and(") && text.endsWith(")")) {
+      const all = split(text.slice(4, -1)).map(term);
+      return (row) => all.every((test) => test(row));
+    }
+    const match = /^(.+?)\.(eq|neq|lt|lte|gt|gte|ilike|in|is)\.([\s\S]*)$/.exec(text);
+    if (!match) throw new Error(`fake-supabase: cannot read the or() term "${text}"`);
+    const [, column, operator, raw] = match;
+    if (operator === "in") {
+      const list = split(raw.slice(1, -1)).map(unquote);
+      return (row) => list.includes(String(read(row, column)));
+    }
+    if (operator === "is") return (row) => (read(row, column) ?? null) === null;
+    const value = unquote(raw);
+    if (operator === "ilike") {
+      const re = ilikePattern(value);
+      return (row) => typeof read(row, column) === "string" && re.test(read(row, column) as string);
+    }
+    return (row) => {
+      const left = String(read(row, column) ?? "");
+      if (operator === "eq") return left === value;
+      if (operator === "neq") return left !== value;
+      if (operator === "lt") return left < value;
+      if (operator === "lte") return left <= value;
+      if (operator === "gt") return left > value;
+      return left >= value;
+    };
+  };
+
+  const any = split(expression).map(term);
+  return (row) => any.some((test) => test(row));
+}
+
 export function createFakeSupabase(initial: Record<string, Row[]> = {}) {
   const tables: Record<string, Row[]> = {};
   for (const [name, rows] of Object.entries(initial)) tables[name] = rows.map((r) => ({ ...r }));
@@ -293,6 +369,11 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}) {
           const value = r[column];
           return typeof value === "string" && re.test(value);
         });
+        return query;
+      },
+      /** Several `.or()` calls AND together, as PostgREST's do. */
+      or(expression: string) {
+        filters.push(orPredicate(expression));
         return query;
       },
       in(column: string, list: unknown[]) {

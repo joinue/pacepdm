@@ -164,7 +164,7 @@ export async function loadRecordHistory(
   return { events, nextBefore };
 }
 
-function parseCursor(before: string | null | undefined): { at: string; id: string } | null {
+export function parseCursor(before: string | null | undefined): { at: string; id: string } | null {
   if (!before) return null;
   const cut = before.lastIndexOf("|");
   if (cut <= 0) return null;
@@ -184,7 +184,7 @@ const idsIn = (rows: AuditRow[], key: string) =>
   unique(rows.map((row) => (row.details?.[key] as string | null | undefined) ?? null));
 
 /** The names, versions and people the page's rows refer to. */
-async function loadContext(
+export async function loadContext(
   db: ScopedDb,
   subject: { type: HistoryRecordType; id: string },
   rows: AuditRow[],

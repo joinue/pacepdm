@@ -1,6 +1,6 @@
 # Product review — what a first-time team hits, and what to fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R and C done, and H1; H2 is next
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages Q, R and C done, and H1 and H2; H3 is next
 
 <!-- plan-metrics
 released-version-readers: 13
@@ -433,23 +433,36 @@ by …, approved by …."), both check-ins with their comments, and the upload.
 - The sentence for a new audit action goes in `record-history-text.ts`. One
   that has none still reads as its label, never as a dotted key.
 
-### H2. The audit log page is a usable index — observed
+### ~~H2. The audit log page is a usable index — observed~~ Done 2026-12-16
 
-Loading past 200 rows is already tracked (see
-[Already tracked elsewhere](#already-tracked-elsewhere)); do it once. Beyond
-that:
+The audit log page reads from `GET /api/audit-log` (`src/lib/audit-log.ts`),
+a page of 100 at a time with "Load older entries", so it no longer ends at 200. Each row names its record and links to it (file, part, ECO, BOM), and
+says what happened as a sentence; the stored row is behind a chevron. Search
+and every filter run on the server over the whole log. Checked on the review
+records: searching `RVW-1001` returned 40 rows across the part, its drawing,
+its ECOs and its BOM, where the old page matched 21.
 
-- Each row links to its record.
-- The Entity column names the record ("ECO-0011", "RVW-2000 bracket assembly
-  Rev A"), not only its type.
-- The visible summary never shows a raw id. The review saw `partId: c861…`,
-  `tokenId: …` and `ecoId: …`.
-- Text search runs on the server over the whole log. In the review, searching
-  `RVW-1001` matched 21 of 96 rows and missed the ECO's approval and the BOM
-  rows.
+Things the next person should know:
 
-**Done when.** Searching a part number finds every row about that part and the
-ECOs and BOMs it was on, and each row opens its record.
+- **A search is resolved to records first, then the log is read for those
+  records.** The term is matched against parts, files, ECOs, BOMs and people;
+  a part brings in the ECOs and BOMs it is on and its linked files. That is
+  what finds an ECO's approval when you type a part number, which a text match
+  on the rows never could. It follows at most 100 records; past that the page
+  says the search is too broad.
+- **The sentences are the ones a record's own History uses**
+  (`describeHistoryRow`), so there is one place to word an action. An action
+  with no sentence yet falls back to its details as "key: value", with ids
+  turned into names or left out, never printed.
+- **The filters list every action the app names**, not only those on the rows
+  loaded, since the page no longer holds the whole log.
+- **CSV exports everything the search and filters match**, up to 10,000 rows,
+  not only what is on screen.
+- Column sorting is gone: sorting one page of a longer log by user or action
+  put rows in an order that meant nothing. Filter instead.
+- `fake-supabase` now evaluates `.or()`, for tests of reads that use it.
+- The page's `audit.view` check still stands, and the new endpoint declares
+  the same permission: there are now two gates, and both are needed.
 
 ### H3. Dashboard activity names the record — observed
 
@@ -864,7 +877,7 @@ Found again by this review. Do each once, and strike it in both plans.
 | Finding                                                                                                                                                         | Where it lives                                         |
 | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------ |
 | A closed ECO can be deleted, which breaks the "Released by ECO-…" link and the Release's link back                                                              | `functional-audit.md`, CHG-6                           |
-| The audit viewer loads the newest 200 rows                                                                                                                      | `functional-audit.md`, AUD-1 to AUD-5                  |
+| ~~The audit viewer loads the newest 200 rows~~ Done in H2                                                                                                       | `functional-audit.md`, AUD-1 to AUD-5                  |
 | Settings that do nothing: Revision Scheme, Release Number Prefix, Require checkout comment, Maximum Upload Size, Allowed File Extensions (confirm each by grep) | `functional-audit.md`, Stage 4, "dead settings"        |
 | Lifecycle states are matched by name, so renaming "Released" strands the freeze, the share links and everything in Stage R                                      | `functional-audit.md`, "Still open — Vault", and CHG-5 |
 | Where-used never reaches parent assemblies                                                                                                                      | `functional-audit.md`, "Still open — BOMs"             |

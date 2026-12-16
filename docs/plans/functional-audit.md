@@ -235,8 +235,9 @@ Two things it deliberately does:
 
 - **Server components count.** This is the trap the earlier scan fell into:
   classifying by directory reported `audit.view` as unenforced when its gate is
-  a check in `audit-log/page.tsx` that runs before any query, with no endpoint
-  to bypass. Verified by disabling that branch — `AUDIT_VIEW` immediately
+  a check in `audit-log/page.tsx` that runs before any query. (Since
+  2026-12-16 the page reads through `GET /api/audit-log`, which declares the
+  same permission.) Verified by disabling that branch — `AUDIT_VIEW` immediately
   false-positives, so the branch is load-bearing rather than defensive.
 - **Client components do not count.** `usePermissions().can(...)` hides
   buttons, which is an affordance and not a control. A permission enforced only
@@ -1056,8 +1057,9 @@ done 2026-09-15.** No migration.
   open (CHG-5); implemented ECOs are deletable (CHG-6); folder ACLs are skipped
   by part and release zips, part and release shares, and direct PostgREST
   reads under tenant-only RLS (ACL-1–3); removing a user nulls them out of the
-  audit log and every signature, and the audit viewer shows only 200 rows
-  (AUD-1–5); no error monitoring (OPS-2).
+  audit log and every signature (AUD-1–5; ~~the audit viewer shows only 200
+  rows~~ done 2026-12-16: it pages and searches on the server,
+  `src/lib/audit-log.ts`); no error monitoring (OPS-2).
 - **Stage 4, first 90 days.** Row caps; ~~onboarding (a teammate who signs up
   before being invited can never join)~~ done, see the fourth pass; MFA,
   CAPTCHA and rate limits; share-link admin and expiry; storage backups; dead

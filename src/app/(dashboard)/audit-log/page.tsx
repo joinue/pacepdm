@@ -1,9 +1,11 @@
-import { getServiceClient } from "@/lib/db";
+import { createScopedDb } from "@/lib/tenant-db";
+import { selectAll } from "@/lib/paged-query";
 import { getCurrentTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
-import { AuditLogClient } from "./audit-log-client";
+import { AuditLogClient, type AuditUser } from "./audit-log-client";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
 import { ShieldAlert } from "lucide-react";
+import { preload } from "react-dom";
 
 export default async function AuditLogPage() {
   const tenantUser = await getCurrentTenantUser();
@@ -25,14 +27,21 @@ export default async function AuditLogPage() {
     );
   }
 
-  const db = getServiceClient();
+  // The first page of the log, which the client asks for the moment it
+  // mounts: the same URL, so the browser pairs the two.
+  preload("/api/audit-log", { as: "fetch", crossOrigin: "anonymous" });
 
-  const { data: logs } = await db
-    .from("audit_logs")
-    .select("*, user:tenant_users!audit_logs_userId_fkey(fullName, email)")
-    .eq("tenantId", tenantUser.tenantId)
-    .order("createdAt", { ascending: false })
-    .limit(200);
+  // The people the "User" filter offers: everyone who has ever been in the
+  // workspace, since someone since removed still has entries in the log.
+  const db = createScopedDb(tenantUser.tenantId);
+  const users = await selectAll<AuditUser>((from, to) =>
+    db
+      .from("tenant_users")
+      .select("id, fullName, email")
+      .order("fullName")
+      .order("id")
+      .range(from, to)
+  );
 
   return (
     <PageContainer>
@@ -40,7 +49,7 @@ export default async function AuditLogPage() {
         title="Audit Log"
         description="Every change to tenant-visible state, append-only."
       />
-      <AuditLogClient logs={logs || []} />
+      <AuditLogClient users={users} />
     </PageContainer>
   );
 }

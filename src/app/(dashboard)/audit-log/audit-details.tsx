@@ -4,19 +4,41 @@ import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ChevronDown, ChevronRight } from "lucide-react";
 
-export function AuditDetails({ details }: { details: Record<string, unknown> }) {
+/**
+ * What happened, as a sentence, with the row as stored one click away.
+ *
+ * The line used to be the first two keys of the stored details, which put raw
+ * ids in front of the reader ("partId: c861…"). The sentence comes from the
+ * server (lib/audit-log.ts); the stored row is still here for an auditor who
+ * wants it, behind the chevron.
+ */
+export function AuditDetails({
+  summary,
+  detail,
+  details,
+}: {
+  summary: string;
+  detail: string | null;
+  details: Record<string, unknown> | null;
+}) {
   const [expanded, setExpanded] = useState(false);
-  const summary = Object.entries(details)
-    .slice(0, 2)
-    .map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`)
-    .join(", ");
+  const hasStored = !!details && Object.keys(details).length > 0;
 
   return (
     <div>
-      <div className="flex items-center gap-1">
-        <span className="truncate max-w-50">{summary}</span>
-        {Object.keys(details).length > 0 && (
-          <Button variant="ghost" size="icon-xs" onClick={() => setExpanded(!expanded)}>
+      <div className="flex items-start gap-1">
+        <span className="min-w-0">
+          {summary || <span className="text-muted-foreground/40">--</span>}
+          {detail && <span className="block text-xs italic">&ldquo;{detail}&rdquo;</span>}
+        </span>
+        {hasStored && (
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            aria-label={expanded ? "Hide the stored entry" : "Show the stored entry"}
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
             {expanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
           </Button>
         )}
