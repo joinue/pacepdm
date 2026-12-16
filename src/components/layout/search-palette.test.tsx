@@ -63,7 +63,9 @@ describe("SearchPalette", () => {
     await u.type(field(), "bracket");
     await screen.findByRole("option", { name: /bracket 0/ });
 
-    await u.tab();
+    // From the field, Tab reaches the kinds (the phone's Cancel button sits
+    // between them, and jsdom applies no CSS to hide it).
+    act(() => screen.getByRole("tab", { name: "All" }).focus());
     expect(screen.getByRole("tab", { name: "All" })).toHaveFocus();
     await u.keyboard("{ArrowRight}{ArrowRight}{Enter}");
 
@@ -173,5 +175,36 @@ describe("SearchPalette", () => {
     const row = await screen.findByRole("option", { name: /Mounting bracket/ });
     const marks = [...row.querySelectorAll("mark")].map((m) => m.textContent);
     expect(marks).toEqual(["3mm", "BRK-100"]);
+  });
+
+  it("opens a result in a new tab on Ctrl+Enter, Ctrl+click or a middle click, and stays open", async () => {
+    const open = vi.spyOn(window, "open").mockImplementation(() => null);
+    const onOpenChange = vi.fn();
+    fetchJson.mockResolvedValue({ files: files(2) });
+    const u = userEvent.setup();
+    render(
+      <TenantProvider tenantUser={user}>
+        <SearchPalette open onOpenChange={onOpenChange} box={null} identity="tu-1" />
+      </TenantProvider>
+    );
+    await u.type(field(), "bracket");
+    const first = await screen.findByRole("option", { name: /bracket 0/ });
+
+    await u.keyboard("{Control>}{Enter}{/Control}");
+    expect(open).toHaveBeenLastCalledWith("/vault?folderId=d1&fileId=f0", "_blank", "noopener");
+
+    await u.keyboard("{Control>}");
+    await u.click(screen.getByRole("option", { name: /bracket 1/ }));
+    await u.keyboard("{/Control}");
+    expect(open).toHaveBeenLastCalledWith("/vault?folderId=d1&fileId=f1", "_blank", "noopener");
+
+    await u.pointer({ keys: "[MouseMiddle]", target: first });
+    expect(open).toHaveBeenCalledTimes(3);
+
+    expect(push).not.toHaveBeenCalled();
+    expect(onOpenChange).not.toHaveBeenCalled();
+    // Opened is opened: it is a recent.
+    expect(localStorage.getItem("pacepdm:search-recents:tu-1")).toContain("bracket 1");
+    open.mockRestore();
   });
 });

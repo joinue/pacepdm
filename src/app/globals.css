@@ -260,7 +260,10 @@
    `anchoredBox` (src/lib/search/anchored-box.ts). */
 .search-palette {
   width: var(--palette-w);
-  clip-path: inset(0 0 0 0 round var(--radius-sheet));
+  /* Open, the clip stands well outside the panel so its shadow shows (it
+     reaches about 60px); the element's own radius rounds the corners. The
+     clip only matters for the grow and the shrink. */
+  clip-path: inset(-4.5rem -4.5rem -4.5rem -4.5rem round 0);
   transition:
     width 300ms var(--ease-ios),
     margin-left 300ms var(--ease-ios),

@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import { Search } from "lucide-react";
 import { useTenantUser } from "@/components/providers/tenant-provider";
 import { anchoredBox, type AnchoredBox } from "@/lib/search/anchored-box";
+import { useIsMac } from "@/hooks/use-is-mac";
 
 /**
  * The header's search affordance and the ⌘K palette behind it.
@@ -39,6 +40,7 @@ export function GlobalSearch() {
   const [mounted, setMounted] = useState(false);
   const [box, setBox] = useState<AnchoredBox | null>(null);
   const pillRef = useRef<HTMLButtonElement>(null);
+  const isMac = useIsMac();
   const openRef = useRef(open);
   useEffect(() => {
     openRef.current = open;
@@ -105,12 +107,15 @@ export function GlobalSearch() {
         onFocus={warm}
         aria-label="Search"
         aria-keyshortcuts="Meta+K Control+K /"
-        className="hidden sm:flex items-center gap-2 h-7 pl-2.5 pr-2 rounded-full bg-fill text-muted-foreground text-xs hover:bg-fill-hover hover:text-foreground transition-colors duration-160 cursor-pointer"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        // Reads as a field: the main way of getting around, not a small chip.
+        className="hidden sm:flex items-center gap-2 h-8 w-48 lg:w-64 pl-3 pr-1.5 rounded-full bg-fill text-muted-foreground text-sm hover:bg-fill-hover hover:text-foreground transition-colors duration-160 cursor-pointer"
       >
-        <Search className="w-3 h-3" aria-hidden />
-        <span>Search...</span>
-        <kbd className="pointer-events-none ml-1 inline-flex h-4.5 items-center gap-0.5 rounded bg-card/80 px-1 font-mono text-3xs font-medium text-muted-foreground/70">
-          <span className="text-2xs">⌘</span>K
+        <Search className="size-3.5 shrink-0" aria-hidden />
+        <span className="min-w-0 flex-1 truncate text-left">Search…</span>
+        <kbd className="pointer-events-none inline-flex h-5 shrink-0 items-center rounded-md bg-card/80 px-1.5 font-sans text-2xs font-medium text-muted-foreground">
+          {isMac ? "⌘K" : "Ctrl K"}
         </kbd>
       </button>
 
@@ -119,6 +124,8 @@ export function GlobalSearch() {
         onClick={openPalette}
         onPointerEnter={warm}
         aria-label="Search"
+        aria-haspopup="dialog"
+        aria-expanded={open}
         className="sm:hidden flex items-center justify-center h-7 w-7 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
       >
         <Search className="w-3.5 h-3.5" aria-hidden />

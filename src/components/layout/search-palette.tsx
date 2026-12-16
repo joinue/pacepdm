@@ -23,12 +23,13 @@ import {
   CommandItem,
   CommandList,
 } from "@/components/ui/command";
-import { DialogOverlay } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Skeleton } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { usePermissions } from "@/hooks/use-permissions";
 import { usePaletteSearch } from "@/hooks/use-palette-search";
+import { useIsMac } from "@/hooks/use-is-mac";
 import { navGroups, visibleAdminItems } from "./nav-items";
 import { hasPermission } from "@/lib/permissions";
 import type { AnchoredBox } from "@/lib/search/anchored-box";
@@ -197,6 +198,8 @@ export function SearchPalette({
   // The first row is active until the user moves, and again after each
   // keystroke; a selection whose row has refined away falls back to it.
   const active = keys.includes(selected) ? selected : (keys[0] ?? "");
+  const rowByKey = new Map(rows.map((r) => [r.key, r]));
+  const isMac = useIsMac();
 
   function close() {
     onOpenChange(false);
@@ -224,6 +227,20 @@ export function SearchPalette({
     close();
   }
 
+  /**
+   * Ctrl/⌘+click, a middle click or Ctrl/⌘+Enter: open the row in a new tab
+   * and leave the palette open, as a link would, so several results can be
+   * opened from one search. It still counts as opened, for the recents.
+   */
+  function goInNewTab(row: PaletteRow) {
+    setRecents((prev) => {
+      const next = mergeRecent(prev, row);
+      writeRecents(identity, next);
+      return next;
+    });
+    window.open(row.href, "_blank", "noopener");
+  }
+
   function seeAll() {
     router.push(fullSearchHref(trimmed, scope));
     close();
@@ -240,17 +257,23 @@ export function SearchPalette({
   const keepTyping = !!trimmed && !searchable && rows.length === 0;
 
   const anchored = box !== null;
+  // As tall as the window allows under where it opens, up to 40rem, so a
+  // common term's results are not cut off at half the screen.
   const style: CSSProperties & Record<`--${string}`, string> = anchored
     ? {
         top: box.top,
         left: box.left,
+        maxHeight: `min(40rem, calc(100dvh - ${box.top}px - 1.5rem))`,
         "--palette-w": `${box.width}px`,
         "--pill-w": `${box.pillWidth}px`,
         "--pill-x": `${box.pillX}px`,
         "--field-inset": `${FIELD_INSET_PX}px`,
         "--field-h": `${FIELD_HEIGHT_PX}px`,
       }
-    : { "--palette-w": "min(36rem, calc(100vw - 2rem))" };
+    : {
+        "--palette-w": "min(36rem, calc(100vw - 2rem))",
+        maxHeight: "min(40rem, calc(100dvh - 5.5rem))",
+      };
 
   return (
     <DialogPrimitive.Root
@@ -263,7 +286,9 @@ export function SearchPalette({
       }}
     >
       <DialogPrimitive.Portal>
-        <DialogOverlay />
+        {/* A light scrim, no blur: a lookup is not a modal form, and the page
+            behind stays readable, for a part number to be typed off it. */}
+        <DialogPrimitive.Backdrop className="fixed inset-0 z-50 bg-black/10 transition-opacity duration-200 ease-ios data-ending-style:opacity-0 data-starting-style:opacity-0 dark:bg-black/30" />
         <DialogPrimitive.Popup
           initialFocus={inputRef}
           data-anchored={anchored ? "" : undefined}
@@ -280,29 +305,60 @@ export function SearchPalette({
             onValueChange={setSelected}
             loop
             label="Search"
+            className="min-h-0 flex-1"
+            onKeyDown={(e) => {
+              // cmdk skips a key already handled, so Enter here does not
+              // also open the row in this tab.
+              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                const row = rowByKey.get(active);
+                if (row) {
+                  e.preventDefault();
+                  goInNewTab(row);
+                }
+              }
+            }}
           >
-            <CommandInput
-              ref={inputRef}
-              placeholder={PLACEHOLDER[scope]}
-              value={term}
-              onValueChange={(v) => {
-                setTerm(v);
-                setSelected("");
-              }}
-            />
+            <div className="flex shrink-0 items-center">
+              <div className="min-w-0 flex-1">
+                <CommandInput
+                  ref={inputRef}
+                  placeholder={PLACEHOLDER[scope]}
+                  value={term}
+                  // 16px on a phone, or iOS zooms the page into the field.
+                  className="text-base sm:text-sm"
+                  onValueChange={(v) => {
+                    setTerm(v);
+                    setSelected("");
+                  }}
+                />
+              </div>
+              {/* The phone's way out: there is no Esc key, and the scrim
+                  around a full-width sheet is a sliver. */}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="mt-1 mr-1 shrink-0 text-primary sm:hidden"
+                onClick={close}
+              >
+                Cancel
+              </Button>
+            </div>
             {/* A mouse click on a segment would take focus from the field,
                 and the typing after it would go nowhere. The click still lands. */}
             {/* Keys pressed on a segment stay with it: cmdk listens on its
                 root, so an Enter here also opened the selected result. */}
             <div
-              className="px-1 pt-1.5"
+              className="no-scrollbar shrink-0 overflow-x-auto px-1 pt-1.5"
               onMouseDown={(e) => e.preventDefault()}
               onKeyDown={(e) => {
                 if (TAB_KEYS.has(e.key)) e.stopPropagation();
               }}
             >
               <Tabs value={scope} onValueChange={(v) => changeScope(v as PaletteScope)}>
-                <TabsList aria-label="What to search" className="w-full">
+                {/* At least the panel's width, wider when a phone cannot fit
+                    every kind: then the row scrolls sideways. */}
+                <TabsList aria-label="What to search" className="w-max min-w-full">
                   {SCOPES.map((s) => (
                     <TabsTrigger key={s.value} value={s.value}>
                       {s.label}
@@ -311,13 +367,10 @@ export function SearchPalette({
                 </TabsList>
               </Tabs>
             </div>
-            <div className="relative h-0.5 overflow-hidden" aria-hidden>
+            <div className="relative h-0.5 shrink-0 overflow-hidden" aria-hidden>
               {showProgress ? <div className="search-palette-progress" /> : null}
             </div>
-            <CommandList
-              aria-busy={search.loading}
-              className="max-h-[min(26rem,calc(100dvh-10rem))]"
-            >
+            <CommandList aria-busy={search.loading} className="max-h-none min-h-0 flex-1">
               {showSkeleton ? <ResultsSkeleton /> : null}
 
               {search.error ? (
@@ -364,12 +417,40 @@ export function SearchPalette({
                         ? (pageIcon.get(row.href) ?? ArrowRight)
                         : KIND_ICON[row.kind];
                     return (
-                      <CommandItem key={row.key} value={row.key} onSelect={() => go(row)}>
+                      <CommandItem
+                        key={row.key}
+                        value={row.key}
+                        title={row.title}
+                        onSelect={() => go(row)}
+                        // cmdk sets its own onClick on an item; a modified
+                        // click is taken in the capture phase, before it.
+                        onClickCapture={(e) => {
+                          if (e.metaKey || e.ctrlKey) {
+                            e.preventDefault();
+                            e.stopPropagation();
+                            goInNewTab(row);
+                          }
+                        }}
+                        onMouseDown={(e) => {
+                          // No autoscroll on a middle press.
+                          if (e.button === 1) e.preventDefault();
+                        }}
+                        onAuxClick={(e) => {
+                          if (e.button === 1) {
+                            e.preventDefault();
+                            goInNewTab(row);
+                          }
+                        }}
+                      >
                         <Icon className="text-muted-foreground" aria-hidden />
                         <div className="flex min-w-0 flex-1 flex-col">
-                          <span className="truncate">
-                            <Highlight text={row.title} term={trimmed} />
-                          </span>
+                          {row.kind === "file" ? (
+                            <FileName name={row.title} term={trimmed} />
+                          ) : (
+                            <span className="truncate">
+                              <Highlight text={row.title} term={trimmed} />
+                            </span>
+                          )}
                           {row.subtitle ? (
                             <span className="truncate text-2xs text-muted-foreground">
                               <Highlight text={row.subtitle} term={trimmed} />
@@ -424,7 +505,7 @@ export function SearchPalette({
                 </CommandGroup>
               ) : null}
             </CommandList>
-            <div className="hidden items-center gap-3 border-t border-border px-3 pt-2 pb-1 text-2xs text-muted-foreground sm:flex">
+            <div className="hidden shrink-0 items-center gap-3 px-3 pt-2 pb-1 text-2xs text-muted-foreground sm:flex">
               <span>
                 <Kbd>↑</Kbd> <Kbd>↓</Kbd> to move
               </span>
@@ -433,6 +514,9 @@ export function SearchPalette({
               </span>
               <span>
                 <Kbd>esc</Kbd> to close
+              </span>
+              <span className="ml-auto">
+                <Kbd>{isMac ? "⌘" : "Ctrl"}</Kbd> <Kbd>↵</Kbd> new tab
               </span>
             </div>
           </Command>
@@ -484,6 +568,34 @@ export function Highlight({ text, term }: { text: string; term: string }) {
   });
   if (from < text.length) parts.push(text.slice(from));
   return <>{parts}</>;
+}
+
+/**
+ * A file's name, cut in the middle when it is too long, so the end stays in
+ * view: "…bracket_revC.SLDPRT", where the revision and the format are. The
+ * full name is the row's tooltip.
+ */
+function FileName({ name, term }: { name: string; term: string }) {
+  const keep = Math.min(name.length, Math.max(14, name.length - name.lastIndexOf(".") + 8));
+  if (name.length <= keep + 8) {
+    return (
+      <span className="truncate">
+        <Highlight text={name} term={term} />
+      </span>
+    );
+  }
+  const head = name.slice(0, name.length - keep);
+  const tail = name.slice(name.length - keep);
+  return (
+    <span className="flex min-w-0">
+      <span className="truncate whitespace-pre">
+        <Highlight text={head} term={term} />
+      </span>
+      <span className="shrink-0 whitespace-pre">
+        <Highlight text={tail} term={term} />
+      </span>
+    </span>
+  );
 }
 
 function ResultsSkeleton() {
