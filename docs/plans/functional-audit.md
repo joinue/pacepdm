@@ -1144,22 +1144,21 @@ of its items were built. Its decisions live in
 `released-file-reopen.md`, `supplier-access.md`). What it found and did
 **not** fix is kept here.
 
-**Waiting on the owner: paste migrations 083 and 084.** Until they are pasted
-nothing breaks.
-
-- `migration-083-eco-remove-and-field-changes.sql`: an ECO item added as
-  Remove makes its part, file or BOM obsolete, and a part item carries the
-  design fields the ECO changes. The app asks `implement_eco_capabilities()`
-  and offers neither before it answers.
-- `migration-084-search-parts-by-state.sql`: a search filtered by state
-  returns every matching part, not only those among the first fifty.
-
-Migration 081 is live (checked on 2026-12-16).
+**Nothing is waiting on the owner.** Migrations 081, 083 and 084 are live
+(checked on 2026-12-16: `implement_eco_capabilities()` answers
+`removeMakesObsolete` and `itemCarriesChanges`, `eco_items.proposedChanges`
+exists, and a part search filtered by state returns that state at a limit of
+one). So an ECO item added as Remove makes its part, file or BOM obsolete, a
+part item carries the design fields the ECO changes, and a search filtered by
+state returns every matching part.
 
 **Not run**
 
 - `e2e/eco-release.spec.ts` was edited to expect the "This ECO has no items"
   refusal and has not been run against a deployed build.
+- Remove and field changes on an ECO item have been run on a throwaway
+  database and in tests, not yet on a real ECO in the test workspace:
+  releasing one there makes a test part obsolete for good.
 - Nothing in the review's notification work (a BOM's creator hearing about a
   part's new revision; a reopen and its cancellation) has been seen with a
   second person: the test workspace has one user.
