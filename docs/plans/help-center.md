@@ -33,11 +33,10 @@ This plan keeps only what is not done.
 "Was this helpful?" under each article, searches that found nothing, and
 "Help feedback" in the platform admin portal to read them. How it works is in the decision doc.
 
-**Owner, two steps before it records anything:**
+**Owner, one step left before the page can be opened:**
 
-1. Paste `supabase/migrations/migration-087-help-signals.sql` into the
-   Supabase SQL editor. Until then a reader who answers sees "Could not send
-   that", and the Help feedback page says the table is missing.
+1. ~~Paste migration 087~~: done 17 Dec, confirmed from the live schema
+   (`help_signals` present, empty, and denied to anon by `npm run probe:rls`).
 2. In Vercel, Project Settings, Environment Variables, add
    `PACE_OPERATOR_EMAILS` with the email you sign in to PACE with (several
    are comma-separated), for Production, then redeploy. Until then
