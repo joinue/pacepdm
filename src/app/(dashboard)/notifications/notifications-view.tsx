@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -203,6 +204,7 @@ export function NotificationsView() {
   return (
     <PageContainer width="narrow">
       <PageHeader
+        help={<HelpButton article="your-account/notifications" label="How notifications work" />}
         title="Notifications"
         description={<>{unread} unread</>}
         actions={

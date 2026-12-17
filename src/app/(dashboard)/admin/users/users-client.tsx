@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import { useOpenOnQuery } from "@/hooks/use-open-on-query";
 import { useMemo, useState } from "react";
@@ -275,6 +276,9 @@ export function UsersClient({
   return (
     <PageContainer>
       <PageHeader
+        help={
+          <HelpButton article="workspace-admin/users-and-roles" label="How users and roles work" />
+        }
         title="Users"
         actions={
           <>
@@ -464,7 +468,10 @@ export function UsersClient({
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Invite User</DialogTitle>
+            <div className="flex items-center gap-1.5">
+              <DialogTitle>Invite User</DialogTitle>
+              <HelpButton article="getting-started/invite-your-team" label="How inviting works" />
+            </div>
             <DialogDescription>
               They&apos;ll receive an email with a link to set their password. Inviting an address
               that is already invited sends the link again.

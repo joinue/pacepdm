@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 /**
  * Every share link in the workspace: what it points at, who made it, whether
@@ -124,6 +125,12 @@ export function ShareLinksView() {
     <PageContainer>
       {confirmDialog}
       <PageHeader
+        help={
+          <HelpButton
+            article="releases/share-outside-your-workspace"
+            label="How share links work"
+          />
+        }
         title="Share links"
         description="Every link that lets someone outside the workspace see a file, part, BOM or release."
       />

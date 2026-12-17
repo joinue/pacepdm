@@ -1,4 +1,6 @@
 "use client";
+import { HelpArticleLink } from "@/components/help/help-article-link";
+import { HelpButton } from "@/components/help/help-button";
 
 import { useOpenOnQuery } from "@/hooks/use-open-on-query";
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
@@ -478,6 +480,7 @@ export function PartsView() {
   return (
     <PageContainer>
       <PageHeader
+        help={<HelpButton article="parts-and-boms/create-a-part" label="How parts work" />}
         title="Parts Library"
         description="Every part the workspace builds or buys, with its cost and lifecycle state."
         actions={
@@ -590,6 +593,11 @@ export function PartsView() {
               <EmptyState
                 icon={Package}
                 title="No parts yet"
+                help={
+                  <HelpArticleLink article="parts-and-boms/create-a-part">
+                    How to create a part
+                  </HelpArticleLink>
+                }
                 description={
                   canEditParts
                     ? "Add a part to give it a number, a cost and a lifecycle state."

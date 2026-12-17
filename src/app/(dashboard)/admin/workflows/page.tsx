@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import { HelpArticleLink } from "@/components/help/help-article-link";
 import WorkflowsLoading from "./loading";
@@ -288,6 +289,12 @@ export default function WorkflowsPage() {
     return (
       <PageContainer>
         <PageHeader
+          help={
+            <HelpButton
+              article="changes-and-approvals/approval-workflows"
+              label="How approval workflows work"
+            />
+          }
           title="Approval Workflows"
           description={
             <>
@@ -318,6 +325,12 @@ export default function WorkflowsPage() {
     <PageContainer>
       {confirmDialog}
       <PageHeader
+        help={
+          <HelpButton
+            article="changes-and-approvals/approval-workflows"
+            label="How approval workflows work"
+          />
+        }
         title="Approval Workflows"
         description={
           <>

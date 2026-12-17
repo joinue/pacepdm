@@ -1,4 +1,6 @@
 "use client";
+import { HelpArticleLink } from "@/components/help/help-article-link";
+import { HelpButton } from "@/components/help/help-button";
 
 import { localDateString } from "@/lib/local-date";
 import { useMemo, useState } from "react";
@@ -426,6 +428,7 @@ export function LeadTimesView() {
   return (
     <PageContainer>
       <PageHeader
+        help={<HelpButton article="vendors/lead-times" label="How lead times work" />}
         title="Lead Times"
         description="Current lead times, who set them, and when."
         actions={
@@ -503,6 +506,7 @@ export function LeadTimesView() {
       ) : shown.length === 0 ? (
         <EmptyState
           icon={Clock}
+          help={<HelpArticleLink article="vendors/lead-times">How lead times work</HelpArticleLink>}
           title={
             needsAttention
               ? "Every lead time is current"

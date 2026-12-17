@@ -32,6 +32,8 @@ export interface PageHeaderProps extends Omit<React.ComponentProps<"header">, "t
   breadcrumb?: React.ReactNode;
   /** Rendered inline after the title — a status badge, a count. */
   badge?: React.ReactNode;
+  /** A `HelpButton` to the article that explains this page, after the title. */
+  help?: React.ReactNode;
 }
 
 export function PageHeader({
@@ -40,6 +42,7 @@ export function PageHeader({
   actions,
   breadcrumb,
   badge,
+  help,
   className,
   ...props
 }: PageHeaderProps) {
@@ -50,6 +53,7 @@ export function PageHeader({
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-2">
             <h1 className="truncate text-2xl font-bold tracking-tight">{title}</h1>
+            {help}
             {badge}
           </div>
           {description ? <p className="mt-1 text-sm text-muted-foreground">{description}</p> : null}

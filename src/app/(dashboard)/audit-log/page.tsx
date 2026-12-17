@@ -1,3 +1,4 @@
+import { HelpButton } from "@/components/help/help-button";
 import { createScopedDb } from "@/lib/tenant-db";
 import { selectAll } from "@/lib/paged-query";
 import { getCurrentTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
@@ -46,6 +47,7 @@ export default async function AuditLogPage() {
   return (
     <PageContainer>
       <PageHeader
+        help={<HelpButton article="workspace-admin/audit-log" label="How the audit log works" />}
         title="Audit Log"
         description="Every change to tenant-visible state, append-only."
       />

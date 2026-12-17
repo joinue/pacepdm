@@ -79,9 +79,24 @@ screenshot says nothing about whether the words are still true.
 - `HelpSheetProvider` (mounted in the dashboard layout) catches a plain click
   on any `/help/<category>/<article>` link and opens the article in a panel.
   `useOpenHelpArticle()` opens one from code.
-- A screen links to its article with `HelpArticleLink`, at most one per screen
-  or section. `app-links.test.ts` fails when one names an article or heading
-  that does not exist.
+- **Where help sits**, so a team can learn PACE without anyone showing them:
+  - A "?" (`HelpButton`) after every page title, through `PageHeader`'s
+    `help` slot, opening the article for that page.
+  - A "?" beside the title of the dialogs people stall in: Upload, Check In,
+    Change Lifecycle State, Start a revision, New Part, New bill of materials,
+    Add item, Import build list, New ECO, Invite User.
+  - A "How this works" `HelpArticleLink` in each list's "nothing here yet"
+    empty state (`EmptyState`'s `help` slot), and in an empty vault folder.
+  - On Home, each Getting started step has its own "?", and the card links
+    to how files, parts, BOMs, ECOs and releases fit together.
+  - Inside a sentence (a setting, a note), a `HelpArticleLink`.
+
+  One "?" per title at most. A new page or a new hard dialog gets one.
+
+- The panel opens over a dialog and closing it gives the dialog back with
+  what was typed (checked signed in, 17 Dec).
+- `app-links.test.ts` fails when any of these names an article or heading
+  that does not exist, including an `article: "..."` in data.
 - Ctrl-K shows up to three help articles after the record results, never
   ranked against records.
 

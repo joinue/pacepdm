@@ -1,4 +1,6 @@
 "use client";
+import { HelpArticleLink } from "@/components/help/help-article-link";
+import { HelpButton } from "@/components/help/help-button";
 
 import { useOpenOnQuery } from "@/hooks/use-open-on-query";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
@@ -757,6 +759,7 @@ export function BomsView() {
   return (
     <PageContainer>
       <PageHeader
+        help={<HelpButton article="parts-and-boms/build-a-bom" label="How to build a BOM" />}
         title="Bill of Materials"
         // With a BOM open the top bar already says where you are.
         description={selectedBomId ? undefined : "Assemblies and the parts that go into them."}
@@ -809,6 +812,11 @@ export function BomsView() {
         <EmptyState
           icon={Package}
           title="No BOMs yet"
+          help={
+            <HelpArticleLink article="parts-and-boms/build-a-bom">
+              How to build a BOM
+            </HelpArticleLink>
+          }
           description="A BOM is a list of parts and materials needed to build something."
           action={
             canEdit ? (

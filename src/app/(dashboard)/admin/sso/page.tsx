@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
@@ -123,6 +124,12 @@ export default function SsoAdminPage() {
   return (
     <PageContainer width="medium">
       <PageHeader
+        help={
+          <HelpButton
+            article="workspace-admin/single-sign-on"
+            label="How to set up single sign-on"
+          />
+        }
         title={
           <span className="flex items-center gap-2">
             <KeyRound className="w-5 h-5 text-primary" />

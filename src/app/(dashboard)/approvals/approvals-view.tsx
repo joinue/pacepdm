@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import { HelpArticleLink } from "@/components/help/help-article-link";
 import { useState, useEffect, useCallback } from "react";
@@ -331,6 +332,12 @@ export function ApprovalsView() {
   return (
     <PageContainer>
       <PageHeader
+        help={
+          <HelpButton
+            article="changes-and-approvals/approve-or-reject"
+            label="How approving works"
+          />
+        }
         title="Approvals"
         description={
           <>
@@ -510,6 +517,11 @@ export function ApprovalsView() {
         <EmptyState
           icon={Clock}
           title="No requests yet"
+          help={
+            <HelpArticleLink article="changes-and-approvals/approval-workflows">
+              How approval requests work
+            </HelpArticleLink>
+          }
           description="You haven't submitted any approval requests."
         />
       ) : (

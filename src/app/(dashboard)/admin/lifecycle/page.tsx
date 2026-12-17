@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import { HelpArticleLink } from "@/components/help/help-article-link";
 import LifecycleLoading from "./loading";
@@ -248,6 +249,7 @@ export default function LifecyclePage() {
     return (
       <PageContainer>
         <PageHeader
+          help={<HelpButton article="vault/lifecycle-states" label="How lifecycle states work" />}
           title="Lifecycle Management"
           description={
             <>
@@ -277,6 +279,7 @@ export default function LifecyclePage() {
   return (
     <PageContainer>
       <PageHeader
+        help={<HelpButton article="vault/lifecycle-states" label="How lifecycle states work" />}
         title="Lifecycle Management"
         description={
           <>

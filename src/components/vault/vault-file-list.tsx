@@ -1,4 +1,5 @@
 "use client";
+import { HelpArticleLink } from "@/components/help/help-article-link";
 
 import React, { useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -626,6 +627,15 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
         ? "You have no files checked out."
         : "Nothing to show here."
       : "Empty folder. Create a subfolder or upload files.";
+  // An empty folder is where a new team starts: say how files get in.
+  const emptyHelp =
+    !filtered && !isFlat ? (
+      <span className="mt-1.5 block text-xs">
+        <HelpArticleLink article="vault/upload-files-and-folders">
+          How uploading works
+        </HelpArticleLink>
+      </span>
+    ) : null;
 
   // The skeleton is for the very first load only. Later loads (a folder
   // opened, a refresh after an upload) keep what is on screen, rows or the
@@ -657,6 +667,7 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
                 // In the card the phone skeleton drew, so the list keeps its frame.
                 <p className="rounded-card bg-card py-8 text-center text-sm text-muted-foreground shadow-soft">
                   {emptyMessage}
+                  {emptyHelp}
                 </p>
               ) : (
                 <>
@@ -803,6 +814,7 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
                         className="py-8 text-center text-muted-foreground"
                       >
                         {emptyMessageDesktop}
+                        {emptyHelp}
                       </TableCell>
                     </TableRow>
                   ) : (
@@ -838,6 +850,7 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
                             className="py-6 text-center text-muted-foreground"
                           >
                             {emptyMessageDesktop}
+                            {emptyHelp}
                           </TableCell>
                         </TableRow>
                       )}

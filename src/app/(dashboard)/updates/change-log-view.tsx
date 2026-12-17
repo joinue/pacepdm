@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -180,6 +181,7 @@ export function ChangeLogView({
   return (
     <PageContainer width="narrow" className="mx-auto">
       <PageHeader
+        help={<HelpButton article="projects/the-updates-feed" label="How the Updates feed works" />}
         title="Updates"
         description="What engineering changed, who needs to know, and who has seen it."
       />

@@ -6,6 +6,9 @@ interface EmptyStateProps {
   title: string;
   description?: string;
   action?: React.ReactNode;
+  /** A `HelpArticleLink` to how this list fills up, for someone who has
+   * never used it. Shown under the description. */
+  help?: React.ReactNode;
   className?: string;
 }
 
@@ -13,7 +16,14 @@ interface EmptyStateProps {
  * Standard empty-state component used across all list pages
  * (Approvals, Search, Notifications, Audit Log, etc.).
  */
-export function EmptyState({ icon: Icon, title, description, action, className }: EmptyStateProps) {
+export function EmptyState({
+  icon: Icon,
+  title,
+  description,
+  action,
+  help,
+  className,
+}: EmptyStateProps) {
   return (
     <div
       data-slot="empty-state"
@@ -29,6 +39,7 @@ export function EmptyState({ icon: Icon, title, description, action, className }
       <h3 className="text-sm font-medium">{title}</h3>
       {description && <p className="text-xs text-muted-foreground mt-1 max-w-sm">{description}</p>}
       {action && <div className="mt-4">{action}</div>}
+      {help && <div className="mt-3 text-xs">{help}</div>}
     </div>
   );
 }

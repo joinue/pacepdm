@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import React from "react";
 import { Button } from "@/components/ui/button";
@@ -100,7 +101,14 @@ export function VaultToolbar({ vault }: VaultToolbarProps) {
                 </p>
               </>
             ) : (
-              <VaultTitle vault={vault} />
+              <div className="flex items-start gap-2">
+                <VaultTitle vault={vault} />
+                <HelpButton
+                  article="vault/check-out-and-check-in"
+                  label="How the vault works"
+                  className="mt-1"
+                />
+              </div>
             )}
           </div>
 

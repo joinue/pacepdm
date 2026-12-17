@@ -1,4 +1,6 @@
 "use client";
+import { HelpArticleLink } from "@/components/help/help-article-link";
+import { HelpButton } from "@/components/help/help-button";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -87,6 +89,7 @@ export function ReleasesView() {
   return (
     <PageContainer>
       <PageHeader
+        help={<HelpButton article="releases/release-a-revision" label="How releasing works" />}
         title="Releases"
         description="What each ECO released, frozen as the package that shipped with it. A file released on its own, without an ECO, is not listed here: its own History says when it was released."
       />
@@ -117,6 +120,11 @@ export function ReleasesView() {
           <EmptyState
             icon={ReleasesIcon}
             title="No releases yet"
+            help={
+              <HelpArticleLink article="releases/release-a-revision">
+                How releasing works
+              </HelpArticleLink>
+            }
             description="A release is recorded when an approved ECO releases its changes. A file released on its own, without an ECO, does not appear here."
           />
         )

@@ -1,4 +1,5 @@
 "use client";
+import { HelpArticleLink } from "@/components/help/help-article-link";
 
 import { StatusBadge } from "@/components/ui/status-badge";
 import { FormattedDate } from "@/components/ui/formatted-date";
@@ -50,6 +51,11 @@ export function EcoList({
       <EmptyState
         icon={EcosIcon}
         title="No ECOs yet"
+        help={
+          <HelpArticleLink article="changes-and-approvals/raise-an-eco">
+            How to raise an ECO
+          </HelpArticleLink>
+        }
         description="An ECO carries a change to released parts, files or BOMs through approval."
         action={
           onCreate ? (

@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import { useState } from "react";
 import { toast } from "sonner";
@@ -128,7 +129,10 @@ export function CreateEcoDialog({
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>New Engineering Change Order</DialogTitle>
+          <div className="flex items-center gap-1.5">
+            <DialogTitle>New Engineering Change Order</DialogTitle>
+            <HelpButton article="changes-and-approvals/raise-an-eco" label="How to raise an ECO" />
+          </div>
           <DialogDescription>
             {issueLabel
               ? `Started from ${issueLabel}. The ECO is linked to the issue, which stays open until someone resolves it.`

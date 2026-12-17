@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import React, { useState, useRef, useCallback, useEffect } from "react";
 import { Button } from "@/components/ui/button";
@@ -317,7 +318,10 @@ export function PartFormDialog({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{editingPart ? "Edit Part" : "New Part"}</DialogTitle>
+          <div className="flex items-center gap-1.5">
+            <DialogTitle>{editingPart ? "Edit Part" : "New Part"}</DialogTitle>
+            <HelpButton article="parts-and-boms/create-a-part" label="How parts work" />
+          </div>
           <DialogDescription>
             {editingPart ? "Update this part's properties." : "Add a new part to your library."}
           </DialogDescription>

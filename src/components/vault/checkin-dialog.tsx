@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import { useState, useRef } from "react";
 import {
@@ -94,7 +95,10 @@ export function CheckInDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Check In File</DialogTitle>
+          <div className="flex items-center gap-1.5">
+            <DialogTitle>Check In File</DialogTitle>
+            <HelpButton article="vault/check-out-and-check-in" label="How check-in works" />
+          </div>
           <DialogDescription>Upload a new version or cancel the check-out.</DialogDescription>
         </DialogHeader>
         <form onSubmit={handleCheckIn}>

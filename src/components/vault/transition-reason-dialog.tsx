@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -75,7 +76,13 @@ export function TransitionReasonDialog({
     >
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{obsoleting ? "Make obsolete" : "Start a revision"}</DialogTitle>
+          <div className="flex items-center gap-1.5">
+            <DialogTitle>{obsoleting ? "Make obsolete" : "Start a revision"}</DialogTitle>
+            <HelpButton
+              article="releases/reopen-a-released-file"
+              label="How reopening a released file works"
+            />
+          </div>
           <DialogDescription>&ldquo;{target.fileName}&rdquo;</DialogDescription>
         </DialogHeader>
         <div className="space-y-3 py-2">

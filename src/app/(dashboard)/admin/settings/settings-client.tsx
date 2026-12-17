@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import { HelpArticleLink } from "@/components/help/help-article-link";
 import { useState } from "react";
@@ -156,7 +157,12 @@ export function SettingsClient({
 
   return (
     <PageContainer width="narrow">
-      <PageHeader title="Settings" />
+      <PageHeader
+        help={
+          <HelpButton article="workspace-admin/workspace-settings" label="What each setting does" />
+        }
+        title="Settings"
+      />
       <form onSubmit={handleSave} className="space-y-6">
         {/* Workspace */}
         <Card>

@@ -1,3 +1,4 @@
+import { HelpButton } from "@/components/help/help-button";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
 import { SettingsNav } from "./settings-nav";
@@ -14,7 +15,11 @@ import { SettingsNav } from "./settings-nav";
 export default function SettingsLayout({ children }: { children: React.ReactNode }) {
   return (
     <PageContainer width="narrow">
-      <PageHeader title="Settings" description="Your own account in this workspace." />
+      <PageHeader
+        help={<HelpButton article="your-account/profile" label="Help with your account" />}
+        title="Settings"
+        description="Your own account in this workspace."
+      />
       <SettingsNav />
       {children}
     </PageContainer>

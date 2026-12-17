@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -90,7 +91,14 @@ export function CreateBomDialog({ open, onOpenChange, onCreated }: CreateBomDial
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>New bill of materials</DialogTitle>
+          <div className="flex items-center gap-1.5">
+            <DialogTitle>New bill of materials</DialogTitle>
+            <HelpButton
+              article="parts-and-boms/build-a-bom"
+              section="create-the-bom"
+              label="How to create a BOM"
+            />
+          </div>
           <DialogDescription>
             The list of parts and sub-assemblies that make something. Add its lines once it exists.
           </DialogDescription>

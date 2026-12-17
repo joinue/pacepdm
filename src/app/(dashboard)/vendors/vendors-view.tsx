@@ -1,4 +1,6 @@
 "use client";
+import { HelpArticleLink } from "@/components/help/help-article-link";
+import { HelpButton } from "@/components/help/help-button";
 
 import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { useFetch } from "@/hooks/use-fetch";
@@ -271,6 +273,7 @@ export function VendorsView() {
   return (
     <PageContainer>
       <PageHeader
+        help={<HelpButton article="vendors/vendors" label="How vendors work" />}
         title="Vendors"
         description="Who supplies your parts, and how to reach them."
         actions={
@@ -310,6 +313,7 @@ export function VendorsView() {
           <EmptyState
             icon={VendorsIcon}
             title="No vendors yet"
+            help={<HelpArticleLink article="vendors/vendors">How vendors work</HelpArticleLink>}
             description="Add one, then link it to the parts it supplies."
             action={
               <Button size="sm" onClick={openCreate}>

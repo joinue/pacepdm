@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -160,7 +161,10 @@ export function ImportBomDialog({ open, onOpenChange, onImported }: ImportBomDia
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
       <DialogContent className="sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Import build list</DialogTitle>
+          <div className="flex items-center gap-1.5">
+            <DialogTitle>Import build list</DialogTitle>
+            <HelpButton article="parts-and-boms/import-a-bom" label="How importing works" />
+          </div>
           <DialogDescription>
             Upload a QuickBooks build list CSV. One file can define many BOMs; sub-assemblies are
             linked automatically where a line&apos;s part number matches another BOM in the file.

@@ -498,6 +498,15 @@ export const AlertCircle = draw(
     <path d="M12 16.5h.01" />
   </>
 );
+/** A question in a ring: the door to a help article (HelpButton). */
+export const HelpCircle = draw(
+  "HelpCircle",
+  <>
+    {ring}
+    <path d="M9.5 9.25a2.6 2.6 0 0 1 5 .9c0 1.75-2.5 2.35-2.5 3.6" />
+    <path d="M12 17h.01" />
+  </>
+);
 export const CheckCircle = draw(
   "CheckCircle",
   <>

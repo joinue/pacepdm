@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -149,7 +150,10 @@ export function VaultDialogs({ vault }: VaultDialogsProps) {
       >
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Change Lifecycle State</DialogTitle>
+            <div className="flex items-center gap-1.5">
+              <DialogTitle>Change Lifecycle State</DialogTitle>
+              <HelpButton article="vault/lifecycle-states" label="How lifecycle states work" />
+            </div>
             <DialogDescription>
               Select a transition for &ldquo;{vault.transitionTarget?.fileName}&rdquo;
             </DialogDescription>

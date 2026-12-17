@@ -1,3 +1,4 @@
+import { HelpButton } from "@/components/help/help-button";
 import Link from "next/link";
 import { ChevronRight } from "@/components/icons";
 import { getCurrentTenantUser } from "@/lib/auth";
@@ -44,6 +45,12 @@ export default async function AdminPage() {
   return (
     <PageContainer>
       <PageHeader
+        help={
+          <HelpButton
+            article="workspace-admin/workspace-settings"
+            label="How workspace admin works"
+          />
+        }
         title="Admin"
         description={`Manage who can use ${tenantUser.tenant.name}, how changes are approved, and how the workspace is set up.`}
       />

@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import { HelpArticleLink } from "@/components/help/help-article-link";
 import { useState, useMemo } from "react";
@@ -266,6 +267,12 @@ export function ApprovalGroupsClient({ users }: { users: User[] }) {
   return (
     <PageContainer>
       <PageHeader
+        help={
+          <HelpButton
+            article="changes-and-approvals/approval-workflows"
+            label="How approval groups and workflows work"
+          />
+        }
         title="Approval Groups"
         description={
           <>

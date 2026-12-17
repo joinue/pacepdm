@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import { useState } from "react";
 import Link from "next/link";
@@ -202,6 +203,7 @@ export function BoardSetup({
   return (
     <PageContainer>
       <PageHeader
+        help={<HelpButton article="projects/board-setup" label="How to set up the project board" />}
         title="Project Board Setup"
         description="What the project board is built from, and its weekly reporting."
         actions={

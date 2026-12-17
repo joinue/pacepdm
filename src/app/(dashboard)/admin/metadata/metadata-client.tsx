@@ -1,4 +1,6 @@
 "use client";
+import { HelpArticleLink } from "@/components/help/help-article-link";
+import { HelpButton } from "@/components/help/help-button";
 
 import { useState } from "react";
 import { fetchJson, errorMessage } from "@/lib/api-client";
@@ -126,6 +128,9 @@ export function MetadataClient({ fields: initialFields }: { fields: Field[] }) {
   return (
     <PageContainer>
       <PageHeader
+        help={
+          <HelpButton article="workspace-admin/metadata-fields" label="How metadata fields work" />
+        }
         title="Metadata Fields"
         description="Properties every file carries, filled in on its Properties tab. Issues have their own fields, set in Settings."
         actions={
@@ -142,6 +147,11 @@ export function MetadataClient({ fields: initialFields }: { fields: Field[] }) {
         <EmptyState
           icon={Tag}
           title="No fields yet"
+          help={
+            <HelpArticleLink article="workspace-admin/metadata-fields">
+              How metadata fields work
+            </HelpArticleLink>
+          }
           description="Add a field to give every file a property of your own, like heat treatment or finish."
         />
       ) : (

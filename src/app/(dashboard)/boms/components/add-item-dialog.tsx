@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -288,7 +289,14 @@ export function AddItemDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex flex-col sm:max-w-xl">
         <DialogHeader>
-          <DialogTitle>Add item</DialogTitle>
+          <div className="flex items-center gap-1.5">
+            <DialogTitle>Add item</DialogTitle>
+            <HelpButton
+              article="parts-and-boms/build-a-bom"
+              section="add-lines"
+              label="How adding lines works"
+            />
+          </div>
           <DialogDescription>
             Pick a part from the library, create a new one, or nest another BOM.
           </DialogDescription>

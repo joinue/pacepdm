@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import { useState, useRef, useEffect } from "react";
 import {
@@ -337,7 +338,10 @@ export function UploadFileDialog({
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{isQueue ? "Upload Files" : "Upload File"}</DialogTitle>
+          <div className="flex items-center gap-1.5">
+            <DialogTitle>{isQueue ? "Upload Files" : "Upload File"}</DialogTitle>
+            <HelpButton article="vault/upload-files-and-folders" label="How uploading works" />
+          </div>
         </DialogHeader>
         {isQueue ? (
           <UploadQueue

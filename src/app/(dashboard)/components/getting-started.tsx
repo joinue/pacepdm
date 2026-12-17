@@ -4,6 +4,8 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { HelpArticleLink } from "@/components/help/help-article-link";
+import { HelpButton } from "@/components/help/help-button";
 import { fetchJson } from "@/lib/api-client";
 import { GETTING_STARTED_COOKIE } from "./getting-started-cookie";
 import {
@@ -58,6 +60,8 @@ interface Step {
   /** Opens the action itself, not the list it is on. */
   href: string;
   icon: IconType;
+  /** The article that walks through it, opened in the help panel. */
+  help: { article: string; label: string };
 }
 
 export function GettingStarted({
@@ -91,6 +95,10 @@ export function GettingStarted({
       label: "Upload a file to the vault",
       href: "/vault?upload=1",
       icon: Upload,
+      help: {
+        article: "getting-started/your-first-upload",
+        label: "How to upload your first file",
+      },
     },
     {
       key: "release",
@@ -99,6 +107,7 @@ export function GettingStarted({
       // Releasing is done from the file itself: its panel has the buttons.
       href: "/vault",
       icon: BadgeCheck,
+      help: { article: "releases/release-a-revision", label: "How to release a file" },
     },
     {
       key: "part",
@@ -106,6 +115,7 @@ export function GettingStarted({
       label: "Create your first part",
       href: "/parts?new=1",
       icon: Package,
+      help: { article: "parts-and-boms/create-a-part", label: "How to create a part" },
     },
     {
       key: "bom",
@@ -113,6 +123,7 @@ export function GettingStarted({
       label: "Build a bill of materials",
       href: "/boms?new=1",
       icon: ListTree,
+      help: { article: "parts-and-boms/build-a-bom", label: "How to build a BOM" },
     },
     {
       key: "eco",
@@ -120,6 +131,7 @@ export function GettingStarted({
       label: "Submit an engineering change",
       href: "/ecos?new=1",
       icon: EcosIcon,
+      help: { article: "changes-and-approvals/raise-an-eco", label: "How to raise an ECO" },
     },
     ...(canInvite
       ? [
@@ -129,6 +141,7 @@ export function GettingStarted({
             label: "Invite a teammate",
             href: "/admin/users?invite=1",
             icon: UserPlus,
+            help: { article: "getting-started/invite-your-team", label: "How to invite your team" },
           },
         ]
       : []),
@@ -165,32 +178,42 @@ export function GettingStarted({
       <CardContent className="pt-0">
         <div className="grid sm:grid-cols-2 gap-2">
           {steps.map((step) => (
-            <Link
+            <div
               key={step.key}
-              href={step.href}
-              className={`flex items-center gap-3 rounded-lg p-3 transition-shadow ${
+              className={`flex items-center gap-1 rounded-lg pr-2 transition-shadow ${
                 step.done ? "bg-fill" : "bg-card shadow-soft hover:shadow-lift"
               }`}
             >
-              <div
-                className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
-                  step.done ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
-                }`}
-              >
-                {step.done ? (
-                  <Check className="w-3.5 h-3.5" />
-                ) : (
-                  <step.icon className="w-3.5 h-3.5" />
-                )}
-              </div>
-              <span
-                className={`text-sm ${step.done ? "text-muted-foreground line-through" : "font-medium"}`}
-              >
-                {step.label}
-              </span>
-            </Link>
+              <Link href={step.href} className="flex min-w-0 flex-1 items-center gap-3 p-3">
+                <div
+                  className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
+                    step.done ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
+                  }`}
+                >
+                  {step.done ? (
+                    <Check className="w-3.5 h-3.5" />
+                  ) : (
+                    <step.icon className="w-3.5 h-3.5" />
+                  )}
+                </div>
+                <span
+                  className={`text-sm ${step.done ? "text-muted-foreground line-through" : "font-medium"}`}
+                >
+                  {step.label}
+                </span>
+              </Link>
+              {/* Beside the step, not inside its link: one opens the action,
+                  the other the article that walks through it. */}
+              <HelpButton article={step.help.article} label={step.help.label} />
+            </div>
           ))}
         </div>
+        <p className="mt-3 text-xs text-muted-foreground">
+          New to PACE?{" "}
+          <HelpArticleLink article="getting-started/how-it-fits-together">
+            How files, parts, BOMs, ECOs and releases fit together
+          </HelpArticleLink>
+        </p>
       </CardContent>
     </Card>
   );

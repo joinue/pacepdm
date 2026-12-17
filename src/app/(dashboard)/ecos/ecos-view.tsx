@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { HelpArticleLink } from "@/components/help/help-article-link";
@@ -533,6 +534,9 @@ export function EcosView() {
         className={`flex-1 min-w-0 space-y-4 ${selectedEco || detailPending ? "hidden lg:block lg:max-w-md xl:max-w-lg" : ""}`}
       >
         <PageHeader
+          help={
+            <HelpButton article="changes-and-approvals/raise-an-eco" label="How to raise an ECO" />
+          }
           title="Engineering Change Orders"
           description="Track and manage engineering changes"
           actions={

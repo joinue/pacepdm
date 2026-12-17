@@ -33,9 +33,13 @@ const HREF_RE = /["'`]\/help\/([a-z0-9-]+)\/([a-z0-9-]+)(?:#([a-z0-9-]+))?["'`]/
 const PROP_RE =
   /article=\{?\s*["']([a-z0-9-]+)\/([a-z0-9-]+)["']\}?(?:[\s\S]{0,80}?section=\{?\s*["']([a-z0-9-]+)["'])?/g;
 
+/** `{ article: "<category>/<slug>" }` in data, such as the Home checklist's steps. */
+const KEY_RE =
+  /\barticle:\s*["']([a-z0-9-]+)\/([a-z0-9-]+)["'](?:[^}]{0,80}?section:\s*["']([a-z0-9-]+)["'])?/g;
+
 function helpLinksIn(text: string, where: string): Found[] {
   const found: Found[] = [];
-  for (const re of [HREF_RE, PROP_RE]) {
+  for (const re of [HREF_RE, PROP_RE, KEY_RE]) {
     for (const match of text.matchAll(re)) {
       found.push({ where, article: `${match[1]}/${match[2]}`, section: match[3] ?? null });
     }
@@ -60,7 +64,7 @@ describe("help links in the app", () => {
 
   it("finds the links it is meant to guard", () => {
     // If the scan ever comes back empty, the check below passes vacuously.
-    expect(links.length).toBeGreaterThanOrEqual(7);
+    expect(links.length).toBeGreaterThanOrEqual(50);
   });
 
   it("points every one at a real article, and a real section", () => {
@@ -73,6 +77,12 @@ describe("help links in the app", () => {
 });
 
 describe("helpLinksIn", () => {
+  it("reads an article named in data", () => {
+    expect(helpLinksIn(`help: { article: "vault/folder-access", label: "x" }`, "a.tsx")).toEqual([
+      { where: "a.tsx", article: "vault/folder-access", section: null },
+    ]);
+  });
+
   it("reads an href, with its section", () => {
     expect(helpLinksIn(`<Link href="/help/vault/folder-access#x">`, "a.tsx")).toEqual([
       { where: "a.tsx", article: "vault/folder-access", section: "x" },

@@ -1,4 +1,6 @@
 "use client";
+import { HelpArticleLink } from "@/components/help/help-article-link";
+import { HelpButton } from "@/components/help/help-button";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -247,6 +249,7 @@ export function ProjectsView({
   return (
     <PageContainer>
       <PageHeader
+        help={<HelpButton article="projects/the-board" label="How the project board works" />}
         title="Projects"
         description="Engineering projects by product line."
         actions={
@@ -274,6 +277,11 @@ export function ProjectsView({
         <EmptyState
           icon={ProjectsIcon}
           title="The board has no columns yet"
+          help={
+            <HelpArticleLink article="projects/board-setup">
+              How to set up the board
+            </HelpArticleLink>
+          }
           description={
             canConfigure
               ? "Add a product line for each product family, and the board will have a column for each."
@@ -304,6 +312,11 @@ export function ProjectsView({
         <EmptyState
           icon={ProjectsIcon}
           title="No projects yet"
+          help={
+            <HelpArticleLink article="projects/the-board">
+              How the project board works
+            </HelpArticleLink>
+          }
           description={
             canCreate
               ? "Add the first one. Each product line gets a column once it has a project in it."

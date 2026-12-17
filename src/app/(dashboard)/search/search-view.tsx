@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import { useLifecycleStateNames } from "@/hooks/use-lifecycle-states";
 import { Fragment, useState, useEffect, useCallback, useRef } from "react";
@@ -358,6 +359,7 @@ export function SearchView() {
     <PageContainer>
       {/* Header */}
       <PageHeader
+        help={<HelpButton article="troubleshooting/cant-find-a-file" label="Help finding a file" />}
         title="Search"
         description="Search across files, folders, ECOs, issues, parts, and BOMs"
         actions={

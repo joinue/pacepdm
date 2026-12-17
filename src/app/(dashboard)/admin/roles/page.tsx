@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import RolesLoading from "./loading";
 import { useState } from "react";
@@ -207,7 +208,11 @@ export default function RolesPage() {
   if (error) {
     return (
       <PageContainer>
-        <PageHeader title="Roles & Permissions" description="Define what each role can do" />
+        <PageHeader
+          help={<HelpButton article="workspace-admin/custom-roles" label="How roles work" />}
+          title="Roles & Permissions"
+          description="Define what each role can do"
+        />
         <EmptyState
           icon={AlertTriangle}
           title="Couldn't load roles"
@@ -226,6 +231,7 @@ export default function RolesPage() {
     <TooltipProvider delay={300}>
       <PageContainer>
         <PageHeader
+          help={<HelpButton article="workspace-admin/custom-roles" label="How roles work" />}
           title="Roles & Permissions"
           description="Define what each role can do"
           actions={
