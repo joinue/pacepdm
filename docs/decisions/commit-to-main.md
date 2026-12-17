@@ -53,7 +53,9 @@ gets to `main` safely.
    CI had failed on ten pushes in a row, from several sessions, on one
    unformatted file nobody had looked at. Pass a sha to wait for a particular
    commit (`npm run ci:wait -- <sha>`). Exit code 0 passed, 1 failed, 2 could
-   not tell.
+   not tell. Unsigned, GitHub allows 60 calls an hour per IP, shared by every
+   session on the machine; the script polls once a minute and waits out the
+   limit when it is used up. Set `GITHUB_TOKEN` to lift it.
 
 ## Installing packages
 
