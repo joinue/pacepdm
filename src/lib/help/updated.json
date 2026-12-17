@@ -1,0 +1,174 @@
+{
+  "changes-and-approvals/approval-workflows": {
+    "updated": "2026-12-16",
+    "hash": "59449882d703"
+  },
+  "changes-and-approvals/approve-or-reject": {
+    "updated": "2026-12-16",
+    "hash": "9c41e965369d"
+  },
+  "changes-and-approvals/raise-an-eco": {
+    "updated": "2026-12-16",
+    "hash": "91d1132022b5"
+  },
+  "changes-and-approvals/self-approval": {
+    "updated": "2026-12-16",
+    "hash": "ea2b9a5925a4"
+  },
+  "getting-started/how-it-fits-together": {
+    "updated": "2026-12-16",
+    "hash": "de52abb483ab"
+  },
+  "getting-started/invite-your-team": {
+    "updated": "2026-12-16",
+    "hash": "4cce31af3b8d"
+  },
+  "getting-started/keyboard-shortcuts": {
+    "updated": "2026-12-16",
+    "hash": "0002260406dc"
+  },
+  "getting-started/set-up-a-workspace": {
+    "updated": "2026-12-16",
+    "hash": "25e07da2192b"
+  },
+  "getting-started/your-first-upload": {
+    "updated": "2026-12-16",
+    "hash": "bf02a7e61206"
+  },
+  "parts-and-boms/build-a-bom": {
+    "updated": "2026-12-16",
+    "hash": "fdcf3e9940fb"
+  },
+  "parts-and-boms/cost-and-quantity-rollups": {
+    "updated": "2026-12-16",
+    "hash": "3e30a6c82939"
+  },
+  "parts-and-boms/create-a-part": {
+    "updated": "2026-12-16",
+    "hash": "0d15d0730ffc"
+  },
+  "parts-and-boms/import-a-bom": {
+    "updated": "2026-12-16",
+    "hash": "8fd2f44681e4"
+  },
+  "parts-and-boms/where-used": {
+    "updated": "2026-12-16",
+    "hash": "da5cb4c35358"
+  },
+  "projects/board-setup": {
+    "updated": "2026-12-16",
+    "hash": "d1c5023290c9"
+  },
+  "projects/the-board": {
+    "updated": "2026-12-16",
+    "hash": "d5c9456dbf88"
+  },
+  "projects/the-updates-feed": {
+    "updated": "2026-12-16",
+    "hash": "6393f50f8ed5"
+  },
+  "projects/weekly-updates": {
+    "updated": "2026-12-16",
+    "hash": "681d1ac90b08"
+  },
+  "releases/release-a-revision": {
+    "updated": "2026-12-16",
+    "hash": "ab6ecf21b763"
+  },
+  "releases/reopen-a-released-file": {
+    "updated": "2026-12-16",
+    "hash": "0ed2c1a3baab"
+  },
+  "releases/share-outside-your-workspace": {
+    "updated": "2026-12-16",
+    "hash": "0eba03d132a4"
+  },
+  "troubleshooting/cant-find-a-file": {
+    "updated": "2026-12-16",
+    "hash": "d11712cff080"
+  },
+  "troubleshooting/file-wont-open": {
+    "updated": "2026-12-16",
+    "hash": "db48bb5133c1"
+  },
+  "troubleshooting/permission-refused": {
+    "updated": "2026-12-16",
+    "hash": "9d4e6bad941f"
+  },
+  "troubleshooting/upload-refused": {
+    "updated": "2026-12-16",
+    "hash": "897720417f9e"
+  },
+  "vault/check-out-and-check-in": {
+    "updated": "2026-12-16",
+    "hash": "4470e8cefced"
+  },
+  "vault/folder-access": {
+    "updated": "2026-12-16",
+    "hash": "c1c466318dec"
+  },
+  "vault/lifecycle-states": {
+    "updated": "2026-12-16",
+    "hash": "337793fdb2a8"
+  },
+  "vault/revisions-and-versions": {
+    "updated": "2026-12-16",
+    "hash": "8d1a2521a079"
+  },
+  "vault/the-cad-viewer": {
+    "updated": "2026-12-16",
+    "hash": "0ef53a6c13e6"
+  },
+  "vault/upload-files-and-folders": {
+    "updated": "2026-12-16",
+    "hash": "68399640581b"
+  },
+  "vendors/lead-times": {
+    "updated": "2026-12-16",
+    "hash": "800949b5824e"
+  },
+  "vendors/vendors": {
+    "updated": "2026-12-16",
+    "hash": "b7d0ce93dfa4"
+  },
+  "workspace-admin/audit-log": {
+    "updated": "2026-12-16",
+    "hash": "01334a6f83dd"
+  },
+  "workspace-admin/custom-roles": {
+    "updated": "2026-12-16",
+    "hash": "cc3ee909be5a"
+  },
+  "workspace-admin/metadata-fields": {
+    "updated": "2026-12-16",
+    "hash": "ec75a03ee60c"
+  },
+  "workspace-admin/permissions": {
+    "updated": "2026-12-16",
+    "hash": "3664927e5129"
+  },
+  "workspace-admin/single-sign-on": {
+    "updated": "2026-12-16",
+    "hash": "2bcd2d5e36ea"
+  },
+  "workspace-admin/users-and-roles": {
+    "updated": "2026-12-16",
+    "hash": "264b4d2dfde2"
+  },
+  "workspace-admin/workspace-settings": {
+    "updated": "2026-12-16",
+    "hash": "0679cf26ddb8"
+  },
+  "your-account/notifications": {
+    "updated": "2026-12-16",
+    "hash": "cc216c66affc"
+  },
+  "your-account/profile": {
+    "updated": "2026-12-16",
+    "hash": "714715159dc5"
+  },
+  "your-account/signing-in": {
+    "updated": "2026-12-16",
+    "hash": "c48827692eac"
+  }
+}

@@ -235,6 +235,11 @@ export const changesAndApprovals: HelpCategory = {
           type: "p",
           text: 'It is never hidden. When you approve your own ECO, the dialog says so before you confirm, and the ECO\'s "Approval" tab records that the approver is also the person who raised it.',
         },
+        {
+          type: "image",
+          shot: "eco-approval",
+          alt: "An implemented ECO's Approval tab: approved by the person who raised it, with a note that no approval workflow is assigned to ECOs.",
+        },
         { type: "h2", text: "Turning it off" },
         {
           type: "steps",

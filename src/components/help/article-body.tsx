@@ -1,6 +1,8 @@
 import * as React from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { HELP_LINK_RE, slugifyHeading } from "@/lib/help/blocks";
+import { helpShotSize, helpShotSrc } from "@/lib/help/shots";
 import type { HelpBlock } from "@/lib/help/types";
 
 // Renders an article's typed blocks. One renderer for the help page and (in
@@ -121,6 +123,29 @@ export function HelpArticleBody({
                 {inline(block.text)}
               </div>
             );
+          case "image": {
+            // shots.test.ts fails on a picture with no recorded size, so a
+            // missing one here is a picture taken out after the build.
+            const size = helpShotSize(block.shot);
+            if (!size) return null;
+            return (
+              <figure key={i} className="py-2">
+                <Image
+                  src={helpShotSrc(block.shot)}
+                  alt={block.alt}
+                  width={size.width}
+                  height={size.height}
+                  sizes="(min-width: 1024px) 42rem, 100vw"
+                  className="h-auto w-full rounded-lg border border-border bg-muted"
+                />
+                {block.caption ? (
+                  <figcaption className="mt-2.5 text-sm text-muted-foreground">
+                    {inline(block.caption)}
+                  </figcaption>
+                ) : null}
+              </figure>
+            );
+          }
         }
       })}
     </div>

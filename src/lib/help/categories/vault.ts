@@ -101,6 +101,11 @@ export const vault: HelpCategory = {
         },
         { type: "h2", text: "Check out and check in" },
         {
+          type: "image",
+          shot: "vault-file-menu",
+          alt: "A folder in the vault with the menu of a WIP drawing open, listing Details, Download, Check Out, Change State, Rename, Move and Delete.",
+        },
+        {
           type: "steps",
           items: [
             'Open the file\'s ⋯ menu, in the folder list or on the file panel, and choose "Check Out". Checking out does not download the file.',

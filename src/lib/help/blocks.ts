@@ -19,6 +19,8 @@ export function helpBlockTexts(block: HelpBlock): string[] {
     case "steps":
     case "list":
       return block.items;
+    case "image":
+      return block.caption ? [block.caption] : [];
     default:
       return [block.text];
   }

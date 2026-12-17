@@ -93,6 +93,11 @@ export const partsAndBoms: HelpCategory = {
           type: "p",
           text: 'BOMs live on the Bill of Materials page. Creating and editing them needs "Edit files, BOMs, parts, and vendors".',
         },
+        {
+          type: "image",
+          shot: "bom-editor",
+          alt: 'A released BOM at Rev A with two lines, each showing its item number, part, quantity, unit and source revision, and "Change status" in the header.',
+        },
         { type: "h2", text: "Create the BOM" },
         {
           type: "steps",

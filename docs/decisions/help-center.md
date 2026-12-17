@@ -1,0 +1,92 @@
+# The help center is typed data, public at one address, and checked by tests
+
+**Status:** active
+**Decided:** 2026-12-16
+**Applies to:** `src/lib/help/`, `src/components/help/`, `src/app/help/`, `/api/help/*`, `public/images/help/`, `scripts/help-shots.mjs`
+
+## The rule
+
+Help articles are TypeScript data in `src/lib/help/categories/`, one file per
+topic, rendered by one small component. They are public at
+`pacepdm.com/help`, and the same articles open inside the app in a panel over
+the screen. Tests fail when an article links to something that does not
+exist, when its words change and its date does not, and when it shows a
+picture nobody took.
+
+## Writing an article
+
+- **Written from the code, never from memory.** Check each claim against the
+  route and component it describes. Quote labels the way the app spells them
+  ("Check Out", "Change status"), and leave out anything the source does not
+  show. A claim that rests on a migration nobody has confirmed is live stays
+  out.
+- **A change that alters what an article says updates the article in the same
+  commit** (AGENTS.md). Run `npm run help:stamp` afterwards: it re-dates the
+  articles whose words changed, and `stamps.test.ts` fails until you do.
+- **Voice** follows the marketing site's rules: plain sentences, no em dashes
+  (a test checks), and no explaining what a PDM is to people who chose one.
+- **Links** go to help pages or out of the site, never to app paths. Help is
+  public, and an app path sends a signed-out reader to the login page. Inline
+  links are `[label](href)`; `index.test.ts` resolves every one, `#section`
+  anchors included.
+- **Blocks** are `p`, `h2`, `steps`, `list`, `note` and `image`. There is no
+  other formatting, so nothing renders that nobody styled.
+
+## Dates
+
+An article's "Updated" date is never typed. `src/lib/help/updated.json` holds,
+per article, the date and a fingerprint of its title, summary and prose.
+`npm run help:stamp` re-dates exactly the articles whose fingerprint changed.
+Keywords, related links and pictures are not in the fingerprint: retaking a
+screenshot says nothing about whether the words are still true.
+
+## Pictures
+
+- Every picture is taken by `npm run help:shots` (`scripts/help-shots.mjs`),
+  which signs in to the E2E test workspace on the deployed app, opens named
+  screens, and crops each to the part the article is about. One command
+  redraws them all when the app changes its look. Nobody keeps screenshots
+  current by hand.
+- The script only reads. It opens menus and tabs but clicks nothing that
+  changes a record. It photographs the review set in the test workspace
+  (folder "UX review 1216", BOM "RVW-2000 bracket assembly", ECO-0011).
+- It writes each PNG's size to `src/lib/help/shots.json`, so the page reserves
+  the picture's space before it loads. `shots.test.ts` fails on a picture
+  with no file, a size that does not match, an `alt` that is not a sentence,
+  and a file no article shows.
+- A new picture: add a shot to `SHOTS` in the script, run
+  `npm run help:shots -- <name>`, look at the PNG, then add an `image` block.
+  Prefer no picture to a stale one.
+
+## Inside the app
+
+- `HelpSheetProvider` (mounted in the dashboard layout) catches a plain click
+  on any `/help/<category>/<article>` link and opens the article in a panel.
+  `useOpenHelpArticle()` opens one from code.
+- A screen links to its article with `HelpArticleLink`, at most one per screen
+  or section. `app-links.test.ts` fails when one names an article or heading
+  that does not exist.
+- Ctrl-K shows up to three help articles after the record results, never
+  ranked against records.
+
+## Alternatives rejected
+
+- **A CMS or MDX.** Tests could not check every link and heading, the
+  renderer would grow to cover formatting, and an article could not change in
+  the same commit as its feature.
+- **A `help.` subdomain.** It costs a proxy rewrite, a redirect table and a
+  link component that rewrites URLs, for nothing a reader needs. It can be
+  added later without changing any article.
+- **Help behind sign-in.** Nothing in an article is a workspace's data, and
+  people evaluating PACE read help before they sign up.
+- **Screenshots taken by hand.** They go stale silently and nobody retakes
+  them.
+
+## Consequences
+
+- A feature change that alters an article ships with the article, its new
+  date, and (if the screen it shows changed) a retaken picture.
+- Removing or renaming a heading that a screen links to fails
+  `app-links.test.ts` until the link is updated.
+- Renaming or deleting one of the review records breaks the shot that needs
+  it, by name. Update `scripts/help-shots.mjs` to the new record.

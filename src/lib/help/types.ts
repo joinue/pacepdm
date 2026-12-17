@@ -17,7 +17,20 @@ export type HelpBlock =
   /** An unordered list. Items support inline links. */
   | { type: "list"; items: string[] }
   /** A highlighted aside: a caveat, a tip, a thing that surprises people. */
-  | { type: "note"; text: string };
+  | { type: "note"; text: string }
+  /**
+   * A picture of the screen the words around it describe.
+   *
+   * `shot` names a file in `public/images/help/` without its extension. Every
+   * picture is taken by `npm run help:shots` from the E2E workspace, so one
+   * command redraws them all when the app changes its look, and nobody keeps
+   * screenshots current by hand. The script records each picture's size in
+   * `shots.json`; `shots.test.ts` fails on a name with no file.
+   *
+   * `alt` says what the picture shows to somebody who cannot see it, in a
+   * sentence. `caption` (optional) supports inline links.
+   */
+  | { type: "image"; shot: string; alt: string; caption?: string };
 
 export interface HelpArticle {
   slug: string;

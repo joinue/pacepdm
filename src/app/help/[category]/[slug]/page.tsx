@@ -14,10 +14,12 @@ import {
   allHelpArticles,
   getHelpArticle,
   helpArticleHref,
+  helpArticleRef,
   helpCategoryHref,
   resolveHelpRef,
 } from "@/lib/help";
 import { HELP_TOC_MIN_SECTIONS, articleHeadings } from "@/lib/help/blocks";
+import { formatHelpDate, helpArticleUpdated } from "@/lib/help/stamps";
 
 // One page per article, prerendered at build. Any other slug is a real 404
 // before a byte streams, not a page that answers 200 and says "not found".
@@ -58,6 +60,7 @@ export default async function HelpArticlePage({ params }: { params: Params }) {
   const previous = category.articles[position - 1];
   const next = category.articles[position + 1];
   const showToc = headings.length >= HELP_TOC_MIN_SECTIONS;
+  const updated = helpArticleUpdated(helpArticleRef(category, article));
 
   return (
     <div className="mx-auto grid max-w-6xl gap-x-12 px-6 pt-10 pb-24 sm:pt-14 lg:grid-cols-12">
@@ -81,6 +84,11 @@ export default async function HelpArticlePage({ params }: { params: Params }) {
           <p className="mt-4 text-lg leading-relaxed text-pretty text-muted-foreground">
             {article.summary}
           </p>
+          {updated ? (
+            <p className="mt-4 text-xs text-muted-foreground">
+              Updated <time dateTime={updated}>{formatHelpDate(updated)}</time>
+            </p>
+          ) : null}
           {showToc ? <HelpToc headings={headings} className="mt-8 xl:hidden" /> : null}
           <div className="mt-10 border-t border-foreground/10 pt-8">
             <HelpArticleBody blocks={article.body} />

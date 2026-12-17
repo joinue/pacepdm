@@ -140,7 +140,7 @@ Read them through `publicEnv` and `serverEnv` from [`src/lib/env.ts`](src/lib/en
 
 ## Help center
 
-A change that alters what a help article says (`src/lib/help/categories/`) updates the article in the same commit, written from the code. How the help center works: [`docs/plans/help-center.md`](docs/plans/help-center.md).
+A change to what a help article says (`src/lib/help/categories/`) updates it in the same commit, written from the code, then runs `npm run help:stamp`. See [`docs/decisions/help-center.md`](docs/decisions/help-center.md).
 
 ## Audit logging
 
