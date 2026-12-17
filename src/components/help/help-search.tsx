@@ -7,6 +7,7 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { useHelpIndex } from "@/hooks/use-help-index";
 import { errorMessage } from "@/lib/api-client";
 import { searchHelp, type HelpSearchResult } from "@/lib/help/search/search";
+import { HELP_SEARCH_MAX, HELP_SEARCH_MIN, HELP_SIGNALS_URL } from "@/lib/help/signals";
 import { cn } from "@/lib/utils";
 import { HELP_CONTACT_HREF } from "./help-contact";
 
@@ -35,6 +36,7 @@ export function HelpSearch({
     [index.data, query]
   );
   const active = open && query.trim().length > 0;
+  useReportEmptySearch(query, index.data ? result.hits.length : null);
 
   // A click outside the field and its results closes them.
   React.useEffect(() => {
@@ -94,6 +96,32 @@ export function HelpSearch({
       ) : null}
     </div>
   );
+}
+
+/** How long a search has to sit unchanged before it counts as asked. */
+const EMPTY_SEARCH_SETTLE_MS = 2000;
+
+/**
+ * Tell us about a search that found nothing, once it has settled: what people
+ * look for that is not written yet. Sent once per distinct search while the
+ * page is open, as a beacon, so it never holds up the page or shows an error
+ * to someone who did not ask to send anything. It carries the words only
+ * (migration 087).
+ */
+function useReportEmptySearch(query: string, hitCount: number | null) {
+  const sent = React.useRef(new Set<string>());
+  const text = query.trim().toLowerCase().slice(0, HELP_SEARCH_MAX);
+  React.useEffect(() => {
+    if (hitCount !== 0 || text.length < HELP_SEARCH_MIN || sent.current.has(text)) return;
+    const timer = window.setTimeout(() => {
+      sent.current.add(text);
+      const body = new Blob([JSON.stringify({ kind: "no_results", searchText: text })], {
+        type: "application/json",
+      });
+      navigator.sendBeacon?.(HELP_SIGNALS_URL, body);
+    }, EMPTY_SEARCH_SETTLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [text, hitCount]);
 }
 
 function HelpSearchResults({

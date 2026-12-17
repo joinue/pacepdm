@@ -96,6 +96,17 @@ export const serverEnv = {
   get appUrl(): string | undefined {
     return origin(process.env.APP_URL);
   },
+  /**
+   * The people who run PACE itself, by sign-in email, comma-separated. Only
+   * they see the operator pages (`/operator/*`), which read across every
+   * workspace. Unset, nobody does.
+   */
+  get operatorEmails(): string[] {
+    return (optional(process.env.PACE_OPERATOR_EMAILS) ?? "")
+      .split(",")
+      .map((email) => email.trim().toLowerCase())
+      .filter(Boolean);
+  },
 };
 
 /**

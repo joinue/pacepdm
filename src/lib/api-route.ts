@@ -429,7 +429,8 @@ interface PublicContext<TBody, TQuery, TParams> {
  *   - email unsubscribe, authorised by the signed link in the email
  *     (lib/email/unsubscribe.ts), which can only switch email off
  *   - health checks
- *   - the help center's static JSON (`/api/help/*`), public by design
+ *   - the help center (`/api/help/*`): its static JSON, and the signals
+ *     readers send about it, rate-limited and stored with no one's identity
  *
  * The handler gets validation and error mapping, but no session, no permission
  * check, and no tenant scoping. Whatever authorises the request — a share

@@ -63,6 +63,7 @@ const LOCKED_TABLES = [
   "folder_access",
   "folder_permissions",
   "folders",
+  "help_signals",
   "issue_comments",
   "issue_files",
   "issue_links",

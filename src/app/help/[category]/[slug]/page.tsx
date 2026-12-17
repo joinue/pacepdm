@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { HelpArticleBody } from "@/components/help/article-body";
 import { HelpContact } from "@/components/help/help-contact";
+import { HelpFeedback } from "@/components/help/help-feedback";
 import {
   HelpArticleRows,
   HelpRail,
@@ -60,7 +61,8 @@ export default async function HelpArticlePage({ params }: { params: Params }) {
   const previous = category.articles[position - 1];
   const next = category.articles[position + 1];
   const showToc = headings.length >= HELP_TOC_MIN_SECTIONS;
-  const updated = helpArticleUpdated(helpArticleRef(category, article));
+  const ref = helpArticleRef(category, article);
+  const updated = helpArticleUpdated(ref);
 
   return (
     <div className="mx-auto grid max-w-6xl gap-x-12 px-6 pt-10 pb-24 sm:pt-14 lg:grid-cols-12">
@@ -95,10 +97,14 @@ export default async function HelpArticlePage({ params }: { params: Params }) {
           </div>
         </article>
 
+        <div className="mt-14 border-t border-foreground/10 pt-6">
+          <HelpFeedback key={ref} articleRef={ref} />
+        </div>
+
         {previous || next ? (
           <nav
             aria-label={`More in ${category.title}`}
-            className="mt-14 grid gap-3 border-t border-foreground/10 pt-6 sm:grid-cols-2"
+            className="mt-10 grid gap-3 border-t border-foreground/10 pt-6 sm:grid-cols-2"
           >
             {previous ? (
               <Link href={helpArticleHref(category, previous)} className="group">

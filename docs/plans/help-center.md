@@ -1,8 +1,8 @@
 # Help center: what is left
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-17 · **Status:** Stages 1
-to 3 built (16 and 17 Dec): public pages and search, help inside the app,
-dated articles and pictures. 43 articles in ten topics. **Next: Stage 4.**
+**Started:** 2026-12-16 · **Last updated:** 2026-12-17 · **Status:** All
+four stages built. Stage 4 waits on two steps by the owner (below). What is
+left after that is the findings list and the open questions.
 
 <!-- plan-metrics
 help-category-files: 10-->
@@ -28,16 +28,24 @@ This plan keeps only what is not done.
   shows a line named "E2E Housing ...", because the review BOM uses a part the
   E2E suite made; a cleaner review BOM would make a better picture.
 
-## Stage 4: hearing from readers
+## Stage 4: hearing from readers (built 17 Dec)
 
-1. Migration: a `help_signals` table (kind, article ref, search text, note,
-   created at). **No tenant id and no user id**: it records which article
-   failed, not who read it. RLS on, deny-all, added to `probe:rls`.
-2. A rate-limited `withPublicRoute` POST to write it. "Was this helpful?"
-   under each article, and a record of searches that found nothing.
-3. A page in the admin console that only the PACE operator can see. Not a
-   tenant's admin page: these are signals about our docs, not about
-   anyone's workspace.
+"Was this helpful?" under each article, searches that found nothing, and
+`/operator/help` to read them. How it works is in the decision doc.
+
+**Owner, two steps before it records anything:**
+
+1. Paste `supabase/migrations/migration-087-help-signals.sql` into the
+   Supabase SQL editor. Until then a reader who answers sees "Could not send
+   that", and the operator page says the table is missing.
+2. In Vercel, Project Settings, Environment Variables, add
+   `PACE_OPERATOR_EMAILS` with the email you sign in to PACE with (several
+   are comma-separated), for Production, then redeploy. Until then
+   `/operator/help` is a 404 for everyone.
+
+Not built: feedback in the in-app help panel (only the public article page
+asks), and any alert when a No arrives. Add either if the page turns out to
+be read rarely.
 
 ## Found while writing, not yet acted on
 
