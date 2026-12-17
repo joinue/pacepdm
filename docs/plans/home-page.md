@@ -1,10 +1,9 @@
 # Home — what needs you, from what you are involved in
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-17 · **Status:** proposal, checked against the code and reviewed once; nothing built
+**Started:** 2026-12-16 · **Last updated:** 2026-12-17 · **Status:** step 1 built (Needs you, section modules, streaming); steps 2–5 not started
 
 <!-- plan-metrics
-home-section-files: 0
--->
+home-section-files: 2-->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them
 > from the codebase and fails the build if this plan has drifted.
@@ -80,15 +79,15 @@ Each row names the record, says how long it has waited and links to where the
 decision is made. It is capped at 12 rows with "and N more" per kind, and every
 read is bounded or paged ([`postgrest-row-cap.md`](../decisions/postgrest-row-cap.md)).
 
-| Item                            | Yours when                                                                                   | Can act when                                                  |
-| ------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| Approval decision               | PENDING `approval_decisions` for a group you are in, parent request PENDING (today's filter) | always (the engine decides)                                   |
-| ECO sent back                   | you created it, status `REJECTED`                                                            | `eco.edit`                                                    |
-| ECO approved, not implemented   | you created it, status `APPROVED`                                                            | `eco.edit` (the implement route's permission, not authorship) |
-| Stale checkout                  | checked out by you 7+ days (`STALE_CHECKOUT_DAYS`)                                           | always (yours to check in)                                    |
-| Issue you own                   | `ownerId` is you, not in `ISSUE_CLOSED_STATUSES`; Issues on                                  | always                                                        |
-| Project stage you were named on | you are the named approver on a stage move you have not seen; Projects on                    | always (recorded, not enforced: you can contradict it)        |
-| Project due                     | you lead it, `targetDate` within 14 days or past; Projects on                                | always                                                        |
+| Item                              | Yours when                                                                                                           | Can act when                                                  |
+| --------------------------------- | -------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Approval decision                 | PENDING `approval_decisions` for a group you are in, parent request PENDING (today's filter)                         | always (the engine decides)                                   |
+| ECO waiting for a direct decision | an ECO no workflow governs is submitted or in review (`ecosAwaitingDirectDecision`, what the Approvals badge counts) | `eco.approve` and no workflow assigned to ECOs                |
+| ECO sent back                     | you created it, status `REJECTED`                                                                                    | `eco.edit`                                                    |
+| ECO approved, not implemented     | you created it, status `APPROVED`                                                                                    | `eco.edit` (the implement route's permission, not authorship) |
+| Stale checkout                    | checked out by you 7+ days (`STALE_CHECKOUT_DAYS`)                                                                   | always (yours to check in)                                    |
+| Issue you own                     | `ownerId` is you, not in `ISSUE_CLOSED_STATUSES`; Issues on                                                          | always                                                        |
+| Project due                       | you lead it, `targetDate` within 14 days or past; Projects on                                                        | always                                                        |
 
 **Approvals cover files as well as ECOs** (lifecycle transitions).
 Name both with `loadApprovalSubjects` / `withSubject` from
@@ -160,9 +159,14 @@ folder check.
 
 ## Order of work
 
-1. **Scaffolding and Needs you.** The module shape, the scoped client, the new
-   `loading.tsx`. Retire the four cards and the checkouts card (stale
-   checkouts move into Needs you; all checkouts stay in the vault).
+1. ~~**Scaffolding and Needs you.**~~ **Built 2026-12-17.** Sections live in
+   `components/home/` (`needs-you.tsx`, `activity.tsx`, with
+   `needs-you-items.ts` holding the reads and their tests); the page reads
+   through `createScopedDb`; each section streams under its own Suspense and
+   ErrorBoundary; the getting-started counts stream too. The four cards and
+   the checkouts card are gone. The activity feed moved as it was. Testing
+   note: `selectAllIn` asks until a page comes back empty, so a fake client
+   in a test must honour `range()` or the test never ends.
 2. **What's new and Activity (Mine / Everyone).** After this, every person has
    a useful page, whatever their role.
 3. **Team queues and Your reports and requests.**
@@ -180,6 +184,13 @@ and add a short Home article once step 2 lands.
 - **No inline Approve or Check in on Home in the first cut.** Approving from a
   row means deciding without seeing the change. Rows link to where the
   decision is made.
+- **Approval rows link to `/approvals`**, where the decision is made, and
+  name the file or ECO on the second line through `loadApprovalSubjects`.
+  One row per request, even when you sit in two of its groups.
+- **Project stage approvals are not in Needs you** (decided in step 1).
+  `project_changes.approvedById` records who was named, but nothing records
+  whether they have seen it, so there is no way to say when it stops waiting.
+  The person named is already notified. Revisit only with a "seen" record.
 - **Thresholds are fixed to start** (7, 14, 30 days). They become tenant
   settings only if someone asks.
 
@@ -191,5 +202,3 @@ and add a short Home article once step 2 lands.
 - **"Since you last opened it"** for Your reports and requests needs a
   last-seen time per issue. Check in step 3 whether notifications' `isRead`
   can stand in before adding anything.
-- **Project stage approvals:** confirm in step 1 where the named approver and
-  "seen" are recorded (`project_changes`?) before listing them.

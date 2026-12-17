@@ -1,11 +1,8 @@
-import { Card, CardContent, CardHeader } from "@/components/ui/card";
-import { Skeleton } from "@/components/ui/skeleton";
 import { PageContainer } from "@/components/ui/page-container";
-import { CardGridSkeleton } from "@/components/ui/page-skeleton";
+import { ActivitySkeleton, NeedsYouSkeleton } from "./components/home/skeletons";
 
 /**
- * The dashboard home: the four "for you" cards, and
- * the recent-activity card (up to ten rows).
+ * Home: "Needs you", then recent activity (docs/plans/home-page.md).
  *
  * This is also the fallback for any dashboard route without its own
  * `loading.tsx`, and for anything a layout awaits above a route's own
@@ -15,21 +12,8 @@ import { CardGridSkeleton } from "@/components/ui/page-skeleton";
 export default function DashboardLoading() {
   return (
     <PageContainer>
-      <CardGridSkeleton count={4} />
-      <Card>
-        <CardHeader className="space-y-2">
-          <Skeleton className="h-5 w-32" />
-          <Skeleton className="h-4 w-48" />
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {Array.from({ length: 10 }).map((_, i) => (
-            <div key={i} className="flex items-center justify-between py-1">
-              <Skeleton className="h-4 w-64" />
-              <Skeleton className="h-3 w-20" />
-            </div>
-          ))}
-        </CardContent>
-      </Card>
+      <NeedsYouSkeleton />
+      <ActivitySkeleton />
     </PageContainer>
   );
 }

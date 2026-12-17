@@ -125,12 +125,10 @@ const METRICS = {
     existsSync(join(ROOT, "src/app/api/issues"))
       ? countFiles(join(ROOT, "src/app/api/issues"), isRoute)
       : 0,
-  /** Section files for the home page (docs/plans/home-page.md). 0 until the first is built. */
+  /** Home section modules, each exporting `available` (docs/plans/home-page.md). */
   "home-section-files": () => {
     const dir = join(ROOT, "src/app/(dashboard)/components/home");
-    return existsSync(dir)
-      ? countFiles(dir, (p) => p.endsWith(".tsx") && !p.endsWith(".test.tsx"))
-      : 0;
+    return existsSync(dir) ? grepCountFiles(dir, /export function available\(/, isTsx) : 0;
   },
   /** Route files for a person's own account (docs/plans/user-settings.md). */
   "profile-routes": () => countFiles(join(ROOT, "src/app/api/profile"), isRoute),
