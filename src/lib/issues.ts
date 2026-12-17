@@ -141,6 +141,18 @@ export interface IssueSeed {
   body: string;
   customer: string | null;
   about?: RecordRef[];
+  /** The issue fields it has values in, named ("Serial number"). */
+  fields?: NamedIssueField[];
+}
+
+/**
+ * The description an ECO or project started from an issue opens with: what
+ * the reporter wrote, then the issue fields it holds, one per line, so the
+ * serial number travels with the work.
+ */
+export function issueSeedDescription(seed: Pick<IssueSeed, "body" | "fields">): string {
+  const lines = (seed.fields ?? []).map((field) => `${field.label}: ${field.value}`);
+  return lines.length > 0 ? `${seed.body}\n\n${lines.join("\n")}` : seed.body;
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -240,6 +252,22 @@ export function issueCustomFieldsOf(settings: unknown): IssueCustomField[] {
   return ISSUE_CUSTOM_FIELDS.flatMap(({ key, setting }) => {
     const label = typeof stored[setting] === "string" ? stored[setting].trim() : "";
     return label ? [{ key, label }] : [];
+  });
+}
+
+export interface NamedIssueField {
+  label: string;
+  value: string;
+}
+
+/** An issue's values in the fields the workspace has named, in slot order. Empty ones left out. */
+export function namedIssueFields(
+  settings: unknown,
+  issue: Partial<Record<IssueCustomFieldKey, string | null>>
+): NamedIssueField[] {
+  return issueCustomFieldsOf(settings).flatMap((field) => {
+    const value = issue[field.key]?.trim();
+    return value ? [{ label: field.label, value }] : [];
   });
 }
 

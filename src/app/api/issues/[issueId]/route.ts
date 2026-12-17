@@ -6,6 +6,7 @@ import {
   ISSUE_CUSTOMER_MAX,
   ISSUE_TITLE_MAX,
   issueSeveritiesOf,
+  namedIssueFields,
 } from "@/lib/issues";
 import {
   ISSUE_COLUMNS,
@@ -86,6 +87,8 @@ export const GET = withTenant(
       ...issue,
       display: displayOf(issue, linked),
       about: about(issue),
+      // Named for an ECO or project started from this issue to carry.
+      fields: namedIssueFields(tenantUser.tenant?.settings, issue),
       links: linked,
       comments,
       attachments,

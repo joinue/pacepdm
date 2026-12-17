@@ -171,6 +171,26 @@ describe("CreateEcoDialog, started from an issue", () => {
     );
   });
 
+  it("carries the issue's own fields into the description, one per line", async () => {
+    render(
+      <CreateEcoDialog
+        open
+        onOpenChange={vi.fn()}
+        fromIssue={{
+          ...issue,
+          fields: [
+            { label: "Serial number", value: "SN-0042" },
+            { label: "Order number", value: "PO-7" },
+          ],
+        }}
+        onCreated={vi.fn()}
+      />
+    );
+    expect(await screen.findByLabelText("Description")).toHaveValue(
+      "Third unit this month.\n\nSerial number: SN-0042\nOrder number: PO-7"
+    );
+  });
+
   it("calls it a defect fix when no customer is named", async () => {
     const user = userEvent.setup();
     fetchJsonMock.mockResolvedValue({ id: "eco-2", ecoNumber: "ECO-0008" });

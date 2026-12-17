@@ -330,7 +330,9 @@ Following the project board's rule (optional, per workspace, nothing fixed):
   Kept by slot, so a rename keeps the values and an emptied name hides
   them. Shown in the report, edit and triage forms and on the issue page,
   not on the list row (a bare value there has no name to read it by), and
-  not searched. Up to 40 characters a name, 120 a value; the routes accept a
+  not searched. An ECO or project started from the issue opens with them
+  under the description, one `Name: value` line each (`issueSeedDescription`;
+  the issue's GET returns them named as `fields`). Up to 40 characters a name, 120 a value; the routes accept a
   value whether or not its slot is named, like the customer.
 
 ## Pages and routes

@@ -22,7 +22,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { fetchJson, errorMessage } from "@/lib/api-client";
-import { formatIssueNumber, type IssueSeed } from "@/lib/issues";
+import { formatIssueNumber, issueSeedDescription, type IssueSeed } from "@/lib/issues";
 import { reasonLabels, changeTypeLabelsEco } from "../constants";
 import { type ECO, type NewEcoForm, EMPTY_NEW_ECO } from "../types";
 
@@ -61,7 +61,7 @@ export function CreateEcoDialog({
       ? {
           ...EMPTY_NEW_ECO,
           title: fromIssue.title,
-          description: fromIssue.body,
+          description: issueSeedDescription(fromIssue),
           // A complaint from a customer is a customer request; anything else
           // reported as an issue is something that is wrong.
           reason: fromIssue.customer ? "CUSTOMER_REQUEST" : "DEFECT_FIX",

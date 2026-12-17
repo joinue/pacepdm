@@ -406,6 +406,14 @@ describe("GET /api/issues/[issueId]", () => {
     expect(project).toMatchObject({ kind: "project", state: "live", label: null, href: null });
   });
 
+  it("names the issue fields it holds, for the work started from it to carry", async () => {
+    seed({ issues: [anIssue({ customField1: "SN-0042", customField2: "PO-7" })] });
+    state.user = { ...sam, tenant: { settings: { issueField1: "Serial number" } } };
+    const body = await (await READ(req("GET"), issueParams)).json();
+    // The second slot has no name, so its value is not offered.
+    expect(body.fields).toEqual([{ label: "Serial number", value: "SN-0042" }]);
+  });
+
   it("names the project for someone who can see the board", async () => {
     state.user = erinOnTheBoard;
     const body = await (await READ(req("GET"), issueParams)).json();

@@ -23,7 +23,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { fetchJson, errorMessage } from "@/lib/api-client";
-import { formatIssueNumber, type IssueSeed } from "@/lib/issues";
+import { formatIssueNumber, issueSeedDescription, type IssueSeed } from "@/lib/issues";
 import { DATE_REASON_MAX, PROJECT_NAME_MAX, PROJECT_SOURCING } from "@/lib/projects";
 import {
   nameIn,
@@ -90,7 +90,9 @@ export function ProjectFormDialog({
   const [name, setName] = useState(
     project?.name ?? fromIssue?.title.slice(0, PROJECT_NAME_MAX) ?? ""
   );
-  const [description, setDescription] = useState(project?.description ?? fromIssue?.body ?? "");
+  const [description, setDescription] = useState(
+    project?.description ?? (fromIssue ? issueSeedDescription(fromIssue) : "")
+  );
   const [productLineId, setProductLineId] = useState(
     project?.productLineId ?? defaultLineId ?? lines[0]?.id ?? ""
   );
