@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { getSession } from "@/lib/auth";
 import { getPlatformAdmin } from "@/lib/platform-admin";
-import { Logo } from "@/components/layout/logo";
-import { PlatformNav } from "./components/platform-nav";
+import { appHomeHref } from "@/lib/platform-feedback";
+import { PlatformShell } from "./components/platform-shell";
 
 export const metadata: Metadata = {
   title: { default: "Platform admin", template: "%s · PACE admin" },
@@ -21,19 +22,11 @@ export default async function PlatformLayout({ children }: { children: React.Rea
   const admin = await getPlatformAdmin();
   if (!admin) notFound();
 
+  const appHref = appHomeHref((await headers()).get("host") ?? "");
+
   return (
-    <div className="flex min-h-dvh flex-col bg-frame">
-      <header className="flex h-12 shrink-0 items-center gap-3 px-4 sm:px-6">
-        <Logo size={22} />
-        <span className="text-sm font-semibold tracking-tight">Platform admin</span>
-        <PlatformNav />
-        <span className="ml-auto hidden truncate text-xs text-muted-foreground sm:inline">
-          {admin.email}
-        </span>
-      </header>
-      <main className="flex-1 bg-panel p-4 sm:mx-2.5 sm:mb-2.5 sm:rounded-card sm:p-6 lg:p-7">
-        {children}
-      </main>
-    </div>
+    <PlatformShell email={admin.email ?? ""} appHref={appHref}>
+      {children}
+    </PlatformShell>
   );
 }

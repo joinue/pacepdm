@@ -30,3 +30,11 @@ export const FEEDBACK_BODY_MAX = 5000;
 export function platformAdminHref(host: string): string {
   return host.startsWith("app.") ? `https://admin.${host.slice(4)}` : "/platform";
 }
+
+/**
+ * The way back to the app from the portal on `host`: app.<domain> from
+ * admin.<domain>, the same origin's home anywhere else.
+ */
+export function appHomeHref(host: string): string {
+  return host.startsWith("admin.") ? `https://app.${host.slice(6)}` : "/";
+}

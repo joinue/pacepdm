@@ -34,7 +34,7 @@ export function UsersTable({ users }: { users: PlatformUser[] }) {
         onChange={(e) => setQuery(e.target.value)}
         placeholder="Search by name, email or workspace"
         aria-label="Search users"
-        className="max-w-sm"
+        className="w-full sm:max-w-sm"
       />
       {shown.length === 0 ? (
         <EmptyState title={users.length === 0 ? "No users yet" : "Nobody matches that"} />
@@ -43,7 +43,7 @@ export function UsersTable({ users }: { users: PlatformUser[] }) {
           <TableHeader>
             <TableRow>
               <TableHead>Name</TableHead>
-              <TableHead>Email</TableHead>
+              <TableHead className="hidden md:table-cell">Email</TableHead>
               <TableHead className="hidden md:table-cell">Workspace</TableHead>
               <TableHead className="hidden lg:table-cell">Role</TableHead>
               <TableHead className="hidden sm:table-cell">Joined</TableHead>
@@ -53,13 +53,20 @@ export function UsersTable({ users }: { users: PlatformUser[] }) {
           <TableBody>
             {shown.map((user) => (
               <TableRow key={user.id}>
-                <TableCell className="font-medium">
+                <TableCell className="max-w-0 font-medium md:max-w-none">
                   <span className="flex items-center gap-2">
-                    {user.fullName}
+                    <span className="truncate">{user.fullName}</span>
                     {!user.isActive && <Badge variant="muted">Deactivated</Badge>}
                   </span>
+                  {/* On a phone the other columns are hidden, so who and where
+                      ride under the name. */}
+                  <span className="block truncate text-xs font-normal text-muted-foreground md:hidden">
+                    {[user.email, user.workspace].filter(Boolean).join(" · ")}
+                  </span>
                 </TableCell>
-                <TableCell className="text-muted-foreground">{user.email}</TableCell>
+                <TableCell className="hidden text-muted-foreground md:table-cell">
+                  {user.email}
+                </TableCell>
                 <TableCell className="hidden md:table-cell">{user.workspace ?? "—"}</TableCell>
                 <TableCell className="hidden lg:table-cell text-muted-foreground">
                   {user.role ?? "—"}

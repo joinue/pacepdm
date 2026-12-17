@@ -56,10 +56,28 @@ export function FeedbackList({ items: initial, noun }: { items: FeedbackItem[]; 
     }
   }
 
+  const statusPicker = (item: FeedbackItem) => (
+    <Select
+      value={item.status}
+      onValueChange={(v) => v && changeStatus(item.id, v as FeedbackStatus)}
+    >
+      <SelectTrigger aria-label={`Status of ${item.title}`} className="w-full sm:w-32">
+        <SelectValue>{(v) => FEEDBACK_STATUS_LABELS[v as FeedbackStatus] ?? String(v)}</SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {FEEDBACK_STATUSES.map((s) => (
+          <SelectItem key={s} value={s}>
+            {FEEDBACK_STATUS_LABELS[s]}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  );
+
   return (
     <div className="space-y-4">
       <Tabs value={filter} onValueChange={(v) => setFilter(v as Filter)}>
-        <TabsList>
+        <TabsList className="w-full sm:w-fit">
           <TabsTrigger value="open">Open ({openCount})</TabsTrigger>
           <TabsTrigger value="closed">Closed</TabsTrigger>
           <TabsTrigger value="all">All ({items.length})</TabsTrigger>
@@ -86,33 +104,20 @@ export function FeedbackList({ items: initial, noun }: { items: FeedbackItem[]; 
                     {item.reporterName ?? "Someone"}
                     {item.reporterEmail && <> · {item.reporterEmail}</>}
                     {item.workspace && <> · {item.workspace}</>} ·{" "}
-                    <FormattedDate date={item.createdAt} />
+                    <FormattedDate date={item.createdAt} variant="date" />
                   </p>
                 </div>
-                <Select
-                  value={item.status}
-                  onValueChange={(v) => v && changeStatus(item.id, v as FeedbackStatus)}
-                >
-                  <SelectTrigger aria-label={`Status of ${item.title}`} className="w-32 shrink-0">
-                    <SelectValue>
-                      {(v) => FEEDBACK_STATUS_LABELS[v as FeedbackStatus] ?? String(v)}
-                    </SelectValue>
-                  </SelectTrigger>
-                  <SelectContent>
-                    {FEEDBACK_STATUSES.map((s) => (
-                      <SelectItem key={s} value={s}>
-                        {FEEDBACK_STATUS_LABELS[s]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
+                <div className="hidden shrink-0 sm:block">{statusPicker(item)}</div>
               </div>
-              <p className="whitespace-pre-wrap text-sm">{item.body}</p>
+              <p className="whitespace-pre-wrap break-words text-sm">{item.body}</p>
               {item.pageUrl && (
                 <p className="truncate text-xs text-muted-foreground">
                   Sent from <span className="font-mono">{item.pageUrl}</span>
                 </p>
               )}
+              {/* On a phone the picker sits under the report, full width,
+                  so the title and what was said stay together. */}
+              <div className="pt-1 sm:hidden">{statusPicker(item)}</div>
             </li>
           ))}
         </ul>

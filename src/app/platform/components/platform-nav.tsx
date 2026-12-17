@@ -16,14 +16,17 @@ export function PlatformNav() {
   const pathname = usePathname();
   const current = pathname === "/" ? "/platform" : pathname;
   return (
-    <nav className="ml-2 flex items-center gap-1 overflow-x-auto" aria-label="Platform admin">
+    <nav
+      className="flex items-center gap-1 overflow-x-auto px-4 py-2 sm:px-0 sm:py-0 [scrollbar-width:none]"
+      aria-label="Platform admin"
+    >
       {LINKS.map((link) => (
         <Link
           key={link.href}
           href={link.href}
           aria-current={current === link.href ? "page" : undefined}
           className={cn(
-            "whitespace-nowrap rounded-md px-2.5 py-1 text-sm text-muted-foreground transition-colors hover:bg-fill hover:text-foreground",
+            "shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-sm sm:px-2.5 sm:py-1 text-muted-foreground transition-colors hover:bg-fill hover:text-foreground",
             current === link.href && "bg-fill text-foreground"
           )}
         >
