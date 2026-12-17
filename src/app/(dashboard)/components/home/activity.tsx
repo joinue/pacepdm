@@ -8,20 +8,14 @@ import { auditActionLabel } from "@/lib/audit-labels";
 import { recordsForActivity, type ActivityRecord } from "@/lib/audit-log";
 import { canViewFolder, getFolderAccessScope, type TenantUserForAccess } from "@/lib/folder-access";
 import type { ScopedDb } from "@/lib/tenant-db";
+import type { SectionSwitches } from "@/lib/workspace-sections";
+import { ACTIVE_DAYS, loadActivity, type ActivityRow, type ActivityScope } from "./activity-items";
+import { ActivityTabs } from "./activity-tabs";
 
-/** Everyone has the feed. Step 2 of docs/plans/home-page.md adds Mine / Everyone. */
+/** Everyone has the feed: Everyone is readable by any session. */
 export function available(): boolean {
   return true;
 }
-
-type LogRow = {
-  id: string;
-  action: string;
-  entityType: string;
-  entityId: string;
-  createdAt: string;
-  user: { fullName: string } | null;
-};
 
 /** The record an activity row is about: a link, or its name once it is deleted. */
 function RecordName({ record }: { record: ActivityRecord | undefined }) {
@@ -40,19 +34,52 @@ function RecordName({ record }: { record: ActivityRecord | undefined }) {
   );
 }
 
-export async function Activity({ db, caller }: { db: ScopedDb; caller: TenantUserForAccess }) {
-  const { data } = await db
-    .from("audit_logs")
-    .select(
-      "id, action, entityType, entityId, createdAt, user:tenant_users!audit_logs_userId_fkey(fullName)"
-    )
-    .order("createdAt", { ascending: false })
-    .limit(10);
-  const rows = (data ?? []) as LogRow[];
+function Feed({ rows, records }: { rows: ActivityRow[]; records: Map<string, ActivityRecord> }) {
+  return (
+    <Card>
+      <CardContent className="space-y-3">
+        {rows.map((log) => (
+          <div key={log.id} className="flex items-baseline justify-between gap-4 py-1 text-sm">
+            <p className="min-w-0 truncate">
+              <span className="font-medium">{log.user?.fullName ?? "System"}</span>
+              <span className="text-muted-foreground">
+                {" · "}
+                {auditActionLabel(log.action)}
+              </span>
+              <RecordName record={records.get(log.id)} />
+            </p>
+            <FormattedDate
+              date={log.createdAt}
+              className="shrink-0 text-xs tabular-nums text-muted-foreground"
+            />
+          </div>
+        ))}
+      </CardContent>
+    </Card>
+  );
+}
 
-  // The feed is not behind `audit.view`, so a file in a folder this person
-  // cannot open stays unnamed. Folder access is resolved only when a row is
-  // about a file.
+export async function Activity({
+  db,
+  caller,
+  sections,
+  requested,
+}: {
+  db: ScopedDb;
+  caller: TenantUserForAccess;
+  sections: SectionSwitches;
+  /** From the URL; null when it says nothing. */
+  requested: ActivityScope | null;
+}) {
+  const [mine, everyone] = await Promise.all([
+    loadActivity(db, caller, sections, "mine"),
+    loadActivity(db, caller, sections, "everyone"),
+  ]);
+
+  // Name the records both feeds mention in one pass. The feed is not behind
+  // `audit.view`, so a file in a folder this person cannot open stays
+  // unnamed; folder access is resolved only when a row is about a file.
+  const rows = [...mine, ...everyone];
   const scope = rows.some((row) => row.entityType === "file")
     ? await getFolderAccessScope(caller)
     : null;
@@ -62,37 +89,35 @@ export async function Activity({ db, caller }: { db: ScopedDb; caller: TenantUse
     (folderId) => !!scope && canViewFolder(scope, folderId)
   );
 
+  // Your work first; when nothing has happened to it, the page opens on
+  // everyone's activity rather than an empty list.
+  const serverDefault: ActivityScope = mine.length > 0 ? "mine" : "everyone";
+
   return (
     <section aria-labelledby="recent-activity" className="space-y-2">
       <SectionLabel id="recent-activity">Recent activity</SectionLabel>
-      <Card>
-        <CardContent className="space-y-3">
-          {rows.length === 0 ? (
-            <EmptyState
-              icon={Inbox}
-              title="No activity yet"
-              description="Start by uploading files to the vault."
-            />
-          ) : (
-            rows.map((log) => (
-              <div key={log.id} className="flex items-baseline justify-between gap-4 py-1 text-sm">
-                <p className="min-w-0 truncate">
-                  <span className="font-medium">{log.user?.fullName ?? "System"}</span>
-                  <span className="text-muted-foreground">
-                    {" · "}
-                    {auditActionLabel(log.action)}
-                  </span>
-                  <RecordName record={records.get(log.id)} />
-                </p>
-                <FormattedDate
-                  date={log.createdAt}
-                  className="shrink-0 text-xs tabular-nums text-muted-foreground"
-                />
-              </div>
-            ))
-          )}
-        </CardContent>
-      </Card>
+      {everyone.length === 0 ? (
+        <EmptyState
+          icon={Inbox}
+          title="No activity yet"
+          description="Start by uploading files to the vault."
+        />
+      ) : (
+        <ActivityTabs
+          initial={requested ?? serverDefault}
+          serverDefault={serverDefault}
+          mine={
+            mine.length > 0 ? (
+              <Feed rows={mine} records={records} />
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                Nobody else has changed anything of yours in the last {ACTIVE_DAYS} days.
+              </p>
+            )
+          }
+          everyone={<Feed rows={everyone} records={records} />}
+        />
+      )}
     </section>
   );
 }

@@ -10,7 +10,9 @@ import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { GettingStarted } from "./components/getting-started";
 import { GETTING_STARTED_COOKIE } from "./components/getting-started-cookie";
 import * as needsYou from "./components/home/needs-you";
+import * as whatsNew from "./components/home/whats-new";
 import * as activity from "./components/home/activity";
+import { ACTIVITY_PARAM } from "./components/home/activity-items";
 import { ActivitySkeleton, NeedsYouSkeleton } from "./components/home/skeletons";
 
 /**
@@ -23,7 +25,12 @@ import { ActivitySkeleton, NeedsYouSkeleton } from "./components/home/skeletons"
  * a slow one does not hold up "Needs you", and a failing one does not blank
  * the page.
  */
-export default async function HomePage() {
+export default async function HomePage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const requestedActivity = (await searchParams)[ACTIVITY_PARAM];
   const tenantUser = await getCurrentTenantUser();
   const db = createScopedDb(tenantUser.tenantId);
   const sections = enabledSections(tenantUser.tenant?.settings);
@@ -60,10 +67,27 @@ export default async function HomePage() {
         </ErrorBoundary>
       )}
 
+      {whatsNew.available() && (
+        <ErrorBoundary>
+          <Suspense fallback={null}>
+            <whatsNew.WhatsNew db={db} callerId={tenantUser.id} sections={sections} />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+
       {activity.available() && (
         <ErrorBoundary>
           <Suspense fallback={<ActivitySkeleton />}>
-            <activity.Activity db={db} caller={tenantUser} />
+            <activity.Activity
+              db={db}
+              caller={tenantUser}
+              sections={sections}
+              requested={
+                requestedActivity === "mine" || requestedActivity === "everyone"
+                  ? requestedActivity
+                  : null
+              }
+            />
           </Suspense>
         </ErrorBoundary>
       )}

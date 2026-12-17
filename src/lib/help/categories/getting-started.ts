@@ -292,5 +292,61 @@ export const gettingStarted: HelpCategory = {
       ],
       related: ["getting-started/how-it-fits-together", "vault/the-cad-viewer"],
     },
+    {
+      slug: "your-home-page",
+      title: "Your Home page",
+      summary:
+        "Home lists what is waiting on you, what is new, and what other people did to your work.",
+      keywords: [
+        "home",
+        "dashboard",
+        "needs you",
+        "waiting on me",
+        "what's new",
+        "recent activity",
+        "your work",
+        "start page",
+      ],
+      body: [
+        {
+          type: "p",
+          text: "Home is built for the person reading it. What appears depends on what you are part of: the approval groups you are in, the work you own, and the sections your workspace has switched on. A section with nothing in it for you doesn't appear.",
+        },
+        { type: "h2", text: "Needs you" },
+        {
+          type: "p",
+          text: "Everything waiting on you, most urgent first and oldest first within each kind. Each row says how long it has waited and opens the place where you act on it.",
+        },
+        {
+          type: "list",
+          items: [
+            "Approvals for an approval group you are in, and ECOs waiting for a decision when your workspace approves ECOs without a workflow and you can approve them. The same ones the Approvals page shows.",
+            "Your ECOs that were sent back, or approved and waiting to be implemented, if you can edit ECOs.",
+            "Files you have had checked out for a week or more. Teammates can't change them until you check them in.",
+            "Open issues you own.",
+            "Projects you lead that are due within two weeks or past their target date.",
+          ],
+        },
+        {
+          type: "p",
+          text: 'The list shows twelve rows. When there are more, a link under it says how many and opens the full list. When nothing is waiting, Home says "Nothing is waiting on you."',
+        },
+        { type: "h2", text: "What's new" },
+        {
+          type: "p",
+          text: "Posts in Updates from the last 30 days that you haven't read, and releases from the last 30 days. Your own posts aren't listed. Opening a post marks it as read, and it drops off Home.",
+        },
+        { type: "h2", text: "Recent activity" },
+        {
+          type: "p",
+          text: '"Your work" shows what other people did in the last 30 days to things you created, own, reported or lead. Your own actions aren\'t listed. "Everyone" shows the latest activity across the workspace. If nobody has touched your work, Home opens on "Everyone". Home remembers your choice in the page address, so a reload keeps it.',
+        },
+        {
+          type: "note",
+          text: "A file in a folder you can't open is never named on Home.",
+        },
+      ],
+      related: ["getting-started/set-up-a-workspace", "changes-and-approvals/approval-workflows"],
+    },
   ],
 };

@@ -1,9 +1,9 @@
 # Home — what needs you, from what you are involved in
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-17 · **Status:** step 1 built (Needs you, section modules, streaming); steps 2–5 not started
+**Started:** 2026-12-16 · **Last updated:** 2026-12-17 · **Status:** steps 1–2 built (Needs you, What's new, Your work / Everyone); steps 3–5 not started
 
 <!-- plan-metrics
-home-section-files: 2-->
+home-section-files: 3-->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them
 > from the codebase and fails the build if this plan has drifted.
@@ -111,10 +111,11 @@ account-admin role with only `admin.users` gets none of them.
 
 ### Activity
 
-**Mine** is rows about records you created, own, lead or reported, or were
-mentioned on (`comment_mentions`). When Mine is empty it falls back to
-Everyone and says so. The choice is written with `window.history.replaceState`,
-as the vault does. `recordsForActivity` and its folder check stay as they are.
+**Your work** (the "Mine" of the review) is what other people did in the
+last 30 days to records you created, own, lead or reported. When it is empty
+the page opens on **Everyone** and the Your work tab says why. The choice is
+written with `window.history.replaceState`, as the vault does.
+`recordsForActivity` and its folder check stay as they are.
 
 ### Start something
 
@@ -167,8 +168,14 @@ folder check.
    the checkouts card are gone. The activity feed moved as it was. Testing
    note: `selectAllIn` asks until a page comes back empty, so a fake client
    in a test must honour `range()` or the test never ends.
-2. **What's new and Activity (Mine / Everyone).** After this, every person has
-   a useful page, whatever their role.
+2. ~~**What's new and Activity (Mine / Everyone).**~~ **Built 2026-12-17.**
+   `whats-new.tsx` (unread Updates posts by others and releases, both from
+   the last 30 days; a release is named by its name and ECO number, never its
+   manifest's files) and `activity.tsx` with `activity-tabs.tsx`. Both feeds
+   render on the server; the tabs only switch which shows and write
+   `?activity=` with `replaceState`. The help article "Your Home page"
+   (getting-started) describes all of it. The Home test fake lives in
+   `components/home/fake-scoped-db.ts`.
 3. **Team queues and Your reports and requests.**
 4. **Pick up where you left off, Your projects, Change pipeline.**
 5. **Hide and reorder**, then Start something.
@@ -191,14 +198,20 @@ and add a short Home article once step 2 lands.
   `project_changes.approvedById` records who was named, but nothing records
   whether they have seen it, so there is no way to say when it stops waiting.
   The person named is already notified. Revisit only with a "seen" record.
+- **"Mine" is labelled "Your work" and leaves out your own actions** (step 2).
+  It is what other people did to records you created, own, reported or lead;
+  your own actions would fill it on a busy day. It collects only records
+  whose `updatedAt` is within 30 days, so someone who created thousands of
+  files does not turn it into thousands of ids.
+- **Mentions are not in "Your work" yet.** `comment_mentions` points at
+  comments (`issue_comment`, `approval_decision`, …), not at the records audit
+  rows are about, so it needs a mapping per kind. A mention already sends a
+  notification. Add it if people ask.
 - **Thresholds are fixed to start** (7, 14, 30 days). They become tenant
   settings only if someone asks.
 
 ## Open questions
 
-- **"Mine" for activity:** ownership is a different column per table
-  (`createdById`, `ownerId`, `leadId`). Decide in step 2 whether to filter in
-  SQL or collect my record ids first. Measure before choosing.
 - **"Since you last opened it"** for Your reports and requests needs a
   last-seen time per issue. Check in step 3 whether notifications' `isRead`
   can stand in before adding anything.

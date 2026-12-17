@@ -1,5 +1,4 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ScopedDb } from "@/lib/tenant-db";
 import type { SectionSwitches } from "@/lib/workspace-sections";
 
 vi.mock("@/lib/approval-subject", async (importOriginal) => {
@@ -21,6 +20,7 @@ import {
   type NeedsYouItem,
   type NeedsYouKind,
 } from "./needs-you-items";
+import { fakeScopedDb } from "./fake-scoped-db";
 
 const NOW = new Date("2026-12-17T12:00:00Z");
 const ALL_ON: SectionSwitches = { projects: true, changeLog: true, leadTimes: true, issues: true };
@@ -35,40 +35,7 @@ function item(kind: NeedsYouKind, since: string, key = `${kind}:${since}`): Need
   return { kind, key, title: key, detail: null, href: "/", since };
 }
 
-/**
- * A ScopedDb stand-in: each `from(table)` returns a chain that records its
- * filters and resolves to the rows given for that table.
- */
-function fakeDb(tables: Record<string, { data: unknown[]; count?: number }>) {
-  const reads: Array<{ table: string; calls: Array<[string, unknown[]]> }> = [];
-  const db = {
-    tenantId: "t1",
-    from(table: string) {
-      const read = { table, calls: [] as Array<[string, unknown[]]> };
-      reads.push(read);
-      const result = tables[table] ?? { data: [] };
-      // A paged read asks until a page comes back empty, so honour range().
-      let rows = result.data;
-      const chain: Record<string, unknown> = {
-        then: (resolve: (v: unknown) => unknown) =>
-          Promise.resolve({
-            data: rows,
-            count: result.count ?? result.data.length,
-            error: null,
-          }).then(resolve),
-      };
-      for (const m of ["select", "eq", "in", "is", "not", "lte", "order", "limit", "range"]) {
-        chain[m] = (...args: unknown[]) => {
-          read.calls.push([m, args]);
-          if (m === "range") rows = result.data.slice(args[0] as number, (args[1] as number) + 1);
-          return chain;
-        };
-      }
-      return chain;
-    },
-  } as unknown as ScopedDb;
-  return { db, reads, tablesRead: () => reads.map((r) => r.table) };
-}
+const fakeDb = fakeScopedDb;
 
 const caller = (permissions: string[]) => ({
   id: "u1",
