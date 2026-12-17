@@ -55,10 +55,22 @@ const { tableResults, updateCalls, mockFrom } = vi.hoisted(() => {
     chain.maybeSingle = () => resolvable();
 
     chain.update = (data: unknown) => {
-      updateCalls.push({ table, data, filters: { ...filters } });
+      const call = { table, data, filters: { ...filters } };
+      updateCalls.push(call);
       const updateChain: Record<string, (...args: unknown[]) => unknown> = {};
-      for (const m of ["eq", "select"] as const) updateChain[m] = () => updateChain;
-      updateChain.single = () => ({ data: { id: FILE_ID, isCheckedOut: true }, error: null });
+      updateChain.eq = (col: unknown, val: unknown) => {
+        call.filters[col as string] = val;
+        return updateChain;
+      };
+      updateChain.select = () => updateChain;
+      // `${table}:update` stands in for what the guarded update matched.
+      const result = () =>
+        (tableResults[`${table}:update`] as QueryResult | undefined) ?? {
+          data: { id: FILE_ID, isCheckedOut: true },
+          error: null,
+        };
+      updateChain.single = result;
+      updateChain.maybeSingle = result;
       return updateChain;
     };
 
@@ -257,5 +269,37 @@ describe("POST /api/files/[fileId]/checkout", () => {
         entityId: FILE_ID,
       })
     );
+  });
+
+  it("only takes the lock if the file is still free and not frozen", async () => {
+    mockTenantUser.current = engineer;
+    ownedBy("tenant-1", { ...wipFile });
+    await POST(makeRequest(), { params });
+    expect(updateCalls[0].filters).toMatchObject({ isCheckedOut: false, isFrozen: false });
+  });
+
+  /** Two people who both read the file as free used to both get the lock. */
+  it("returns 409 naming the holder when someone else won the race", async () => {
+    mockTenantUser.current = engineer;
+    ownedBy("tenant-1", { ...wipFile, checkedOutBy: { fullName: "Bob" } });
+    tableResults["files:update"] = { data: null, error: null };
+
+    const res = await POST(makeRequest(), { params });
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe("Bob checked this file out a moment ago.");
+    expect(logAudit).not.toHaveBeenCalled();
+  });
+
+  it("returns 500 and writes no audit row when the update fails", async () => {
+    mockTenantUser.current = engineer;
+    ownedBy("tenant-1", { ...wipFile });
+    tableResults["files:update"] = { data: null, error: { message: "boom" } };
+
+    const res = await POST(makeRequest(), { params });
+
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toMatch(/Nothing was changed/);
+    expect(logAudit).not.toHaveBeenCalled();
   });
 });

@@ -332,6 +332,10 @@ export const partsAndBoms: HelpCategory = {
           type: "p",
           text: 'In the Parts Library, "Import CSV" adds or updates parts by part number. Each row needs a part number and a name. A QuickBooks item export is read too, with its costs and preferred vendors. "Import results" then lists what happened to each row. "Export CSV" writes the library out.',
         },
+        {
+          type: "p",
+          text: 'A new part takes its "Revision" and "Lifecycle State" from the sheet, which is how a library already released in another system comes in. The state must be WIP, Released or Obsolete, in any capitalisation; a row with anything else is not imported, and a blank cell means WIP. A part already in the library keeps its revision and state, which change only by implementing an ECO. The audit log records how many new parts came in at each state other than WIP.',
+        },
       ],
       related: [
         "parts-and-boms/build-a-bom",

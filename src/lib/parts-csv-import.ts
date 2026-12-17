@@ -9,6 +9,7 @@
 
 import { unitCostNotImportedNote } from "@/lib/cost-source";
 import { usesReservedLetter } from "@/lib/revision";
+import { OBSOLETE_STATE, RELEASED_STATE, WORK_IN_PROGRESS_STATE } from "@/lib/lifecycle-states";
 
 // Header aliases → canonical field name. All headers are lowercased and
 // trimmed before lookup. First match wins.
@@ -155,6 +156,23 @@ export function warningsFor(
     );
   }
   return notes.length > 0 ? notes.join(" ") : undefined;
+}
+
+/** The states a new part may be imported in: the ones `implement_eco` sets. */
+export const PART_IMPORT_STATES = [WORK_IN_PROGRESS_STATE, RELEASED_STATE, OBSOLETE_STATE] as const;
+
+/**
+ * The canonical spelling of an imported Lifecycle State cell, or null when it
+ * names no state a part can be in.
+ *
+ * The cell used to be stored as written. "released" or "Relased" left a part
+ * that had left WIP, so its design fields locked (lib/part-lock.ts), but that
+ * `isReleasedState` did not recognise and no state filter found, with only
+ * SQL to put it right.
+ */
+export function canonicalPartState(raw: string): string | null {
+  const wanted = raw.trim().toLowerCase();
+  return PART_IMPORT_STATES.find((s) => s.toLowerCase() === wanted) ?? null;
 }
 
 /** How the Unit Cost column is named in row notes. */

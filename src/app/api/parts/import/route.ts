@@ -25,7 +25,10 @@ import {
   buildRow,
   MAX_ROWS,
   decodeCsv,
+  canonicalPartState,
+  PART_IMPORT_STATES,
 } from "../../../../lib/parts-csv-import";
+import { WORK_IN_PROGRESS_STATE } from "@/lib/lifecycle-states";
 import type { RowResult } from "../../../../lib/parts-csv-import";
 
 /**
@@ -469,6 +472,9 @@ export const POST = withTenant(
     let updated = 0;
     let failed = 0;
     let warned = 0;
+    // New parts that came in past WIP, by state: no ECO stands behind them,
+    // so the audit row says how many and who.
+    const importedStates: Record<string, number> = {};
 
     // Process rows sequentially. Parallelizing would be faster but
     // would fight the per-row error reporting (we want a stable order
@@ -490,6 +496,20 @@ export const POST = withTenant(
 
       const parsed = built.row;
       const existing = existingById.get(parsed.partNumber);
+
+      // A new part takes the sheet's state, so it must be one a part can be
+      // in. An existing part ignores the column (warningsFor says so).
+      const state = parsed.lifecycleState ? canonicalPartState(parsed.lifecycleState) : null;
+      if (!existing && parsed.lifecycleState && !state) {
+        results.push({
+          row: rowNumber,
+          partNumber: parsed.partNumber,
+          action: "failed",
+          error: `Lifecycle State "${parsed.lifecycleState}" is not a part state. Use ${PART_IMPORT_STATES.join(", ")}, or leave it blank for WIP.`,
+        });
+        failed++;
+        continue;
+      }
       const warning = warningsFor(parsed, !!existing, costLocked);
       if (warning) warned++;
       const costWithheld = costLocked && !!parsed.unitCostRaw;
@@ -534,7 +554,7 @@ export const POST = withTenant(
             description: parsed.description,
             category: parsed.category ?? "MANUFACTURED",
             revision: parsed.revision || "A",
-            lifecycleState: parsed.lifecycleState || "WIP",
+            lifecycleState: state ?? WORK_IN_PROGRESS_STATE,
             material: parsed.material,
             weight: parsed.weight,
             weightUnit: parsed.weightUnit || "kg",
@@ -551,6 +571,9 @@ export const POST = withTenant(
           // this row, not a second insert that fails on the unique index.
           existingById.set(parsed.partNumber, { id });
           insertedNumbers.push(parsed.partNumber);
+          if (state && state !== WORK_IN_PROGRESS_STATE) {
+            importedStates[state] = (importedStates[state] ?? 0) + 1;
+          }
           results.push({
             row: rowNumber,
             partNumber: parsed.partNumber,
@@ -600,7 +623,15 @@ export const POST = withTenant(
       action: "parts.import",
       entityType: "part",
       entityId: "bulk",
-      details: { inserted, updated, failed, warned, costsNotImported, total: rows.length },
+      details: {
+        inserted,
+        updated,
+        failed,
+        warned,
+        costsNotImported,
+        total: rows.length,
+        importedStates,
+      },
     });
 
     return NextResponse.json({

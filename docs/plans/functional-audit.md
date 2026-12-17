@@ -725,27 +725,14 @@ already fixed; these three are what is left from that batch. An adversarial
 pass on the first draft of this section corrected all three: the notes say
 what changed, so nobody re-derives the draft's mistakes.
 
-**1. Two people can check out the same file at once.** `POST
-/api/files/[fileId]/checkout` checks `isCheckedOut`, `isFrozen`, a pending
-approval and review state, then updates by id alone. Two requests that both
-read "free" both succeed; the second takes the lock, and both people are told
-they hold it. Nothing is overwritten: the first person's check-in is refused
-by `commitVersionUpload`'s compare-and-set on `checkedOutById`, so they are
-left holding local work they cannot check in. (The draft said "fails or
-overwrites"; it only fails.)
-
-- Put the read conditions on the update: `.eq("isCheckedOut", false)` and
-  `.eq("isFrozen", false)`, then `.select().maybeSingle()`. No row back:
-  re-read the file and throw `conflict` naming who holds it, or that it was
-  frozen.
-- The update's `error` is ignored today, so a failed write returns 200 with
-  `null` and still writes a `file.checkout` audit row. Throw on it, and write
-  the audit row only after a row came back.
-- Known remaining gap, accepted: the pending-approval refusal reads another
-  table, so an approval completing in the same instant can still slip
-  between. Closing it needs a database function; not worth it at this volume.
-- Tests: no row back gives 409 and no audit row; an update error gives 500
-  and no audit row. The client already rolls back its optimistic patch.
+**1. ~~Two people can check out the same file at once.~~** Done
+2026-12-17. The update carries `isCheckedOut = false` and `isFrozen = false`
+and reads back with `maybeSingle()`; no row back is a 409 naming who holds the
+file (or saying it was just released), an update error is a 500 saying nothing
+changed, and the audit row is written only after the lock landed. Accepted
+gap: the pending-approval refusal reads another table, so an approval
+completing in the same instant can still slip between; closing that needs a
+database function.
 
 **2. `file_versions.fileSize` is INTEGER (max 2,147,483,647 bytes).** Live,
 confirmed through PostgREST's OpenAPI. **Not reachable today**, which the
@@ -764,38 +751,16 @@ bigint;`. Re-running is a no-op. The column is not in any policy or view
 - No code change: PostgREST returns bigint as a JSON number, exact to 2^53,
   and the readers (`vault-zip.ts`, file list, preview) treat it as a number.
 
-**3. Part import writes any `Lifecycle State` text onto a new part.** The
-draft called this "Released without an ECO" and proposed gating it on
-`ECO_APPROVE`. Both were wrong:
+**3. ~~Part import writes any `Lifecycle State` text onto a new part.~~**
+Done 2026-12-17. `canonicalPartState` (`parts-csv-import.ts`) accepts WIP,
+Released and Obsolete in any capitalisation and stores the canonical
+spelling; any other text fails the row with the accepted values named. The
+`parts.import` audit row carries `importedStates`, the count of new parts per
+non-WIP state. Importing a released library stays a deliberate escape hatch
+(AUD-003 CHG-4, `part-lock.ts`); whether it should need more than
+`FILE_EDIT` is the owner's call, unchanged. Help: "Parts from a spreadsheet".
 
-- Importing an already-released library is a **deliberate** escape hatch
-  (AUD-003 CHG-4, `src/lib/part-lock.ts`). `POST /api/parts` and
-  `PART_REVISION_REFUSAL` send people to the importer for exactly this.
-  Re-litigating it is a product call, not a bug fix.
-- `ECO_APPROVE` is the wrong proxy anyway: approving does not release a part.
-  Implementing an ECO does, and that route takes `ECO_EDIT`.
-
-The real bug is that the cell is not validated. `parts-csv-import.ts` passes
-it through raw, so "released", "Relased" or "Approved" is stored as written.
-The part has left `WIP`, so its design fields lock (`part-lock.ts`), but
-`isReleasedState` is an exact match on "Released", so it is not treated as
-released either, and the library's state filter does not find it. A typo
-leaves a locked part in a state nothing recognises, with only SQL to fix it.
-
-- Accept `WIP`, `Released` and `Obsolete`, case-insensitively, and store the
-  canonical spelling (`lifecycle-states.ts`). Anything else: the row is not
-  imported, with a row note naming the cell and the accepted values.
-- The import's audit row is one bulk row of counts. Add how many new parts
-  came in at each non-WIP state, so "who released these without an ECO" has
-  an answer.
-- Whether a non-WIP import should need more than `FILE_EDIT` is the owner's
-  call. No change unless asked.
-- Tests in a new `src/lib/parts-csv-import.test.ts` (normalising, refusing) and
-  the import route (the audit counts). Help: the parts import article lists
-  the accepted states.
-
-Order: 1 (prevents stuck work, minutes), then 3 (prevents stuck parts), then
-2 (insurance, tied to raising the storage limit).
+Left: 2, insurance tied to raising the storage limit past 2 GB.
 
 ---
 

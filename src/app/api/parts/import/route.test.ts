@@ -194,6 +194,7 @@ vi.mock("@/lib/audit", () => ({ logAudit: vi.fn().mockResolvedValue(undefined) }
 vi.mock("uuid", () => ({ v4: () => "mock-uuid" }));
 
 import { POST } from "./route";
+import { logAudit } from "@/lib/audit";
 
 const engineer = {
   id: "user-1",
@@ -515,6 +516,34 @@ describe("POST /api/parts/import — inserting a new part", () => {
     expect(body).toMatchObject({ inserted: 1, failed: 0, warned: 1 });
     expect(body.results[0].warning).toContain(`Unit Cost "TBD"`);
     expect(body.results[0].warning).toMatch(/left blank/);
+  });
+
+  it("stores a state in its canonical spelling and counts it in the audit row", async () => {
+    const body = await (
+      await POST(csv("Part Number,Name,Revision,Lifecycle State\nPN-9,Widget,C,released"))
+    ).json();
+
+    expect(body).toMatchObject({ inserted: 1, failed: 0 });
+    expect(inserts[0]).toMatchObject({ revision: "C", lifecycleState: "Released" });
+    expect(logAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "parts.import",
+        details: expect.objectContaining({ importedStates: { Released: 1 } }),
+      })
+    );
+  });
+
+  /** A typo used to be stored as written: a locked part in a state nothing knew. */
+  it("refuses a row whose state is not a part state", async () => {
+    const body = await (
+      await POST(csv("Part Number,Name,Lifecycle State\nPN-9,Widget,Relased\nPN-10,Gadget,"))
+    ).json();
+
+    expect(body).toMatchObject({ inserted: 1, failed: 1 });
+    expect(body.results[0]).toMatchObject({ partNumber: "PN-9", action: "failed" });
+    expect(body.results[0].error).toContain(`"Relased" is not a part state`);
+    expect(inserts).toHaveLength(1);
+    expect(inserts[0]).toMatchObject({ partNumber: "PN-10", lifecycleState: "WIP" });
   });
 });
 
