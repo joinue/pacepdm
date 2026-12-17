@@ -1,6 +1,7 @@
 import { withTenant, badRequest } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
+import { settingsChanges } from "@/lib/settings-changes";
 import { z, nonEmptyString, formatZodError } from "@/lib/validation";
 import { SECTION_SETTING_KEYS } from "@/lib/workspace-sections";
 import { LEAD_TIME_OPTIONS_KEY } from "@/lib/lead-times";
@@ -176,7 +177,7 @@ export const PUT = withTenant(
 
     const { data: current, error: readError } = await db
       .from("tenants")
-      .select("settings")
+      .select("name, settings")
       .maybeSingle();
     if (readError) throw new Error(readError.message);
     const stored = (current?.settings as Record<string, unknown> | null) ?? {};
@@ -200,7 +201,15 @@ export const PUT = withTenant(
       action: "settings.update",
       entityType: "tenant",
       entityId: tenantUser.tenantId,
-      details: { name: body.name },
+      // What changed, old and new: the page saves everything at once, so a
+      // row without this cannot say what the admin did.
+      details: {
+        name: body.name,
+        changes: settingsChanges(
+          { name: (current?.name as string | undefined) ?? "", settings: stored },
+          { name: body.name, settings: sanitized }
+        ),
+      },
     });
 
     return { success: true };

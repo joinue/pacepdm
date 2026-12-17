@@ -1,5 +1,6 @@
 import type { ScopedDb } from "@/lib/tenant-db";
 import { selectAllIn } from "@/lib/paged-query";
+import { describeSettingsChanges } from "@/lib/settings-changes";
 import { ilikeContains } from "@/lib/validation";
 import { loadContext, parseCursor } from "@/lib/record-history";
 import {
@@ -273,6 +274,8 @@ export function recordOf(row: AuditRow, ctx: HistoryContext): AuditLogRow["recor
 
 /** Events the audit log shows and a record's own History leaves out. */
 function auditOnlySentence(row: AuditRow): string | null {
+  // Older rows carry only the name: they fall through to the plain summary.
+  if (row.action === "settings.update") return describeSettingsChanges(row.details?.changes);
   if (row.action !== "file.download") return null;
   const version = row.details?.version;
   return typeof version === "number" ? `Downloaded version ${version}.` : "Downloaded.";

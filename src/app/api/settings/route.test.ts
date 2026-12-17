@@ -159,3 +159,16 @@ describe("issue settings", () => {
     expect(saved()).toEqual({ emailNotifications: true });
   });
 });
+
+describe("the audit row", () => {
+  it("records what changed, old and new", async () => {
+    const { logAudit } = await import("@/lib/audit");
+    vi.mocked(logAudit).mockClear();
+    await put({ emailNotifications: false, maxUploadSizeMb: 200 });
+
+    expect(vi.mocked(logAudit).mock.calls[0][0].details?.changes).toEqual({
+      emailNotifications: { from: true, to: false },
+      maxUploadSizeMb: { from: null, to: 200 },
+    });
+  });
+});
