@@ -1,6 +1,6 @@
 # Issues — problems reported to engineering, followed through to the fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** all seven steps built; what is left is two settings forms and the open questions at the end
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** all seven steps and both settings forms built; what is left is the open questions at the end
 
 <!-- plan-metrics
 issue-routes: 15-->
@@ -34,10 +34,11 @@ schema: the four tables are there, and every role holding `file.edit` holds
 sidebar beside Updates, with a badge for unread issue notifications
 (`NOTIFICATION_CATEGORIES`), and in ⌘K, which reads the same list.
 
-**Still to build:** two workspace settings with no form yet. The severity
-list (`tenants.settings.issueSeverities`) is read and enforced already, and
-the field stays hidden until a workspace has one. Showing or hiding the
-customer field is not built; it is always shown.
+**Settings built (2026-12-16).** Admin → Settings has an Issues card, shown
+while the section is on: the severity list (`issueSeverities`, one per line,
+most severe first) and a switch for the customer field
+(`issueCustomerField`, on unless false). What is left is the open questions
+at the end.
 
 ## What it is not
 
@@ -310,10 +311,16 @@ Following the project board's rule (optional, per workspace, nothing fixed):
   back on restores everything.
 - **Severity options**: a list in `tenants.settings.issueSeverities`, empty
   by default, meaning the field is hidden. The routes validate against it and
-  the dialogs read it. **No form sets it yet.** Same approach as lead-time
-  options: a free-text column validated against the workspace's list in the
-  route, no CHECK.
-- **Customer field**: to be shown or hidden per workspace. Always shown today.
+  the dialogs read it. **Built**: set on the Settings page, one per line, up
+  to 10 of up to 40 characters, duplicates dropped, an empty list stored as
+  nothing (`/api/settings`). Same approach as lead-time options: a free-text
+  column validated against the workspace's list in the route, no CHECK.
+- **Customer field**: `tenants.settings.issueCustomerField`, on unless false
+  (`issueCustomerFieldOf`). **Built**: off, the report dialog does not ask;
+  the edit and triage dialogs and the issue page still show the field for an
+  issue that already has a customer, so it can be read and cleared. The
+  routes accept a customer either way: the switch shapes the form, it does
+  not refuse data.
 
 ## Pages and routes
 

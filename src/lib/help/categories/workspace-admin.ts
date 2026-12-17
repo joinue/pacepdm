@@ -348,6 +348,8 @@ export const workspaceAdmin: HelpCategory = {
         "hide projects",
         "reply-to",
         "email notifications",
+        "issue severity",
+        "customer field",
       ],
       body: [
         {
@@ -387,6 +389,11 @@ export const workspaceAdmin: HelpCategory = {
         {
           type: "p",
           text: 'Turn off parts of the app your team does not use: "Projects", "Updates", "Lead Times" and "Issues". A section that is off is gone from the sidebar and search for everyone, sends no notifications, and its pages are closed. Nothing in it is deleted, and turning it back on brings it all back.',
+        },
+        { type: "h2", text: "Issues" },
+        {
+          type: "p",
+          text: 'Shown while the Issues section is on. "Severities" is the list a report and triage offer, one per line, most severe first; up to 10, of up to 40 characters each. Leave it empty and issues are not ranked, so the field is not shown. An issue keeps a severity you later remove. Untick "Ask which customer an issue came from" when your issues come from your own team: the field leaves the report and triage forms, and a customer already given still shows on its issue.',
         },
         { type: "h2", text: "Notifications" },
         {

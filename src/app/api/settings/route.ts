@@ -5,6 +5,7 @@ import { z, nonEmptyString, formatZodError } from "@/lib/validation";
 import { SECTION_SETTING_KEYS } from "@/lib/workspace-sections";
 import { LEAD_TIME_OPTIONS_KEY } from "@/lib/lead-times";
 import { MAX_UPLOAD_SIZE_MB_CEILING, parseExtensions } from "@/lib/upload-limits";
+import { ISSUE_SEVERITIES_MAX, ISSUE_SEVERITY_MAX } from "@/lib/issues";
 
 /**
  * Settings another page owns and writes through its own route. This page does
@@ -43,6 +44,11 @@ const SETTINGS_KEYS = [
   // in the app so only a source of cost truth writes it; `estimatedCost` stays
   // open either way. See docs/decisions/erp-ownership.md.
   "costSource",
+  // Issues: the severities a workspace ranks by, in order (none hides the
+  // field), and whether reports ask for a customer (on unless false). Read by
+  // lib/issues.ts; the issue routes check a severity against the list.
+  "issueSeverities",
+  "issueCustomerField",
   // Projects, Updates and Lead Times, each on unless set to false
   // (lib/workspace-sections.ts).
   ...SECTION_SETTING_KEYS,
@@ -74,6 +80,24 @@ const UploadSettingsSchema = z.object({
     .nullable()
     .optional(),
   allowedExtensions: z.string().max(1000).optional(),
+});
+
+// The order typed is the order offered, so duplicates go and the rest keep
+// their place. An empty list is stored as nothing: the field is hidden.
+const IssueSettingsSchema = z.object({
+  issueSeverities: z
+    .array(
+      z
+        .string()
+        .trim()
+        .max(ISSUE_SEVERITY_MAX, `Keep each severity under ${ISSUE_SEVERITY_MAX} characters`)
+    )
+    .optional()
+    .transform((list) => (list ? [...new Set(list.filter((value) => value.length > 0))] : list))
+    .refine((list) => !list || list.length <= ISSUE_SEVERITIES_MAX, {
+      message: `Use at most ${ISSUE_SEVERITIES_MAX} severities`,
+    }),
+  issueCustomerField: z.boolean().optional(),
 });
 
 export const GET = withTenant({}, async ({ db }) => {
@@ -111,6 +135,15 @@ export const PUT = withTenant(
         const list = parseExtensions(upload.data.allowedExtensions);
         if (list.length > 0) sanitized.allowedExtensions = list.join(", ");
         else delete sanitized.allowedExtensions;
+      }
+      const issues = IssueSettingsSchema.safeParse(sanitized);
+      if (!issues.success) {
+        throw badRequest("Check the issue settings", formatZodError(issues.error));
+      }
+      if (issues.data.issueSeverities?.length) {
+        sanitized.issueSeverities = issues.data.issueSeverities;
+      } else {
+        delete sanitized.issueSeverities;
       }
       // An empty reply-to is "none"; keep the row clean rather than storing "".
       if (email.data.emailReplyTo === "") delete sanitized.emailReplyTo;

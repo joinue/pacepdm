@@ -58,10 +58,13 @@ type OpenDialog = null | "resolve" | "wontFix" | "reopen" | "link" | "triage" | 
 export function IssueView({
   issueId,
   severities,
+  askCustomer,
 }: {
   issueId: string;
   /** The workspace's severities. Empty hides the field. */
   severities: readonly string[];
+  /** Whether the forms ask for a customer (workspace setting). */
+  askCustomer: boolean;
 }) {
   const user = useTenantUser();
   const { can } = usePermissions();
@@ -388,12 +391,14 @@ export function IssueView({
                 )}
               </dd>
             </div>
-            <div className="space-y-1">
-              <dt className="text-xs text-muted-foreground">Customer</dt>
-              <dd className={issue.customer ? "truncate" : "text-muted-foreground"}>
-                {issue.customer ?? "Not given"}
-              </dd>
-            </div>
+            {(askCustomer || issue.customer) && (
+              <div className="space-y-1">
+                <dt className="text-xs text-muted-foreground">Customer</dt>
+                <dd className={issue.customer ? "truncate" : "text-muted-foreground"}>
+                  {issue.customer ?? "Not given"}
+                </dd>
+              </div>
+            )}
             {(severities.length > 0 || issue.severity) && (
               <div className="space-y-1">
                 <dt className="text-xs text-muted-foreground">Severity</dt>
@@ -525,6 +530,7 @@ export function IssueView({
         <TriageDialog
           issue={issue}
           severities={severities}
+          askCustomer={askCustomer}
           open
           onOpenChange={(open) => setDialog(open ? "triage" : null)}
           onSaved={merge}
@@ -533,6 +539,7 @@ export function IssueView({
       {dialog === "edit" && (
         <EditIssueDialog
           issue={issue}
+          askCustomer={askCustomer}
           open
           onOpenChange={(open) => setDialog(open ? "edit" : null)}
           onSaved={merge}

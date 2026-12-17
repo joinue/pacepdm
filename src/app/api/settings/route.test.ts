@@ -117,3 +117,37 @@ describe("settings another page owns", () => {
     expect(saved()).not.toHaveProperty("leadTimeOptions");
   });
 });
+
+describe("issue settings", () => {
+  it("stores the severities in the order typed, without blanks or repeats", async () => {
+    const res = await put({
+      issueSeverities: [" Critical ", "Major", "", "Minor", "Major"],
+      issueCustomerField: false,
+    });
+
+    expect(res.status).toBe(200);
+    expect(saved()).toMatchObject({
+      issueSeverities: ["Critical", "Major", "Minor"],
+      issueCustomerField: false,
+    });
+  });
+
+  it("stores nothing for an empty list, which hides the field", async () => {
+    await put({ issueSeverities: [" ", ""] });
+    expect(saved()).not.toHaveProperty("issueSeverities");
+  });
+
+  it("refuses a list that is too long, a severity that is too long, or a switch that is not a boolean", async () => {
+    const many = Array.from({ length: 11 }, (_, i) => `Level ${i}`);
+    for (const bad of [
+      { issueSeverities: many },
+      { issueSeverities: ["x".repeat(41)] },
+      { issueSeverities: "Critical, Minor" },
+      { issueCustomerField: "false" },
+    ]) {
+      const res = await put(bad);
+      expect(res.status, JSON.stringify(bad)).toBe(400);
+    }
+    expect(saved()).toEqual({ emailNotifications: true });
+  });
+});

@@ -1,5 +1,5 @@
 import { getCurrentTenantUser } from "@/lib/auth";
-import { isIssueTab, issueSeveritiesOf, type IssueTab } from "@/lib/issues";
+import { isIssueTab, issueCustomerFieldOf, issueSeveritiesOf, type IssueTab } from "@/lib/issues";
 import { PERMISSIONS, hasPermission } from "@/lib/permissions";
 import { preloadFetches } from "@/lib/preload-fetches";
 import { requireWorkspaceSection } from "@/lib/workspace-sections-server";
@@ -38,6 +38,10 @@ export default async function IssuesPage({
 
   preloadFetches([issuesUrl(tab), ISSUE_COUNTS_URL]);
   return (
-    <IssuesView initialTab={tab} severities={issueSeveritiesOf(tenantUser.tenant?.settings)} />
+    <IssuesView
+      initialTab={tab}
+      severities={issueSeveritiesOf(tenantUser.tenant?.settings)}
+      askCustomer={issueCustomerFieldOf(tenantUser.tenant?.settings)}
+    />
   );
 }

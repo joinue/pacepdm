@@ -1,5 +1,5 @@
 import { getCurrentTenantUser } from "@/lib/auth";
-import { issueSeveritiesOf } from "@/lib/issues";
+import { issueCustomerFieldOf, issueSeveritiesOf } from "@/lib/issues";
 import { preloadFetches } from "@/lib/preload-fetches";
 import { requireWorkspaceSection } from "@/lib/workspace-sections-server";
 import { issueUrl } from "../initial-requests";
@@ -24,6 +24,10 @@ export default async function IssuePage({ params }: { params: Promise<{ issueId:
 
   preloadFetches([issueUrl(issueId)]);
   return (
-    <IssueView issueId={issueId} severities={issueSeveritiesOf(tenantUser.tenant?.settings)} />
+    <IssueView
+      issueId={issueId}
+      severities={issueSeveritiesOf(tenantUser.tenant?.settings)}
+      askCustomer={issueCustomerFieldOf(tenantUser.tenant?.settings)}
+    />
   );
 }

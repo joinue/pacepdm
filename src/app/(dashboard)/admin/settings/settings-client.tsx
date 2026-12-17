@@ -5,6 +5,7 @@ import { useState } from "react";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
@@ -21,6 +22,7 @@ import {
   FileType,
   HardDrive,
   Hash,
+  IssuesIcon,
   LayoutGrid,
   Save,
   ShieldCheck,
@@ -30,6 +32,7 @@ import { useRouter } from "next/navigation";
 import { SECTION_IDS, WORKSPACE_SECTIONS, enabledSections } from "@/lib/workspace-sections";
 import { toast } from "sonner";
 import { MAX_UPLOAD_SIZE_MB_CEILING } from "@/lib/upload-limits";
+import { ISSUE_SEVERITIES_MAX, ISSUE_SEVERITY_MAX } from "@/lib/issues";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { WorkspaceLogoField } from "./workspace-logo-field";
@@ -52,6 +55,10 @@ export interface TenantSettings {
   sectionChangeLog: boolean;
   sectionLeadTimes: boolean;
   sectionIssues: boolean;
+  /** Issue severities, most severe first. Empty hides the field. */
+  issueSeverities: string[];
+  /** Whether a report asks which customer it came from. On unless false. */
+  issueCustomerField: boolean;
 }
 
 const DEFAULT_SETTINGS: TenantSettings = {
@@ -77,6 +84,8 @@ const DEFAULT_SETTINGS: TenantSettings = {
   sectionChangeLog: true,
   sectionLeadTimes: true,
   sectionIssues: true,
+  issueSeverities: [],
+  issueCustomerField: true,
 };
 
 export function SettingsClient({
@@ -96,6 +105,12 @@ export function SettingsClient({
     ...DEFAULT_SETTINGS,
     ...initialSettings,
   });
+  // Typed one per line; turned into the list on save.
+  const [severityText, setSeverityText] = useState(() =>
+    (Array.isArray(initialSettings.issueSeverities) ? initialSettings.issueSeverities : []).join(
+      "\n"
+    )
+  );
   const [saving, setSaving] = useState(false);
   const router = useRouter();
   const [sectionsAtLoad] = useState(() => enabledSections(initialSettings));
@@ -110,7 +125,14 @@ export function SettingsClient({
     setSaving(true);
 
     try {
-      await fetchJson("/api/settings", { method: "PUT", body: { name, settings } });
+      const issueSeverities = severityText
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0);
+      await fetchJson("/api/settings", {
+        method: "PUT",
+        body: { name, settings: { ...settings, issueSeverities } },
+      });
       toast.success("Settings saved.");
       // The sidebar and search read the section switches from the page's
       // server data, so a change to them shows after a reload of that data.
@@ -392,6 +414,53 @@ export function SettingsClient({
             })}
           </CardContent>
         </Card>
+
+        {/* Issues: only while the section is on, since nothing else reads these. */}
+        {settings.sectionIssues && (
+          <Card>
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <IssuesIcon className="w-4 h-4 text-primary" />
+                Issues
+              </CardTitle>
+              <CardDescription>What a report asks for beyond what went wrong</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="issueSeverities">Severities</Label>
+                <Textarea
+                  id="issueSeverities"
+                  rows={4}
+                  value={severityText}
+                  onChange={(e) => setSeverityText(e.target.value)}
+                  placeholder={"Critical\nMajor\nMinor"}
+                />
+                <p className="text-xs text-muted-foreground">
+                  One per line, most severe first, up to {ISSUE_SEVERITIES_MAX} of{" "}
+                  {ISSUE_SEVERITY_MAX} characters each. Reports and triage offer them in this order.
+                  Leave empty and issues are not ranked: the field is not shown. An issue keeps a
+                  severity you later remove.
+                </p>
+              </div>
+              <Separator />
+              <label className="flex items-start gap-3 cursor-pointer">
+                <Checkbox
+                  checked={settings.issueCustomerField}
+                  onCheckedChange={(v) => updateSetting("issueCustomerField", !!v)}
+                  className="mt-0.5"
+                />
+                <div>
+                  <p className="text-sm font-medium">Ask which customer an issue came from</p>
+                  <p className="text-xs text-muted-foreground">
+                    Untick it if your issues come from your own team rather than customers. The
+                    field leaves the report and triage forms; a customer already given is still
+                    shown on its issue.
+                  </p>
+                </div>
+              </label>
+            </CardContent>
+          </Card>
+        )}
 
         {/* Notifications */}
         <Card>

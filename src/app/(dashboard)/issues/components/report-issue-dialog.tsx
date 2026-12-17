@@ -49,12 +49,15 @@ export function ReportIssueDialog({
   open,
   onOpenChange,
   severities,
+  askCustomer,
   onReported,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** The workspace's own severities. Empty hides the field. */
   severities: readonly string[];
+  /** False when the workspace has switched the customer field off. */
+  askCustomer: boolean;
   onReported: (issue: IssueSummary) => void;
 }) {
   const [title, setTitle] = useState("");
@@ -172,15 +175,17 @@ export function ReportIssueDialog({
               {overBy > 0 && <p className="text-xs text-destructive">{overBy} over the limit</p>}
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-2">
-                <Label htmlFor="issue-customer">Customer, if it came from one</Label>
-                <Input
-                  id="issue-customer"
-                  value={customer}
-                  maxLength={ISSUE_CUSTOMER_MAX}
-                  onChange={(e) => setCustomer(e.target.value)}
-                />
-              </div>
+              {askCustomer && (
+                <div className="space-y-2">
+                  <Label htmlFor="issue-customer">Customer, if it came from one</Label>
+                  <Input
+                    id="issue-customer"
+                    value={customer}
+                    maxLength={ISSUE_CUSTOMER_MAX}
+                    onChange={(e) => setCustomer(e.target.value)}
+                  />
+                </div>
+              )}
               {severities.length > 0 && (
                 <div className="space-y-2">
                   <Label>Severity</Label>

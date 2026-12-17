@@ -33,11 +33,14 @@ import type { IssueSummary } from "../types";
  */
 export function EditIssueDialog({
   issue,
+  askCustomer,
   open,
   onOpenChange,
   onSaved,
 }: {
   issue: IssueSummary;
+  /** False when the workspace has switched the customer field off. */
+  askCustomer: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: (issue: Partial<IssueSummary>) => void;
@@ -104,15 +107,18 @@ export function EditIssueDialog({
               />
               {overBy > 0 && <p className="text-xs text-destructive">{overBy} over the limit</p>}
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="edit-issue-customer">Customer, if it came from one</Label>
-              <Input
-                id="edit-issue-customer"
-                value={customer}
-                maxLength={ISSUE_CUSTOMER_MAX}
-                onChange={(e) => setCustomer(e.target.value)}
-              />
-            </div>
+            {/* Kept while the issue has a customer, so it can still be cleared. */}
+            {(askCustomer || issue.customer) && (
+              <div className="space-y-2">
+                <Label htmlFor="edit-issue-customer">Customer, if it came from one</Label>
+                <Input
+                  id="edit-issue-customer"
+                  value={customer}
+                  maxLength={ISSUE_CUSTOMER_MAX}
+                  onChange={(e) => setCustomer(e.target.value)}
+                />
+              </div>
+            )}
             <div className="space-y-2">
               <Label>What it is about</Label>
               <RecordPicker

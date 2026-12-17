@@ -53,11 +53,14 @@ import type { IssueCounts, IssueList, IssueSummary } from "./types";
 export function IssuesView({
   initialTab,
   severities,
+  askCustomer,
 }: {
   /** The tab the page chose, or `?tab=` asked for. */
   initialTab: IssueTab;
   /** The workspace's severities, for the report dialog. Empty hides the field. */
   severities: readonly string[];
+  /** Whether the report dialog asks for a customer (workspace setting). */
+  askCustomer: boolean;
 }) {
   const router = useRouter();
   const [now] = useState(() => new Date());
@@ -207,6 +210,7 @@ export function IssuesView({
         open={reporting}
         onOpenChange={setReporting}
         severities={severities}
+        askCustomer={askCustomer}
         onReported={(issue) => {
           toast.success(`${formatIssueNumber(issue.number)} reported. Engineering has been told.`);
           // Onto the issue itself: where the reporter adds a photo they

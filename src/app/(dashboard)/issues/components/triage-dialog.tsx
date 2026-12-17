@@ -41,12 +41,15 @@ const NO_SEVERITY = "none";
 export function TriageDialog({
   issue,
   severities,
+  askCustomer,
   open,
   onOpenChange,
   onSaved,
 }: {
   issue: IssueSummary;
   severities: readonly string[];
+  /** False when the workspace has switched the customer field off. */
+  askCustomer: boolean;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: (issue: Partial<IssueSummary>) => void;
@@ -149,15 +152,18 @@ export function TriageDialog({
                 </Select>
               </div>
             )}
-            <div className="space-y-2">
-              <Label htmlFor="triage-customer">Customer</Label>
-              <Input
-                id="triage-customer"
-                value={customer}
-                maxLength={ISSUE_CUSTOMER_MAX}
-                onChange={(e) => setCustomer(e.target.value)}
-              />
-            </div>
+            {/* Kept while the issue has a customer, so it can still be cleared. */}
+            {(askCustomer || issue.customer) && (
+              <div className="space-y-2">
+                <Label htmlFor="triage-customer">Customer</Label>
+                <Input
+                  id="triage-customer"
+                  value={customer}
+                  maxLength={ISSUE_CUSTOMER_MAX}
+                  onChange={(e) => setCustomer(e.target.value)}
+                />
+              </div>
+            )}
             <div className="space-y-2">
               <Label>What it is about</Label>
               <RecordPicker

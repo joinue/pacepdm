@@ -189,6 +189,23 @@ export function issueSeveritiesOf(settings: unknown): string[] {
     .filter((value) => value.length > 0);
 }
 
+/** At most this many severities, each at most this long: a short ranked list. */
+export const ISSUE_SEVERITIES_MAX = 10;
+export const ISSUE_SEVERITY_MAX = 40;
+
+/**
+ * Whether the report and triage forms ask which customer an issue came from.
+ * On unless a workspace has switched it off: a team whose issues all come from
+ * its own shop floor has no customer to name. Switching it off hides the field
+ * for new reports only; a customer already given is still shown.
+ */
+export function issueCustomerFieldOf(settings: unknown): boolean {
+  const stored = (settings && typeof settings === "object" ? settings : {}) as {
+    issueCustomerField?: unknown;
+  };
+  return stored.issueCustomerField !== false;
+}
+
 /** How long ago, in whole days, for "waiting 3 days" on the New tab. */
 export function daysWaiting(createdAt: string, now: Date): number {
   const ms = now.getTime() - new Date(createdAt).getTime();
