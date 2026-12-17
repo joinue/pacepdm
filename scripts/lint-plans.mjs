@@ -200,6 +200,18 @@ const METRICS = {
       isMigration
     ),
 
+  // ── Process products (docs/plans/process-products.md) ──
+  /** Migrations creating the workspace-defined `item_types` table. 0 until Stage 1. */
+  "item-type-migrations": () =>
+    grepCountFiles(
+      join(ROOT, "supabase/migrations"),
+      /create table[^;(]*"?item_types"?/i,
+      isMigration
+    ),
+  /** Migrations giving a BOM a batch size, the start of formula BOMs. 0 until Stage 3. */
+  "formula-bom-migrations": () =>
+    grepCountFiles(join(ROOT, "supabase/migrations"), /"?batchSize"?/, isMigration),
+
   // ── Production readiness (docs/plans/production-readiness.md) ──
 
   /** Dashboard pages that are client components end to end, so they fetch

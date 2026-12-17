@@ -45,3 +45,4 @@ Available metrics live in `METRICS` at the top of [`../../scripts/lint-plans.mjs
 | [`help-center.md`](help-center.md)                   | Stages 1–3 built (articles, in-app panel, dates, pictures); Stage 4 next         |
 | [`file-viewing.md`](file-viewing.md)                 | Stages 0–2 live; paused — next an iPhone check, then Stage 4 (share viewers)     |
 | [`home-page.md`](home-page.md)                       | Step 1 built (Needs you); steps 2–5 not started                                  |
+| [`process-products.md`](process-products.md)         | Proposal — consumables beside the ERP: item types, formula BOMs; nothing built   |
