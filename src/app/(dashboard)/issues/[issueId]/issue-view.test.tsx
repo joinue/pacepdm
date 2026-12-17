@@ -111,7 +111,8 @@ beforeEach(() => {
   );
 });
 
-const show = () => render(<IssueView issueId={ISSUE_ID} severities={[]} askCustomer />);
+const show = () =>
+  render(<IssueView issueId={ISSUE_ID} severities={[]} askCustomer customFields={[]} />);
 
 describe("IssueView — who is offered what", () => {
   it("offers a reader no steps, only the thread", async () => {

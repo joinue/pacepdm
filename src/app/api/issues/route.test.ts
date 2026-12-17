@@ -255,6 +255,16 @@ describe("POST /api/issues", () => {
     expect(issues()[0].severity).toBe("High");
   });
 
+  it("keeps what is typed in the workspace's own fields, trimmed, and refuses one too long", async () => {
+    state.user = { ...sam, tenant: { settings: { issueField1: "Serial number" } } };
+    const report = (customField1: string) =>
+      REPORT(req("POST", { title: "x", body: "y", customField1 }), noParams);
+
+    expect((await report("x".repeat(121))).status).toBe(400);
+    expect((await report(" SN-0042 ")).status).toBe(200);
+    expect(issues()[0]).toMatchObject({ customField1: "SN-0042" });
+  });
+
   it("is not there when the workspace has switched Issues off", async () => {
     state.user = { ...sam, tenant: { settings: { sectionIssues: false } } };
     const res = await REPORT(req("POST", { title: "x", body: "y" }), noParams);
@@ -542,6 +552,18 @@ describe("PATCH /api/issues/[issueId]/triage", () => {
     state.user = erin;
     expect((await TRIAGE(req("PATCH", { customer: "Acme Ltd" }), issueParams)).status).toBe(200);
     expect(issues()[0]).toMatchObject({ customer: "Acme Ltd", status: "OPEN" });
+  });
+
+  it("sets and clears a workspace field, and the history names it", async () => {
+    state.user = { ...erin, tenant: { settings: { issueField2: "Serial number" } } };
+    expect((await TRIAGE(req("PATCH", { customField2: "SN-7" }), issueParams)).status).toBe(200);
+    expect(issues()[0].customField2).toBe("SN-7");
+    expect(vi.mocked(logAudit)).toHaveBeenLastCalledWith(
+      expect.objectContaining({ details: expect.objectContaining({ changed: ["serial number"] }) })
+    );
+
+    await TRIAGE(req("PATCH", { customField2: "" }), issueParams);
+    expect(issues()[0].customField2).toBeNull();
   });
 
   it("acknowledges an issue when it names its first owner", async () => {

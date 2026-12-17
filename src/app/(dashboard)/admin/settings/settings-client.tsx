@@ -32,7 +32,7 @@ import { useRouter } from "next/navigation";
 import { SECTION_IDS, WORKSPACE_SECTIONS, enabledSections } from "@/lib/workspace-sections";
 import { toast } from "sonner";
 import { MAX_UPLOAD_SIZE_MB_CEILING } from "@/lib/upload-limits";
-import { ISSUE_SEVERITIES_MAX, ISSUE_SEVERITY_MAX } from "@/lib/issues";
+import { ISSUE_FIELD_LABEL_MAX, ISSUE_SEVERITIES_MAX, ISSUE_SEVERITY_MAX } from "@/lib/issues";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { WorkspaceLogoField } from "./workspace-logo-field";
@@ -59,6 +59,9 @@ export interface TenantSettings {
   issueSeverities: string[];
   /** Whether a report asks which customer it came from. On unless false. */
   issueCustomerField: boolean;
+  /** The names of the workspace's own issue fields. Empty hides one. */
+  issueField1: string;
+  issueField2: string;
 }
 
 const DEFAULT_SETTINGS: TenantSettings = {
@@ -86,6 +89,8 @@ const DEFAULT_SETTINGS: TenantSettings = {
   sectionIssues: true,
   issueSeverities: [],
   issueCustomerField: true,
+  issueField1: "",
+  issueField2: "",
 };
 
 export function SettingsClient({
@@ -458,6 +463,31 @@ export function SettingsClient({
                   </p>
                 </div>
               </label>
+              <Separator />
+              <div className="space-y-2">
+                <Label>Your own fields</Label>
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <Input
+                    aria-label="First field's name"
+                    value={settings.issueField1}
+                    maxLength={ISSUE_FIELD_LABEL_MAX}
+                    onChange={(e) => updateSetting("issueField1", e.target.value)}
+                    placeholder="e.g., Serial number"
+                  />
+                  <Input
+                    aria-label="Second field's name"
+                    value={settings.issueField2}
+                    maxLength={ISSUE_FIELD_LABEL_MAX}
+                    onChange={(e) => updateSetting("issueField2", e.target.value)}
+                    placeholder="e.g., Order number"
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Up to two lines of text a report can carry, named as you like. Leave a name empty
+                  and that field is not shown. Renaming one keeps what issues already hold; emptying
+                  it hides those values until the field is named again.
+                </p>
+              </div>
             </CardContent>
           </Card>
         )}

@@ -1,6 +1,6 @@
 # Issues — problems reported to engineering, followed through to the fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** all seven steps and both settings forms built; what is left is the open questions at the end
+**Started:** 2026-12-16 · **Last updated:** 2026-12-17 · **Status:** all seven steps, both settings forms and the workspace's own fields built; what is left is the open questions at the end
 
 <!-- plan-metrics
 issue-routes: 15-->
@@ -321,6 +321,15 @@ Following the project board's rule (optional, per workspace, nothing fixed):
   issue that already has a customer, so it can be read and cleared. The
   routes accept a customer either way: the switch shapes the form, it does
   not refuse data.
+- **The workspace's own fields** (2026-12-17, migration 086): up to two,
+  each a name the workspace picks ("Serial number") in
+  `tenants.settings.issueField1` / `issueField2`, and a line of text per
+  issue in `issues.customField1` / `customField2` (`issueCustomFieldsOf`).
+  Kept by slot, so a rename keeps the values and an emptied name hides
+  them. Shown in the report, edit and triage forms and on the issue page,
+  not on the list row (a bare value there has no name to read it by), and
+  not searched. Up to 40 characters a name, 120 a value; the routes accept a
+  value whether or not its slot is named, like the customer.
 
 ## Pages and routes
 

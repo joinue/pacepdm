@@ -22,10 +22,17 @@ import {
   ISSUE_CUSTOMER_MAX,
   ISSUE_RECORD_KINDS,
   ISSUE_TITLE_MAX,
+  type IssueCustomField,
 } from "@/lib/issues";
 import { changedRecordIds, refsToPicked, type PickedRecord } from "@/lib/record-refs";
 import { issueUrl } from "../initial-requests";
 import type { IssueSummary } from "../types";
+import {
+  CustomFieldInputs,
+  customFieldChanges,
+  customFieldValuesOf,
+  type CustomFieldValues,
+} from "./custom-field-inputs";
 
 /**
  * The reporter correcting their own report, while nobody has picked it up.
@@ -34,6 +41,7 @@ import type { IssueSummary } from "../types";
 export function EditIssueDialog({
   issue,
   askCustomer,
+  customFields,
   open,
   onOpenChange,
   onSaved,
@@ -41,6 +49,8 @@ export function EditIssueDialog({
   issue: IssueSummary;
   /** False when the workspace has switched the customer field off. */
   askCustomer: boolean;
+  /** The workspace's own fields, by name. None shows nothing. */
+  customFields: readonly IssueCustomField[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: (issue: Partial<IssueSummary>) => void;
@@ -48,6 +58,9 @@ export function EditIssueDialog({
   const [title, setTitle] = useState(issue.title);
   const [body, setBody] = useState(issue.body);
   const [customer, setCustomer] = useState(issue.customer ?? "");
+  const [fieldValues, setFieldValues] = useState<CustomFieldValues>(() =>
+    customFieldValuesOf(issue)
+  );
   const [about, setAbout] = useState<PickedRecord[]>(() => refsToPicked(issue.about));
   const [saving, setSaving] = useState(false);
   const overBy = body.length - ISSUE_BODY_MAX;
@@ -62,6 +75,7 @@ export function EditIssueDialog({
           title: title.trim(),
           body: body.trim(),
           customer: customer.trim() || null,
+          ...customFieldChanges(customFields, fieldValues, issue),
           ...changedRecordIds(ISSUE_RECORD_KINDS, issue.about, about),
         },
       });
@@ -119,6 +133,12 @@ export function EditIssueDialog({
                 />
               </div>
             )}
+            <CustomFieldInputs
+              fields={customFields}
+              values={fieldValues}
+              onChange={setFieldValues}
+              idPrefix="edit-issue"
+            />
             <div className="space-y-2">
               <Label>What it is about</Label>
               <RecordPicker

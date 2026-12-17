@@ -14,7 +14,9 @@ import {
   ISSUE_FILE_COLUMNS,
   aboutFor,
   displayOf,
+  checkedCustomFields,
   issueAboutFields,
+  issueCustomFieldInputs,
   linksOf,
   loadIssue,
   type IssueRow,
@@ -44,6 +46,7 @@ const EditSchema = z
       .optional(),
     customer: optionalString,
     severity: optionalString,
+    ...issueCustomFieldInputs,
     ...issueAboutFields,
   })
   .refine((value) => Object.values(value).some((v) => v !== undefined), "Nothing to change");
@@ -135,6 +138,7 @@ export const PATCH = withTenant(
       }
       values.severity = severity;
     }
+    Object.assign(values, checkedCustomFields(tenantUser.tenant?.settings, body));
     Object.assign(
       values,
       await checkedRecordIds(db, tenantUser, {

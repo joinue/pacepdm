@@ -206,6 +206,43 @@ export function issueCustomerFieldOf(settings: unknown): boolean {
   return stored.issueCustomerField !== false;
 }
 
+/**
+ * A workspace's own fields on an issue: up to two, each a label it chooses
+ * ("Serial number", "Lot", "Order number") and a line of free text per issue.
+ * The label is a setting (`tenants.settings.issueField1` / `issueField2`); the
+ * value is a column on the issue (`customField1` / `customField2`). Kept by
+ * slot, so renaming a label keeps every value, and clearing it hides the
+ * field without deleting anything: giving the slot a label again brings the
+ * values back.
+ */
+export const ISSUE_CUSTOM_FIELDS = [
+  { key: "customField1", setting: "issueField1" },
+  { key: "customField2", setting: "issueField2" },
+] as const;
+
+export type IssueCustomFieldKey = (typeof ISSUE_CUSTOM_FIELDS)[number]["key"];
+
+export interface IssueCustomField {
+  key: IssueCustomFieldKey;
+  label: string;
+}
+
+/** A label at most this long; a value at most this long. */
+export const ISSUE_FIELD_LABEL_MAX = 40;
+export const ISSUE_FIELD_VALUE_MAX = 120;
+
+/** The fields a workspace has named, in slot order. None by default. */
+export function issueCustomFieldsOf(settings: unknown): IssueCustomField[] {
+  const stored = (settings && typeof settings === "object" ? settings : {}) as Record<
+    string,
+    unknown
+  >;
+  return ISSUE_CUSTOM_FIELDS.flatMap(({ key, setting }) => {
+    const label = typeof stored[setting] === "string" ? stored[setting].trim() : "";
+    return label ? [{ key, label }] : [];
+  });
+}
+
 /** How long ago, in whole days, for "waiting 3 days" on the New tab. */
 export function daysWaiting(createdAt: string, now: Date): number {
   const ms = now.getTime() - new Date(createdAt).getTime();

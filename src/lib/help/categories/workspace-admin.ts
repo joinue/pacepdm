@@ -350,6 +350,8 @@ export const workspaceAdmin: HelpCategory = {
         "email notifications",
         "issue severity",
         "customer field",
+        "custom fields",
+        "serial number",
       ],
       body: [
         {
@@ -393,7 +395,7 @@ export const workspaceAdmin: HelpCategory = {
         { type: "h2", text: "Issues" },
         {
           type: "p",
-          text: 'Shown while the Issues section is on. "Severities" is the list a report and triage offer, one per line, most severe first; up to 10, of up to 40 characters each. Leave it empty and issues are not ranked, so the field is not shown. An issue keeps a severity you later remove. Untick "Ask which customer an issue came from" when your issues come from your own team: the field leaves the report and triage forms, and a customer already given still shows on its issue.',
+          text: 'Shown while the Issues section is on. "Severities" is the list a report and triage offer, one per line, most severe first; up to 10, of up to 40 characters each. Leave it empty and issues are not ranked, so the field is not shown. An issue keeps a severity you later remove. Untick "Ask which customer an issue came from" when your issues come from your own team: the field leaves the report and triage forms, and a customer already given still shows on its issue. Under "Your own fields", name up to two more lines a report can carry, such as "Serial number" or "Order number", of up to 120 characters each; they appear in the report, edit and triage forms and on the issue. Leave a name empty and that field is not shown. Renaming a field keeps what issues already hold in it; emptying its name hides those values until it is named again.',
         },
         { type: "h2", text: "Notifications" },
         {

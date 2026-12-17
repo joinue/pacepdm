@@ -18,7 +18,9 @@ import {
   aboutFor,
   displayOf,
   highestIssueNumber,
+  checkedCustomFields,
   issueAboutFields,
+  issueCustomFieldInputs,
   issuesAnsweredBy,
   isIssueNumberCollision,
   issueManagers,
@@ -56,6 +58,7 @@ const NewIssueSchema = z.object({
   body: nonEmptyString.max(ISSUE_BODY_MAX, `Keep it under ${ISSUE_BODY_MAX} characters`),
   customer: optionalString,
   severity: optionalString,
+  ...issueCustomFieldInputs,
   ...issueAboutFields,
 });
 
@@ -177,6 +180,8 @@ export const POST = withTenant(
       });
     }
 
+    const customFields = checkedCustomFields(tenantUser.tenant?.settings, body);
+
     // What it is about, checked before anything is written: an id from another
     // workspace, or a file the reporter cannot open, is refused here.
     const about = await checkedRecordIds(db, tenantUser, {
@@ -223,6 +228,7 @@ export const POST = withTenant(
           status: "OPEN",
           customer,
           severity,
+          ...customFields,
           ...about,
           reporterId: tenantUser.id,
           clientRequestKey: idempotencyKey,

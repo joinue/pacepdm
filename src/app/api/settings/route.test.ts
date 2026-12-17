@@ -137,6 +137,14 @@ describe("issue settings", () => {
     expect(saved()).not.toHaveProperty("issueSeverities");
   });
 
+  it("stores the names of a workspace's own fields, and nothing for an empty one", async () => {
+    await put({ issueField1: "  ", issueField2: " Serial number " });
+    expect(saved()).toMatchObject({ issueField2: "Serial number" });
+    expect(saved()).not.toHaveProperty("issueField1");
+
+    expect((await put({ issueField1: "x".repeat(41) })).status).toBe(400);
+  });
+
   it("refuses a list that is too long, a severity that is too long, or a switch that is not a boolean", async () => {
     const many = Array.from({ length: 11 }, (_, i) => `Level ${i}`);
     for (const bad of [

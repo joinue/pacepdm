@@ -5,7 +5,12 @@ import { z, nonEmptyString, formatZodError } from "@/lib/validation";
 import { SECTION_SETTING_KEYS } from "@/lib/workspace-sections";
 import { LEAD_TIME_OPTIONS_KEY } from "@/lib/lead-times";
 import { MAX_UPLOAD_SIZE_MB_CEILING, parseExtensions } from "@/lib/upload-limits";
-import { ISSUE_SEVERITIES_MAX, ISSUE_SEVERITY_MAX } from "@/lib/issues";
+import {
+  ISSUE_CUSTOM_FIELDS,
+  ISSUE_FIELD_LABEL_MAX,
+  ISSUE_SEVERITIES_MAX,
+  ISSUE_SEVERITY_MAX,
+} from "@/lib/issues";
 
 /**
  * Settings another page owns and writes through its own route. This page does
@@ -49,6 +54,9 @@ const SETTINGS_KEYS = [
   // lib/issues.ts; the issue routes check a severity against the list.
   "issueSeverities",
   "issueCustomerField",
+  // The labels of a workspace's own issue fields, by slot (none hides it).
+  "issueField1",
+  "issueField2",
   // Projects, Updates and Lead Times, each on unless set to false
   // (lib/workspace-sections.ts).
   ...SECTION_SETTING_KEYS,
@@ -98,6 +106,16 @@ const IssueSettingsSchema = z.object({
       message: `Use at most ${ISSUE_SEVERITIES_MAX} severities`,
     }),
   issueCustomerField: z.boolean().optional(),
+  issueField1: z
+    .string()
+    .trim()
+    .max(ISSUE_FIELD_LABEL_MAX, `Keep a field's name under ${ISSUE_FIELD_LABEL_MAX} characters`)
+    .optional(),
+  issueField2: z
+    .string()
+    .trim()
+    .max(ISSUE_FIELD_LABEL_MAX, `Keep a field's name under ${ISSUE_FIELD_LABEL_MAX} characters`)
+    .optional(),
 });
 
 export const GET = withTenant({}, async ({ db }) => {
@@ -144,6 +162,12 @@ export const PUT = withTenant(
         sanitized.issueSeverities = issues.data.issueSeverities;
       } else {
         delete sanitized.issueSeverities;
+      }
+      // A field with no name is stored as nothing: hidden, its values kept.
+      for (const { setting } of ISSUE_CUSTOM_FIELDS) {
+        const label = issues.data[setting];
+        if (label) sanitized[setting] = label;
+        else delete sanitized[setting];
       }
       // An empty reply-to is "none"; keep the row clean rather than storing "".
       if (email.data.emailReplyTo === "") delete sanitized.emailReplyTo;

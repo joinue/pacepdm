@@ -1,12 +1,14 @@
 import { withTenant, badRequest, conflict } from "@/lib/api-route";
 import { logAudit } from "@/lib/audit";
 import { PERMISSIONS } from "@/lib/permissions";
-import { ISSUE_CUSTOMER_MAX, issueSeveritiesOf } from "@/lib/issues";
+import { ISSUE_CUSTOMER_MAX, issueCustomFieldsOf, issueSeveritiesOf } from "@/lib/issues";
 import {
   ISSUE_ABOUT_NAMES,
   ISSUE_COLUMNS,
   aboutFor,
+  checkedCustomFields,
   issueAboutFields,
+  issueCustomFieldInputs,
   loadIssue,
   takeOn,
   type IssueRow,
@@ -34,6 +36,7 @@ const TriageSchema = z
     ownerId: uuid.optional(),
     severity: optionalString,
     customer: optionalString,
+    ...issueCustomFieldInputs,
     ...issueAboutFields,
   })
   .refine((value) => Object.values(value).some((v) => v !== undefined), "Nothing to change");
@@ -65,6 +68,7 @@ export const PATCH = withTenant(
       }
       values.customer = customer;
     }
+    Object.assign(values, checkedCustomFields(tenantUser.tenant?.settings, body));
     // What it is about is beside the report too: the reporter rarely knows
     // the part number, and whoever picks the issue up does.
     Object.assign(
@@ -86,6 +90,9 @@ export const PATCH = withTenant(
       if (error) throw new Error(`Could not save the issue: ${error.message}`);
       issue = data as IssueRow;
 
+      const fieldNames = new Map<string, string>(
+        issueCustomFieldsOf(tenantUser.tenant?.settings).map((field) => [field.key, field.label])
+      );
       await logAudit({
         tenantId: tenantUser.tenantId,
         userId: tenantUser.id,
@@ -95,7 +102,10 @@ export const PATCH = withTenant(
         details: {
           number: issue.number,
           title: issue.title,
-          changed: Object.keys(values).map((key) => ISSUE_ABOUT_NAMES[key] ?? key),
+          // A workspace field by the name it has today ("serial number").
+          changed: Object.keys(values).map(
+            (key) => ISSUE_ABOUT_NAMES[key] ?? fieldNames.get(key)?.toLowerCase() ?? key
+          ),
         },
       });
     }

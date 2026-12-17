@@ -29,6 +29,7 @@ import {
   formatIssueNumber,
   startEcoFromIssueHref,
   startProjectFromIssueHref,
+  type IssueCustomField,
 } from "@/lib/issues";
 import { personName } from "@/lib/joined-person";
 import { PERMISSIONS } from "@/lib/permissions";
@@ -59,12 +60,15 @@ export function IssueView({
   issueId,
   severities,
   askCustomer,
+  customFields,
 }: {
   issueId: string;
   /** The workspace's severities. Empty hides the field. */
   severities: readonly string[];
   /** Whether the forms ask for a customer (workspace setting). */
   askCustomer: boolean;
+  /** The workspace's own fields, by name (workspace setting). */
+  customFields: readonly IssueCustomField[];
 }) {
   const user = useTenantUser();
   const { can } = usePermissions();
@@ -407,6 +411,17 @@ export function IssueView({
                 </dd>
               </div>
             )}
+            {customFields.map((field) => {
+              const value = issue[field.key];
+              return (
+                <div key={field.key} className="space-y-1">
+                  <dt className="truncate text-xs text-muted-foreground">{field.label}</dt>
+                  <dd className={value ? "truncate" : "text-muted-foreground"}>
+                    {value || "Not given"}
+                  </dd>
+                </div>
+              );
+            })}
           </dl>
 
           <SectionLabel
@@ -531,6 +546,7 @@ export function IssueView({
           issue={issue}
           severities={severities}
           askCustomer={askCustomer}
+          customFields={customFields}
           open
           onOpenChange={(open) => setDialog(open ? "triage" : null)}
           onSaved={merge}
@@ -540,6 +556,7 @@ export function IssueView({
         <EditIssueDialog
           issue={issue}
           askCustomer={askCustomer}
+          customFields={customFields}
           open
           onOpenChange={(open) => setDialog(open ? "edit" : null)}
           onSaved={merge}

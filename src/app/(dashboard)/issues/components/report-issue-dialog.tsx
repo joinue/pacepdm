@@ -31,9 +31,15 @@ import {
   ISSUE_CUSTOMER_MAX,
   ISSUE_RECORD_KINDS,
   ISSUE_TITLE_MAX,
+  type IssueCustomField,
 } from "@/lib/issues";
 import { pickedToIds, type PickedRecord } from "@/lib/record-refs";
 import type { IssueSummary } from "../types";
+import {
+  CustomFieldInputs,
+  customFieldChanges,
+  type CustomFieldValues,
+} from "./custom-field-inputs";
 
 const NO_SEVERITY = "none";
 
@@ -50,6 +56,7 @@ export function ReportIssueDialog({
   onOpenChange,
   severities,
   askCustomer,
+  customFields,
   onReported,
 }: {
   open: boolean;
@@ -58,12 +65,15 @@ export function ReportIssueDialog({
   severities: readonly string[];
   /** False when the workspace has switched the customer field off. */
   askCustomer: boolean;
+  /** The workspace's own fields, by name. None shows nothing. */
+  customFields: readonly IssueCustomField[];
   onReported: (issue: IssueSummary) => void;
 }) {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [customer, setCustomer] = useState("");
   const [severity, setSeverity] = useState(NO_SEVERITY);
+  const [fieldValues, setFieldValues] = useState<CustomFieldValues>({});
   const [files, setFiles] = useState<File[]>([]);
   const [about, setAbout] = useState<PickedRecord[]>([]);
   const [saving, setSaving] = useState(false);
@@ -81,6 +91,7 @@ export function ReportIssueDialog({
     setBody("");
     setCustomer("");
     setSeverity(NO_SEVERITY);
+    setFieldValues({});
     setFiles([]);
     setAbout([]);
     requestKey.current = null;
@@ -115,6 +126,7 @@ export function ReportIssueDialog({
           body: body.trim(),
           customer: customer.trim() || null,
           severity: severity === NO_SEVERITY ? null : severity,
+          ...customFieldChanges(customFields, fieldValues),
           ...pickedToIds(ISSUE_RECORD_KINDS, about),
         },
       });
@@ -207,6 +219,12 @@ export function ReportIssueDialog({
                 </div>
               )}
             </div>
+            <CustomFieldInputs
+              fields={customFields}
+              values={fieldValues}
+              onChange={setFieldValues}
+              idPrefix="issue"
+            />
 
             <div className="space-y-2">
               <Label>What it is about, if you know</Label>

@@ -102,7 +102,7 @@ beforeEach(() => {
 
 describe("IssuesView", () => {
   it("shows the tab it was opened on: what the issue is, who it is from, how long it has waited", async () => {
-    render(<IssuesView initialTab="new" severities={[]} askCustomer />);
+    render(<IssuesView initialTab="new" severities={[]} askCustomer customFields={[]} />);
 
     const row = (await screen.findByText("Bracket cracks at the weld")).closest("a")!;
     expect(row).toHaveAttribute("href", "/issues/issue-1");
@@ -114,7 +114,7 @@ describe("IssuesView", () => {
 
   it("asks for another tab when it is chosen, and keeps the choice in the address", async () => {
     const user = userEvent.setup();
-    render(<IssuesView initialTab="new" severities={[]} askCustomer />);
+    render(<IssuesView initialTab="new" severities={[]} askCustomer customFields={[]} />);
     await screen.findByText("Bracket cracks at the weld");
 
     await user.click(screen.getByRole("tab", { name: /Closed/ }));
@@ -126,14 +126,14 @@ describe("IssuesView", () => {
   });
 
   it("says so when a tab has nothing on it", async () => {
-    render(<IssuesView initialTab="assigned" severities={[]} askCustomer />);
+    render(<IssuesView initialTab="assigned" severities={[]} askCustomer customFields={[]} />);
     expect(await screen.findByText("No open issue is assigned to you.")).toBeInTheDocument();
   });
 
   it("fetches more from where the list has got to, and adds it underneath", async () => {
     const user = userEvent.setup();
     server.tabs.new.hasMore = true;
-    render(<IssuesView initialTab="new" severities={[]} askCustomer />);
+    render(<IssuesView initialTab="new" severities={[]} askCustomer customFields={[]} />);
 
     await user.click(await screen.findByRole("button", { name: "Show more" }));
 
@@ -145,7 +145,7 @@ describe("IssuesView", () => {
 
   it("reports an issue with a key that makes a retry safe, then opens it", async () => {
     const user = userEvent.setup();
-    render(<IssuesView initialTab="new" severities={[]} askCustomer />);
+    render(<IssuesView initialTab="new" severities={[]} askCustomer customFields={[]} />);
     await screen.findByText("Bracket cracks at the weld");
 
     await user.click(screen.getByRole("button", { name: /Report an issue/ }));
@@ -166,9 +166,38 @@ describe("IssuesView", () => {
     expect(toastCalls.success).toHaveBeenCalledWith(expect.stringContaining("ISS-0043 reported"));
   });
 
+  it("asks for the workspace's own fields and sends what was typed in them", async () => {
+    const user = userEvent.setup();
+    render(
+      <IssuesView
+        initialTab="new"
+        severities={[]}
+        askCustomer
+        customFields={[{ key: "customField2", label: "Serial number" }]}
+      />
+    );
+    await screen.findByText("Bracket cracks at the weld");
+
+    await user.click(screen.getByRole("button", { name: /Report an issue/ }));
+    const dialog = await screen.findByRole("dialog");
+    await user.type(within(dialog).getByLabelText("What is wrong, in a line"), "Door seal leaks");
+    await user.type(within(dialog).getByLabelText("What happened"), "Water under the unit.");
+    await user.type(within(dialog).getByLabelText("Serial number"), " SN-0042 ");
+    await user.click(within(dialog).getByRole("button", { name: "Report" }));
+
+    await waitFor(() => expect(push).toHaveBeenCalledWith("/issues/issue-new"));
+    const [, init] = fetchJson.mock.calls.find(
+      ([url, options]) => url === "/api/issues" && options?.method === "POST"
+    )!;
+    expect(init.body).toMatchObject({ customField2: "SN-0042" });
+    expect(init.body).not.toHaveProperty("customField1");
+  });
+
   it("offers a severity only where the workspace has a list of them", async () => {
     const user = userEvent.setup();
-    render(<IssuesView initialTab="new" severities={["High", "Low"]} askCustomer />);
+    render(
+      <IssuesView initialTab="new" severities={["High", "Low"]} askCustomer customFields={[]} />
+    );
     await screen.findByText("Bracket cracks at the weld");
 
     await user.click(screen.getByRole("button", { name: /Report an issue/ }));
@@ -177,7 +206,9 @@ describe("IssuesView", () => {
 
   it("asks for a customer unless the workspace has switched the field off", async () => {
     const user = userEvent.setup();
-    const { unmount } = render(<IssuesView initialTab="new" severities={[]} askCustomer />);
+    const { unmount } = render(
+      <IssuesView initialTab="new" severities={[]} askCustomer customFields={[]} />
+    );
     await screen.findByText("Bracket cracks at the weld");
     await user.click(screen.getByRole("button", { name: /Report an issue/ }));
     expect(
@@ -185,7 +216,7 @@ describe("IssuesView", () => {
     ).toBeInTheDocument();
     unmount();
 
-    render(<IssuesView initialTab="new" severities={[]} askCustomer={false} />);
+    render(<IssuesView initialTab="new" severities={[]} askCustomer={false} customFields={[]} />);
     await screen.findByText("Bracket cracks at the weld");
     await user.click(screen.getByRole("button", { name: /Report an issue/ }));
     expect(

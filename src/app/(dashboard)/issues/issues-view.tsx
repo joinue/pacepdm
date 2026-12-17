@@ -30,6 +30,7 @@ import {
   issueHref,
   waitingLabel,
   type IssueTab,
+  type IssueCustomField,
 } from "@/lib/issues";
 import { personName } from "@/lib/joined-person";
 import { issueIsClosed } from "@/lib/status-flows";
@@ -54,6 +55,7 @@ export function IssuesView({
   initialTab,
   severities,
   askCustomer,
+  customFields,
 }: {
   /** The tab the page chose, or `?tab=` asked for. */
   initialTab: IssueTab;
@@ -61,6 +63,8 @@ export function IssuesView({
   severities: readonly string[];
   /** Whether the report dialog asks for a customer (workspace setting). */
   askCustomer: boolean;
+  /** The workspace's own fields, for the report dialog. */
+  customFields: readonly IssueCustomField[];
 }) {
   const router = useRouter();
   const [now] = useState(() => new Date());
@@ -211,6 +215,7 @@ export function IssuesView({
         onOpenChange={setReporting}
         severities={severities}
         askCustomer={askCustomer}
+        customFields={customFields}
         onReported={(issue) => {
           toast.success(`${formatIssueNumber(issue.number)} reported. Engineering has been told.`);
           // Onto the issue itself: where the reporter adds a photo they

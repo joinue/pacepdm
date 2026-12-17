@@ -15,6 +15,9 @@ export interface IssueSummary {
   resolution: string | null;
   severity: string | null;
   customer: string | null;
+  /** The workspace's own fields, named by `issueCustomFieldsOf`. */
+  customField1?: string | null;
+  customField2?: string | null;
   reporterId: string | null;
   reporter?: Person;
   ownerId: string | null;

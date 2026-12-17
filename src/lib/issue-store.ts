@@ -24,9 +24,13 @@ import { projectHref } from "@/lib/projects";
 import {
   displayStatus,
   ecoLinkState,
+  ISSUE_CUSTOM_FIELDS,
+  ISSUE_FIELD_VALUE_MAX,
   formatIssueNumber,
+  issueCustomFieldsOf,
   issueHref,
   projectLinkState,
+  type IssueCustomFieldKey,
   type IssueDisplayStatus,
   type LinkState,
 } from "@/lib/issues";
@@ -36,12 +40,13 @@ import type { RecordRef } from "@/lib/record-refs";
 import { loadRecordLookup, recordRefsOf } from "@/lib/record-refs-server";
 import { log } from "@/lib/log";
 import { createScopedDb, type ScopedDb } from "@/lib/tenant-db";
-import { uuid } from "@/lib/validation";
+import { optionalString, uuid } from "@/lib/validation";
 import { enabledSections, sectionOffMessage } from "@/lib/workspace-sections";
 
 /** The columns an issue is read with, wherever it is read. */
 export const ISSUE_COLUMNS =
-  "id, number, title, body, status, resolution, severity, customer, reporterId, ownerId, " +
+  "id, number, title, body, status, resolution, severity, customer, " +
+  "customField1, customField2, reporterId, ownerId, " +
   "partId, fileId, releaseId, " +
   "createdAt, updatedAt, editedAt, closedAt, " +
   "reporter:tenant_users!issues_reporterId_fkey(fullName), " +
@@ -63,6 +68,9 @@ export interface IssueRow {
   resolution: string | null;
   severity: string | null;
   customer: string | null;
+  /** The workspace's own fields (`issueCustomFieldsOf` names them). */
+  customField1?: string | null;
+  customField2?: string | null;
   reporterId: string | null;
   ownerId: string | null;
   /** What the issue is about. Named for a reader by `aboutFor`. */
@@ -100,6 +108,37 @@ export const issueAboutFields = {
   fileId: uuid.nullable().optional(),
   releaseId: uuid.nullable().optional(),
 };
+
+/** The workspace's own fields, as a request sends them. Left out means unchanged. */
+export const issueCustomFieldInputs = {
+  customField1: optionalString,
+  customField2: optionalString,
+};
+
+/**
+ * The custom field values a request sent, checked for length. A value is
+ * accepted whether or not its slot has a label now: the setting shapes the
+ * form, it does not refuse data (the customer field works the same way).
+ */
+export function checkedCustomFields(
+  settings: unknown,
+  body: Partial<Record<IssueCustomFieldKey, string | null>>
+): Partial<Record<IssueCustomFieldKey, string | null>> {
+  const labels = new Map(issueCustomFieldsOf(settings).map((field) => [field.key, field.label]));
+  const values: Partial<Record<IssueCustomFieldKey, string | null>> = {};
+  for (const { key } of ISSUE_CUSTOM_FIELDS) {
+    const value = body[key];
+    if (value === undefined) continue;
+    if (value && value.length > ISSUE_FIELD_VALUE_MAX) {
+      throw badRequest(
+        `Keep ${labels.get(key) ?? "each field"} under ${ISSUE_FIELD_VALUE_MAX} characters.`,
+        { field: key }
+      );
+    }
+    values[key] = value || null;
+  }
+  return values;
+}
 
 /** Those ids as the audit log and the history name them. */
 export const ISSUE_ABOUT_NAMES: Record<string, string> = {

@@ -24,10 +24,16 @@ import {
 import { RecordPicker } from "@/components/records/record-picker";
 import { useFetch } from "@/hooks/use-fetch";
 import { fetchJson, errorMessage } from "@/lib/api-client";
-import { ISSUE_CUSTOMER_MAX, ISSUE_RECORD_KINDS } from "@/lib/issues";
+import { ISSUE_CUSTOMER_MAX, ISSUE_RECORD_KINDS, type IssueCustomField } from "@/lib/issues";
 import { changedRecordIds, refsToPicked, type PickedRecord } from "@/lib/record-refs";
 import { issueUrl } from "../initial-requests";
 import type { IssueSummary } from "../types";
+import {
+  CustomFieldInputs,
+  customFieldChanges,
+  customFieldValuesOf,
+  type CustomFieldValues,
+} from "./custom-field-inputs";
 
 const NOBODY = "nobody";
 const NO_SEVERITY = "none";
@@ -42,6 +48,7 @@ export function TriageDialog({
   issue,
   severities,
   askCustomer,
+  customFields,
   open,
   onOpenChange,
   onSaved,
@@ -50,6 +57,8 @@ export function TriageDialog({
   severities: readonly string[];
   /** False when the workspace has switched the customer field off. */
   askCustomer: boolean;
+  /** The workspace's own fields, by name. None shows nothing. */
+  customFields: readonly IssueCustomField[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSaved: (issue: Partial<IssueSummary>) => void;
@@ -57,6 +66,9 @@ export function TriageDialog({
   const [ownerId, setOwnerId] = useState(issue.ownerId ?? NOBODY);
   const [severity, setSeverity] = useState(issue.severity ?? NO_SEVERITY);
   const [customer, setCustomer] = useState(issue.customer ?? "");
+  const [fieldValues, setFieldValues] = useState<CustomFieldValues>(() =>
+    customFieldValuesOf(issue)
+  );
   const [about, setAbout] = useState<PickedRecord[]>(() => refsToPicked(issue.about));
   const [saving, setSaving] = useState(false);
 
@@ -83,6 +95,7 @@ export function TriageDialog({
     if (nextSeverity !== issue.severity) changes.severity = nextSeverity;
     const nextCustomer = customer.trim() || null;
     if (nextCustomer !== issue.customer) changes.customer = nextCustomer;
+    Object.assign(changes, customFieldChanges(customFields, fieldValues, issue));
     Object.assign(changes, changedRecordIds(ISSUE_RECORD_KINDS, issue.about, about));
     if (Object.keys(changes).length === 0) {
       onOpenChange(false);
@@ -164,6 +177,12 @@ export function TriageDialog({
                 />
               </div>
             )}
+            <CustomFieldInputs
+              fields={customFields}
+              values={fieldValues}
+              onChange={setFieldValues}
+              idPrefix="triage"
+            />
             <div className="space-y-2">
               <Label>What it is about</Label>
               <RecordPicker
