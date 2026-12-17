@@ -718,58 +718,84 @@ roughly this order within an area.
 - Custom metadata values cannot be cleared; the Rejected badge outlives a later
   release; a desktop drop uploads only the first file.
 
-### Next up (planned 2026-12-16)
+### Next up (planned 2026-12-16, revised after review 2026-12-17)
 
-Re-checked against the code and the live schema on 2026-12-16. The items
-struck above were already fixed; these three are what is left from that
-batch. Each is small and independent.
+Re-checked against the code and the live schema. The items struck above were
+already fixed; these three are what is left from that batch. An adversarial
+pass on the first draft of this section corrected all three: the notes say
+what changed, so nobody re-derives the draft's mistakes.
 
 **1. Two people can check out the same file at once.** `POST
-/api/files/[fileId]/checkout` reads `isCheckedOut`, then updates by id
-alone, so two requests that both read "free" both succeed. The second
-silently takes the lock and both people believe they hold it; the first
-person's check-in then fails or overwrites the other's work.
+/api/files/[fileId]/checkout` checks `isCheckedOut`, `isFrozen`, a pending
+approval and review state, then updates by id alone. Two requests that both
+read "free" both succeed; the second takes the lock, and both people are told
+they hold it. Nothing is overwritten: the first person's check-in is refused
+by `commitVersionUpload`'s compare-and-set on `checkedOutById`, so they are
+left holding local work they cannot check in. (The draft said "fails or
+overwrites"; it only fails.)
 
-- Add `.eq("isCheckedOut", false)` to the update and read it with
-  `.maybeSingle()`. No row back means someone won the race: re-read the
-  holder and throw `conflict("<name> checked this out a moment ago")`.
-- Write the audit row only after the update returned a row.
-- Test: the mocked update returns no row → 409, no audit row.
+- Put the read conditions on the update: `.eq("isCheckedOut", false)` and
+  `.eq("isFrozen", false)`, then `.select().maybeSingle()`. No row back:
+  re-read the file and throw `conflict` naming who holds it, or that it was
+  frozen.
+- The update's `error` is ignored today, so a failed write returns 200 with
+  `null` and still writes a `file.checkout` audit row. Throw on it, and write
+  the audit row only after a row came back.
+- Known remaining gap, accepted: the pending-approval refusal reads another
+  table, so an approval completing in the same instant can still slip
+  between. Closing it needs a database function; not worth it at this volume.
+- Tests: no row back gives 409 and no audit row; an update error gives 500
+  and no audit row. The client already rolls back its optimistic patch.
 
-**2. Files over 2 GB fail at the end of their upload.** Uploads accept up to
-5 GB (`MAX_UPLOAD_SIZE_MB_CEILING`, `/api/files/uploads`), but
-`file_versions.fileSize` is `INTEGER` (live, confirmed through PostgREST's
-OpenAPI on 2026-12-16), whose maximum is 2,147,483,647 bytes. A 2.5 GB
-assembly uploads to storage, then the version insert fails, so the person
-waits for the whole transfer and gets an error.
+**2. `file_versions.fileSize` is INTEGER (max 2,147,483,647 bytes).** Live,
+confirmed through PostgREST's OpenAPI. **Not reachable today**, which the
+draft got wrong: it described a 2.5 GB upload failing at the end, but the
+`vault` bucket has no limit of its own, so Supabase's project-wide upload
+limit applies (50 MB unless raised; see Stage 1 above). The largest version
+stored is 2.6 MB. The app's own 5 GB ceiling (`MAX_UPLOAD_SIZE_MB_CEILING`)
+is not the binding limit.
 
-- Migration 086: `ALTER TABLE "file_versions" ALTER COLUMN "fileSize" TYPE
-bigint;`. Idempotent as written (re-running a type change to the same type
-  is a no-op). It rewrites the table, so paste it at a quiet time; test it on
-  the local PostgreSQL 15 first.
-- No code change: PostgREST returns bigint as a JSON number, exact up to
-  2^53. Check any TypeScript that sums sizes (storage usage) still reads it
-  as a number.
-- Until the migration is live, nothing in code depends on it.
+- Do it before anyone raises the project limit past 2 GB, not before.
+  Migration: `ALTER TABLE "file_versions" ALTER COLUMN "fileSize" TYPE
+bigint;`. Re-running is a no-op. The column is not in any policy or view
+  (the select policy uses `fileId`), so the change is allowed. It rewrites
+  the table under an exclusive lock: small today. Test on local PostgreSQL
+  first.
+- No code change: PostgREST returns bigint as a JSON number, exact to 2^53,
+  and the readers (`vault-zip.ts`, file list, preview) treat it as a number.
 
-**3. A part import can create Released parts without an ECO.** The generic
-import (`/api/parts/import`, `FILE_EDIT`) honours a `Lifecycle State` column
-on new parts. Updates already ignore it (`parts-csv-import.ts`). There is a
-real use: a team moving from another system has a library that is already
-released, and forcing an ECO per part would block adoption.
+**3. Part import writes any `Lifecycle State` text onto a new part.** The
+draft called this "Released without an ECO" and proposed gating it on
+`ECO_APPROVE`. Both were wrong:
 
-- Recommendation: keep the column, but honour a state other than the
-  default only when the importer holds the permission that releases a part
-  through an ECO (`ECO_APPROVE`); otherwise import as WIP and say so in the
-  result ("12 parts were imported as WIP: Released needs ECO approval").
-- Record the imported state in the audit row, so "who released these
-  without an ECO" has an answer.
-- Help: the parts import article says what the column does and who it
-  applies to.
-- Tests in `src/app/api/parts/import/route.test.ts` for both callers.
+- Importing an already-released library is a **deliberate** escape hatch
+  (AUD-003 CHG-4, `src/lib/part-lock.ts`). `POST /api/parts` and
+  `PART_REVISION_REFUSAL` send people to the importer for exactly this.
+  Re-litigating it is a product call, not a bug fix.
+- `ECO_APPROVE` is the wrong proxy anyway: approving does not release a part.
+  Implementing an ECO does, and that route takes `ECO_EDIT`.
 
-Order: 1 (minutes, prevents lost work), then 2 (one migration for the owner
-to paste), then 3 (needs a nod on the recommendation).
+The real bug is that the cell is not validated. `parts-csv-import.ts` passes
+it through raw, so "released", "Relased" or "Approved" is stored as written.
+The part has left `WIP`, so its design fields lock (`part-lock.ts`), but
+`isReleasedState` is an exact match on "Released", so it is not treated as
+released either, and the library's state filter does not find it. A typo
+leaves a locked part in a state nothing recognises, with only SQL to fix it.
+
+- Accept `WIP`, `Released` and `Obsolete`, case-insensitively, and store the
+  canonical spelling (`lifecycle-states.ts`). Anything else: the row is not
+  imported, with a row note naming the cell and the accepted values.
+- The import's audit row is one bulk row of counts. Add how many new parts
+  came in at each non-WIP state, so "who released these without an ECO" has
+  an answer.
+- Whether a non-WIP import should need more than `FILE_EDIT` is the owner's
+  call. No change unless asked.
+- Tests in a new `src/lib/parts-csv-import.test.ts` (normalising, refusing) and
+  the import route (the audit counts). Help: the parts import article lists
+  the accepted states.
+
+Order: 1 (prevents stuck work, minutes), then 3 (prevents stuck parts), then
+2 (insurance, tied to raising the storage limit).
 
 ---
 
