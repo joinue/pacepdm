@@ -20,6 +20,7 @@
     "test:coverage": "node scripts/gate-lock.mjs node scripts/run-vitest.mjs run --coverage",
     "help:stamp": "node scripts/help-stamp.mjs",
     "help:shots": "node scripts/help-shots.mjs",
+    "sync:folder": "node scripts/sync-shared-folder.mjs",
     "e2e": "playwright test",
     "e2e:ui": "playwright test --ui",
     "check": "node scripts/gate-lock.mjs npm run check:steps",

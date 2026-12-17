@@ -1,0 +1,17 @@
+{
+  "hooks": {
+    "PostToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node C:/Users/MarcS/Documents/pace-pdm/scripts/sync-shared-folder.mjs --hook",
+            "timeout": 120,
+            "statusMessage": "Bringing the project folder up to date with main"
+          }
+        ]
+      }
+    ]
+  }
+}

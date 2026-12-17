@@ -21,14 +21,24 @@ gets to `main` safely.
 
 1. **Stage by explicit path.** Never `git add -A` or `git add .`. The working
    folder holds other sessions' uncommitted work. Never switch its branch,
-   stash, or reset it.
+   stash, or reset it by hand: the sync script below is the one thing that
+   moves it, and it keeps every edit.
 2. **Use a scratch worktree when the folder is dirty.**
    `git worktree add --detach <scratch>/work origin/main`, link
    `node_modules` in as a junction, commit there, and push with
-   `git push origin HEAD:refs/heads/main`. Then try
-   `git merge --ff-only origin/main` in the shared folder; if it refuses
-   because someone's dirty file overlaps, leave it and tell that session.
-3. **Run the full gate on the committed state.** A push deploys. Run
+   `git push origin HEAD:refs/heads/main`.
+3. **The shared folder is always kept at `main`.** The owner works in it and
+   expects to see everything that is on GitHub. A project hook
+   (`.claude/settings.json`) runs `scripts/sync-shared-folder.mjs` after every
+   shell command that pushes, from any session or worktree. It backs the
+   folder up under `refs/backup/sync-*`, takes main's version of every file
+   nobody changed there, merges main into every file someone did, and leaves a
+   file whose change clashes with main exactly as it was, listed in its
+   output. Read that output: a clash on a file you are editing is yours to
+   settle. Run it by hand with `npm run sync:folder`. On 2026-12-17 the folder
+   had fallen 32 commits behind, and files on GitHub were missing from it,
+   because nothing ever moved it forward.
+4. **Run the full gate on the committed state.** A push deploys. Run
    `npm run check`, tests included, even for a commit that is only SQL or docs:
    some tests read migration files and plans. A green gate in the shared folder
    does not prove `HEAD` is green, because others' uncommitted edits are in it.
@@ -36,16 +46,16 @@ gets to `main` safely.
    touched. `npm run check` and `npm test` hold a machine-wide lock
    (`scripts/gate-lock.mjs`), so a second run waits for the first instead of
    running beside it and slowing every session down.
-4. **Fetch right before pushing.** If `origin/main` moved, rebase and re-run
+5. **Fetch right before pushing.** If `origin/main` moved, rebase and re-run
    the gate. Migration numbers and plan metric blocks collide most often:
    check `git ls-tree origin/main supabase/migrations/` before committing a
    migration, and re-run `npm run lint:plans -- --update` after a rebase.
-5. **Never force-push `main`.** If your commit was dropped by someone else's
+6. **Never force-push `main`.** If your commit was dropped by someone else's
    force-push, cherry-pick it onto the current `main` and push normally.
-6. **Push in the same turn you commit.** An unpushed commit in the shared
+7. **Push in the same turn you commit.** An unpushed commit in the shared
    folder can vanish when another session resets it. A few minutes after
    pushing, confirm with `git merge-base --is-ancestor <sha> origin/main`.
-7. **Wait for CI after every push: `npm run ci:wait`.** It polls the public
+8. **Wait for CI after every push: `npm run ci:wait`.** It polls the public
    GitHub API until CI on `origin/main` finishes, then prints the failing job,
    step and GitHub's annotations (the first lines of the error), so the cause
    shows without opening the logs. If it fails, fix `main` before anything
