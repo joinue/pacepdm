@@ -58,6 +58,21 @@ function visibleText(page, text) {
   return page.getByText(text, { exact: true }).filter({ visible: true }).first();
 }
 
+/** A dialog opens with a field focused; the ring is not part of the picture. */
+async function blur(page) {
+  await page.evaluate(
+    () => document.activeElement instanceof HTMLElement && document.activeElement.blur()
+  );
+}
+
+/** The open dialog, unfocused, padded. */
+async function aroundDialog(page) {
+  const dialog = page.getByRole("dialog").filter({ visible: true }).first();
+  await dialog.waitFor();
+  await blur(page);
+  return around(page, [dialog]);
+}
+
 /** Each shot opens its screen and returns the part of it to keep. */
 const SHOTS = {
   /** A WIP file's row menu, open on "Check Out". vault/check-out-and-check-in. */
@@ -116,6 +131,55 @@ const SHOTS = {
     return around(page, [page.getByRole("heading", { name: /RVW bracket hole/ }), note], {
       top: 48,
     });
+  },
+
+  /** The Check In dialog on a file the test account has checked out.
+   * vault/check-out-and-check-in. */
+  "vault-checkin-dialog": async (page) => {
+    await page.goto(`${BASE}/vault`, { waitUntil: "networkidle" });
+    const row = page
+      .locator("tr", { hasText: "Checked out by you" })
+      .filter({ visible: true })
+      .first();
+    await row.getByRole("button").last().click();
+    await page.getByRole("menuitem", { name: "Check In" }).click();
+    return aroundDialog(page);
+  },
+
+  /** A folder's Manage access dialog, with no rules on it. vault/folder-access. */
+  "folder-access-dialog": async (page) => {
+    await page.goto(`${BASE}/vault`, { waitUntil: "networkidle" });
+    const row = page.locator("tr", { hasText: "UX review 1216" }).filter({ visible: true }).first();
+    await row.getByRole("button").last().click();
+    await page.getByRole("menuitem", { name: "Manage access" }).click();
+    await page.getByText("No direct rules").waitFor();
+    return aroundDialog(page);
+  },
+
+  /** The Add item dialog on a draft BOM, on its From library tab.
+   * parts-and-boms/build-a-bom. */
+  "bom-add-item": async (page) => {
+    await page.goto(`${BASE}/boms`, { waitUntil: "networkidle" });
+    await page
+      .getByText(/^E2E Assembly/)
+      .first()
+      .click();
+    await page.getByRole("button", { name: "Add item" }).first().click();
+    return aroundDialog(page);
+  },
+
+  /** Admin, Workflows: a workflow's steps and what it is assigned to.
+   * changes-and-approvals/approval-workflows. */
+  "admin-workflows": async (page) => {
+    await page.goto(`${BASE}/admin/workflows`, { waitUntil: "networkidle" });
+    // The innermost block holding both the workflow's name and its
+    // assignments is its card.
+    const card = page
+      .locator("div", { has: page.getByText("Trigger assignments") })
+      .filter({ has: page.getByText("Standard Release Approval") })
+      .last();
+    await card.waitFor();
+    return around(page, [page.getByRole("heading", { name: "Approval Workflows" }), card]);
   },
 };
 

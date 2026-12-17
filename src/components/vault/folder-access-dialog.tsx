@@ -214,11 +214,11 @@ export function FolderAccessDialog({
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 pr-8">
               <Shield className="w-4 h-4 shrink-0" />
-              <span className="truncate">Manage access — {folderName}</span>
+              <span className="truncate">Manage access: {folderName}</span>
             </DialogTitle>
             <DialogDescription>
               Folders are public by default. Adding any ALLOW rule restricts the folder to the
-              principals you list — everyone else loses access. DENY rows override ALLOW.{" "}
+              principals you list, and everyone else loses access. DENY rows override ALLOW.{" "}
               <HelpArticleLink article="vault/folder-access">
                 How folder access works
               </HelpArticleLink>
@@ -257,7 +257,7 @@ export function FolderAccessDialog({
                   <Lock className="w-4 h-4 shrink-0 mt-0.5" />
                   <div>
                     <strong className="font-semibold">Restricted.</strong> Only the principals
-                    listed below have access here — every other workspace member is excluded.
+                    listed below have access here. Every other workspace member is excluded.
                   </div>
                 </>
               )}
@@ -422,7 +422,7 @@ export function FolderAccessDialog({
               <Input
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="e.g., contractor — expires end of Q2"
+                placeholder="e.g., contractor, until the end of Q2"
                 maxLength={500}
               />
             </div>
