@@ -211,6 +211,21 @@ const METRICS = {
   /** Migrations giving a BOM a batch size, the start of formula BOMs. 0 until Stage 3. */
   "formula-bom-migrations": () =>
     grepCountFiles(join(ROOT, "supabase/migrations"), /"?batchSize"?/, isMigration),
+  /** Migrations creating `part_metadata_values`, custom fields on parts. 0 until
+   *  process-products Stage 2; docs/plans/erp-export.md depends on it too. */
+  "part-custom-field-migrations": () =>
+    grepCountFiles(
+      join(ROOT, "supabase/migrations"),
+      /create table[^;(]*"?part_metadata_values"?/i,
+      isMigration
+    ),
+
+  // ── ERP export (docs/plans/erp-export.md) ──
+  /** Files in src/lib/erp-export/, the neutral builder and its layouts. 0 until Stage 2. */
+  "erp-export-layout-files": () => {
+    const dir = join(ROOT, "src/lib/erp-export");
+    return existsSync(dir) ? countFiles(dir, (p) => /\.ts$/.test(p)) : 0;
+  },
 
   // ── Production readiness (docs/plans/production-readiness.md) ──
 

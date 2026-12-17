@@ -366,6 +366,9 @@ then bypassed with a spreadsheet.
 
 ## Related
 
+- [`erp-export.md`](erp-export.md) — the next steps for the NetSuite hand-off:
+  item attributes, a neutral export, the NetSuite layout, and reading
+  NetSuite's internal IDs back into `externalId`.
 - Internal single-tenant deployment changes the priority order of
   [`codebase-hardening.md`](codebase-hardening.md) — read the note at its top.
 - Trash/undelete is a prerequisite for trusting this as the BOM of record, and

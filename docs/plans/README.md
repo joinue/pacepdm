@@ -46,3 +46,4 @@ Available metrics live in `METRICS` at the top of [`../../scripts/lint-plans.mjs
 | [`file-viewing.md`](file-viewing.md)                 | Stages 0–2 live; paused — next an iPhone check, then Stage 4 (share viewers)     |
 | [`home-page.md`](home-page.md)                       | Step 1 built (Needs you); steps 2–5 not started                                  |
 | [`process-products.md`](process-products.md)         | Proposal — consumables beside the ERP: item types, formula BOMs; nothing built   |
+| [`erp-export.md`](erp-export.md)                     | Proposal — items and released BOMs to the ERP, NetSuite first; nothing built     |
