@@ -1,6 +1,7 @@
 import { withTenant, badRequest } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
+import { tellIssueOwners } from "@/lib/issue-store";
 import { log } from "@/lib/log";
 import { notify, sideEffect } from "@/lib/notifications";
 import {
@@ -222,5 +223,18 @@ export const DELETE = withTenant(
       entityId: project.id,
       details: { name: project.name },
     });
+
+    // An issue this project answered now has no work behind it. The project
+    // is not named: whoever manages issues may not be able to see the board.
+    await sideEffect(
+      tellIssueOwners({
+        tenantId: tenantUser.tenantId,
+        actorId: tenantUser.id,
+        target: { projectId: project.id },
+        outcome: "stopped",
+        what: "The linked project was archived",
+      }),
+      `tell issue owners that project ${project.id} was archived`
+    );
   }
 );

@@ -1233,3 +1233,64 @@ describe("POST /api/projects with an issueId", () => {
     expect(state.fake.rows("issue_links")).toHaveLength(0);
   });
 });
+
+describe("a project that answers an issue", () => {
+  const ISSUE = "abcdabcd-abcd-4bcd-8bcd-abcdabcdabcd";
+
+  beforeEach(() => {
+    state.fake.tables.issues = [
+      {
+        id: ISSUE,
+        tenantId: TENANT,
+        number: 7,
+        title: "Arm sags under load",
+        status: "ACKNOWLEDGED",
+        reporterId: "u-sam",
+        ownerId: "u-ben",
+        deletedAt: null,
+      },
+    ];
+    state.fake.tables.issue_links = [
+      { id: "l-1", tenantId: TENANT, issueId: ISSUE, ecoId: null, projectId: CARD },
+    ];
+    state.fake.rows("roles")[0].permissions = ["project.view", "project.edit", "issue.manage"];
+  });
+
+  const issueNotices = () =>
+    vi
+      .mocked(notify)
+      .mock.calls.map(([sent]) => sent)
+      .filter((sent) => sent.type === "issue");
+
+  it("asks the issue's owner whether it is solved when the card reaches a finished stage", async () => {
+    const res = await MOVE(req("POST", { stageId: LAUNCHED, approvedById: "u-raul" }), card());
+    expect(res.status).toBe(200);
+
+    expect(issueNotices()).toEqual([
+      expect.objectContaining({
+        userIds: ["u-ben"],
+        title: "The linked project is finished. Resolve ISS-0007?",
+        link: `/issues/${ISSUE}`,
+      }),
+    ]);
+    // Asked, not closed.
+    expect(state.fake.rows("issues")[0].status).toBe("ACKNOWLEDGED");
+  });
+
+  it("says nothing for a move that does not finish the project", async () => {
+    await MOVE(req("POST", { stageId: TESTING, approvedById: "u-raul" }), card());
+    expect(issueNotices()).toEqual([]);
+  });
+
+  it("tells the owner the issue has no work behind it when the card is archived, without naming it", async () => {
+    const res = await cardRoute.DELETE(req("DELETE"), card());
+    expect(res.status).toBeLessThan(300);
+
+    const [sent] = issueNotices();
+    expect(sent).toMatchObject({
+      userIds: ["u-ben"],
+      title: "The linked project was archived. ISS-0007 has no work behind it",
+    });
+    expect(JSON.stringify(sent)).not.toContain(String(theCard().name));
+  });
+});

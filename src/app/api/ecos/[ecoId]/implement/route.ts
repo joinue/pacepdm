@@ -5,6 +5,7 @@ import { createReleaseFromEco } from "@/lib/releases";
 import { checkEcoRelease, describeBlockers, fillPartRevisions } from "@/lib/eco-release-check";
 import { z, uuid } from "@/lib/validation";
 import { logAudit } from "@/lib/audit";
+import { tellIssueOwners } from "@/lib/issue-store";
 import { describeLine, unreleasedBomLines } from "@/lib/bom-release-check";
 import type { EcoReleasePlan } from "@/lib/eco-release-check";
 import type { ScopedDb } from "@/lib/tenant-db";
@@ -229,6 +230,20 @@ export const POST = withTenant(
         actorId: tenantUser.id,
       }),
       `notify ECO ${eco.ecoNumber} implementation`
+    );
+
+    // Whoever owns an issue this ECO answers is asked whether it is solved.
+    // The issue is not closed for them: only a person can say the customer's
+    // problem has gone (docs/plans/issues.md).
+    await sideEffect(
+      tellIssueOwners({
+        tenantId: tenantUser.tenantId,
+        actorId: tenantUser.id,
+        target: { ecoId },
+        outcome: "finished",
+        what: `${eco.ecoNumber} is implemented`,
+      }),
+      `tell issue owners that ${eco.ecoNumber} is implemented`
     );
 
     // Whoever built a BOM that carries one of these parts: their BOM now

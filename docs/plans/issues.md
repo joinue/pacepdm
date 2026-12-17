@@ -1,6 +1,6 @@
 # Issues — problems reported to engineering, followed through to the fix
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** steps 1–6 built (report, own, link, close, reopen, what an issue is about, and starting a project or ECO from one); step 7 not started
+**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** all seven steps built; what is left is two settings forms and the open questions at the end
 
 <!-- plan-metrics
 issue-routes: 15-->
@@ -24,7 +24,9 @@ comes before a change: it may end in an ECO, in a project, in both, or in
 and attachments, and both pages. A person can report an issue with photos,
 everyone who can manage issues is told, someone picks it up, links the ECO or
 project that answers it, and closes it with the sentence the reporter is sent.
-The reporter can reopen it.
+The reporter can reopen it. An issue can name the part, file or release it is
+about; a project or an ECO can be started from it and shows the issues it
+answers; and when that work finishes or stops, the issue's owner is told.
 
 **Live (2026-12-16).** Migration 082 was pasted and confirmed from the live
 schema: the four tables are there, and every role holding `file.edit` holds
@@ -32,12 +34,10 @@ schema: the four tables are there, and every role holding `file.edit` holds
 sidebar beside Updates, with a badge for unread issue notifications
 (`NOTIFICATION_CATEGORIES`), and in ⌘K, which reads the same list.
 
-**Still to build, in this order:**
-
-1. The prompts when linked work finishes or stops (step 7).
-2. Two workspace settings with no form yet: the severity list
-   (`tenants.settings.issueSeverities`, read and enforced already) and showing
-   or hiding the customer field (always shown today).
+**Still to build:** two workspace settings with no form yet. The severity
+list (`tenants.settings.issueSeverities`) is read and enforced already, and
+the field stays hidden until a workspace has one. Showing or hiding the
+customer field is not built; it is always shown.
 
 ## What it is not
 
@@ -249,18 +249,31 @@ The new record shows the issue it came from, and the pictures stay there.
   `issue.manage`. `ownerOrManagers` in `src/lib/issue-store.ts` is that rule;
   reopening already uses it.
 
-Step 7: the prompts come from one helper, `tellIssueOwners`, to be added to
-`src/lib/issue-store.ts` and called through `sideEffect` from the routes where
+**Built (step 7).** The prompts come from one helper, `tellIssueOwners` in
+`src/lib/issue-store.ts`, called through `sideEffect` from the routes where
 a link changes state:
 
 - `ecos/[ecoId]/implement/route.ts` (implemented)
-- `ecos/[ecoId]/route.ts` (rejected, deleted)
-- `approvals/[decisionId]/route.ts` (rejected)
-- `projects/[projectId]/stage/route.ts` (moved to an `isDone` stage)
+- `ecos/[ecoId]/route.ts` (rejected or implemented with no workflow; deleted)
+- `approvals/[decisionId]/route.ts` (a rejection that landed on an ECO:
+  `tellIssueOwnersOfRejection` finds the ECO from the decision, through the
+  request, and says nothing if the ECO had already moved on)
+- `projects/[projectId]/stage/route.ts` (`tellIssueOwnersOfStageMove`: only
+  on reaching an `isDone` stage from one that is not)
 - `projects/[projectId]/route.ts` (archived)
 
-The helper checks the Issues section itself. `notify()` does not look at
-sections, and none of these routes is under `/api/issues`.
+What the helper holds to:
+
+- It checks the Issues section itself. `notify()` does not look at sections,
+  and none of these routes is under `/api/issues`.
+- Only open issues are told about. A closed or withdrawn one hears nothing.
+- An issue with **other** work still live is not called done or abandoned:
+  the notice says the other work is still going.
+- A project is never named in a notice. Whoever manages issues may not be
+  able to see the board, so the callers pass "The linked project…".
+- It never throws. The work that triggered it has already succeeded; a
+  failure is logged with the tenant and the record.
+- The person who made the change is not told about their own action.
 
 ## Notifications
 
@@ -269,14 +282,14 @@ A type of their own, `issue`: in `NOTIFICATION_TYPES` and
 migration 082 widens (066's list plus `issue`). Without the CHECK every issue
 notification fails inside `sideEffect`, where it is logged and never seen.
 
-| Event                           | Who is told                                                               | Built  |
-| ------------------------------- | ------------------------------------------------------------------------- | ------ |
-| New issue                       | everyone holding `issue.manage`, found by permission (`issueManagers`)    | yes    |
-| Acknowledged                    | the reporter; and the owner, when someone else named them                 | yes    |
-| Comment                         | the reporter, the owner and earlier commenters; an @mention as in Updates | yes    |
-| Resolved, or won't fix          | the reporter, with the resolution                                         | yes    |
-| Reopened                        | the owner, or everyone holding `issue.manage` when there is none          | yes    |
-| Linked work finished or stopped | the owner, with the same fallback                                         | step 7 |
+| Event                           | Who is told                                                               | Built |
+| ------------------------------- | ------------------------------------------------------------------------- | ----- |
+| New issue                       | everyone holding `issue.manage`, found by permission (`issueManagers`)    | yes   |
+| Acknowledged                    | the reporter; and the owner, when someone else named them                 | yes   |
+| Comment                         | the reporter, the owner and earlier commenters; an @mention as in Updates | yes   |
+| Resolved, or won't fix          | the reporter, with the resolution                                         | yes   |
+| Reopened                        | the owner, or everyone holding `issue.manage` when there is none          | yes   |
+| Linked work finished or stopped | the owner, with the same fallback                                         | yes   |
 
 The New tab shows how long each issue has waited, oldest first. There are no
 reminder emails in the first cut.
@@ -399,7 +412,8 @@ What Updates and Issues both use now lives outside either route folder:
    sets them afterwards, through triage.
 6. ~~**Start a project or ECO from an issue**~~, and the reverse markers on
    the project card, the project drawer and the ECO page. Built.
-7. **Finished and stopped prompts**, from the five routes listed above.
+7. ~~**Finished and stopped prompts**~~, from the five routes listed above.
+   Built.
 
 Steps 6–7 are what make it a PDM feature and not a shared inbox.
 

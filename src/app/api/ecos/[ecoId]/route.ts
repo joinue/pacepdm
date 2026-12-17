@@ -8,6 +8,7 @@ import {
 } from "@/lib/api-route";
 import { PERMISSIONS, hasPermission } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
+import { tellIssueOwners } from "@/lib/issue-store";
 import { notify, notifyPermissionHolders, sideEffect } from "@/lib/notifications";
 import {
   startWorkflow,
@@ -492,6 +493,24 @@ export const PUT = withTenant(
 
       await notifyCreator(status);
 
+      // An issue this ECO answers has just lost its work, or had it finished:
+      // its owner is told (docs/plans/issues.md).
+      if (status === "REJECTED" || status === "IMPLEMENTED") {
+        await sideEffect(
+          tellIssueOwners({
+            tenantId: tenantUser.tenantId,
+            actorId: tenantUser.id,
+            target: { ecoId },
+            outcome: status === "REJECTED" ? "stopped" : "finished",
+            what:
+              status === "REJECTED"
+                ? `${eco.ecoNumber} was rejected`
+                : `${eco.ecoNumber} is implemented`,
+          }),
+          `tell issue owners that ${eco.ecoNumber} is ${status}`
+        );
+      }
+
       // Submitted with no workflow to route it: the people who can decide it
       // are told now. They used to hear about an ECO when it was created, and
       // nothing when it was ready, and the Approvals page stayed "All caught
@@ -552,6 +571,18 @@ export const DELETE = withTenant(
       entityId: ecoId,
       details: { ecoNumber: eco.ecoNumber },
     });
+
+    // An issue this ECO answered now has no work behind it.
+    await sideEffect(
+      tellIssueOwners({
+        tenantId: tenantUser.tenantId,
+        actorId: tenantUser.id,
+        target: { ecoId },
+        outcome: "stopped",
+        what: `${eco.ecoNumber} was deleted`,
+      }),
+      `tell issue owners that ${eco.ecoNumber} was deleted`
+    );
 
     return { success: true };
   }
