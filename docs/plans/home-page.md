@@ -1,6 +1,6 @@
-# Home — what needs you, shaped by what you can do
+# Home — what needs you, from what you are involved in
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** proposal, checked against the code; nothing built
+**Started:** 2026-12-16 · **Last updated:** 2026-12-17 · **Status:** proposal, checked against the code and reviewed once; nothing built
 
 <!-- plan-metrics
 home-section-files: 0
@@ -14,130 +14,182 @@ home-section-files: 0
 Home ([`src/app/(dashboard)/page.tsx`](<../../src/app/(dashboard)/page.tsx>))
 is four count cards (approvals waiting on me, my checkouts, my open ECOs,
 unread notifications), a list of my checked-out files, and the last ten audit
-rows for the whole workspace. It is the same page for everyone, and it falls
-short in five ways:
+rows for the whole workspace. It is the same page for everyone:
 
 1. **It shows counts, not the items themselves.** "2 approvals waiting" sends
-   you to another page to find out which ECOs they are.
-2. **It ignores what a person can do.** A viewer gets four cards stuck at zero.
-   An admin gets nothing about the state of the workspace.
+   you elsewhere to find out what they are.
+2. **It ignores who is reading.** A viewer gets four cards stuck at zero; a
+   sales role gets nothing about the lead times they asked about.
 3. **It has not caught up with the product.** Issues, projects, releases, lead
-   times and Updates all shipped after it, and none of them appear on it.
-4. **The activity feed is the whole workspace.** It changes every few minutes
-   and is rarely about the person reading it.
-5. **One card in four repeats the sidebar bell** (unread notifications).
+   times and Updates all shipped after it.
+4. **The activity feed is the whole workspace**, and rarely about the reader.
+5. **One card in four repeats the sidebar bell.**
 
-## What it becomes
+## The rule: permissions limit, involvement decides, the person orders
 
-One page, built from sections. Each section decides for itself whether to
-render, from the person's **permissions** and whether it **has anything to
-show**. There is no branching on a role's name: tenants have custom roles
-(Sales, Sales Manager), and a name proves nothing
-([`system-roles.md`](../decisions/system-roles.md)).
+Tenants build their own roles (Sales and Sales Manager came from migration
+063, outside `DEFAULT_ROLES`), and a role can hold any mix of permissions. A
+permission says what someone _could_ do, not what their job is. An admin can
+approve but may sit in no approval group; a "Quality" role may decide every
+approval without holding `eco.approve`, because the decide route
+([`approvals/[decisionId]`](../../src/app/api/approvals/[decisionId]/route.ts))
+declares no permission: group membership is what lets you decide. So no
+section is shown _because_ of a permission. Each section passes three checks:
 
-From top to bottom:
+1. **Can you? (the limit).** The workspace has the area switched on
+   (`enabledSections(tenant.settings)`, [`workspace-sections.ts`](../../src/lib/workspace-sections.ts):
+   Projects, Updates, Lead times and Issues can each be off) **and** you hold
+   the permission needed to read it. This is the check the sidebar makes in
+   `visibleNavGroups`, and Home reuses the same inputs. It only ever hides;
+   it never shows anything by itself.
+2. **Are you involved? (the trigger).** The section's query returns rows tied
+   to you: a group you are in, a record you own, lead, reported, flagged or
+   touched, or one you were named on. No rows, no section.
+3. **Do you want it? (the order).** Each person can hide a section or move it
+   up. Stored in `tenant_users.preferences` beside `gettingStartedDismissed`
+   ([`user-preferences.ts`](../../src/lib/user-preferences.ts)), written
+   through `PATCH /api/profile/preferences`. Otherwise sections come in the
+   fixed order below. The page never rearranges itself from week to week.
 
-### 1. Needs you (everyone)
+Never branch on a role's name ([`system-roles.md`](../decisions/system-roles.md)).
 
-One list of the actual items waiting on this person, most urgent first, oldest
-first within a kind. It replaces the four count cards.
+### Waiting on you, or on your team
 
-| Item                       | Source                                                                                                                   | Shown when           |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------- |
-| Approval decision          | `approval_decisions` PENDING for my groups, parent `approval_requests` PENDING (the filter today's page already applies) | any                  |
-| ECO I own that came back   | `ecos` I created, status `REJECTED`                                                                                      | any                  |
-| ECO I own that is approved | `ecos` I created, status `APPROVED` (waiting on implement)                                                               | any                  |
-| Stale checkout             | `files` checked out by me for 7+ days (`STALE_CHECKOUT_DAYS`)                                                            | any                  |
-| Issue I own that is open   | `issues` with `ownerId` = me, not in `ISSUE_CLOSED_STATUSES`                                                             | any                  |
-| New issue nobody owns      | `issues` status `OPEN`, no owner                                                                                         | holds `issue.manage` |
-| Project I lead that is due | `projects` with `leadId` = me, `targetDate` within 14 days or past                                                       | holds `project.view` |
+An item is in **Needs you** only if this person can act on it _and_ it is
+theirs. A shared queue (unowned issues, open lead-time flags) waits on a team,
+not a person: `issue.manage` went to every role holding `file.edit`, so
+listing each unowned issue in each engineer's Needs-you would show the same
+rows to everyone. Shared queues get one line each in **Team queues**.
 
-Each row names the record (ECO number and title, file name, issue title),
-says how long it has waited, and links straight to it. When the list is empty
-the section is one quiet line, not an empty card.
+## Sections, in default order
 
-The list is capped (12 rows) with "and N more" per kind. Every read is bounded
-or paged ([`postgrest-row-cap.md`](../decisions/postgrest-row-cap.md)); the
-approvals read already pages with `selectAllIn`.
+| Section                        | Limit (check 1)                           | Shows when you are involved (check 2)                                                                                                                                                                   |
+| ------------------------------ | ----------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Needs you**                  | per item, below                           | Any item below exists                                                                                                                                                                                   |
+| **Team queues**                | per line, below                           | A queue you can work has something in it                                                                                                                                                                |
+| **Your reports and requests**  | Issues on (issues); Lead times on (flags) | An issue you reported changed status or got a reply since you last opened it; a lead time you flagged was answered                                                                                      |
+| **Pick up where you left off** | none beyond reading the record            | Your own `audit_logs` rows in the last 30 days: the last 6 files, ECOs, BOMs or parts you changed, one row per record                                                                                   |
+| **Your projects**              | Projects on, `project.view`               | You lead or are a member of a project not in a closed stage                                                                                                                                             |
+| **Change pipeline**            | none (ECOs are readable by any session)   | You are in an approval group, or you created an ECO in the last 90 days. ECO counts by status (`ECO_STATUS_FLOW`, counted, never `.length`) and the longest waiting in `ECO_STATUSES_AWAITING_APPROVAL` |
+| **What's new**                 | Updates on (for posts); none for releases | Always, when there are recent `releases` or unread `change_log_posts` (no `change_log_reads` row). Anyone with a session can read both, so **no one lands on a blank page**                             |
+| **Activity**                   | as today                                  | Always; **Mine** by default, **Everyone** one click away                                                                                                                                                |
 
-**Not in the first cut:** inline Approve or Check in buttons. Approving from a
-row means deciding without seeing the change, which the ECO page exists to
-prevent. Rows link to the place where the decision is made. Revisit if people
-ask for it.
+### Needs you: items
 
-### 2. Sections that depend on permissions
+Each row names the record, says how long it has waited and links to where the
+decision is made. It is capped at 12 rows with "and N more" per kind, and every
+read is bounded or paged ([`postgrest-row-cap.md`](../decisions/postgrest-row-cap.md)).
 
-| Section                        | Who sees it                                      | What it shows                                                                                                                                                                                    |
-| ------------------------------ | ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| **Pick up where you left off** | `file.checkout` or `eco.create`                  | The last 6 files, ECOs, BOMs or parts this person changed, taken from their own `audit_logs` rows, deduplicated by record                                                                        |
-| **Change pipeline**            | `eco.approve`                                    | ECO counts by status (`ECO_STATUS_FLOW`), and the ECOs that have waited in `ECO_STATUSES_AWAITING_APPROVAL` longest. Counts come from count queries, never from `.length`                        |
-| **My projects**                | `project.view`, and leads or belongs to one      | Projects from `projects` / `project_members`: stage, target date, latest `project_updates` line                                                                                                  |
-| **Lead times to watch**        | `leadtime.flag` or `leadtime.edit`               | Flagged rows from `equipment_lead_times` (`flaggedAt` not null), newest first                                                                                                                    |
-| **Workspace health**           | `admin.users` or `admin.settings`                | Files checked out 30+ days by anyone, the oldest open approval in the workspace, issues with no owner, ECOs approved but not implemented for 14+ days. Counts, each linking to the filtered list |
-| **What's new**                 | everyone; first for people with no other section | Recent `releases` and unread Updates (`change_log_posts` without a `change_log_reads` row). For a view-only person this is the main content of the page                                          |
+| Item                            | Yours when                                                                                   | Can act when                                                  |
+| ------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
+| Approval decision               | PENDING `approval_decisions` for a group you are in, parent request PENDING (today's filter) | always (the engine decides)                                   |
+| ECO sent back                   | you created it, status `REJECTED`                                                            | `eco.edit`                                                    |
+| ECO approved, not implemented   | you created it, status `APPROVED`                                                            | `eco.edit` (the implement route's permission, not authorship) |
+| Stale checkout                  | checked out by you 7+ days (`STALE_CHECKOUT_DAYS`)                                           | always (yours to check in)                                    |
+| Issue you own                   | `ownerId` is you, not in `ISSUE_CLOSED_STATUSES`; Issues on                                  | always                                                        |
+| Project stage you were named on | you are the named approver on a stage move you have not seen; Projects on                    | always (recorded, not enforced: you can contradict it)        |
+| Project due                     | you lead it, `targetDate` within 14 days or past; Projects on                                | always                                                        |
 
-### 3. Activity, scoped to me by default
+**Approvals cover files as well as ECOs** (lifecycle transitions).
+Name both with `loadApprovalSubjects` / `withSubject` from
+[`approval-subject.ts`](../../src/lib/approval-subject.ts), which already
+leaves a file in a folder you cannot open unnamed.
 
-The feed gains a two-way toggle: **Mine** (the default: rows about records I
-created, own, lead, or was mentioned on) and **Everyone** (today's feed). The
-choice is written to the URL with `window.history.replaceState`, not
-`router.replace`, as the vault does.
+### Team queues: lines
 
-The record-name and folder-access handling in `recordsForActivity` stays as it
-is. A file in a folder this person cannot open stays unnamed.
+One line per queue, each a count linking to the filtered list.
 
-### 4. Start something
+| Queue                                   | Limit                              |
+| --------------------------------------- | ---------------------------------- |
+| New issues nobody owns                  | Issues on, `issue.manage`          |
+| Lead times flagged for review           | Lead times on, `leadtime.edit`     |
+| ECOs approved, not implemented 14+ days | `eco.edit`                         |
+| Files checked out 30+ days by anyone    | `file.checkin` (who can act on it) |
+| Oldest open approval in the workspace   | in any approval group              |
 
-A short row of actions above the sections: Upload (`file.upload`), New ECO
-(`eco.create`), Report an issue (everyone). Each is hidden without its
-permission. It sits beside the getting-started card and gives way to it on a
-new workspace.
+Each line is gated by its own area's permission, not by `admin.*`. An
+account-admin role with only `admin.users` gets none of them.
+
+### Activity
+
+**Mine** is rows about records you created, own, lead or reported, or were
+mentioned on (`comment_mentions`). When Mine is empty it falls back to
+Everyone and says so. The choice is written with `window.history.replaceState`,
+as the vault does. `recordsForActivity` and its folder check stay as they are.
+
+### Start something
+
+A row of actions above the sections, each hidden without its permission:
+Upload (`file.upload`), New ECO (`eco.create`), Report an issue (Issues on).
+It gives way to the getting-started card on a new workspace.
+
+## Folder access
+
+Any section that names a file checks `canViewFolder`, not only the activity
+feed. A person can lose access to a folder after touching a file in it, so
+"Pick up where you left off" checks too. Releases list only files you can
+open. Team queue lines are counts, and the list they link to applies its own
+folder check.
 
 ## How it is built
 
-- **Sections are server components, each in its own `<Suspense>`.** Needs-you
-  renders first and the rest stream in. Today the page awaits 8+ queries
-  before anything shows, and more sections would make that worse.
-- **Sections live in `src/app/(dashboard)/components/home/`**, one file per
-  section with its query beside it. Home is the dashboard route's own page, so
-  they stay in its folder ([`feature-folders.md`](../decisions/feature-folders.md)).
-  The `home-section-files` metric counts them.
-- **Reads use `createScopedDb(tenantId)`, not `getServiceClient()`** with a
-  hand-written tenant filter. Today's page does the second.
-- **The caller comes from `getCurrentTenantUser()`**, the cached resolver, so
-  sections that each ask for it cost one lookup.
-- **One `loading.tsx`, shaped like the new page,** composed from
-  [`page-skeleton.tsx`](../../src/components/ui/page-skeleton.tsx). Each
-  section's Suspense fallback is its own row skeleton.
-- **Each section is wrapped in `<ErrorBoundary>`**, so a failing lead-time
-  query does not blank the approvals.
-- **No new tables, no migration.** Everything reads tables that exist.
-- **Tests:** each section's query helper gets a test with a mocked client
-  (what it filters on, which permission hides it). Needs-you's ordering gets a
-  test. No markup tests.
+- **One module per section** in `src/app/(dashboard)/components/home/`, each
+  exporting:
+  - `available(user, sections): boolean`: check 1, pure, no queries;
+  - an async server component that queries and renders `null` when there is
+    nothing (check 2).
+
+  The page filters by `available`, orders by preference (check 3), and wraps
+  each in `<Suspense>` and `<ErrorBoundary>`. Needs you renders first; the rest
+  stream in. The `home-section-files` metric counts the modules.
+
+- **Reads use `createScopedDb(tenantId)`**, not `getServiceClient()` with a
+  hand-written filter, as today's page does. The caller comes from the cached
+  `getCurrentTenantUser()`.
+- **One `loading.tsx` shaped like the new page**, from
+  [`page-skeleton.tsx`](../../src/components/ui/page-skeleton.tsx).
+- **No migration.** Every table exists, and preferences is an existing JSON
+  column. Hiding and order add two keys to `UserPreferences`.
+- **Tests: per section, not per role.** A role can hold any mix, so testing
+  "the Engineer page" proves nothing about a custom role. Test each
+  `available` against permissions and section switches, and each query's
+  involvement filter with a mocked client. Then three edge cases for the page:
+  a session with no permissions (What's new and Activity still show), `*`
+  (sections are capped and ordered, nothing duplicated), and every workspace
+  section off (no issue, project, lead-time or Updates queries run).
 
 ## Order of work
 
-1. **Needs you + section scaffolding.** Move the existing reads into
-   `components/home/`, switch them to the scoped client, build the list, retire
-   the four cards and the separate checkouts card (stale checkouts fold into
-   the list; all checkouts stay one click away in the vault). New `loading.tsx`.
-2. **Activity toggle** (Mine / Everyone).
-3. **Permission sections:** pick up where you left off, change pipeline, my
-   projects, what's new.
-4. **Admin health and lead times.**
-5. **Start something row.**
+1. **Scaffolding and Needs you.** The module shape, the scoped client, the new
+   `loading.tsx`. Retire the four cards and the checkouts card (stale
+   checkouts move into Needs you; all checkouts stay in the vault).
+2. **What's new and Activity (Mine / Everyone).** After this, every person has
+   a useful page, whatever their role.
+3. **Team queues and Your reports and requests.**
+4. **Pick up where you left off, Your projects, Change pipeline.**
+5. **Hide and reorder**, then Start something.
 
-Check the layout with a signed-in screenshot before each push, at desktop and
-phone widths. Help: `src/lib/help/categories/getting-started.ts` describes
-Home (landing there, the checklist). Update it in the same commit if a step
-changes what it says, and add a short Home section once step 3 lands.
+Check each step with a signed-in screenshot at desktop and phone widths before
+pushing, as at least two different roles: one with `*` and one with only a
+session. Help: [`getting-started.ts`](../../src/lib/help/categories/getting-started.ts)
+describes Home. Update it in the same commit when a step changes what it says,
+and add a short Home article once step 2 lands.
+
+## Decided
+
+- **No inline Approve or Check in on Home in the first cut.** Approving from a
+  row means deciding without seeing the change. Rows link to where the
+  decision is made.
+- **Thresholds are fixed to start** (7, 14, 30 days). They become tenant
+  settings only if someone asks.
 
 ## Open questions
 
-- **"Mine" for activity:** mentions come from `comment_mentions`; records I
-  "own" means different columns per table (`createdById`, `ownerId`,
-  `leadId`). Decide in step 2 whether to filter in SQL across those or to
-  build the list of my record ids first. Measure before choosing.
-- **Workspace health thresholds** (30 days, 14 days) are hard-coded to start.
-  Make them tenant settings only if someone asks.
+- **"Mine" for activity:** ownership is a different column per table
+  (`createdById`, `ownerId`, `leadId`). Decide in step 2 whether to filter in
+  SQL or collect my record ids first. Measure before choosing.
+- **"Since you last opened it"** for Your reports and requests needs a
+  last-seen time per issue. Check in step 3 whether notifications' `isRead`
+  can stand in before adding anything.
+- **Project stage approvals:** confirm in step 1 where the named approver and
+  "seen" are recorded (`project_changes`?) before listing them.
