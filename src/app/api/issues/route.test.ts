@@ -291,6 +291,41 @@ describe("GET /api/issues", () => {
     return (body.issues as { id: string }[]).map((issue) => issue.id).sort();
   };
 
+  it("searches every tab by number, title, customer and the named issue fields", async () => {
+    seed({
+      issues: [
+        anIssue({ id: "open", number: 1, title: "Door seal leaks", customField1: "SN-0042" }),
+        anIssue({ id: "closed", number: 42, status: "RESOLVED", customField1: "SN-0042" }),
+        anIssue({ id: "unnamed", number: 3, customField2: "SN-0042" }),
+        anIssue({
+          id: "withdrawn",
+          number: 4,
+          customField1: "SN-0042",
+          deletedAt: "2026-12-02T00:00:00Z",
+        }),
+        anIssue({ id: "theirs", number: 5, tenantId: "tenant-OTHER", customField1: "SN-0042" }),
+      ],
+    });
+    state.user = { ...sam, tenant: { settings: { issueField1: "Serial number" } } };
+    const search = async (q: string) => {
+      const res = await LIST(
+        req("GET", undefined, `?tab=new&q=${encodeURIComponent(q)}`),
+        noParams
+      );
+      expect(res.status).toBe(200);
+      return ((await res.json()).issues as { id: string }[]).map((issue) => issue.id).sort();
+    };
+
+    // Open and closed alike; a value in a field with no name does not match.
+    expect(await search("sn-0042")).toEqual(["closed", "open"]);
+    expect(await search("ISS-0042")).toEqual(["closed"]);
+    expect(await search("42")).toEqual(["closed", "open"]);
+    expect(await search("seal")).toEqual(["open"]);
+    expect(await search("acme")).toEqual(["closed", "open", "unnamed"]);
+    // A comma is searched for, not read as PostgREST syntax.
+    expect(await search("seal, leaks")).toEqual([]);
+  });
+
   it("gives each tab its own issues, and never another workspace's or a withdrawn one", async () => {
     state.user = sam;
     expect(await idsOn("new")).toEqual(["open"]);

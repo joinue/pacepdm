@@ -51,11 +51,14 @@ function issue(overrides: Partial<IssueSummary> = {}): IssueSummary {
 /** What the server holds for each tab; the fake answers from it. */
 const server = {
   tabs: {} as Record<string, { issues: IssueSummary[]; hasMore: boolean }>,
+  /** What a search finds, whatever it was for. */
+  search: { issues: [], hasMore: false } as { issues: IssueSummary[]; hasMore: boolean },
 };
 
 const requests = () => fetchJson.mock.calls.map(([url, init]) => `${init?.method ?? "GET"} ${url}`);
 
 beforeEach(() => {
+  server.search = { issues: [], hasMore: false };
   server.tabs = {
     new: { issues: [issue()], hasMore: false },
     closed: {
@@ -86,6 +89,7 @@ beforeEach(() => {
     }
     if (method === "GET" && url.startsWith("/api/issues?")) {
       const params = new URL(url, "http://localhost").searchParams;
+      if (params.get("q")) return server.search;
       const tab = server.tabs[params.get("tab") ?? "new"] ?? { issues: [], hasMore: false };
       const offset = Number(params.get("offset") ?? 0);
       return offset > 0
@@ -123,6 +127,35 @@ describe("IssuesView", () => {
     expect(screen.queryByText("Bracket cracks at the weld")).not.toBeInTheDocument();
     expect(requests()).toContain("GET /api/issues?tab=closed");
     expect(window.location.search).toBe("?tab=closed");
+  });
+
+  it("searches every issue, hides the tabs, and says which field a row matched on", async () => {
+    const user = userEvent.setup();
+    server.search = {
+      issues: [issue({ id: "issue-9", number: 9, title: "Fan rattles", customField1: "SN-0042" })],
+      hasMore: false,
+    };
+    render(
+      <IssuesView
+        initialTab="new"
+        severities={[]}
+        askCustomer
+        customFields={[{ key: "customField1", label: "Serial number" }]}
+      />
+    );
+    await screen.findByText("Bracket cracks at the weld");
+
+    await user.type(screen.getByRole("searchbox", { name: "Search every issue" }), "SN-0042");
+
+    const row = (await screen.findByText("Fan rattles")).closest("a")!;
+    expect(within(row).getByText(/Serial number: SN-0042 ·/)).toBeInTheDocument();
+    expect(requests()).toContain("GET /api/issues?q=SN-0042");
+    expect(screen.queryByRole("tab", { name: /Closed/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/Every issue, open or closed/)).toBeInTheDocument();
+
+    await user.clear(screen.getByRole("searchbox", { name: "Search every issue" }));
+    expect(await screen.findByText("Bracket cracks at the weld")).toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: /Closed/ })).toBeInTheDocument();
   });
 
   it("says so when a tab has nothing on it", async () => {

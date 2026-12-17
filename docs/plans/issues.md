@@ -329,8 +329,12 @@ Following the project board's rule (optional, per workspace, nothing fixed):
   issue in `issues.customField1` / `customField2` (`issueCustomFieldsOf`).
   Kept by slot, so a rename keeps the values and an emptied name hides
   them. Shown in the report, edit and triage forms and on the issue page,
-  not on the list row (a bare value there has no name to read it by), and
-  not searched. An ECO or project started from the issue opens with them
+  on the list row only when a search matched on one, labelled ("Serial
+  number: SN-0042"). **Search** (2026-12-17): the box above the tabs sends
+  `GET /api/issues?q=`, which searches every tab at once (open and closed)
+  by number ("ISS-0042", "42"), title, customer and the named issue fields,
+  newest first; the tabs step aside while a search is active. A field with
+  no name is not searched, since its value is not shown. An ECO or project started from the issue opens with them
   under the description, one `Name: value` line each (`issueSeedDescription`;
   the issue's GET returns them named as `fields`). Up to 40 characters a name, 120 a value; the routes accept a
   value whether or not its slot is named, like the customer.

@@ -271,6 +271,18 @@ export function namedIssueFields(
   });
 }
 
+/** A search term at most this long. */
+export const ISSUE_SEARCH_MAX = 100;
+
+/**
+ * The issue number a search term names, if it names one: "ISS-0042",
+ * "iss42", "#42" and "42" all mean 42. Null for anything else.
+ */
+export function issueNumberIn(term: string): number | null {
+  const match = /^(?:iss-?|#)?0*(\d{1,9})$/i.exec(term.trim());
+  return match ? Number(match[1]) : null;
+}
+
 /** How long ago, in whole days, for "waiting 3 days" on the New tab. */
 export function daysWaiting(createdAt: string, now: Date): number {
   const ms = now.getTime() - new Date(createdAt).getTime();

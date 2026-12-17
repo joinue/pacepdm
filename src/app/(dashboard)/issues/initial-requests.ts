@@ -13,4 +13,8 @@ export const TAB_PARAM = "tab";
 export const issuesUrl = (tab: IssueTab, offset = 0) =>
   `/api/issues?tab=${tab}${offset > 0 ? `&offset=${offset}` : ""}`;
 
+/** A search across every issue, whatever its tab. */
+export const issueSearchUrl = (q: string, offset = 0) =>
+  `/api/issues?q=${encodeURIComponent(q)}${offset > 0 ? `&offset=${offset}` : ""}`;
+
 export const issueUrl = (issueId: string) => `/api/issues/${issueId}`;

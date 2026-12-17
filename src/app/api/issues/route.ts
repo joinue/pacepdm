@@ -8,9 +8,12 @@ import {
   ISSUES_PAGE_SIZE,
   ISSUE_BODY_MAX,
   ISSUE_CUSTOMER_MAX,
+  ISSUE_SEARCH_MAX,
   ISSUE_TITLE_MAX,
   formatIssueNumber,
   issueHref,
+  issueCustomFieldsOf,
+  issueNumberIn,
   issueSeveritiesOf,
 } from "@/lib/issues";
 import {
@@ -29,7 +32,7 @@ import {
 } from "@/lib/issue-store";
 import { ISSUE_CLOSED_STATUSES } from "@/lib/status-flows";
 import { checkedRecordIds } from "@/lib/record-refs-server";
-import { z, nonEmptyString, optionalString, uuid } from "@/lib/validation";
+import { z, ilikeContains, nonEmptyString, optionalString, uuid } from "@/lib/validation";
 
 /**
  * Issues: a problem reported to engineering, and the list of them.
@@ -47,6 +50,11 @@ import { z, nonEmptyString, optionalString, uuid } from "@/lib/validation";
 const ListQuerySchema = z.object({
   tab: z.enum(["new", "handled", "closed", "reported", "assigned"]).optional(),
   offset: z.coerce.number().int().min(0).max(100_000).optional(),
+  /**
+   * A search across every issue, whatever its tab: number, title, customer
+   * and the issue fields the workspace has named. Overrides `tab`.
+   */
+  q: z.string().trim().max(ISSUE_SEARCH_MAX).optional(),
   /** The issues this ECO answers, for the ECO's own page. */
   eco: uuid.optional(),
   /** The issues this project answers. Needs `project.view`. */
@@ -111,7 +119,21 @@ export const GET = withTenant(
     const offset = query.offset ?? 0;
 
     let list = db.from("issues").select(ISSUE_COLUMNS).is("deletedAt", null);
-    if (tab === "new") {
+    if (query.q) {
+      // Every tab at once: "has this serial number come up before?" is asked
+      // of closed issues as much as open ones. Only named fields are searched:
+      // a value in a field with no name is not shown, so it should not match.
+      const term = ilikeContains(query.q);
+      const columns = [
+        "title",
+        "customer",
+        ...issueCustomFieldsOf(tenantUser.tenant?.settings).map((field) => field.key),
+      ];
+      const conditions = columns.map((column) => `${column}.ilike.${term}`);
+      const number = issueNumberIn(query.q);
+      if (number !== null) conditions.push(`number.eq.${number}`);
+      list = list.or(conditions.join(",")).order("createdAt", { ascending: false });
+    } else if (tab === "new") {
       // Oldest first: the one that has waited longest is the one to pick up.
       list = list.eq("status", "OPEN").order("createdAt", { ascending: true });
     } else if (tab === "handled") {

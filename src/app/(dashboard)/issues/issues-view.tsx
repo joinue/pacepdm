@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { IssuesIcon, Loader2, Plus } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DataToolbar } from "@/components/ui/data-toolbar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { PageContainer } from "@/components/ui/page-container";
@@ -36,7 +37,7 @@ import { personName } from "@/lib/joined-person";
 import { issueIsClosed } from "@/lib/status-flows";
 import { IssueListSkeleton } from "./components/issue-list-skeleton";
 import { ReportIssueDialog } from "./components/report-issue-dialog";
-import { ISSUE_COUNTS_URL, TAB_PARAM, issuesUrl } from "./initial-requests";
+import { ISSUE_COUNTS_URL, TAB_PARAM, issueSearchUrl, issuesUrl } from "./initial-requests";
 import type { IssueCounts, IssueList, IssueSummary } from "./types";
 
 /**
@@ -74,13 +75,26 @@ export function IssuesView({
   // `replaceState`: a router navigation would re-render the page on the
   // server for a filter the client already holds.
   const [tab, setTab] = useState<IssueTab>(initialTab);
-  const { data, loading, error, refetch } = useFetch<IssueList>(issuesUrl(tab));
+
+  // A search covers every issue, open or closed, so the tabs step aside while
+  // one is typed. Sent a moment after the typing stops, not on each key.
+  const [searchText, setSearchText] = useState("");
+  const [query, setQuery] = useState("");
+  useEffect(() => {
+    const id = setTimeout(() => setQuery(searchText.trim()), 250);
+    return () => clearTimeout(id);
+  }, [searchText]);
+  const searching = query.length > 0;
+  const listUrl = (offset = 0) =>
+    searching ? issueSearchUrl(query, offset) : issuesUrl(tab, offset);
+
+  const { data, loading, error, refetch } = useFetch<IssueList>(listUrl());
   const { data: counts } = useFetch<IssueCounts>(ISSUE_COUNTS_URL);
 
-  // Pages after the first, for the tab they were loaded on.
-  const [older, setOlder] = useState<{ tab: IssueTab; list: IssueList } | null>(null);
+  // Pages after the first, for the list (tab or search) they were loaded on.
+  const [older, setOlder] = useState<{ url: string; list: IssueList } | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
-  const more = older?.tab === tab ? older.list : null;
+  const more = older?.url === listUrl() ? older.list : null;
 
   const issues = [...(data?.issues ?? []), ...(more?.issues ?? [])];
   const hasMore = more ? more.hasMore : (data?.hasMore ?? false);
@@ -90,15 +104,17 @@ export function IssuesView({
     setOlder(null);
     const url = new URL(window.location.href);
     url.searchParams.set(TAB_PARAM, next);
-    window.history.replaceState(window.history.state, "", url);
+    // Null, not Next's own state: handed its own, Next takes the call for one
+    // of its own and puts the old address back (see takeIssueParam).
+    window.history.replaceState(null, "", url);
   }
 
   async function showMore() {
     setLoadingMore(true);
     try {
-      const page = await fetchJson<IssueList>(issuesUrl(tab, issues.length));
+      const page = await fetchJson<IssueList>(listUrl(issues.length));
       setOlder({
-        tab,
+        url: listUrl(),
         list: { issues: [...(more?.issues ?? []), ...page.issues], hasMore: page.hasMore },
       });
     } catch (err) {
@@ -124,43 +140,62 @@ export function IssuesView({
         actions={reportButton}
       />
 
+      <DataToolbar
+        search={{
+          value: searchText,
+          onChange: setSearchText,
+          // The first issue field is named in it, since that is the one a
+          // workspace set up to look issues up by.
+          placeholder: `Number, title or ${customFields[0]?.label.toLowerCase() ?? "customer"}`,
+          label: "Search every issue",
+        }}
+      />
+
       {/* Five tabs side by side from a tablet up. On a phone they do not fit
           on a line, and the same choice is a menu. */}
-      <Tabs
-        value={tab}
-        onValueChange={(next) => isIssueTab(next) && showTab(next)}
-        className="hidden sm:flex"
-      >
-        <TabsList className="w-full">
-          {ISSUE_TABS.map((t) => (
-            <TabsTrigger key={t.value} value={t.value}>
-              {t.label}
-              {counts && counts[t.value] > 0 && (
-                <span className="text-xs text-muted-foreground tabular-nums">
-                  {counts[t.value]}
-                </span>
-              )}
-            </TabsTrigger>
-          ))}
-        </TabsList>
-      </Tabs>
-      <div className="sm:hidden">
-        <Select value={tab} onValueChange={(next) => isIssueTab(next) && showTab(next)}>
-          <SelectTrigger aria-label="Which issues" className="w-56 max-w-full">
-            <SelectValue>
-              {(v) => ISSUE_TABS.find((t) => t.value === v)?.label ?? info.label}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent alignItemWithTrigger={false} align="start">
-            {ISSUE_TABS.map((t) => (
-              <SelectItem key={t.value} value={t.value}>
-                {t.label}
-                {counts && counts[t.value] > 0 ? ` (${counts[t.value]})` : ""}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </div>
+      {searching ? (
+        <p className="text-sm text-muted-foreground">
+          Every issue, open or closed, matching &ldquo;{query}&rdquo;
+        </p>
+      ) : (
+        <>
+          <Tabs
+            value={tab}
+            onValueChange={(next) => isIssueTab(next) && showTab(next)}
+            className="hidden sm:flex"
+          >
+            <TabsList className="w-full">
+              {ISSUE_TABS.map((t) => (
+                <TabsTrigger key={t.value} value={t.value}>
+                  {t.label}
+                  {counts && counts[t.value] > 0 && (
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {counts[t.value]}
+                    </span>
+                  )}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+          <div className="sm:hidden">
+            <Select value={tab} onValueChange={(next) => isIssueTab(next) && showTab(next)}>
+              <SelectTrigger aria-label="Which issues" className="w-56 max-w-full">
+                <SelectValue>
+                  {(v) => ISSUE_TABS.find((t) => t.value === v)?.label ?? info.label}
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent alignItemWithTrigger={false} align="start">
+                {ISSUE_TABS.map((t) => (
+                  <SelectItem key={t.value} value={t.value}>
+                    {t.label}
+                    {counts && counts[t.value] > 0 ? ` (${counts[t.value]})` : ""}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </>
+      )}
 
       {/* The rows sit on the page itself, as every list does: a card around
           them was a third layer that added an edge and nothing else
@@ -174,6 +209,12 @@ export function IssuesView({
             Try again
           </Button>
         </div>
+      ) : issues.length === 0 && searching ? (
+        <EmptyState
+          icon={IssuesIcon}
+          title="No issue matches that"
+          description={`Searched the number, title, customer${customFields.map((field) => `, ${field.label.toLowerCase()}`).join("")} of every issue.`}
+        />
       ) : issues.length === 0 ? (
         <EmptyState
           icon={IssuesIcon}
@@ -191,7 +232,12 @@ export function IssuesView({
         <div className="space-y-3">
           <div className="divide-y">
             {issues.map((issue) => (
-              <IssueRow key={issue.id} issue={issue} now={now} />
+              <IssueRow
+                key={issue.id}
+                issue={issue}
+                now={now}
+                matched={searching ? matchedFields(issue, customFields, query) : []}
+              />
             ))}
           </div>
           {hasMore && (
@@ -228,7 +274,32 @@ export function IssuesView({
 }
 
 /** One issue in the list: what it is, who it is from, how long it has waited, where it stands. */
-function IssueRow({ issue, now }: { issue: IssueSummary; now: Date }) {
+/**
+ * The issue fields a search found its term in, labelled: a row that matched
+ * on its serial number says so, or nothing on it explains why it is there.
+ */
+function matchedFields(
+  issue: IssueSummary,
+  fields: readonly IssueCustomField[],
+  query: string
+): string[] {
+  const term = query.toLowerCase();
+  return fields.flatMap((field) => {
+    const value = issue[field.key];
+    return value && value.toLowerCase().includes(term) ? [`${field.label}: ${value}`] : [];
+  });
+}
+
+function IssueRow({
+  issue,
+  now,
+  matched,
+}: {
+  issue: IssueSummary;
+  now: Date;
+  /** "Serial number: SN-0042", for each field a search matched. */
+  matched: string[];
+}) {
   const reporter = personName(issue.reporter) ?? "Someone";
   const owner = personName(issue.owner);
   // The part it is about leads the line: it is what an engineer scans for.
@@ -249,6 +320,7 @@ function IssueRow({ issue, now }: { issue: IssueSummary; now: Date }) {
           <span className="truncate text-sm font-semibold tracking-tight">{issue.title}</span>
         </p>
         <p className="truncate text-xs text-muted-foreground">
+          {matched.map((text) => `${text} · `).join("")}
           {part ? `${part} · ` : ""}
           {issue.customer ? `${issue.customer} · ` : ""}
           Reported by {reporter}
