@@ -182,7 +182,7 @@ Never add AI attribution or `Co-Authored-By` trailers to commit messages. Keep t
 
 ## Commit and push straight to main
 
-Work goes directly to `main`: no feature branches, no pull requests. Other sessions share the working folder, so stage by explicit path, never stash, reset or switch its branch, run the full gate before every push (a push deploys), never force-push, and push in the same turn you commit. **After every push, run `npm run ci:wait`.** It waits for CI on main and prints what failed; if it fails, fixing main comes before anything else, because every later push fails the same way. How, including the scratch-worktree route: [`docs/decisions/commit-to-main.md`](docs/decisions/commit-to-main.md).
+Work goes directly to `main`: no feature branches, no pull requests. Other sessions share the working folder, so stage by explicit path, never stash, reset or switch its branch, run the full gate before every push (a push deploys), never force-push, and push in the same turn you commit. After every push, run `npm run ci:wait`; if CI failed, fix main first. How, including the scratch-worktree route: [`docs/decisions/commit-to-main.md`](docs/decisions/commit-to-main.md).
 
 <!-- END:pace-conventions -->
 
