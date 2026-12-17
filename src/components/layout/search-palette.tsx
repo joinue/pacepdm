@@ -13,8 +13,10 @@ import {
   type IconType,
   IssuesIcon,
   PartsIcon,
+  ProjectsIcon,
   RotateCw,
   Search,
+  VendorsIcon,
   X,
 } from "@/components/icons";
 import { cn } from "@/lib/utils";
@@ -53,6 +55,7 @@ import {
   type PaletteScope,
   groupRows,
   helpRows,
+  keepBestGroups,
   matchPages,
   mergeRecent,
   readRecents,
@@ -87,7 +90,9 @@ const KIND_ICON: Record<Exclude<RowKind, "page">, IconType> = {
   part: PartsIcon,
   eco: EcosIcon,
   issue: IssuesIcon,
+  project: ProjectsIcon,
   bom: BomsIcon,
+  vendor: VendorsIcon,
   folder: FolderOpen,
   help: FileQuestion,
 };
@@ -195,10 +200,12 @@ export function SearchPalette({
       found.set(r.section, n);
       return n <= cap;
     });
+    // On All, the best four record groups; "See all results" has the rest.
+    const shown = info.section ? kept : keepBestGroups(kept);
     // Help articles last, on All only, from the help center's own search.
     const help =
       scope === "all" && helpIndex.data ? helpRows(searchHelp(helpIndex.data, trimmed).hits) : [];
-    return { rows: [...kept, ...help], found };
+    return { rows: [...shown, ...help], found };
   }, [trimmed, recents, pages, search.data, search.dataTerm, scope, info, helpIndex.data]);
 
   const sections = groupRows(rows);
@@ -233,6 +240,15 @@ export function SearchPalette({
     setTerm("");
     setSelected("");
     setScope("all");
+  }
+
+  /** A kind with a tab narrows to it here; the rest open the search page on it. */
+  function moreOf(target: { value: PaletteScope; tab: boolean }) {
+    if (target.tab) changeScope(target.value);
+    else {
+      router.push(fullSearchHref(trimmed, target.value));
+      close();
+    }
   }
 
   function changeScope(next: PaletteScope) {
@@ -357,11 +373,7 @@ export function SearchPalette({
               <div className="min-w-0 flex-1">
                 <CommandInput
                   ref={inputRef}
-                  placeholder={
-                    scope === "all" && !workspaceSections.issues
-                      ? "Search files, parts, ECOs, BOMs, folders…"
-                      : PLACEHOLDER[scope]
-                  }
+                  placeholder={PLACEHOLDER[scope]}
                   value={term}
                   // 16px on a phone, or iOS zooms the page into the field.
                   className="text-base sm:text-sm"
@@ -399,13 +411,13 @@ export function SearchPalette({
                     every kind: then the row scrolls sideways. */}
                 <TabsList aria-label="What to search" className="w-max min-w-full">
                   {/* Issues only while the workspace has the section on. */}
-                  {SCOPES.filter((s) => s.value !== "issues" || workspaceSections.issues).map(
-                    (s) => (
-                      <TabsTrigger key={s.value} value={s.value}>
-                        {s.label}
-                      </TabsTrigger>
-                    )
-                  )}
+                  {SCOPES.filter(
+                    (s) => s.tab && (s.value !== "issues" || workspaceSections.issues)
+                  ).map((s) => (
+                    <TabsTrigger key={s.value} value={s.value}>
+                      {s.label}
+                    </TabsTrigger>
+                  ))}
                 </TabsList>
               </Tabs>
             </div>
@@ -446,9 +458,7 @@ export function SearchPalette({
               {!trimmed && rows.length === 0 ? (
                 <p className="px-3 py-8 text-center text-sm text-muted-foreground">
                   {scope === "all"
-                    ? workspaceSections.issues
-                      ? "Search files, parts, ECOs, issues, BOMs and folders, or jump to any page."
-                      : "Search files, parts, ECOs, BOMs and folders, or jump to any page."
+                    ? "Search files, parts, ECOs and more, or jump to any page."
                     : `Search ${info.noun} by name or number.`}
                 </p>
               ) : null}
@@ -519,7 +529,7 @@ export function SearchPalette({
                   {offersMore(section) ? (
                     <CommandItem
                       value={moreKey(section)}
-                      onSelect={() => changeScope(scopeForSection(section)!.value)}
+                      onSelect={() => moreOf(scopeForSection(section)!)}
                     >
                       <ArrowRight className="text-muted-foreground" aria-hidden />
                       <span className="text-primary">More {scopeForSection(section)!.noun}</span>

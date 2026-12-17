@@ -15,6 +15,8 @@ import type {
   FolderResult,
   IssueResult,
   PartResult,
+  ProjectResult,
+  VendorResult,
 } from "./results";
 
 /** Fewest letters sent to the server. One letter matches nearly every row. */
@@ -26,14 +28,23 @@ export const PALETTE_LIMIT = 5;
 /** Rows when narrowed to one kind: it has the list to itself. */
 export const NARROWED_LIMIT = 25;
 
-export type RowKind = "file" | "part" | "eco" | "issue" | "bom" | "folder" | "page" | "help";
+export type RowKind =
+  "file" | "part" | "eco" | "issue" | "project" | "bom" | "vendor" | "folder" | "page" | "help";
+
+/**
+ * Record groups shown on All, best first. A common word can match every kind;
+ * past four groups the weaker ones crowd the list, and "See all results"
+ * holds the rest.
+ */
+export const MAX_GROUPS = 4;
 
 /**
  * What the palette searches: everything, or one kind. An engineer usually
  * knows they want a part or an ECO, and on All a busy term gives each kind
  * only five rows. The values are the search route's `type`.
  */
-export type PaletteScope = "all" | "files" | "parts" | "ecos" | "issues" | "boms" | "folders";
+export type PaletteScope =
+  "all" | "files" | "parts" | "ecos" | "issues" | "projects" | "boms" | "vendors" | "folders";
 
 export const SCOPES: {
   value: PaletteScope;
@@ -43,14 +54,50 @@ export const SCOPES: {
   kind: Exclude<RowKind, "page" | "help"> | null;
   /** Lowercase, for "More parts" and "No parts match". */
   noun: string;
+  /**
+   * Whether it has a tab in the palette. Five fit on a laptop without
+   * crowding; the rest are reached from "More …", which opens the search page
+   * on that kind.
+   */
+  tab: boolean;
 }[] = [
-  { value: "all", label: "All", section: null, kind: null, noun: "results" },
-  { value: "files", label: "Files", section: "Files", kind: "file", noun: "files" },
-  { value: "parts", label: "Parts", section: "Parts", kind: "part", noun: "parts" },
-  { value: "ecos", label: "ECOs", section: "ECOs", kind: "eco", noun: "ECOs" },
-  { value: "issues", label: "Issues", section: "Issues", kind: "issue", noun: "issues" },
-  { value: "boms", label: "BOMs", section: "BOMs", kind: "bom", noun: "BOMs" },
-  { value: "folders", label: "Folders", section: "Folders", kind: "folder", noun: "folders" },
+  { value: "all", label: "All", section: null, kind: null, noun: "results", tab: true },
+  { value: "files", label: "Files", section: "Files", kind: "file", noun: "files", tab: true },
+  { value: "parts", label: "Parts", section: "Parts", kind: "part", noun: "parts", tab: true },
+  { value: "ecos", label: "ECOs", section: "ECOs", kind: "eco", noun: "ECOs", tab: true },
+  {
+    value: "issues",
+    label: "Issues",
+    section: "Issues",
+    kind: "issue",
+    noun: "issues",
+    tab: true,
+  },
+  {
+    value: "projects",
+    label: "Projects",
+    section: "Projects",
+    kind: "project",
+    noun: "projects",
+    tab: false,
+  },
+  { value: "boms", label: "BOMs", section: "BOMs", kind: "bom", noun: "BOMs", tab: false },
+  {
+    value: "vendors",
+    label: "Vendors",
+    section: "Vendors",
+    kind: "vendor",
+    noun: "vendors",
+    tab: false,
+  },
+  {
+    value: "folders",
+    label: "Folders",
+    section: "Folders",
+    kind: "folder",
+    noun: "folders",
+    tab: false,
+  },
 ];
 
 export const scopeInfo = (scope: PaletteScope) => SCOPES.find((s) => s.value === scope)!;
@@ -60,12 +107,14 @@ export const scopeForSection = (section: string) =>
   SCOPES.find((s) => s.section === section) ?? null;
 
 export const PLACEHOLDER: Record<PaletteScope, string> = {
-  all: "Search files, parts, ECOs, issues, BOMs…",
+  all: "Search files, parts, ECOs and more…",
   files: "Search files by name or part number…",
   parts: "Search parts by name or number…",
   ecos: "Search ECOs by title or number…",
   issues: "Search issues by number, title or customer…",
+  projects: "Search projects by name or customer…",
   boms: "Search BOMs by name…",
+  vendors: "Search vendors by name…",
   folders: "Search folders by name or path…",
 };
 
@@ -121,6 +170,10 @@ export interface PaletteResults {
     Partial<Pick<PartResult, "description" | "revision" | "searchScore">>)[];
   issues?: (Pick<IssueResult, "id" | "number" | "title" | "customer" | "display"> &
     Partial<Pick<IssueResult, "matchedField" | "searchScore">>)[];
+  projects?: (Pick<ProjectResult, "id" | "name" | "customerName" | "href"> &
+    Partial<Pick<ProjectResult, "stage" | "archived" | "searchScore">>)[];
+  vendors?: (Pick<VendorResult, "id" | "name" | "href"> &
+    Partial<Pick<VendorResult, "contactName" | "website" | "searchScore">>)[];
   boms?: (Pick<BOMResult, "id" | "name" | "status"> & Partial<Pick<BOMResult, "searchScore">>)[];
   folders?: (Pick<FolderResult, "id" | "name" | "path"> &
     Partial<Pick<FolderResult, "searchScore">>)[];
@@ -232,7 +285,17 @@ function fileDetail(f: NonNullable<PaletteResults["files"]>[number]): string | u
 }
 
 /** The groups' order when their best matches tie: what people search for most. */
-const SECTION_ORDER = ["Go to", "Files", "Parts", "ECOs", "Issues", "BOMs", "Folders"];
+const SECTION_ORDER = [
+  "Go to",
+  "Files",
+  "Parts",
+  "ECOs",
+  "Issues",
+  "Projects",
+  "BOMs",
+  "Vendors",
+  "Folders",
+];
 
 /**
  * Rows for a response, grouped, with the group whose best row matches `term`
@@ -314,6 +377,30 @@ export function buildRows(
       score: i.searchScore ?? browserScore(term, code, i.title),
     });
   }
+  for (const p of data?.projects ?? []) {
+    rows.push({
+      key: `project:${p.id}`,
+      section: "Projects",
+      kind: "project",
+      href: p.href,
+      title: p.name,
+      subtitle: [p.stage, p.customerName, p.archived ? "Archived" : null]
+        .filter(Boolean)
+        .join(" · "),
+      score: p.searchScore ?? browserScore(term, null, p.name),
+    });
+  }
+  for (const v of data?.vendors ?? []) {
+    rows.push({
+      key: `vendor:${v.id}`,
+      section: "Vendors",
+      kind: "vendor",
+      href: v.href,
+      title: v.name,
+      subtitle: v.contactName ?? v.website ?? undefined,
+      score: v.searchScore ?? browserScore(term, null, v.name),
+    });
+  }
   for (const b of data?.boms ?? []) {
     rows.push({
       key: `bom:${b.id}`,
@@ -363,6 +450,23 @@ function rankSections(rows: PaletteRow[]): PaletteRow[] {
     (a, b) => b.rows[0].score - a.rows[0].score || orderOf(a.section) - orderOf(b.section)
   );
   return sections.flatMap((s) => s.rows);
+}
+
+/**
+ * Rows from the `max` best record groups only, in their order; the app's
+ * pages ("Go to") are kept whatever the count. Rows must already be ranked
+ * (`buildRows`), so the groups kept are the best-matching ones.
+ */
+export function keepBestGroups(rows: PaletteRow[], max = MAX_GROUPS): PaletteRow[] {
+  const kept = new Set<string>();
+  return rows.filter((row) => {
+    if (row.section === "Go to") return true;
+    if (!kept.has(row.section)) {
+      if (kept.size >= max) return false;
+      kept.add(row.section);
+    }
+    return true;
+  });
 }
 
 /** Group contiguous rows by section for rendering. */

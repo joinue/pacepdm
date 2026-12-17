@@ -2,7 +2,8 @@
 import { HelpArticleLink } from "@/components/help/help-article-link";
 import { HelpButton } from "@/components/help/help-button";
 
-import React, { useState, useEffect, useCallback, useMemo } from "react";
+import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
+import { useSearchParams } from "next/navigation";
 import { useFetch } from "@/hooks/use-fetch";
 import Link from "next/link";
 import { Button } from "@/components/ui/button";
@@ -68,6 +69,7 @@ import { EntityThumbnail, ThumbnailPicker } from "@/components/ui/entity-thumbna
 import { ImportVendorsButton } from "./components/import-vendors-button";
 import { fetchJson, uploadFile, errorMessage } from "@/lib/api-client";
 import { vendorsListUrl } from "./initial-requests";
+import { VENDOR_PARAM } from "@/lib/vendor-links";
 
 interface Vendor {
   id: string;
@@ -176,6 +178,32 @@ export function VendorsView() {
   function openDetail(v: Vendor) {
     setDetailVendorId(v.id);
     setDetailOpen(true);
+  }
+
+  // `/vendors?vendor=<id>` opens that vendor: how a search result arrives.
+  // Followed once per link, and taken out of the address when the panel
+  // closes, so a reload does not open it again. Written with replaceState and
+  // a null state, not the router (docs/decisions/perceived-performance.md).
+  const linkedVendorId = useSearchParams().get(VENDOR_PARAM);
+  const followed = useRef<string | null>(null);
+  useEffect(() => {
+    if (!linkedVendorId) {
+      followed.current = null;
+      return;
+    }
+    if (followed.current === linkedVendorId) return;
+    followed.current = linkedVendorId;
+    queueMicrotask(() => {
+      setDetailVendorId(linkedVendorId);
+      setDetailOpen(true);
+    });
+  }, [linkedVendorId]);
+
+  function setDetailOpenAndLink(open: boolean) {
+    setDetailOpen(open);
+    if (!open && new URL(window.location.href).searchParams.has(VENDOR_PARAM)) {
+      window.history.replaceState(null, "", "/vendors");
+    }
   }
 
   /** Drop any pending logo choice and release the object URL behind it. */
@@ -464,7 +492,7 @@ export function VendorsView() {
         </div>
       )}
 
-      <Sheet open={detailOpen} onOpenChange={setDetailOpen}>
+      <Sheet open={detailOpen} onOpenChange={setDetailOpenAndLink}>
         <SheetContent className="sm:max-w-xl flex flex-col overflow-hidden">
           <SheetHeader>
             <SheetTitle className="flex items-center gap-2.5">
@@ -621,7 +649,7 @@ export function VendorsView() {
                   size="sm"
                   variant="outline"
                   onClick={() => {
-                    setDetailOpen(false);
+                    setDetailOpenAndLink(false);
                     if (detailVendor) openEdit(detailVendor);
                   }}
                 >

@@ -9,6 +9,8 @@ import type { ScopedDb } from "@/lib/tenant-db";
 import { ilikeContains, z } from "@/lib/validation";
 import { log } from "@/lib/log";
 import { searchIssues } from "@/lib/issue-store";
+import { PERMISSIONS, hasPermission } from "@/lib/permissions";
+import { searchProjects, searchVendors } from "@/lib/search/record-search";
 import { enabledSections } from "@/lib/workspace-sections";
 import { releaseStanding, releasedVersionOf } from "@/lib/released-version";
 
@@ -34,8 +36,15 @@ import { releaseStanding, releasedVersionOf } from "@/lib/released-version";
 /** What the database ranks (`search_ranked`). */
 const BUCKETS = ["files", "ecos", "parts", "boms", "folders"] as const;
 type Bucket = (typeof BUCKETS)[number];
-/** Every kind a caller may ask for: the database's, and issues, scored here. */
-const KINDS = [...BUCKETS, "issues"] as const;
+/**
+ * Kinds read whole and scored here rather than by the database: each has
+ * hundreds of rows a workspace, not hundreds of thousands
+ * (docs/decisions/search.md).
+ */
+const SERVER_KINDS = ["issues", "projects", "vendors"] as const;
+type ServerKind = (typeof SERVER_KINDS)[number];
+/** Every kind a caller may ask for. */
+const KINDS = [...BUCKETS, ...SERVER_KINDS] as const;
 
 const SearchQuerySchema = z.object({
   q: z.string().max(200).optional().default(""),
@@ -52,7 +61,7 @@ const SearchQuerySchema = z.object({
 /** The most a folder-scoped bucket over-reads when ACLs may filter rows out. */
 const MAX_ROWS = 50;
 
-type Results = Partial<Record<Bucket | "issues", unknown[]>>;
+type Results = Partial<Record<Bucket | ServerKind, unknown[]>>;
 
 interface SearchInput {
   query: string;
@@ -83,18 +92,29 @@ export const GET = withTenant(
       query,
       category,
       state,
-      buckets: type === "all" ? [...BUCKETS] : type === "issues" ? [] : [type],
+      buckets:
+        type === "all"
+          ? [...BUCKETS]
+          : (BUCKETS as readonly string[]).includes(type)
+            ? [type as Bucket]
+            : [],
       limit,
     };
-    // Issues answer a term, not the page's category and state filters (those
-    // are files', parts' and ECOs'), and only while the section is on.
+    // These answer a term, not the page's category and state filters (those
+    // are files', parts' and ECOs'). Issues and projects only while their
+    // section is on, and projects only for someone who can see the board.
     const settings = tenantUser.tenant?.settings;
-    const withIssues =
-      (type === "all" || type === "issues") &&
-      !!query &&
-      !category &&
-      !state &&
-      enabledSections(settings).issues;
+    const sections = enabledSections(settings);
+    const asked = (kind: ServerKind) =>
+      (type === "all" || type === kind) && !!query && !category && !state;
+    const serverKinds: Record<ServerKind, boolean> = {
+      issues: asked("issues") && sections.issues,
+      projects:
+        asked("projects") &&
+        sections.projects &&
+        hasPermission(permissions, PERMISSIONS.PROJECT_VIEW),
+      vendors: asked("vendors"),
+    };
     const caller: Caller = {
       db,
       scope: await getFolderAccessScope(tenantUser),
@@ -105,11 +125,21 @@ export const GET = withTenant(
       if (input.buckets.length === 0) return {};
       return (query && (await rankedSearch(caller, input))) || (await recentSearch(caller, input));
     };
-    const [results, issues] = await Promise.all([
+    const readers: Record<ServerKind, () => Promise<unknown[]>> = {
+      issues: () => searchIssues(db, permissions, settings, query, limit),
+      projects: () => searchProjects(db, query, limit),
+      vendors: () => searchVendors(db, query, limit),
+    };
+    const [results, ...found] = await Promise.all([
       databaseKinds(),
-      withIssues ? searchIssueBucket(caller, permissions, settings, query, limit) : null,
+      ...SERVER_KINDS.map((kind) =>
+        serverKinds[kind] ? serverBucket(caller, kind, readers[kind]) : null
+      ),
     ]);
-    if (issues) results.issues = issues;
+    SERVER_KINDS.forEach((kind, i) => {
+      const rows = found[i];
+      if (rows) results[kind] = rows;
+    });
     if (results.files) {
       results.files = await withReleasedVersions(caller, results.files as FileRow[]);
     }
@@ -118,20 +148,18 @@ export const GET = withTenant(
 );
 
 /**
- * Issues for the term, or none when reading them fails: the other groups are
+ * One kind scored here, or none when reading it fails: the other groups are
  * still worth showing, as when one of the database's buckets fails.
  */
-async function searchIssueBucket(
-  { db, who }: Caller,
-  permissions: readonly string[],
-  settings: unknown,
-  query: string,
-  limit: number
+async function serverBucket(
+  { who }: Caller,
+  kind: ServerKind,
+  read: () => Promise<unknown[]>
 ): Promise<unknown[]> {
   try {
-    return await searchIssues(db, permissions, settings, query, limit);
+    return await read();
   } catch (err) {
-    log.error("search bucket failed", err, { ...who, bucket: "issues" });
+    log.error("search bucket failed", err, { ...who, bucket: kind });
     return [];
   }
 }

@@ -16,6 +16,8 @@ export type {
   BOMResult,
   FolderResult,
   IssueResult,
+  ProjectResult,
+  VendorResult,
   SearchResponse,
 } from "@/lib/search/results";
 

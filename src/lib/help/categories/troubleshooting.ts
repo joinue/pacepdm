@@ -155,7 +155,7 @@ export const troubleshooting: HelpCategory = {
         { type: "h2", text: "Search did not find it" },
         {
           type: "p",
-          text: 'Search looks at the name, part number and description of files, folders, ECOs, parts and BOMs, and at the number, title, customer and issue fields (such as a serial number) of issues. It does not read inside files, or what an issue\'s report says. An exact number (a part number, ISS-0042, a whole serial number) comes first. Press Ctrl+K (⌘K on a Mac) for quick search, or use the search page for every match. "No results found" with filters set usually means a filter is too narrow: clear the category or state and try again. Issues are not searched while a category or state filter is set.',
+          text: 'Search looks at the name, part number and description of files, folders, ECOs, parts and BOMs, at the number, title, customer and issue fields (such as a serial number) of issues, at projects by name and customer, and at vendors by name and contact. It does not read inside files, or what an issue\'s report says. An exact number (a part number, ISS-0042, a whole serial number) comes first. Press Ctrl+K (⌘K on a Mac) for quick search: it shows the four kinds that match best. Choose "See all results" for every match, on the search page. "No results found" with filters set usually means a filter is too narrow: clear the category or state and try again. Issues, projects and vendors are not searched while a category or state filter is set.',
         },
         { type: "h2", text: "The page is not there" },
         {

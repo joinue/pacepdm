@@ -143,13 +143,15 @@ describe("GET /api/search — per-table fallback (072 not applied)", () => {
   it("scopes every bucket to the caller's tenant", async () => {
     await call("q=bracket");
     const tables = harness.queries.map((q) => q.table).sort();
-    expect(tables).toEqual(["boms", "ecos", "files", "folders", "issues", "parts"]);
+    // Projects need the board's permission, which this caller lacks.
+    expect(tables).toEqual(["boms", "ecos", "files", "folders", "issues", "parts", "vendors"]);
     for (const q of harness.queries) expect(q.eq.tenantId).toBe("tenant-1");
   });
 
   it("passes the palette's limit to the database, defaulting to 50", async () => {
-    // Issues read up to 100 candidates and cut to the limit after scoring.
-    const database = () => harness.queries.filter((q) => q.table !== "issues");
+    // Issues, projects and vendors read every match and cut after scoring.
+    const database = () =>
+      harness.queries.filter((q) => !["issues", "projects", "vendors"].includes(q.table));
     await call("q=bracket&limit=5");
     expect(database().every((q) => q.limit === 5)).toBe(true);
     harness.queries.length = 0;
@@ -173,6 +175,23 @@ describe("GET /api/search — per-table fallback (072 not applied)", () => {
     } as typeof mockTenantUser.current;
     await call("q=bracket");
     expect(harness.queries.map((q) => q.table)).not.toContain("issues");
+  });
+
+  it("searches projects only for someone who can see the board, while the section is on", async () => {
+    mockTenantUser.current = {
+      ...mockTenantUser.current!,
+      role: { permissions: ["project.view"] },
+    };
+    await call("q=bracket&type=projects");
+    expect(harness.queries.map((q) => q.table)).toEqual(["projects"]);
+
+    harness.queries.length = 0;
+    mockTenantUser.current = {
+      ...mockTenantUser.current!,
+      tenant: { settings: { sectionProjects: false } },
+    } as typeof mockTenantUser.current;
+    await call("q=bracket&type=projects");
+    expect(harness.queries).toHaveLength(0);
   });
 
   it("keeps the other groups when reading issues fails", async () => {
@@ -282,8 +301,8 @@ describe("GET /api/search — ranked (072 applied)", () => {
         },
       },
     ]);
-    // No per-table reads when the function answers; issues are read apart.
-    expect(harness.queries.map((q) => q.table)).toEqual(["issues"]);
+    // No per-table reads when the function answers; issues and vendors are read apart.
+    expect(harness.queries.map((q) => q.table)).toEqual(["issues", "vendors"]);
   });
 
   it("returns each kind best match first, in the response shape callers read", async () => {
@@ -414,7 +433,7 @@ describe("GET /api/search — revision and state on each row", () => {
     ]);
     const body = await (await call("q=bracket")).json();
 
-    expect(harness.queries.map((q) => q.table)).toEqual(["issues"]);
+    expect(harness.queries.map((q) => q.table)).toEqual(["issues", "vendors"]);
     expect(body.files.map((f: { releasedVersion: number | null }) => f.releasedVersion)).toEqual([
       3,
       null,

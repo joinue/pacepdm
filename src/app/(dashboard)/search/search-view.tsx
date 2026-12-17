@@ -1,5 +1,4 @@
 "use client";
-import { HelpButton } from "@/components/help/help-button";
 
 import { useLifecycleStateNames } from "@/hooks/use-lifecycle-states";
 import { Fragment, useState, useEffect, useCallback, useRef } from "react";
@@ -34,6 +33,8 @@ import {
   Package,
   PartsIcon,
   IssuesIcon,
+  ProjectsIcon,
+  VendorsIcon,
   Search,
   SearchX,
   SettingsIcon,
@@ -54,6 +55,8 @@ import type {
   BOMResult,
   FolderResult,
   IssueResult,
+  ProjectResult,
+  VendorResult,
   SavedSearch,
   SearchResponse,
 } from "./search-types";
@@ -65,6 +68,8 @@ import {
   BOMResults,
   FolderResults,
   IssueResults,
+  ProjectResults,
+  VendorResults,
 } from "./search-results";
 import { KIND_ORDER, orderKinds, type SearchKind } from "@/lib/search/rank";
 
@@ -123,6 +128,8 @@ export function SearchView() {
   const [boms, setBoms] = useState<BOMResult[]>([]);
   const [folders, setFolders] = useState<FolderResult[]>([]);
   const [issues, setIssues] = useState<IssueResult[]>([]);
+  const [projects, setProjects] = useState<ProjectResult[]>([]);
+  const [vendors, setVendors] = useState<VendorResult[]>([]);
   // A link that arrives with `?q=` searches on mount. Starting as loading
   // shows the results skeleton for that first paint instead of the "start
   // searching" prompt, which flashed before the search began.
@@ -182,6 +189,8 @@ export function SearchView() {
         setBoms(data.boms || []);
         setFolders(data.folders || []);
         setIssues(data.issues || []);
+        setProjects(data.projects || []);
+        setVendors(data.vendors || []);
       } catch (err) {
         // Previously this silently rendered "no results" for a failed
         // search, which is indistinguishable from a genuinely empty one.
@@ -191,6 +200,8 @@ export function SearchView() {
         setBoms([]);
         setFolders([]);
         setIssues([]);
+        setProjects([]);
+        setVendors([]);
         toast.error(errorMessage(err) || "Search failed");
       }
       setLoading(false);
@@ -259,6 +270,8 @@ export function SearchView() {
     setBoms([]);
     setFolders([]);
     setIssues([]);
+    setProjects([]);
+    setVendors([]);
     setSearched(false);
     setAnswered(false);
     setCategoryFilter("");
@@ -326,9 +339,18 @@ export function SearchView() {
   const sortedBoms = sortResults(boms, sortBy);
   const sortedFolders = sortResults(folders, sortBy);
   const sortedIssues = sortResults(issues, sortBy);
+  const sortedProjects = sortResults(projects, sortBy);
+  const sortedVendors = sortResults(vendors, sortBy);
 
   const totalResults =
-    files.length + ecos.length + parts.length + boms.length + folders.length + issues.length;
+    files.length +
+    ecos.length +
+    parts.length +
+    boms.length +
+    folders.length +
+    issues.length +
+    projects.length +
+    vendors.length;
 
   // Each kind's list, for the All tab. By relevance the kind with the best
   // match leads, as in the ⌘K palette; sorted any other way, the usual order.
@@ -344,10 +366,12 @@ export function SearchView() {
     parts: <PartResults parts={sortedParts} query={query} onNavigate={router.push} />,
     ecos: <ECOResults ecos={sortedEcos} query={query} onNavigate={router.push} />,
     issues: <IssueResults issues={sortedIssues} query={query} onNavigate={router.push} />,
+    projects: <ProjectResults projects={sortedProjects} query={query} onNavigate={router.push} />,
+    vendors: <VendorResults vendors={sortedVendors} query={query} onNavigate={router.push} />,
     boms: <BOMResults boms={sortedBoms} query={query} onNavigate={router.push} />,
     folders: <FolderResults folders={sortedFolders} query={query} onNavigate={router.push} />,
   };
-  const byKind = { files, parts, ecos, issues, boms, folders };
+  const byKind = { files, parts, ecos, issues, projects, boms, vendors, folders };
   const kindsInOrder =
     sortBy === "relevance"
       ? orderKinds(byKind)
@@ -359,9 +383,8 @@ export function SearchView() {
     <PageContainer>
       {/* Header */}
       <PageHeader
-        help={<HelpButton article="troubleshooting/cant-find-a-file" label="Help finding a file" />}
         title="Search"
-        description="Search across files, folders, ECOs, issues, parts, and BOMs"
+        description="Search across files, folders, ECOs, issues, projects, vendors, parts, and BOMs"
         actions={
           <>
             {searched && query.trim() && (
@@ -601,8 +624,8 @@ export function SearchView() {
           </div>
           <p className="font-medium text-sm text-muted-foreground">Start searching</p>
           <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
-            Search across files, folders, ECOs, issues, parts, and BOMs by name, part number, or
-            description. Use filters to narrow your results.
+            Search across files, folders, ECOs, issues, projects, vendors, parts, and BOMs by name,
+            part number, or description. Use filters to narrow your results.
           </p>
           <div className="flex items-center justify-center gap-4 mt-4 text-xs text-muted-foreground/60">
             <span className="inline-flex items-center gap-1">
@@ -693,6 +716,24 @@ export function SearchView() {
                   )}
                 </TabsTrigger>
               )}
+              {(projects.length > 0 || searchType === "projects") && (
+                <TabsTrigger value="projects">
+                  <ProjectsIcon className="w-3.5 h-3.5" />
+                  Projects
+                  <Badge variant="secondary" className="ml-1 text-3xs px-1.5 py-0">
+                    {projects.length}
+                  </Badge>
+                </TabsTrigger>
+              )}
+              {(vendors.length > 0 || searchType === "vendors") && (
+                <TabsTrigger value="vendors">
+                  <VendorsIcon className="w-3.5 h-3.5" />
+                  Vendors
+                  <Badge variant="secondary" className="ml-1 text-3xs px-1.5 py-0">
+                    {vendors.length}
+                  </Badge>
+                </TabsTrigger>
+              )}
               <TabsTrigger value="boms" disabled={boms.length === 0 && searchType !== "boms"}>
                 <Package className="w-3.5 h-3.5" />
                 BOMs
@@ -755,6 +796,20 @@ export function SearchView() {
                 <IssueResults issues={sortedIssues} query={query} onNavigate={router.push} />
               ) : (
                 <EmptyTab type="issues" />
+              )}
+            </TabsContent>
+            <TabsContent value="projects" className="mt-4">
+              {projects.length > 0 ? (
+                <ProjectResults projects={sortedProjects} query={query} onNavigate={router.push} />
+              ) : (
+                <EmptyTab type="projects" />
+              )}
+            </TabsContent>
+            <TabsContent value="vendors" className="mt-4">
+              {vendors.length > 0 ? (
+                <VendorResults vendors={sortedVendors} query={query} onNavigate={router.push} />
+              ) : (
+                <EmptyTab type="vendors" />
               )}
             </TabsContent>
             <TabsContent value="boms" className="mt-4">

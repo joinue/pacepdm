@@ -41,8 +41,9 @@ import type { RecordRef } from "@/lib/record-refs";
 import { loadRecordLookup, recordRefsOf } from "@/lib/record-refs-server";
 import { log } from "@/lib/log";
 import { createScopedDb, type ScopedDb } from "@/lib/tenant-db";
-import { ilikeContains, optionalString, uuid } from "@/lib/validation";
+import { optionalString, uuid } from "@/lib/validation";
 import { issueSearchScore } from "@/lib/search/issue-score";
+import { everyMatch } from "@/lib/search/every-match";
 import { enabledSections, sectionOffMessage } from "@/lib/workspace-sections";
 
 /** The columns an issue is read with, wherever it is read. */
@@ -930,18 +931,16 @@ export async function searchIssues(
   const fields = issueCustomFieldsOf(settings);
   const columns = ["title", "customer", ...fields.map((field) => field.key)];
 
-  // One `.or()` per word: PostgREST ANDs them, so every word is somewhere.
-  const wordFilters = q.split(" ").map((word) => {
-    const pattern = ilikeContains(word);
-    const conditions = columns.map((column) => `${column}.ilike.${pattern}`);
-    const number = issueNumberIn(word);
-    if (number !== null) conditions.push(`number.eq.${number}`);
-    return conditions.join(",");
-  });
-  const data = await selectAll<SearchedIssue>((from, to) => {
-    let query = db.from("issues").select(SEARCH_COLUMNS).is("deletedAt", null);
-    for (const filter of wordFilters) query = query.or(filter);
-    return query.order("createdAt", { ascending: false }).order("id").range(from, to);
+  const data = await everyMatch<SearchedIssue>(db, {
+    table: "issues",
+    select: SEARCH_COLUMNS,
+    columns,
+    term: q,
+    extra: (word) => {
+      const number = issueNumberIn(word);
+      return number === null ? [] : [`number.eq.${number}`];
+    },
+    where: (query) => query.is("deletedAt", null),
   });
 
   const keys = fields.map((field) => field.key);

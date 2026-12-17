@@ -28,15 +28,17 @@
  */
 
 import { formatIssueNumber, issueNumberIn, type IssueCustomFieldKey } from "@/lib/issues";
-import { matchScore } from "@/lib/search/palette";
-
-// matchScore's levels (none, anywhere, word start, prefix, exact).
-const CODE = [0, 40, 60, 80, 97];
-const NAME = [0, 40, 60, 75, 95];
-const CUSTOMER = [0, 25, 35, 45, 55];
+import {
+  CODE_TIERS,
+  NAME_TIERS,
+  SECONDARY_TIERS,
+  bestOf,
+  scoreRecord,
+  tier,
+  type FieldMatch,
+} from "@/lib/search/field-score";
 
 const CLOSED = new Set(["RESOLVED", "WONT_FIX"]);
-const CLOSED_PENALTY = 2;
 
 export interface ScorableIssue {
   number: number;
@@ -58,48 +60,26 @@ function scoreTerm(
   term: string,
   issue: ScorableIssue,
   fields: readonly IssueCustomFieldKey[]
-): IssueMatch {
+): FieldMatch<IssueCustomFieldKey> {
   const named = issueNumberIn(term);
   const explicit = /^\s*(iss|#)/i.test(term);
-  let best: IssueMatch = { score: 0, field: null };
-  const offer = (score: number, field: IssueCustomFieldKey | null = null) => {
-    if (score > best.score) best = { score, field };
-  };
-
-  if (named !== null && named === issue.number) offer(explicit ? 97 : 78);
-  offer(CODE[matchScore(term, formatIssueNumber(issue.number))]);
-  offer(NAME[matchScore(term, issue.title)]);
-  offer(CUSTOMER[matchScore(term, issue.customer)]);
-  for (const key of fields) offer(CODE[matchScore(term, issue[key])], key);
-  return best;
+  return bestOf<IssueCustomFieldKey>(
+    { score: named !== null && named === issue.number ? (explicit ? 97 : 78) : 0, key: null },
+    { score: tier(term, formatIssueNumber(issue.number), CODE_TIERS), key: null },
+    { score: tier(term, issue.title, NAME_TIERS), key: null },
+    { score: tier(term, issue.customer, SECONDARY_TIERS), key: null },
+    ...fields.map((key) => ({ score: tier(term, issue[key], CODE_TIERS), key }))
+  );
 }
 
-/**
- * The issue's score for `term`, or 0 when it does not match. Several words
- * score as a phrase first; failing that, every word has to be found
- * somewhere, and the issue scores their average less 5 (at least 12), as the
- * database scores words found apart.
- */
+/** The issue's score for `term`, or 0 when it does not match. */
 export function issueSearchScore(
   term: string,
   issue: ScorableIssue,
   fields: readonly IssueCustomFieldKey[]
 ): IssueMatch {
-  const q = term.trim().replace(/\s+/g, " ");
-  if (!q) return { score: 0, field: null };
-
-  let match = scoreTerm(q, issue, fields);
-  const words = [...new Set(q.toLowerCase().split(" "))];
-  if (match.score === 0 && words.length > 1) {
-    const each = words.map((word) => scoreTerm(word, issue, fields));
-    if (each.every((m) => m.score > 0)) {
-      const average = each.reduce((sum, m) => sum + m.score, 0) / each.length;
-      const top = each.reduce((a, b) => (b.score > a.score ? b : a));
-      match = { score: Math.max(12, average - 5), field: top.field };
-    }
-  }
-  if (match.score > 0 && CLOSED.has(issue.status)) {
-    match = { ...match, score: match.score - CLOSED_PENALTY };
-  }
-  return match;
+  const match = scoreRecord(term, (phrase) => scoreTerm(phrase, issue, fields), {
+    finished: CLOSED.has(issue.status),
+  });
+  return { score: match.score, field: match.key };
 }

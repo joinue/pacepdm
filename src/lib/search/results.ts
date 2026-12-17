@@ -80,6 +80,27 @@ export interface IssueResult extends Scored {
   matchedField: { label: string; value: string } | null;
 }
 
+/** A project, from `searchProjects` (lib/search/record-search.ts). */
+export interface ProjectResult extends Scored {
+  id: string;
+  name: string;
+  customerName: string | null;
+  /** The stage it is in, by name. */
+  stage: string | null;
+  archived: boolean;
+  updatedAt: string;
+  href: string;
+}
+
+/** A vendor, from `searchVendors` (lib/search/record-search.ts). */
+export interface VendorResult extends Scored {
+  id: string;
+  name: string;
+  contactName: string | null;
+  website: string | null;
+  href: string;
+}
+
 export interface BOMResult extends Scored {
   id: string;
   name: string;
@@ -104,6 +125,8 @@ export interface SearchResponse {
   ecos?: ECOResult[];
   parts?: PartResult[];
   issues?: IssueResult[];
+  projects?: ProjectResult[];
+  vendors?: VendorResult[];
   boms?: BOMResult[];
   folders?: FolderResult[];
 }

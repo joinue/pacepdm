@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { createFakeSupabase } from "@/lib/__mocks__/fake-supabase";
 import { createScopedDb } from "@/lib/tenant-db";
 import { searchIssues } from "@/lib/issue-store";
-import { buildRows, groupRows, matchPages, type PaletteResults } from "./palette";
+import { buildRows, groupRows, keepBestGroups, matchPages, type PaletteResults } from "./palette";
 import { orderKinds } from "./rank";
+import { searchProjects, searchVendors } from "./record-search";
 
 /**
  * Golden searches: a term, what the workspace holds, and what must come
@@ -52,15 +53,70 @@ function anIssue(id: string, number: number, overrides: Record<string, unknown> 
 }
 
 /** The palette's rows for `term`, issues found for real, the rest as given. */
+const aProject = (id: string, name: string, overrides: Record<string, unknown> = {}) => ({
+  id,
+  tenantId: TENANT,
+  name,
+  customerName: null,
+  stageId: "stage-1",
+  archivedAt: null,
+  updatedAt: "2026-12-10T10:00:00Z",
+  ...overrides,
+});
+
+const aVendor = (id: string, name: string, contactName: string | null = null) => ({
+  id,
+  tenantId: TENANT,
+  name,
+  contactName,
+  website: null,
+  updatedAt: "2026-12-10T10:00:00Z",
+});
+
+/**
+ * The palette's rows for `term`: issues, projects and vendors found for real,
+ * the database's kinds as given.
+ */
 async function palette(
   term: string,
   issues: ReturnType<typeof anIssue>[],
-  ranked: Omit<PaletteResults, "issues"> = {}
+  ranked: Omit<PaletteResults, "issues" | "projects" | "vendors"> = {},
+  {
+    projects = [],
+    vendors = [],
+  }: { projects?: ReturnType<typeof aProject>[]; vendors?: ReturnType<typeof aVendor>[] } = {}
 ) {
-  const fake = createFakeSupabase({ issues, issue_links: [] });
+  const fake = createFakeSupabase({
+    issues,
+    issue_links: [],
+    projects,
+    vendors,
+    project_stages: [
+      {
+        id: "stage-1",
+        tenantId: TENANT,
+        name: "Prototype",
+        exitCriteria: null,
+        tone: null,
+        sortOrder: 1,
+        isDone: false,
+        projectTypeId: null,
+        archivedAt: null,
+      },
+    ],
+  });
   const db = createScopedDb(TENANT, fake.client as never);
-  const found = await searchIssues(db, [], SETTINGS, term, 6);
-  const data = { ...ranked, issues: found } as PaletteResults;
+  const [foundIssues, foundProjects, foundVendors] = await Promise.all([
+    searchIssues(db, [], SETTINGS, term, 6),
+    searchProjects(db, term, 6),
+    searchVendors(db, term, 6),
+  ]);
+  const data = {
+    ...ranked,
+    issues: foundIssues,
+    projects: foundProjects,
+    vendors: foundVendors,
+  } as PaletteResults;
   return { rows: buildRows(data, term), data };
 }
 
@@ -186,6 +242,88 @@ describe("golden searches", () => {
     const paletteOrder = groupRows(rows).map((group) => group.section);
     expect(paletteOrder).toEqual(["Issues", "Files", "Parts"]);
     expect(orderKinds(data)).toEqual(["issues", "files", "parts"]);
+  });
+
+  it("a project named like a part does not push the part down", async () => {
+    const { rows } = await palette(
+      "acme bracket",
+      [],
+      {
+        parts: [part("p-1", "PN-1", "Acme bracket", 95)],
+      },
+      { projects: [aProject("pr-1", "Acme bracket")] }
+    );
+    expect(rows.map((row) => row.key)).toEqual(["part:p-1", "project:pr-1"]);
+  });
+
+  it("a customer's projects come up under its name, with stage and customer on the row", async () => {
+    const { rows } = await palette(
+      "globex",
+      [],
+      {},
+      {
+        projects: [aProject("pr-1", "Door kit", { customerName: "Globex" })],
+      }
+    );
+    expect(rows[0]).toMatchObject({ key: "project:pr-1", subtitle: "Prototype · Globex" });
+  });
+
+  it("a live project leads an archived one that matches as well", async () => {
+    const { rows } = await palette(
+      "door kit",
+      [],
+      {},
+      {
+        projects: [
+          aProject("pr-old", "Door kit", {
+            archivedAt: "2026-11-01T00:00:00Z",
+            updatedAt: "2026-12-12T00:00:00Z",
+          }),
+          aProject("pr-live", "Door kit"),
+        ],
+      }
+    );
+    expect(rows.map((row) => row.key)).toEqual(["project:pr-live", "project:pr-old"]);
+  });
+
+  it("a vendor's name finds it first, above parts that only mention it", async () => {
+    const { rows } = await palette(
+      "misumi",
+      [],
+      {
+        parts: [part("p-1", "PN-1", "Shaft", 15)],
+      },
+      { vendors: [aVendor("v-1", "Misumi"), aVendor("v-2", "Acme", "Misumi rep")] }
+    );
+    expect(rows.map((row) => row.key)).toEqual(["vendor:v-1", "vendor:v-2", "part:p-1"]);
+    expect(rows[0].href).toBe("/vendors?vendor=v-1");
+  });
+
+  it("shows the four best-matching groups on All, whatever else matched", async () => {
+    const weak = 15;
+    const { rows } = await palette(
+      "bracket",
+      [anIssue("i-1", 1, { title: "Bracket" })],
+      {
+        parts: [part("p-1", "BRK-1", "Bracket", 95)],
+        files: [
+          {
+            id: "f-1",
+            name: "bracket.step",
+            partNumber: null,
+            category: "PART",
+            lifecycleState: "WIP",
+            folderId: "fo-1",
+            searchScore: 75,
+          },
+        ],
+        boms: [{ id: "b-1", name: "Frame", status: "DRAFT", searchScore: weak }],
+        folders: [{ id: "fo-2", name: "Old", path: "/Old/bracket", searchScore: weak }],
+      },
+      { projects: [aProject("pr-1", "Bracket redesign")] }
+    );
+    const shown = groupRows(keepBestGroups(rows)).map((group) => group.section);
+    expect(shown).toEqual(["Parts", "Issues", "Files", "Projects"]);
   });
 
   it("equal groups fall back to files, parts, ECOs, issues, BOMs, folders", () => {

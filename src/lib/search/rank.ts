@@ -2,7 +2,16 @@
  * The order of the kinds when their best matches tie: what people look for
  * most, with folders last (rarely what someone is after).
  */
-export const KIND_ORDER = ["files", "parts", "ecos", "issues", "boms", "folders"] as const;
+export const KIND_ORDER = [
+  "files",
+  "parts",
+  "ecos",
+  "issues",
+  "projects",
+  "boms",
+  "vendors",
+  "folders",
+] as const;
 export type SearchKind = (typeof KIND_ORDER)[number];
 
 /**

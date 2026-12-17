@@ -35,7 +35,7 @@ When the palette has no `searchScore` (the per-table fallback the route uses whi
 
 **Show why a row matched.** Every typed word is highlighted in the row's name and second line. A row matched only by its description shows the matching part of it in place of its usual context.
 
-**Issues are the one kind scored outside the database** (2026-12-17). A workspace has hundreds of issues, not hundreds of thousands, so `searchIssues` (`src/lib/issue-store.ts`) reads _every_ issue holding each typed word, then scores them on this same scale with `issueSearchScore` and keeps the best. Reading every match first is what keeps it clear of the bug below: nothing is cut before it is ranked. What an issue matches on, and is worth:
+**Issues, projects and vendors are scored outside the database** (2026-12-17). A workspace has dozens or hundreds of each, not hundreds of thousands, so each is read whole for the term (`everyMatch` in `src/lib/search/every-match.ts`: every row holding each typed word) and scored on this same scale (`src/lib/search/field-score.ts`), and the best are kept. Reading every match first is what keeps it clear of the bug below: nothing is cut before it is ranked. No typo matching for these. What an issue matches on, and is worth:
 
 | Score | Match                                                                                     |
 | ----- | ----------------------------------------------------------------------------------------- |
@@ -48,7 +48,11 @@ When the palette has no `searchScore` (the per-table fallback the route uses whi
 | 12–95 | every word found, not together: their average less 5                                      |
 | −2    | for a closed issue, so an open one leads when they tie                                    |
 
-Not matched: what the reporter wrote (long text matches weakly and often, and would crowd five-row groups), and an issue field with no name (its value is not shown). No typo matching.
+Not matched: what the reporter wrote (long text matches weakly and often, and would crowd five-row groups), and an issue field with no name (its value is not shown).
+
+A **project** matches on its name (as a part's name: 95 exact, 75 prefix…) and its customer (55 down to 25), and scores 2 less archived. Only for someone with `project.view`, and only while the Projects section is on. A **vendor** matches on its name (as a name) and its contact's name (55 down to 25). Vendors have no code. A vendor opens at `/vendors?vendor=<id>`.
+
+**Four groups on All.** The palette shows the four record groups whose best rows match best (`keepBestGroups`); pages and help are kept besides. "See all results" opens the search page with every kind. **Five tabs:** All, Files, Parts, ECOs and Issues. The other kinds have no tab; a full group's "More …" opens the search page on that kind instead of narrowing the palette.
 
 **Golden searches** (`src/lib/search/golden.test.ts`) pin what comes first for a set of terms across kinds: an exact identifier, a serial number, a bare number, open against closed, a weak customer match. A change to a tier or a new kind runs against them.
 
@@ -56,6 +60,7 @@ Not matched: what the reporter wrote (long text matches weakly and often, and wo
 
 - A new searchable kind goes into `search_ranked` with the same three steps (text, typo, picked) and the same tiers. Not a second ranking in the route or the client. The exception is a kind small enough per workspace to read every match before ranking, as issues are; it states its tiers here.
 - A new kind adds golden searches for what it must and must not put first.
+- A new kind does not get a palette tab unless it is searched as often as the five that have one. Nine tabs did not fit.
 - Change a tier in the migration and in `browserScore` together, and in the table above.
 - `search_compact` is built into indexes. Changing it means `REINDEX` of those indexes in the same migration.
 - The palette asks for one row more than it shows, so a group knows whether it has more. Do not ask for exactly what is shown.

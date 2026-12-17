@@ -21,6 +21,8 @@ import {
   FolderOpen,
   IssuesIcon,
   Lock,
+  ProjectsIcon,
+  VendorsIcon,
   Package,
   PartsIcon,
   SearchX,
@@ -48,6 +50,8 @@ import type {
   BOMResult,
   FolderResult,
   IssueResult,
+  ProjectResult,
+  VendorResult,
 } from "./search-types";
 import { formatIssueNumber, issueHref } from "@/lib/issues";
 
@@ -309,6 +313,97 @@ export function IssueResults({
               <span className="text-border">&middot;</span>
               <FormattedDate date={issue.createdAt} variant="date" />
             </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-muted-foreground/30 group-hover:text-muted-foreground transition-colors shrink-0 ml-3" />
+        </div>
+      ))}
+    </ResultSection>
+  );
+}
+
+// --- Project Results ---
+
+export function ProjectResults({
+  projects,
+  query,
+  onNavigate,
+}: {
+  projects: ProjectResult[];
+  query: string;
+  onNavigate: (url: string) => void;
+}) {
+  return (
+    <ResultSection
+      icon={<ProjectsIcon className="w-4 h-4" />}
+      title="Projects"
+      count={projects.length}
+    >
+      {projects.map((project) => (
+        <div
+          key={project.id}
+          className="flex items-center justify-between rounded-lg p-3 hover:bg-accent cursor-pointer transition-colors group"
+          onClick={() => onNavigate(project.href)}
+        >
+          <div className="min-w-0 flex-1">
+            <span className="text-sm font-medium truncate">
+              <HighlightText text={project.name} query={query} />
+            </span>
+            <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
+              {project.stage && <span>{project.stage}</span>}
+              {project.customerName && (
+                <>
+                  {project.stage && <span className="text-border">&middot;</span>}
+                  <span className="truncate">
+                    <HighlightText text={project.customerName} query={query} />
+                  </span>
+                </>
+              )}
+              {project.archived && (
+                <Badge variant="muted" className="text-3xs px-1.5 py-0">
+                  Archived
+                </Badge>
+              )}
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-muted-foreground/30 group-hover:text-muted-foreground transition-colors shrink-0 ml-3" />
+        </div>
+      ))}
+    </ResultSection>
+  );
+}
+
+// --- Vendor Results ---
+
+export function VendorResults({
+  vendors,
+  query,
+  onNavigate,
+}: {
+  vendors: VendorResult[];
+  query: string;
+  onNavigate: (url: string) => void;
+}) {
+  return (
+    <ResultSection
+      icon={<VendorsIcon className="w-4 h-4" />}
+      title="Vendors"
+      count={vendors.length}
+    >
+      {vendors.map((vendor) => (
+        <div
+          key={vendor.id}
+          className="flex items-center justify-between rounded-lg p-3 hover:bg-accent cursor-pointer transition-colors group"
+          onClick={() => onNavigate(vendor.href)}
+        >
+          <div className="min-w-0 flex-1">
+            <span className="text-sm font-medium truncate">
+              <HighlightText text={vendor.name} query={query} />
+            </span>
+            {(vendor.contactName || vendor.website) && (
+              <div className="mt-1 truncate text-xs text-muted-foreground">
+                <HighlightText text={vendor.contactName ?? vendor.website ?? ""} query={query} />
+              </div>
+            )}
           </div>
           <ChevronRight className="w-4 h-4 text-muted-foreground/30 group-hover:text-muted-foreground transition-colors shrink-0 ml-3" />
         </div>
