@@ -1,4 +1,5 @@
 import { ArrowRight } from "@/components/icons";
+import { SignedInSwap } from "@/components/marketing/account-links";
 import { LOGIN_URL, REGISTER_URL } from "@/components/marketing/links";
 
 export function FinalCta() {
@@ -26,12 +27,17 @@ export function FinalCta() {
               aria-hidden="true"
             />
           </a>
-          <a
-            href={LOGIN_URL}
+          <SignedInSwap
             className="inline-flex h-11 items-center rounded-full border border-foreground/10 bg-foreground/3 px-6 text-sm font-medium transition-colors hover:bg-foreground/8"
-          >
-            Sign in
-          </a>
+            signedOut={
+              <a
+                href={LOGIN_URL}
+                className="inline-flex h-11 items-center rounded-full border border-foreground/10 bg-foreground/3 px-6 text-sm font-medium transition-colors hover:bg-foreground/8"
+              >
+                Sign in
+              </a>
+            }
+          />
         </div>
       </div>
     </section>

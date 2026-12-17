@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { SignedInSwap } from "./account-links";
 import { Brand } from "./brand";
 import { LOGIN_URL, REGISTER_URL } from "./links";
 
@@ -27,18 +28,25 @@ export function SiteNav() {
           ))}
         </nav>
         <div className="flex items-center gap-2">
-          <a
-            href={LOGIN_URL}
-            className="rounded-full px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
-          >
-            Sign in
-          </a>
-          <a
-            href={REGISTER_URL}
+          <SignedInSwap
             className="inline-flex h-8 items-center rounded-full bg-foreground px-4 text-sm font-medium text-frame transition-opacity hover:opacity-90"
-          >
-            Get started
-          </a>
+            signedOut={
+              <>
+                <a
+                  href={LOGIN_URL}
+                  className="rounded-full px-3 py-1.5 text-sm text-muted-foreground transition-colors hover:text-foreground"
+                >
+                  Sign in
+                </a>
+                <a
+                  href={REGISTER_URL}
+                  className="inline-flex h-8 items-center rounded-full bg-foreground px-4 text-sm font-medium text-frame transition-opacity hover:opacity-90"
+                >
+                  Get started
+                </a>
+              </>
+            }
+          />
         </div>
       </div>
     </header>

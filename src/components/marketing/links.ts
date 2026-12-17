@@ -8,3 +8,4 @@ const APP_ORIGIN = publicEnv.appUrl?.replace(/\/$/, "") || "";
 export const LOGIN_URL = `${APP_ORIGIN}/login`;
 export const REGISTER_URL = `${APP_ORIGIN}/register`;
 export const CONTACT_URL = "mailto:marc@joinue.com";
+export const APP_URL = `${APP_ORIGIN}/`;

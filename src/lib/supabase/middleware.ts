@@ -31,6 +31,10 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser();
 
+  return markSignedIn(request, route(request, user, supabaseResponse), Boolean(user));
+}
+
+function route(request: NextRequest, user: unknown, supabaseResponse: NextResponse): NextResponse {
   // ── Domain routing ──────────────────────────────────────────────────
   //
   // pacepdm.com (apex)       → marketing & public pages for everyone
@@ -173,6 +177,33 @@ export async function updateSession(request: NextRequest) {
   }
 
   return supabaseResponse;
+}
+
+/**
+ * The public site is on the apex and cannot see the app's session cookie,
+ * which is scoped to app.<domain>. So the app leaves a marker on the parent
+ * domain saying someone is signed in here, and the public site's buttons read
+ * it to offer "Open PACE PDM" instead of "Sign in". It is a hint for the UI,
+ * not a credential: it carries nothing, and the app still checks the session.
+ * Set and cleared only on the app host, where the real session is known.
+ */
+export const SIGNED_IN_MARKER = "pace_signed_in";
+
+function markSignedIn(request: NextRequest, response: NextResponse, signedIn: boolean) {
+  const host = (request.headers.get("host") || "").split(":")[0];
+  const isApp = host.startsWith("app.");
+  if (!isApp && host !== "localhost" && host !== "127.0.0.1") return response;
+  const has = request.cookies.has(SIGNED_IN_MARKER);
+  if (signedIn === has) return response;
+  const domain = isApp ? host.slice(4) : undefined;
+  response.cookies.set(SIGNED_IN_MARKER, signedIn ? "1" : "", {
+    domain,
+    path: "/",
+    sameSite: "lax",
+    secure: isApp,
+    maxAge: signedIn ? 60 * 60 * 24 * 30 : 0,
+  });
+  return response;
 }
 
 /** A rewrite carries the refreshed session cookies the plain response would have. */

@@ -88,3 +88,31 @@ describe("updateSession: the admin subdomain", () => {
     );
   });
 });
+
+describe("updateSession: the signed-in marker for the public site", () => {
+  beforeEach(() => {
+    user = null;
+  });
+
+  it("leaves a marker on the parent domain while signed in to the app", async () => {
+    user = { id: "u1" };
+    const res = await visit("https://app.example.test/vault");
+    const marker = res.cookies.get("pace_signed_in");
+    expect(marker?.value).toBe("1");
+    expect(marker?.domain).toBe("example.test");
+  });
+
+  it("clears the marker once signed out", async () => {
+    const req = new NextRequest("https://app.example.test/login", {
+      headers: { host: "app.example.test", cookie: "pace_signed_in=1" },
+    });
+    const marker = (await updateSession(req)).cookies.get("pace_signed_in");
+    expect(marker?.value).toBe("");
+    expect(marker?.maxAge).toBe(0);
+  });
+
+  it("never touches the marker on the public site, which cannot see the session", async () => {
+    const res = await visit("https://example.test/");
+    expect(res.cookies.get("pace_signed_in")).toBeUndefined();
+  });
+});
