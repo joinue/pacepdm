@@ -2,7 +2,7 @@ import { cache } from "react";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/db";
 import { redirect } from "next/navigation";
-import { jitProvisionSsoUser } from "@/lib/sso-jit";
+import { jitProvisionSsoUser, ssoProviderIds } from "@/lib/sso-jit";
 import { log } from "@/lib/log";
 
 // Re-export shared constants so existing imports from "@/lib/auth" still work
@@ -49,7 +49,12 @@ const loadTenantUser = cache(async (): Promise<TenantUserResult> => {
   const user = await loadAuthUser();
   if (!user) return { status: "unauthenticated" };
 
-  const tenantUser = await resolveTenantUser(user.id, user.email || null, user.user_metadata);
+  const tenantUser = await resolveTenantUser(
+    user.id,
+    user.email || null,
+    user.user_metadata,
+    ssoProviderIds(user)
+  );
   if (!tenantUser) return { status: "no-tenant" };
 
   return { status: "ok", tenantUser };
@@ -96,7 +101,8 @@ export async function getApiTenantUser() {
 async function resolveTenantUser(
   authUserId: string,
   email: string | null,
-  metadata: Record<string, unknown> | undefined
+  metadata: Record<string, unknown> | undefined,
+  providerIds: string[]
 ) {
   const existing = await findTenantUser(authUserId);
   if (existing) return existing;
@@ -108,6 +114,7 @@ async function resolveTenantUser(
     authUserId,
     email,
     metadata,
+    ssoProviderIds: providerIds,
   });
   if (!provisioned) return null;
 

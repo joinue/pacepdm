@@ -13,6 +13,14 @@
  * this module for them). Cross-tenant migration is a support operation,
  * not a login-path side effect.
  *
+ * Only an identity that came from the domain's own provider is provisioned.
+ * Supabase does not check a SAML assertion's email against the provider's
+ * domains (supabase/auth, samlacs.go), so any workspace that activated SSO
+ * for its own domain could have its IdP assert "ceo@acme.com" and, without
+ * this check, be signed into Acme's workspace, adopting the real member's
+ * row. A password or magic-link account on an SSO domain is not provisioned
+ * either: the domain's policy is that its people come in through its IdP.
+ *
  * Idempotency: two concurrent first-logins for the same user both call
  * this function. We write through ON CONFLICT on (tenantId, authUserId)
  * so the second insert becomes a no-op and both return successfully.
@@ -24,6 +32,8 @@ interface JitParams {
   authUserId: string;
   email: string;
   metadata: Record<string, unknown> | undefined;
+  /** Supabase SSO provider ids this auth user has signed in with: `ssoProviderIds(user)`. */
+  ssoProviderIds: string[];
 }
 
 interface JitResult {
@@ -43,12 +53,13 @@ export async function jitProvisionSsoUser(params: JitParams): Promise<JitResult 
   // unverified row must not auto-provision users.
   const { data: mapping } = await db
     .from("tenant_sso_domains")
-    .select("tenantId, jitRoleId")
+    .select("tenantId, jitRoleId, providerId")
     .eq("domain", domain)
     .eq("status", "active")
     .maybeSingle();
 
   if (!mapping) return null;
+  if (!mapping.providerId || !params.ssoProviderIds.includes(mapping.providerId)) return null;
 
   // Double-check there isn't already a row for this authUserId (race with
   // the caller's own SELECT). If there is, we're done.
@@ -135,6 +146,26 @@ export async function jitProvisionSsoUser(params: JitParams): Promise<JitResult 
   }
 
   return { tenantId: mapping.tenantId, tenantUserId };
+}
+
+/**
+ * The SSO provider ids on a Supabase user. A SAML sign-in records its
+ * provider as "sso:<provider id>" on the identity and in app_metadata.
+ */
+export function ssoProviderIds(user: {
+  app_metadata?: Record<string, unknown>;
+  identities?: Array<{ provider?: string }> | null;
+}): string[] {
+  const names = new Set<string>();
+  const meta = user.app_metadata ?? {};
+  if (typeof meta.provider === "string") names.add(meta.provider);
+  if (Array.isArray(meta.providers)) {
+    for (const p of meta.providers) if (typeof p === "string") names.add(p);
+  }
+  for (const identity of user.identities ?? []) {
+    if (typeof identity.provider === "string") names.add(identity.provider);
+  }
+  return [...names].filter((n) => n.startsWith("sso:")).map((n) => n.slice(4));
 }
 
 export function emailDomain(email: string): string | null {

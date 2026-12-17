@@ -162,6 +162,12 @@ export const GET = withTenant(
   // could enumerate active share URLs by guessing resource ids.
   { permission: PERMISSIONS.SHARE_CREATE, query: ListSchema },
   async ({ db, tenantUser, query, request }) => {
+    // Same visibility rule as minting one: a file in a folder the caller
+    // cannot see is not found, and neither are its links' public URLs.
+    if (query.resourceType === "file") {
+      await loadFile(db, tenantUser, query.resourceId, "view");
+    }
+
     const rows = await listShareTokensForResource(
       tenantUser.tenantId,
       query.resourceType as ShareResourceType,

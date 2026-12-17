@@ -46,6 +46,24 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
       );
     }
 
+    // A pending row proves nothing, so several workspaces may hold one for the
+    // same domain (migration 085). The first to prove it with DNS holds it.
+    const { data: heldElsewhere, error: heldError } = await db
+      .from("tenant_sso_domains")
+      .select("id")
+      .eq("domain", row.domain)
+      .neq("tenantId", tenantUser.tenantId)
+      .neq("status", "pending_verification")
+      .limit(1)
+      .maybeSingle();
+    if (heldError) throw heldError;
+    if (heldElsewhere) {
+      return NextResponse.json(
+        { error: `"${row.domain}" is already verified by another workspace.` },
+        { status: 409 }
+      );
+    }
+
     const now = new Date().toISOString();
     const { error: verifyError } = await db
       .from("tenant_sso_domains")
@@ -57,6 +75,13 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
       .eq("id", id)
       .eq("tenantId", tenantUser.tenantId);
     if (verifyError) {
+      // Migration 085's index: another workspace verified it in between.
+      if (verifyError.code === "23505") {
+        return NextResponse.json(
+          { error: `"${row.domain}" is already verified by another workspace.` },
+          { status: 409 }
+        );
+      }
       return NextResponse.json(
         {
           error: `The domain checked out, but could not be marked verified: ${verifyError.message}`,

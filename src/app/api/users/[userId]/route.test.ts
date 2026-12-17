@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { NextRequest } from "next/server";
 
 /**
@@ -72,7 +72,7 @@ vi.mock("@/lib/auth", async () => {
   };
 });
 
-import { PATCH } from "./route";
+import { PATCH, DELETE } from "./route";
 
 function patch(userId: string, body: unknown) {
   return PATCH(
@@ -134,5 +134,99 @@ describe("reactivating a user", () => {
     const res = await patch("bob-acme", { isActive: true });
 
     expect(res.status).toBe(200);
+  });
+});
+
+describe("the privilege ceiling on the person", () => {
+  const admin = {
+    id: "carol",
+    tenantId: "tenant-acme",
+    fullName: "Carol",
+    roleId: "role-admin",
+    isActive: true,
+    email: "carol@acme.com",
+  };
+
+  beforeEach(() => {
+    rows.roles.push({ id: "role-admin", tenantId: "tenant-acme", permissions: ["*"] });
+    rows.tenant_users = [admin];
+    mockTenantUser.current = {
+      ...mockTenantUser.current,
+      id: "manager-acme",
+      role: { permissions: ["admin.users", "file.edit"] },
+    };
+  });
+
+  afterEach(() => {
+    mockTenantUser.current = {
+      ...mockTenantUser.current,
+      id: "admin-acme",
+      role: { permissions: ["*"] },
+    };
+  });
+
+  it("refuses to deactivate someone who outranks the caller", async () => {
+    const res = await patch("carol", { isActive: false });
+    expect(res.status).toBe(403);
+    expect(updates).toHaveLength(0);
+  });
+
+  it("refuses to remove someone who outranks the caller", async () => {
+    const res = await DELETE(
+      new NextRequest("http://localhost/api/users/carol", { method: "DELETE" }),
+      {
+        params: Promise.resolve({ userId: "carol" }),
+      }
+    );
+    expect(res.status).toBe(403);
+  });
+});
+
+describe("deactivating the last admin", () => {
+  it("is refused before any checkout is released", async () => {
+    rows.roles.push({ id: "role-admin", tenantId: "tenant-acme", permissions: ["*"] });
+    rows.tenant_users = [
+      {
+        id: "carol",
+        tenantId: "tenant-acme",
+        fullName: "Carol",
+        roleId: "role-admin",
+        isActive: true,
+      },
+    ];
+    rows.files = [
+      {
+        id: "f1",
+        name: "a.sldprt",
+        tenantId: "tenant-acme",
+        checkedOutById: "carol",
+        isCheckedOut: true,
+        deletedAt: null,
+      },
+    ];
+
+    const res = await patch("carol", { isActive: false });
+
+    expect(res.status).toBe(400);
+    expect(updates).toHaveLength(0);
+  });
+});
+
+describe("removing a user on an SSO domain", () => {
+  it("is refused, because their next sign-in would provision them again", async () => {
+    rows.tenant_users = [{ ...bobAtAcme, isActive: true, email: "bob@acme.com" }];
+    rows.tenant_sso_domains = [
+      { id: "d1", tenantId: "tenant-acme", domain: "acme.com", status: "active" },
+    ];
+
+    const res = await DELETE(
+      new NextRequest("http://localhost/api/users/bob-acme", { method: "DELETE" }),
+      {
+        params: Promise.resolve({ userId: "bob-acme" }),
+      }
+    );
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("Deactivate them instead");
   });
 });

@@ -10,6 +10,7 @@ import {
 import { logAudit } from "@/lib/audit";
 import { z, parseBody, nonEmptyString } from "@/lib/validation";
 import { selectAll } from "@/lib/paged-query";
+import { emailDomain } from "@/lib/sso-jit";
 
 const UpdateUserSchema = z
   .object({
@@ -61,6 +62,25 @@ export async function PATCH(
 
     if (!targetUser) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+
+    // Privilege ceiling on the person, not only on the role they get. Holding
+    // "Manage users" must not let a custom role deactivate, demote or
+    // reactivate someone who holds permissions it does not.
+    const outranked = await targetOutranksActor(db, targetUser.roleId, permissions);
+    if (outranked) return outranked;
+
+    // Last-admin guard on deactivation, before anything is changed: refused
+    // here, nothing below runs, so no checkouts are released and no audit
+    // rows are written for a deactivation that did not happen.
+    if (body.isActive === false && (await isAdminRole(db, targetUser.roleId))) {
+      const remainingAdmins = await countOtherActiveAdmins(db, tenantUser.tenantId, userId);
+      if (remainingAdmins === 0) {
+        return NextResponse.json(
+          { error: "Cannot deactivate the last active admin in this workspace" },
+          { status: 400 }
+        );
+      }
     }
 
     // ── Reactivation ─────────────────────────────────────────────────
@@ -185,18 +205,6 @@ export async function PATCH(
           });
         }
       }
-
-      // Last-admin guard also applies to deactivation — if the target
-      // is the only active admin, deactivating them strands the tenant.
-      if (await isAdminRole(db, targetUser.roleId)) {
-        const remainingAdmins = await countOtherActiveAdmins(db, tenantUser.tenantId, userId);
-        if (remainingAdmins === 0) {
-          return NextResponse.json(
-            { error: "Cannot deactivate the last active admin in this workspace" },
-            { status: 400 }
-          );
-        }
-      }
     }
 
     // ── Apply ─────────────────────────────────────────────────────────
@@ -293,13 +301,40 @@ export async function DELETE(
 
     const { data: targetUser } = await db
       .from("tenant_users")
-      .select("id, fullName, tenantId, roleId, isActive")
+      .select("id, fullName, email, tenantId, roleId, isActive")
       .eq("id", userId)
       .eq("tenantId", tenantUser.tenantId)
       .single();
 
     if (!targetUser) {
       return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+
+    const outranked = await targetOutranksActor(db, targetUser.roleId, permissions);
+    if (outranked) return outranked;
+
+    // On a domain with active SSO, removing the row does not remove the
+    // person: their next sign-in through the IdP provisions a fresh row
+    // (src/lib/sso-jit.ts). Deactivating keeps the row, and an inactive row
+    // is never re-provisioned, so that is the way to take their access away.
+    const domain = targetUser.email ? emailDomain(targetUser.email) : null;
+    if (domain) {
+      const { data: sso, error: ssoError } = await db
+        .from("tenant_sso_domains")
+        .select("id")
+        .eq("tenantId", tenantUser.tenantId)
+        .eq("domain", domain)
+        .eq("status", "active")
+        .maybeSingle();
+      if (ssoError) throw ssoError;
+      if (sso) {
+        return NextResponse.json(
+          {
+            error: `${targetUser.fullName} signs in through SSO for ${domain}, so removing them would let them straight back in. Deactivate them instead.`,
+          },
+          { status: 409 }
+        );
+      }
     }
 
     // Last-admin guard — same reasoning as deactivate. Removing the
@@ -389,6 +424,26 @@ export async function DELETE(
 }
 
 type Db = ReturnType<typeof getServiceClient>;
+
+/** A 403 if the target's role holds permissions the actor does not. */
+async function targetOutranksActor(
+  db: Db,
+  targetRoleId: string,
+  actorPermissions: string[]
+): Promise<NextResponse | null> {
+  const { data: role } = await db
+    .from("roles")
+    .select("permissions")
+    .eq("id", targetRoleId)
+    .maybeSingle();
+  const perms = Array.isArray(role?.permissions) ? (role.permissions as string[]) : [];
+  const excess = permissionsExceedingActor(perms, actorPermissions);
+  if (excess.length === 0) return null;
+  return NextResponse.json(
+    { error: "You cannot change a user who holds permissions you don't." },
+    { status: 403 }
+  );
+}
 
 async function isAdminRole(db: Db, roleId: string): Promise<boolean> {
   const { data: role } = await db.from("roles").select("permissions").eq("id", roleId).single();
