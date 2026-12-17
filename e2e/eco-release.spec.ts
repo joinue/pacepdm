@@ -43,15 +43,25 @@ test.describe("ECO release flow", () => {
       timeout: 5000,
     });
 
-    await page.getByLabel("Title").fill(title);
-    await page.getByLabel("Description").fill("E2E ECO release smoke test");
+    // Inside the dialog: the page's search box is labelled by "title" too.
+    const form = page.getByRole("dialog");
+    await form.getByLabel("Title").fill(title);
+    await form.getByLabel("Description").fill("E2E ECO release smoke test");
 
-    await page.getByRole("button", { name: "Create ECO" }).click();
+    await form.getByRole("button", { name: "Create ECO" }).click();
     await expect(page.getByText(/eco created/i)).toBeVisible({ timeout: 10000 });
 
     // After creation the ECOs view auto-selects the new ECO. The status
     // badge for a freshly-created ECO is "Draft".
-    await expect(page.getByText(title)).toBeVisible({ timeout: 10000 });
+    // A new ECO opens on its items with "Add Affected Item" already up, the
+    // direct path to its first part. This test wants the empty ECO: close it.
+    const addItem = page.getByRole("dialog", { name: "Add Affected Item" });
+    await expect(addItem).toBeVisible({ timeout: 10000 });
+    await page.keyboard.press("Escape");
+    await expect(addItem).toBeHidden();
+
+    // The open ECO's heading; its row in the list carries the title too.
+    await expect(page.getByRole("heading", { name: title })).toBeVisible({ timeout: 10000 });
     await expect(page.getByText(/draft/i).first()).toBeVisible({ timeout: 10000 });
 
     // The DRAFT state always offers "Submit for Review" per

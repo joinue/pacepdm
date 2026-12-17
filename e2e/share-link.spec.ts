@@ -35,6 +35,9 @@ test.describe("Share link", () => {
     page,
     browser,
   }) => {
+    // Upload, share, visit, then up to 30s for the view count to arrive: more
+    // than the default 30s for the whole test.
+    test.setTimeout(90_000);
     const fileName = `e2e-share-${Date.now()}.txt`;
     const fileBody = `Share test content ${Date.now()}`;
 
@@ -58,7 +61,13 @@ test.describe("Share link", () => {
     await expect(page.getByRole("dialog").getByText(/create a new link/i)).toBeVisible({
       timeout: 5000,
     });
-    await page.locator("#share-include-wip").click();
+    // By role and name: the checkbox's id sits on Base UI's hidden input,
+    // which is never clickable.
+    const includeWip = page
+      .getByRole("dialog")
+      .getByRole("checkbox", { name: /include work in progress/i });
+    await includeWip.click();
+    await expect(includeWip).toBeChecked();
     await page.getByRole("button", { name: /create link/i }).click();
     await expect(page.getByText(/share link created/i)).toBeVisible({
       timeout: 10000,

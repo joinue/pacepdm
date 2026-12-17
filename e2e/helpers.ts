@@ -45,4 +45,7 @@ export async function uploadFile(page: Page, name: string, mimeType: string, buf
   await dialog.getByRole("button", { name: "Upload", exact: true }).click();
 
   await expect(page.getByText("File uploaded", { exact: true })).toBeVisible({ timeout: 15000 });
+  // The closing dialog still shows the file's name. Until it is gone, a click
+  // on that name can land in the dialog instead of on the vault's row.
+  await expect(dialog).toBeHidden({ timeout: 10000 });
 }
