@@ -91,7 +91,9 @@ export function HelpArticleBody({
                     <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-background font-mono text-xs text-foreground tabular-nums">
                       {j + 1}
                     </span>
-                    <span className="pt-px leading-relaxed text-muted-foreground">{inline(item)}</span>
+                    <span className="pt-px leading-relaxed text-muted-foreground">
+                      {inline(item)}
+                    </span>
                   </li>
                 ))}
               </ol>
@@ -101,7 +103,10 @@ export function HelpArticleBody({
               <ul key={i} className="space-y-2.5">
                 {block.items.map((item, j) => (
                   <li key={j} className="flex gap-3">
-                    <span aria-hidden="true" className="mt-3 h-px w-2.5 shrink-0 bg-foreground/40" />
+                    <span
+                      aria-hidden="true"
+                      className="mt-3 h-px w-2.5 shrink-0 bg-foreground/40"
+                    />
                     <span className="leading-relaxed text-muted-foreground">{inline(item)}</span>
                   </li>
                 ))}

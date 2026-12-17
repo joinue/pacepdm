@@ -27,7 +27,10 @@ export default function HelpHubPage() {
 
   return (
     <div className="relative isolate">
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10 overflow-hidden">
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 -z-10 overflow-hidden"
+      >
         <div className="absolute inset-x-0 top-0 h-96 bg-[linear-gradient(to_right,var(--color-foreground)_1px,transparent_1px),linear-gradient(to_bottom,var(--color-foreground)_1px,transparent_1px)] bg-[size:4rem_4rem] opacity-[0.04] [mask-image:radial-gradient(ellipse_60%_80%_at_20%_0%,black,transparent)]" />
         <div className="mk-breathe absolute -top-40 left-0 h-96 w-2/3 rounded-full bg-primary/10 blur-3xl" />
       </div>
