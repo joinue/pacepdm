@@ -6,12 +6,16 @@ import type { SectionSwitches } from "@/lib/workspace-sections";
 import { mustRead } from "./must-read";
 
 /**
- * The Home activity feed: Mine (the default) or Everyone.
+ * The Home activity feed: Your work (the default) or Everyone else.
  *
- * **Mine is what other people did to your work**: audit rows about a record
- * you created, own, lead or reported, by someone other than you. Your own
- * actions are left out: you know what you did, and on a busy day they would
- * be the whole list (docs/plans/home-page.md, step 2).
+ * **Neither shows your own actions.** You know what you did; the owner's Home
+ * was ten rows of their own settings saves (2026-12-17). **Your work** is what
+ * other people did to a record you created, own, lead or reported. **Everyone
+ * else** is the newest work by anyone but you.
+ *
+ * **Only work on records shows** (`WORK_TYPES`): files, parts, BOMs, ECOs,
+ * issues and projects. Workspace setup (settings, roles, product lines,
+ * stages, the logo) is admin housekeeping; it stays in the audit log.
  *
  * "Your work" is collected first, one bounded read per kind of record, then
  * the feed reads audit rows for those ids. Only records changed in the last
@@ -36,6 +40,25 @@ export type ActivityRow = {
   createdAt: string;
   user: { fullName: string } | null;
 };
+
+/** Audit entity types Home's feed shows. Each is one `recordsForActivity` can name. */
+export const WORK_TYPES = ["file", "part", "bom", "eco", "issue", "project"] as const;
+
+/** The work types this reader may see: Issues and Projects only when on, projects only with `project.view`. */
+export function visibleWorkTypes(caller: TenantUserForAccess, sections: SectionSwitches): string[] {
+  const permissions = Array.isArray(caller.role.permissions)
+    ? (caller.role.permissions as string[])
+    : [];
+  return WORK_TYPES.filter(
+    (type) =>
+      (type !== "issue" || sections.issues) &&
+      (type !== "project" ||
+        (sections.projects && hasPermission(permissions, PERMISSIONS.PROJECT_VIEW)))
+  );
+}
+
+/** By anyone but you. A row with no user (the system) counts. */
+const notBy = (callerId: string) => `userId.is.null,userId.neq.${callerId}`;
 
 const LOG_COLUMNS =
   "id, action, entityType, entityId, createdAt, user:tenant_users!audit_logs_userId_fkey(fullName)";
@@ -127,6 +150,8 @@ export async function loadActivity(
       await db
         .from("audit_logs")
         .select(LOG_COLUMNS)
+        .in("entityType", visibleWorkTypes(caller, sections))
+        .or(notBy(caller.id))
         .order("createdAt", { ascending: false })
         .limit(ACTIVITY_LIMIT),
       "recent activity"
@@ -144,8 +169,7 @@ export async function loadActivity(
           .select(LOG_COLUMNS)
           .eq("entityType", type)
           .in("entityId", ids.slice(i, i + IN_FILTER_CHUNK))
-          // By anyone but you; a row with no user (the system) counts.
-          .or(`userId.is.null,userId.neq.${caller.id}`)
+          .or(notBy(caller.id))
           .order("createdAt", { ascending: false })
           .limit(ACTIVITY_LIMIT)
           .then(

@@ -202,6 +202,13 @@ and add a short Home article once step 2 lands.
   `project_changes.approvedById` records who was named, but nothing records
   whether they have seen it, so there is no way to say when it stops waiting.
   The person named is already notified. Revisit only with a "seen" record.
+- **Neither activity tab shows your own actions, and the feed shows only
+  work on records** (owner, 2026-12-17). The first cut left them out of Your
+  work only, so in a workspace where the owner did most of the work Your work
+  was empty and Everyone was ten rows of their own settings saves. The tabs
+  are now "Your work" and "Everyone else"; both read `WORK_TYPES` (files,
+  parts, BOMs, ECOs, issues, projects, the last two only when the reader may
+  see them). Settings, roles, stages and the like stay in the audit log.
 - **"Mine" is labelled "Your work" and leaves out your own actions** (step 2).
   It is what other people did to records you created, own, reported or lead;
   your own actions would fill it on a busy day. It collects only records

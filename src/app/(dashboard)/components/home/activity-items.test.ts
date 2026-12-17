@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { SectionSwitches } from "@/lib/workspace-sections";
-import { loadActivity, myRecordIds, newestRows, type ActivityRow } from "./activity-items";
+import {
+  loadActivity,
+  myRecordIds,
+  newestRows,
+  visibleWorkTypes,
+  type ActivityRow,
+} from "./activity-items";
 import { eqValue, fakeScopedDb } from "./fake-scoped-db";
 
 const NOW = new Date("2026-12-17T12:00:00Z");
@@ -39,6 +45,15 @@ describe("newestRows", () => {
       3
     );
     expect(merged.map((r) => r.id)).toEqual(["c", "a", "b"]);
+  });
+});
+
+describe("visibleWorkTypes", () => {
+  it("adds issues with Issues on, and projects only with Projects on and project.view", () => {
+    expect(visibleWorkTypes(caller([]), ALL_OFF)).toEqual(["file", "part", "bom", "eco"]);
+    expect(visibleWorkTypes(caller([]), ALL_ON)).toEqual(["file", "part", "bom", "eco", "issue"]);
+    expect(visibleWorkTypes(caller(["project.view"]), ALL_ON)).toContain("project");
+    expect(visibleWorkTypes(caller(["*"]), ALL_OFF)).not.toContain("project");
   });
 });
 
@@ -84,11 +99,14 @@ describe("myRecordIds", () => {
 });
 
 describe("loadActivity", () => {
-  it("Everyone is the workspace's newest rows", async () => {
+  it("Everyone else is the newest work on records, never your own actions or workspace setup", async () => {
     const f = fakeScopedDb({ audit_logs: { data: [row("a", "2026-12-16")] } });
     const rows = await loadActivity(f.db, caller([]), ALL_OFF, "everyone", NOW);
     expect(rows.map((r) => r.id)).toEqual(["a"]);
     expect(f.tablesRead()).toEqual(["audit_logs"]);
+    const read = f.reads[0];
+    expect(read.calls).toContainEqual(["in", ["entityType", ["file", "part", "bom", "eco"]]]);
+    expect(read.calls).toContainEqual(["or", ["userId.is.null,userId.neq.u1"]]);
   });
 
   it("Mine reads only your records' rows, by anyone but you", async () => {

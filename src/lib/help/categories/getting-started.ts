@@ -339,7 +339,7 @@ export const gettingStarted: HelpCategory = {
         { type: "h2", text: "Recent activity" },
         {
           type: "p",
-          text: '"Your work" shows what other people did in the last 30 days to things you created, own, reported or lead. Your own actions aren\'t listed. "Everyone" shows the latest activity across the workspace. If nobody has touched your work, Home opens on "Everyone". Home remembers your choice in the page address, so a reload keeps it.',
+          text: 'Neither tab lists your own actions. "Your work" shows what other people did in the last 30 days to things you created, own, reported or lead. "Everyone else" shows the latest work by your teammates on files, parts, BOMs, ECOs, issues and projects. Changes to workspace settings aren\'t listed here; people who can view the audit log find them there. If nobody has touched your work, Home opens on "Everyone else". Home remembers your choice in the page address, so a reload keeps it.',
         },
         {
           type: "note",

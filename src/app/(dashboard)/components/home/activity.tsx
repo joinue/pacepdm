@@ -1,9 +1,7 @@
 import Link from "next/link";
 import { Card, CardContent } from "@/components/ui/card";
 import { SectionLabel } from "@/components/ui/section-label";
-import { EmptyState } from "@/components/ui/empty-state";
 import { FormattedDate } from "@/components/ui/formatted-date";
-import { Inbox } from "@/components/icons";
 import { auditActionLabel } from "@/lib/audit-labels";
 import { recordsForActivity, type ActivityRecord } from "@/lib/audit-log";
 import { canViewFolder, getFolderAccessScope, type TenantUserForAccess } from "@/lib/folder-access";
@@ -13,7 +11,7 @@ import type { SectionSwitches } from "@/lib/workspace-sections";
 import { ACTIVE_DAYS, loadActivity, type ActivityRow, type ActivityScope } from "./activity-items";
 import { ActivityTabs } from "./activity-tabs";
 
-/** Everyone has the feed: Everyone is readable by any session. */
+/** Everyone has the feed: Everyone else is readable by any session. */
 export function available(): boolean {
   return true;
 }
@@ -106,11 +104,11 @@ export async function Activity({
     <section aria-labelledby="recent-activity" className="space-y-2">
       <SectionLabel id="recent-activity">Recent activity</SectionLabel>
       {everyone.length === 0 ? (
-        <EmptyState
-          icon={Inbox}
-          title="No activity yet"
-          description="Start by uploading files to the vault."
-        />
+        // Your work is a subset of everyone else's, so both are empty.
+        <p className="text-sm text-muted-foreground">
+          Nothing from your teammates yet. When someone else changes a file, part, BOM or ECO, it
+          shows here.
+        </p>
       ) : (
         <ActivityTabs
           initial={requested ?? serverDefault}

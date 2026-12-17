@@ -5,7 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { ACTIVITY_PARAM, type ActivityScope } from "./activity-scope";
 
 /**
- * Mine / Everyone. Both feeds arrive rendered from the server; switching only
+ * Your work / Everyone else. Both feeds arrive rendered from the server; switching only
  * shows the other one. The choice is written with `history.replaceState`, not
  * a router navigation, which would render the whole page again on the server
  * for a feed that is already here (AGENTS.md, perceived performance).
@@ -36,7 +36,7 @@ export function ActivityTabs({
     <Tabs value={scope} onValueChange={(value) => choose(value as ActivityScope)}>
       <TabsList aria-label="Whose activity">
         <TabsTrigger value="mine">Your work</TabsTrigger>
-        <TabsTrigger value="everyone">Everyone</TabsTrigger>
+        <TabsTrigger value="everyone">Everyone else</TabsTrigger>
       </TabsList>
       <TabsContent value="mine" className="pt-3">
         {mine}
