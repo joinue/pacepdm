@@ -45,6 +45,15 @@ gets to `main` safely.
 6. **Push in the same turn you commit.** An unpushed commit in the shared
    folder can vanish when another session resets it. A few minutes after
    pushing, confirm with `git merge-base --is-ancestor <sha> origin/main`.
+7. **Wait for CI after every push: `npm run ci:wait`.** It polls the public
+   GitHub API until CI on `origin/main` finishes, then prints the failing job,
+   step and GitHub's annotations (the first lines of the error), so the cause
+   shows without opening the logs. If it fails, fix `main` before anything
+   else: every later push fails the same way until it is fixed. On 2026-12-17
+   CI had failed on ten pushes in a row, from several sessions, on one
+   unformatted file nobody had looked at. Pass a sha to wait for a particular
+   commit (`npm run ci:wait -- <sha>`). Exit code 0 passed, 1 failed, 2 could
+   not tell.
 
 ## Installing packages
 
