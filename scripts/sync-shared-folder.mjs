@@ -110,7 +110,12 @@ function main() {
     // Our side is what is on disk: the folder's own commits and its
     // uncommitted edits together. The base is where it and main parted.
     const BASE = git(["merge-base", OLD, NEW], { cwd }).trim();
-    const changed = git(["diff", "--name-only", BASE, NEW], { cwd }).split("\n").filter(Boolean);
+    // --no-renames: a moved file is its old path removed and its new path
+    // added. With rename detection, git names only the new path, and the old
+    // copy was left behind on disk.
+    const changed = git(["diff", "--name-only", "--no-renames", BASE, NEW], { cwd })
+      .split("\n")
+      .filter(Boolean);
 
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "sync-"));
     const left = [];
@@ -157,7 +162,17 @@ function main() {
       fs.mkdirSync(path.dirname(full), { recursive: true });
       fs.writeFileSync(full, content);
     }
-    for (const full of removes) fs.rmSync(full, { force: true });
+    for (const full of removes) {
+      fs.rmSync(full, { force: true });
+      // Folders the removal left empty go too, up to the folder's root.
+      for (let dir = path.dirname(full); dir.length > cwd.length; dir = path.dirname(dir)) {
+        try {
+          fs.rmdirSync(dir);
+        } catch {
+          break;
+        }
+      }
+    }
 
     console.log(
       `sync: ${cwd} is at origin/main (${NEW.slice(0, 7)}). ${updated} file(s) updated, ${merged} edit(s) merged.`
