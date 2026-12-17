@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Separator } from "@/components/ui/separator";
@@ -11,7 +11,26 @@ import { fileRoleLabel } from "@/lib/file-roles";
 import { RecordHistory } from "@/components/history/record-history";
 import type { PartWhereUsed } from "@/lib/where-used";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Download, FileText, Link, Loader2, Plus, VendorsIcon, X } from "@/components/icons";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
+  Download,
+  FileText,
+  Link,
+  Loader2,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  Trash2,
+  VendorsIcon,
+  X,
+} from "@/components/icons";
 import { ThumbnailPicker } from "@/components/ui/entity-thumbnail";
 import { ShareDialog } from "@/components/share/share-dialog";
 import { usePermissions } from "@/hooks/use-permissions";
@@ -39,6 +58,10 @@ interface PartDetailPanelProps {
   onNavigatePartDetail: (partId: string) => void;
   /** Declare/undeclare the part as an end item. */
   onToggleEndItem: (isEndItem: boolean) => void;
+  /** Open the part form on this part. Absent when the person cannot edit. */
+  onEdit?: () => void;
+  /** Delete this part. Absent when the person cannot edit. */
+  onDelete?: () => void;
 }
 
 export function PartDetailPanel({
@@ -55,6 +78,8 @@ export function PartDetailPanel({
   onPreviewFile,
   onNavigatePartDetail,
   onToggleEndItem,
+  onEdit,
+  onDelete,
 }: PartDetailPanelProps) {
   const router = useRouter();
   const [shareOpen, setShareOpen] = useState(false);
@@ -103,44 +128,65 @@ export function PartDetailPanel({
                 {CATEGORIES.find((c) => c.value === detail.category)?.label}
               </Badge>
               <StatusBadge status={detail.lifecycleState} kind="lifecycle" className="text-4xs" />
+              {/* The revision is what a reader checks first, so it sits with
+                  the state rather than below as a lone property. */}
+              <span className="font-mono text-xs text-muted-foreground">Rev {detail.revision}</span>
             </div>
           </div>
-          <Button variant="ghost" size="icon-xs" onClick={onClose}>
-            <X className="w-3.5 h-3.5" />
-          </Button>
+          {/* The part's own actions, here where the part is open. Edit used to
+              be reachable only from the row's menu in the list behind. */}
+          <div className="flex shrink-0 items-center gap-1">
+            {onEdit && (
+              <Button variant="outline" size="sm" onClick={onEdit}>
+                <Pencil className="w-3.5 h-3.5 mr-1.5" /> Edit
+              </Button>
+            )}
+            {(canShare || onDelete) && (
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button variant="ghost" size="icon-sm" aria-label="More actions">
+                      <MoreHorizontal className="w-4 h-4" />
+                    </Button>
+                  }
+                />
+                <DropdownMenuContent align="end" className="w-auto min-w-52">
+                  {/*
+                    Supplier handoff. A share link resolves the part's released
+                    documents at view time, so a supplier who bookmarks it sees
+                    the revision that is current then. The zip is the same
+                    package for anyone who would rather attach it to an email.
+                    See src/lib/part-package.ts.
+                  */}
+                  {canShare && (
+                    <DropdownMenuItem onClick={() => setShareOpen(true)}>
+                      <Link className="w-3.5 h-3.5 mr-2" /> Share with supplier
+                    </DropdownMenuItem>
+                  )}
+                  {canShare && (
+                    <DropdownMenuItem render={<a href={`/api/parts/${detail.id}/zip`} download />}>
+                      <Download className="w-3.5 h-3.5 mr-2" /> Download document package
+                    </DropdownMenuItem>
+                  )}
+                  {canShare && onDelete && <DropdownMenuSeparator />}
+                  {onDelete && (
+                    <DropdownMenuItem className="text-destructive" onClick={onDelete}>
+                      <Trash2 className="w-3.5 h-3.5 mr-2" /> Delete
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            )}
+            <Button variant="ghost" size="icon-xs" onClick={onClose} aria-label="Close">
+              <X className="w-3.5 h-3.5" />
+            </Button>
+          </div>
         </div>
 
         {detail.description && (
           <p className="text-sm text-muted-foreground">{detail.description}</p>
         )}
 
-        {/*
-          Supplier handoff. A share link resolves the part's released
-          documents at view time, so a supplier who bookmarks it sees the
-          revision that is current then — not the one that was current when
-          the link was sent. The zip is the same package for anyone who
-          would rather attach it to an email. See src/lib/part-package.ts.
-        */}
-        {canShare && (
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="flex-1"
-              onClick={() => setShareOpen(true)}
-            >
-              <Link className="w-3.5 h-3.5 mr-1.5" /> Share with supplier
-            </Button>
-            <a
-              href={`/api/parts/${detail.id}/zip`}
-              aria-label="Download document package"
-              title="Download document package"
-              className={buttonVariants({ variant: "outline", size: "sm" })}
-            >
-              <Download className="w-3.5 h-3.5" />
-            </a>
-          </div>
-        )}
         {canShare && leftOut > 0 && (
           <p className="text-xs text-muted-foreground" data-testid="package-note">
             {packaged === 0
@@ -156,25 +202,30 @@ export function PartDetailPanel({
           tell you which parts you sell. See
           docs/decisions/bom-structure.md.
         */}
-        <label className="flex items-start gap-2.5 rounded-lg bg-fill p-2.5 cursor-pointer hover:bg-fill-hover">
-          <Checkbox
-            checked={detail.isEndItem === true}
-            onCheckedChange={(checked) => onToggleEndItem(checked === true)}
-            className="mt-0.5"
-          />
-          <span className="min-w-0">
-            <span className="text-sm block">End item</span>
-            <span className="text-xs text-muted-foreground block">
+        {/* Properties. End item is one of them: a yes/no about the part,
+            with what it means on hover rather than in a card of its own. */}
+        <div className="grid grid-cols-2 items-center gap-y-2 text-sm">
+          <Tooltip>
+            <TooltipTrigger
+              render={
+                <label
+                  htmlFor="part-end-item"
+                  className="w-fit cursor-help text-muted-foreground underline decoration-dotted underline-offset-4"
+                >
+                  End item
+                </label>
+              }
+            />
+            <TooltipContent className="max-w-64">
               Sold or shipped on its own. Its BOM is listed as a product, even when the part is also
               used inside something else.
-            </span>
-          </span>
-        </label>
-
-        {/* Properties */}
-        <div className="grid grid-cols-2 gap-y-2 text-sm">
-          <span className="text-muted-foreground">Revision</span>
-          <span className="font-mono">{detail.revision}</span>
+            </TooltipContent>
+          </Tooltip>
+          <Checkbox
+            id="part-end-item"
+            checked={detail.isEndItem === true}
+            onCheckedChange={(checked) => onToggleEndItem(checked === true)}
+          />
           <span className="text-muted-foreground">Unit</span>
           <span>{detail.unit}</span>
           {detail.material && (

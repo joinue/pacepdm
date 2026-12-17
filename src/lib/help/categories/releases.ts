@@ -161,7 +161,7 @@ export const releases: HelpCategory = {
         {
           type: "list",
           items: [
-            "A part: \"Share with supplier\" on the part's panel in the Parts Library. The page shows the part's released documents as they are when it is opened, so the link follows later revisions.",
+            'A part: "Share with supplier" in the "…" menu on the part\'s panel in the Parts Library. The page shows the part\'s released documents as they are when it is opened, so the link follows later revisions.',
             'A file: "Share link" in the file\'s ⋯ menu in the vault. It shows the last released version, and moves on only when a new revision is released.',
             'A BOM: "Share link" in the BOM\'s ⋯ menu. It shows the lines as they are when opened.',
             'A release: "Share link" on a release\'s page. It shows exactly what that ECO released, and never changes.',

@@ -168,6 +168,7 @@ export function PartsView() {
   // Memoised because the deep-link effect below depends on it — a fresh []
   // each render would re-run that effect forever.
   const parts = useMemo(() => partsData?.parts ?? [], [partsData]);
+  const showImages = parts.some((p) => p.thumbnailUrl);
   /** How many parts match in all; the list shows the first `parts.length`. */
   const totalParts = partsData?.total ?? parts.length;
 
@@ -593,9 +594,13 @@ export function PartsView() {
             <Table variant="flat" className="table-fixed">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-12">
-                    <span className="sr-only">Thumbnail</span>
-                  </TableHead>
+                  {/* Only once some part has a picture: a column of the same
+                      placeholder tells the rows apart no better than none. */}
+                  {showImages && (
+                    <TableHead className="w-12">
+                      <span className="sr-only">Thumbnail</span>
+                    </TableHead>
+                  )}
                   <TableSortHead
                     sortKey="partNumber"
                     sort={sort}
@@ -623,6 +628,9 @@ export function PartsView() {
                   >
                     State
                   </TableSortHead>
+                  {/* Not sortable: revisions are letters or numbers by tenant
+                      scheme, and the server sorts the pages. */}
+                  <TableHead className="hidden w-16 sm:table-cell">Rev</TableHead>
                   <TableSortHead
                     sortKey="unitCost"
                     sort={sort}
@@ -646,9 +654,11 @@ export function PartsView() {
                     data-state={selectedPartId === part.id ? "selected" : undefined}
                     onClick={() => loadPartDetail(part.id)}
                   >
-                    <TableCell>
-                      <EntityThumbnail src={part.thumbnailUrl} kind="part" size="sm" />
-                    </TableCell>
+                    {showImages && (
+                      <TableCell>
+                        <EntityThumbnail src={part.thumbnailUrl} kind="part" size="sm" />
+                      </TableCell>
+                    )}
                     <TableCell className="hidden font-mono text-xs sm:table-cell">
                       <span className="block truncate" title={part.partNumber}>
                         {part.partNumber}
@@ -668,7 +678,8 @@ export function PartsView() {
                         {part.name}
                       </button>
                       <p className="truncate text-xs text-muted-foreground sm:hidden">
-                        <span className="font-mono">{part.partNumber}</span> · {part.lifecycleState}
+                        <span className="font-mono">{part.partNumber}</span> · Rev {part.revision} ·{" "}
+                        {part.lifecycleState}
                       </p>
                     </TableCell>
                     <TableCell className="hidden text-muted-foreground md:table-cell">
@@ -678,6 +689,9 @@ export function PartsView() {
                     </TableCell>
                     <TableCell className="hidden sm:table-cell">
                       <StatusBadge status={part.lifecycleState} kind="lifecycle" />
+                    </TableCell>
+                    <TableCell className="hidden font-mono text-xs text-muted-foreground sm:table-cell">
+                      {part.revision}
                     </TableCell>
                     <TableCell
                       className={cn(
@@ -779,6 +793,8 @@ export function PartsView() {
                   onPreviewFile={setPreviewFile}
                   onNavigatePartDetail={loadPartDetail}
                   onToggleEndItem={handleToggleEndItem}
+                  onEdit={canEditParts && detail ? () => openEditDialog(detail) : undefined}
+                  onDelete={canEditParts && detail ? () => handleDeletePart(detail.id) : undefined}
                 />
               </ErrorBoundary>
             </SheetContent>

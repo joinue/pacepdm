@@ -70,14 +70,27 @@ export function WhereUsedSection({
     parentParts.length +
     ecos.length;
   if (total === 0) return null;
+  // The total says something only when it adds up more than one group;
+  // with one, the group's own count already says it.
+  const groups = [
+    boms,
+    representsBoms,
+    partBoms,
+    linkedParts,
+    linkedFiles,
+    parentParts,
+    ecos,
+  ].filter((g) => g.length > 0).length;
 
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
-        <p className="text-xs font-semibold text-muted-foreground uppercase">{title}</p>
-        <span className="text-3xs text-muted-foreground">
-          {total} reference{total === 1 ? "" : "s"}
-        </span>
+        <p className="text-xs font-semibold text-muted-foreground">{title}</p>
+        {groups > 1 && (
+          <span className="text-3xs text-muted-foreground">
+            {total} reference{total === 1 ? "" : "s"}
+          </span>
+        )}
       </div>
 
       {parentParts.length > 0 && (
