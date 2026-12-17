@@ -102,7 +102,7 @@ export function GlobalSearch() {
         aria-haspopup="dialog"
         aria-expanded={open}
         // Reads as a field: the main way of getting around, not a small chip.
-        className="hidden sm:flex items-center gap-2 h-8 w-48 lg:w-64 pl-3 pr-1.5 rounded-full bg-fill text-muted-foreground text-sm hover:bg-fill-hover hover:text-foreground transition-colors duration-160 cursor-pointer"
+        className="hidden sm:flex items-center gap-2 h-8 w-56 lg:w-80 xl:w-96 pl-3 pr-1.5 rounded-full bg-fill text-muted-foreground text-sm hover:bg-fill-hover hover:text-foreground transition-colors duration-160 cursor-pointer"
       >
         <Search className="size-3.5 shrink-0" aria-hidden />
         <span className="min-w-0 flex-1 truncate text-left">Search…</span>

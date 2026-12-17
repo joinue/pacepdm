@@ -241,8 +241,11 @@ export function Header({
   }
 
   return (
-    <header className="h-12 shrink-0 flex items-center justify-between gap-2 px-3 sm:px-4">
-      <div className="flex items-center gap-1.5 min-w-0">
+    // From sm up, two equal sides around the search, so it sits centered in
+    // the bar on every page (as on joinue); a long trail truncates rather than
+    // pushing it aside. On a phone search is an icon beside the bell.
+    <header className="h-12 shrink-0 flex items-center gap-0.5 px-3 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:gap-3 sm:px-4">
+      <div className="flex flex-1 items-center gap-1.5 min-w-0">
         {/* Mobile menu button */}
         <Button
           variant="ghost"
@@ -320,9 +323,8 @@ export function Header({
           ))}
         </nav>
       </div>
-      <div className="flex shrink-0 items-center gap-0.5 sm:gap-1.5">
-        {/* Global Search */}
-        <GlobalSearch />
+      <GlobalSearch />
+      <div className="flex shrink-0 items-center justify-self-end gap-0.5 sm:gap-1.5">
         {/* Notifications Popover */}
         <Popover open={notifOpen} onOpenChange={setNotifOpen}>
           <PopoverTrigger
