@@ -7,12 +7,21 @@ import { useTenantUser } from "@/components/providers/tenant-provider";
 import { useNotifications } from "@/components/providers/notification-provider";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { Logo } from "./logo";
-import { AdminIcon } from "@/components/icons";
+import { AdminIcon, SettingsIcon } from "@/components/icons";
 import { visibleNavGroups, visibleAdminItems, type BadgeKind, type NavItem } from "./nav-items";
 
 function isItemActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
   return pathname === href || pathname.startsWith(href + "/");
+}
+
+// The person's own settings, for everyone. It opens on Profile, but every
+// section under /settings lights it, so it reads as one place.
+const SETTINGS_ITEM: NavItem = { name: "Settings", href: "/settings/profile", icon: SettingsIcon };
+function isActiveFor(pathname: string, item: NavItem) {
+  return item === SETTINGS_ITEM
+    ? isItemActive(pathname, "/settings")
+    : isItemActive(pathname, item.href);
 }
 
 export function Sidebar({
@@ -50,7 +59,7 @@ export function Sidebar({
       : null;
 
   function renderItem(item: NavItem) {
-    const active = isItemActive(pathname, item.href);
+    const active = isActiveFor(pathname, item);
     const badgeCount = badgeCountFor(item.badge);
     const showBadge = !!item.badge && badgeCount > 0;
     const badgeLabel = item.badge ? badgeLabelFor(item.badge, badgeCount) : "";
@@ -159,9 +168,10 @@ export function Sidebar({
           })}
         </nav>
 
-        {adminItem && (
-          <div className={cn("py-3", collapsed ? "px-1.5" : "px-3")}>{renderItem(adminItem)}</div>
-        )}
+        <div className={cn("py-3 space-y-0.5", collapsed ? "px-1.5" : "px-3")}>
+          {renderItem(SETTINGS_ITEM)}
+          {adminItem && renderItem(adminItem)}
+        </div>
       </div>
     </TooltipProvider>
   );

@@ -28,7 +28,7 @@ export const yourAccount: HelpCategory = {
       body: [
         {
           type: "p",
-          text: 'Open your avatar menu at the top right of the app and choose "Profile". The page has two cards: "Profile Picture" and "Account Details".',
+          text: 'Click "Settings" at the bottom of the sidebar, or open your avatar menu at the top right and choose "Profile". The page has two cards: "Profile Picture" and "Account Details".',
         },
         { type: "h2", text: "Your name" },
         {
@@ -89,7 +89,7 @@ export const yourAccount: HelpCategory = {
       body: [
         {
           type: "p",
-          text: 'Open your avatar menu and choose "Notifications". The "Notifications" card has a row for each kind of notification, with an "In app" and an "Email" tick box. Change the ticks and click "Save preferences".',
+          text: 'Click "Settings" at the bottom of the sidebar and pick the "Notifications" tab, or choose "Notifications" from your avatar menu. The "Notifications" card has a row for each kind of notification, with an "In app" and an "Email" tick box. Change the ticks and click "Save preferences".',
         },
         { type: "h2", text: "The kinds" },
         {
@@ -150,7 +150,7 @@ export const yourAccount: HelpCategory = {
         {
           type: "steps",
           items: [
-            'Open your avatar menu and choose "Security".',
+            'Click "Settings" at the bottom of the sidebar and pick the "Security" tab, or choose "Security" from your avatar menu.',
             'Fill in "Current Password", "New Password" and "Confirm New Password". A password needs at least 8 characters.',
             'Click "Update Password".',
           ],
