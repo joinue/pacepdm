@@ -5,6 +5,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from "react"
 import { useFetch } from "@/hooks/use-fetch";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   Table,
@@ -121,6 +122,7 @@ export function PartsView() {
   // Dialogs
   const [showCreate, setShowCreate] = useState(false);
   const [editingPart, setEditingPart] = useState<Part | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
   const [showAddVendor, setShowAddVendor] = useState(false);
   const [showLinkFile, setShowLinkFile] = useState(false);
   const [previewFile, setPreviewFile] = useState<PartDocument | null>(null);
@@ -363,6 +365,14 @@ export function PartsView() {
   }
 
   async function handleDeletePart(partId: string) {
+    const part = parts.find((p) => p.id === partId) ?? (detail?.id === partId ? detail : null);
+    const ok = await confirm({
+      title: `Delete ${part ? part.partNumber : "this part"}?`,
+      description:
+        "It leaves the parts library, and there is no trash to restore it from. A part used on a BOM cannot be deleted; remove it from the BOM first.",
+      confirmLabel: "Delete part",
+    });
+    if (!ok) return;
     try {
       await fetchJson(`/api/parts/${partId}`, { method: "DELETE" });
       toast.success("Part deleted");
@@ -379,6 +389,15 @@ export function PartsView() {
 
   async function handleDeleteVendorLink(linkId: string) {
     if (!selectedPartId) return;
+    // The link holds what was typed for this vendor (their part number, price,
+    // lead time), and removing it loses all of that.
+    const ok = await confirm({
+      title: "Remove this vendor from the part?",
+      description:
+        "The vendor's part number, price and lead time for this part are deleted with it. The vendor itself stays.",
+      confirmLabel: "Remove vendor",
+    });
+    if (!ok) return;
     try {
       await fetchJson(`/api/parts/${selectedPartId}/vendors`, {
         method: "DELETE",
@@ -803,6 +822,7 @@ export function PartsView() {
       )}
 
       {/* Dialogs */}
+      {confirmDialog}
       <PartFormDialog
         open={showCreate}
         onOpenChange={setShowCreate}

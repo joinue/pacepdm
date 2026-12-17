@@ -33,6 +33,7 @@ import {
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { COST_BASIS_DESCRIPTIONS, COST_BASIS_LABELS } from "@/lib/bom-cost-basis";
 import { EntityThumbnail, type ThumbnailKind } from "@/components/ui/entity-thumbnail";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { buildTree } from "../utils";
 import { PartPicker } from "./part-picker";
 import type { BOMItem } from "../types";
@@ -120,6 +121,8 @@ export function BomItemsTable({
   const [saving, setSaving] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const [linkingItemId, setLinkingItemId] = useState<string | null>(null);
+  // The trash icon sits beside the pencil on every line.
+  const [confirm, confirmDialog] = useConfirm();
 
   const treeItems = buildTree(items);
   const hasChildren = new Set(items.filter((i) => i.parentItemId).map((i) => i.parentItemId!));
@@ -241,6 +244,12 @@ export function BomItemsTable({
   }
 
   async function deleteItem(item: BOMItem) {
+    const ok = await confirm({
+      title: `Remove line ${item.itemNumber}?`,
+      description: `${displayOf(item).name} comes off this BOM, with the quantity and any cost or vendor typed on the line. The part itself is not changed.`,
+      confirmLabel: "Remove line",
+    });
+    if (!ok) return;
     // Off the screen at once; back in its place if the server refuses.
     const index = items.findIndex((i) => i.id === item.id);
     onPatchItems?.((list) => list.filter((i) => i.id !== item.id));
@@ -266,6 +275,7 @@ export function BomItemsTable({
 
   return (
     <div className="rounded-card bg-card shadow-soft overflow-x-auto">
+      {confirmDialog}
       <Table>
         <TableHeader>
           <TableRow>

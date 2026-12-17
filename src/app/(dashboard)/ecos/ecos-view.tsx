@@ -1,5 +1,6 @@
 "use client";
 
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { HelpArticleLink } from "@/components/help/help-article-link";
 import { useFetch } from "@/hooks/use-fetch";
 import { useOpenOnQuery } from "@/hooks/use-open-on-query";
@@ -400,8 +401,21 @@ export function EcosView() {
   // to offer "Continue anyway", and an empty ECO went all the way through.
   const EMPTY_WARN_STATUSES = new Set(["SUBMITTED", "IMPLEMENTED"]);
 
-  function handleTransition(newStatus: string) {
+  const [confirm, confirmDialog] = useConfirm();
+
+  async function handleTransition(newStatus: string) {
     if (!selectedEco) return;
+    // Closed is the end: nothing moves an ECO out of it.
+    if (newStatus === "CLOSED") {
+      const ok = await confirm({
+        title: `Close ${selectedEco.ecoNumber}?`,
+        description:
+          "A closed ECO is final. It stays in the record, but nothing can be changed on it and it cannot be reopened.",
+        confirmLabel: "Close ECO",
+        destructive: false,
+      });
+      if (!ok) return;
+    }
     if (EMPTY_WARN_STATUSES.has(newStatus) && items.length === 0) {
       setPendingEmptyTransition(newStatus);
       return;
@@ -861,6 +875,7 @@ export function EcosView() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+      {confirmDialog}
     </div>
   );
 }
