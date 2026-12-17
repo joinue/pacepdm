@@ -8,11 +8,10 @@ const LINKS = [
   { href: "/platform", label: "Users" },
   { href: "/platform/bugs", label: "Bug reports" },
   { href: "/platform/features", label: "Feature requests" },
-  // Lives in the app (an app path, so admin.<domain> sends it there).
-  { href: "/operator/help", label: "Help feedback" },
+  { href: "/platform/help", label: "Help feedback" },
 ];
 
-/** The portal's pages, and the help feedback page beside them. On admin.<domain> `/` shows the first. */
+/** The portal's pages. On admin.<domain> `/` shows the first. */
 export function PlatformNav() {
   const pathname = usePathname();
   const current = pathname === "/" ? "/platform" : pathname;

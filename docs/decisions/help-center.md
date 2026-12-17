@@ -2,7 +2,7 @@
 
 **Status:** active
 **Decided:** 2026-12-16
-**Applies to:** `src/lib/help/`, `src/components/help/`, `src/app/help/`, `/api/help/*`, `public/images/help/`, `scripts/help-shots.mjs`, `help_signals`, `/operator/help`
+**Applies to:** `src/lib/help/`, `src/components/help/`, `src/app/help/`, `/api/help/*`, `public/images/help/`, `scripts/help-shots.mjs`, `help_signals`, `src/app/platform/help/`
 
 ## The rule
 
@@ -69,7 +69,8 @@ screenshot says nothing about whether the words are still true.
   (migration 087): **no tenant, no user, no IP**. The question is which
   article failed, not who read it. Keep it that way; a column that names a
   person turns this into tracking.
-- `/operator/help` shows them: per article, Yes and No counts with the notes,
+- The platform admin portal's "Help feedback" page (`/platform/help`, on
+  admin.<domain>) shows them: per article, Yes and No counts with the notes,
   and the searches that found nothing, most asked first. It is not a
   workspace admin page. Only the sign-in emails in `PACE_OPERATOR_EMAILS`
   can open it; to anyone else it is a 404.

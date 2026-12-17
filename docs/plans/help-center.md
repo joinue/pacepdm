@@ -31,17 +31,17 @@ This plan keeps only what is not done.
 ## Stage 4: hearing from readers (built 17 Dec)
 
 "Was this helpful?" under each article, searches that found nothing, and
-`/operator/help` to read them. How it works is in the decision doc.
+"Help feedback" in the platform admin portal to read them. How it works is in the decision doc.
 
 **Owner, two steps before it records anything:**
 
 1. Paste `supabase/migrations/migration-087-help-signals.sql` into the
    Supabase SQL editor. Until then a reader who answers sees "Could not send
-   that", and the operator page says the table is missing.
+   that", and the Help feedback page says the table is missing.
 2. In Vercel, Project Settings, Environment Variables, add
    `PACE_OPERATOR_EMAILS` with the email you sign in to PACE with (several
    are comma-separated), for Production, then redeploy. Until then
-   `/operator/help` is a 404 for everyone.
+   the portal, and its Help feedback page, is a 404 for everyone.
 
 Not built: feedback in the in-app help panel (only the public article page
 asks), and any alert when a No arrives. Add either if the page turns out to

@@ -6,7 +6,7 @@ import { serverEnv } from "@/lib/env";
  * The platform admin: the people who run PACE itself, not an admin of one
  * workspace. They are named by sign-in email in `PACE_OPERATOR_EMAILS`, never
  * by a role, because a role belongs to a tenant and any tenant can make one
- * called "Admin". Unset, nobody is one. The same list opens /operator/help.
+ * called "Admin". Unset, nobody is one.
  */
 export function isPlatformAdminEmail(email: string | null | undefined): boolean {
   if (!email) return false;

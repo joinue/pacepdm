@@ -19,7 +19,6 @@ export const APP_SECTIONS: readonly string[] = [
   "lead-times",
   "notifications",
   "onboarding",
-  "operator",
   "parts",
   "projects",
   "releases",

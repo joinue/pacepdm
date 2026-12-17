@@ -1,24 +1,23 @@
-import { notFound } from "next/navigation";
+import type { Metadata } from "next";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
 import { SectionLabel } from "@/components/ui/section-label";
-import { getSession } from "@/lib/auth";
 import { getServiceClient } from "@/lib/db";
-import { serverEnv } from "@/lib/env";
 import { buildHelpSignalReport, type HelpSignalRow } from "@/lib/help/signal-report";
 import { selectAll } from "@/lib/paged-query";
 
 /**
- * /operator/help: what help readers reported, for the people who write the
- * help. Not a workspace admin page: it reads `help_signals`, which belongs to
- * no workspace and records no one (migration 087). Only the sign-in emails in
- * PACE_OPERATOR_EMAILS can open it; to everyone else it does not exist.
+ * Help feedback in the platform admin portal: what help readers reported, for
+ * the people who write the help. It reads `help_signals`, which belongs to no
+ * workspace and records no one (migration 087). The portal's layout lets in
+ * only the emails in PACE_OPERATOR_EMAILS, so a read across every workspace
+ * is right here.
  */
 
 const DAYS = 90;
 
-export const metadata = { title: "Help feedback | PACE PDM" };
+export const metadata: Metadata = { title: "Help feedback" };
 
 async function readSignals(): Promise<HelpSignalRow[] | "missing"> {
   const since = new Date(Date.now() - DAYS * 86_400_000).toISOString();
@@ -48,11 +47,7 @@ function formatDay(iso: string): string {
   });
 }
 
-export default async function OperatorHelpPage() {
-  const user = await getSession();
-  const email = user?.email?.toLowerCase();
-  if (!email || !serverEnv.operatorEmails.includes(email)) notFound();
-
+export default async function Page() {
   const signals = await readSignals();
   const header = (
     <PageHeader

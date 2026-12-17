@@ -98,7 +98,7 @@ export const serverEnv = {
   },
   /**
    * The people who run PACE itself, by sign-in email, comma-separated. Only
-   * they see the operator pages (`/operator/*`), which read across every
+   * they open the platform admin portal (admin.<domain>), which reads across every
    * workspace. Unset, nobody does.
    */
   get operatorEmails(): string[] {

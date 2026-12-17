@@ -2,7 +2,7 @@ import { PageContainer } from "@/components/ui/page-container";
 import { ListRowsSkeleton, PageHeaderSkeleton } from "@/components/ui/page-skeleton";
 
 /** Header with its description, then the two lists: articles and searches. */
-export default function OperatorHelpLoading() {
+export default function Loading() {
   return (
     <PageContainer width="medium">
       <PageHeaderSkeleton />
