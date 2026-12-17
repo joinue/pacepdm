@@ -34,7 +34,7 @@ export const workspaceAdmin: HelpCategory = {
         { type: "h2", text: "Change someone's role" },
         {
           type: "p",
-          text: "Pick the new role from the dropdown in their row. It saves at once. You cannot give someone a role with a permission you don't hold yourself, and you cannot change your own role: your row shows it as a plain badge. The last active person with full access cannot be moved to a lesser role.",
+          text: "Pick the new role from the dropdown in their row. It saves at once. You cannot give someone a role with a permission you don't hold yourself, and you cannot change your own role: your row shows it as a plain badge. The last active person with full access cannot be moved to a lesser role. You also cannot change the role of, deactivate or remove someone whose role has a permission you don't hold.",
         },
         { type: "h2", text: "Deactivate or remove someone" },
         {
@@ -50,7 +50,7 @@ export const workspaceAdmin: HelpCategory = {
         },
         {
           type: "p",
-          text: '"Remove from workspace", in the row\'s ⋯ menu, is permanent. Their check-outs are released and their work is kept, but its author shows as unknown. To give them access again you invite them again. For someone who has not accepted yet, the same menu item reads "Revoke invitation".',
+          text: '"Remove from workspace", in the row\'s ⋯ menu, is permanent. Their check-outs are released and their work is kept, but its author shows as unknown. To give them access again you invite them again. For someone who has not accepted yet, the same menu item reads "Revoke invitation". Someone who signs in through your single sign-on cannot be removed, because their next sign-in would add them straight back: deactivate them instead.',
         },
         { type: "h2", text: "The default roles" },
         {
@@ -120,7 +120,7 @@ export const workspaceAdmin: HelpCategory = {
         },
         {
           type: "p",
-          text: "Duplicating Admin gives you the permissions you hold, not a second Admin. Only someone with full access can make another full-access role.",
+          text: "Duplicating Admin gives you the permissions you hold, not a second Admin. Only someone with full access can make another full-access role. For the same reason you cannot edit or delete a role that has a permission you don't hold, and a full-access role cannot lose full access while every active admin holds it.",
         },
         {
           type: "note",
@@ -259,7 +259,7 @@ export const workspaceAdmin: HelpCategory = {
         },
         {
           type: "p",
-          text: "Someone at the domain who signs in through your identity provider for the first time is added to the workspace with the default role you chose. You can change their role later on the Users page.",
+          text: "Someone at the domain who signs in through your identity provider for the first time is added to the workspace with the default role you chose. You can change their role later on the Users page. Only a sign-in through your own identity provider adds someone: an account at the domain that uses a password is not added.",
         },
         {
           type: "note",
@@ -268,7 +268,7 @@ export const workspaceAdmin: HelpCategory = {
         { type: "h2", text: "Change or remove it" },
         {
           type: "p",
-          text: "A domain can be registered for SSO by one workspace only. To change the metadata, remove the domain with the bin on its card and add it again. After removal, sessions already open keep working, and new sign-ins from that domain go back to passwords.",
+          text: "A domain can be used for SSO by one workspace only: the first to verify it. Adding a domain does not reserve it, so another workspace that types it in cannot keep you from verifying it. To change the metadata, remove the domain with the bin on its card and add it again. After removal, sessions already open keep working, and new sign-ins from that domain go back to passwords.",
         },
       ],
       related: [

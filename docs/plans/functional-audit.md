@@ -618,19 +618,28 @@ roughly this order within an area.
 
 **Users and roles**
 
-- **Removing a user on an active SSO domain does nothing.** The next page load
-  finds no row and JIT provisions a fresh one (`auth.ts` → `sso-jit.ts`).
-  Deactivating works. Until fixed, deactivate rather than remove.
+- ~~**Removing a user on an active SSO domain does nothing.**~~ Fixed
+  2026-12-16: removal is refused with "deactivate them instead", since an
+  inactive row is never re-provisioned.
 - ~~**Reactivating skips the one-active-workspace guard**~~ Fixed 2026-09-15 with
   the third pass's SEC-1, below.
-- A refused last-admin deactivation still releases that admin's checkouts and
-  writes their audit rows first.
-- No ceiling on reactivating, demoting or removing a more privileged user; no
-  guard on stripping `*` from the last admin role.
-- Any tenant can register an unverified SSO domain, and the unique index then
-  blocks its real owner permanently.
-- JIT adopts a row by email alone, not by provider — _plausible_ takeover if
-  Supabase accepts an asserted email outside the provider's domains. Verify.
+- ~~A refused last-admin deactivation still releases that admin's checkouts~~
+  Fixed 2026-12-16: the guard runs before anything changes.
+- ~~No ceiling on reactivating, demoting or removing a more privileged user; no
+  guard on stripping `*` from the last admin role.~~ Fixed 2026-12-16: the
+  caller must hold every permission of the target's current role (users) or
+  of the role being edited or deleted (roles), and `*` cannot leave a role
+  while no active user holds another `*` role.
+- ~~Any tenant can register an unverified SSO domain, and the unique index then
+  blocks its real owner permanently.~~ Fixed 2026-12-16 (migration 085, live):
+  only a verified claim holds the domain; verify refuses if another workspace
+  holds one.
+- ~~JIT adopts a row by email alone, not by provider.~~ Confirmed real and
+  fixed 2026-12-16. Supabase's `samlacs.go` does not check an assertion's
+  email against the provider's domains, so another workspace's IdP could
+  assert `ceo@acme.com` and adopt that member's row. JIT now requires the
+  identity to come from the domain's own `providerId` (`sso:<id>` on the
+  Supabase user); password accounts on an SSO domain are not provisioned.
 - Deactivated members still count as seats and still receive approval requests.
 - ~~No "resend invite".~~ Done 2026-09-23, see the fourth pass. ~~The tenant
   duplicate-email check is case-sensitive.~~ Fixed 2026-09-15, and it was
@@ -700,7 +709,8 @@ roughly this order within an area.
   Vercel.
 - Two concurrent upload-versions pick the same number; checkout has no
   compare-and-set; `fileSize` is INTEGER.
-- `GET /api/share-tokens` lists links to files in folders the caller cannot see.
+- ~~`GET /api/share-tokens` lists links to files in folders the caller cannot
+  see.~~ Fixed 2026-12-16: it runs the same `loadFile(…, "view")` as minting.
 - Custom metadata values cannot be cleared; the Rejected badge outlives a later
   release; a desktop drop uploads only the first file.
 

@@ -71,7 +71,7 @@ vi.mock("@/lib/db", () => ({
 
 vi.mock("uuid", () => ({ v4: () => "mock-uuid" }));
 
-import { jitProvisionSsoUser, emailDomain } from "./sso-jit";
+import { jitProvisionSsoUser, emailDomain, ssoProviderIds } from "./sso-jit";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -101,6 +101,7 @@ describe("jitProvisionSsoUser", () => {
       authUserId: "auth-1",
       email: "alice@acme.com",
       metadata: undefined,
+      ssoProviderIds: ["prov-1"],
     });
 
     expect(result).toBeNull();
@@ -109,7 +110,7 @@ describe("jitProvisionSsoUser", () => {
 
   it("creates a tenant_users row when the domain is registered", async () => {
     tableResults.tenant_sso_domains = {
-      data: { tenantId: "tenant-1", jitRoleId: "role-1" },
+      data: { tenantId: "tenant-1", jitRoleId: "role-1", providerId: "prov-1" },
       error: null,
     };
     tableResults.tenant_users = { data: null, error: null };
@@ -118,6 +119,7 @@ describe("jitProvisionSsoUser", () => {
       authUserId: "auth-1",
       email: "alice@acme.com",
       metadata: { full_name: "Alice Admin" },
+      ssoProviderIds: ["prov-1"],
     });
 
     expect(result).toEqual({ tenantId: "tenant-1", tenantUserId: "mock-uuid" });
@@ -135,7 +137,7 @@ describe("jitProvisionSsoUser", () => {
 
   it("short-circuits when a tenant_users row already exists for the auth user", async () => {
     tableResults.tenant_sso_domains = {
-      data: { tenantId: "tenant-1", jitRoleId: "role-1" },
+      data: { tenantId: "tenant-1", jitRoleId: "role-1", providerId: "prov-1" },
       error: null,
     };
     tableResults.tenant_users = {
@@ -147,6 +149,7 @@ describe("jitProvisionSsoUser", () => {
       authUserId: "auth-1",
       email: "alice@acme.com",
       metadata: undefined,
+      ssoProviderIds: ["prov-1"],
     });
 
     // Existing row wins — block semantics. No insert attempted.
@@ -157,7 +160,7 @@ describe("jitProvisionSsoUser", () => {
   it("adopts an existing tenant_users row when the email already exists in the SSO tenant", async () => {
     // Active SSO mapping
     tableResults.tenant_sso_domains = {
-      data: { tenantId: "tenant-1", jitRoleId: "role-1" },
+      data: { tenantId: "tenant-1", jitRoleId: "role-1", providerId: "prov-1" },
       error: null,
     };
     // No row keyed on the (new) authUserId — Alice's existing row was
@@ -173,6 +176,7 @@ describe("jitProvisionSsoUser", () => {
       authUserId: "new-sso-auth-id",
       email: "alice@acme.com",
       metadata: undefined,
+      ssoProviderIds: ["prov-1"],
     });
 
     expect(result).toEqual({ tenantId: "tenant-1", tenantUserId: "legacy-row-id" });
@@ -191,7 +195,7 @@ describe("jitProvisionSsoUser", () => {
 
   it("infers a name from the email local part when metadata is empty", async () => {
     tableResults.tenant_sso_domains = {
-      data: { tenantId: "tenant-1", jitRoleId: "role-1" },
+      data: { tenantId: "tenant-1", jitRoleId: "role-1", providerId: "prov-1" },
       error: null,
     };
     tableResults.tenant_users = { data: null, error: null };
@@ -200,10 +204,69 @@ describe("jitProvisionSsoUser", () => {
       authUserId: "auth-1",
       email: "alice@acme.com",
       metadata: undefined,
+      ssoProviderIds: ["prov-1"],
     });
 
     const insert = insertCalls.find((c) => c.table === "tenant_users")!;
     const data = insert.data as Record<string, unknown>;
     expect(data.fullName).toBe("alice");
+  });
+
+  it("refuses an identity from another workspace's SSO provider", async () => {
+    // Supabase does not check an assertion's email against the provider's
+    // domains, so another tenant's IdP can claim "alice@acme.com".
+    tableResults.tenant_sso_domains = {
+      data: { tenantId: "tenant-1", jitRoleId: "role-1", providerId: "prov-1" },
+      error: null,
+    };
+    tableResults["tenant_users:byEmail"] = {
+      data: { id: "legacy-row-id", tenantId: "tenant-1" },
+      error: null,
+    };
+
+    const result = await jitProvisionSsoUser({
+      authUserId: "attacker",
+      email: "alice@acme.com",
+      metadata: undefined,
+      ssoProviderIds: ["prov-attacker"],
+    });
+
+    expect(result).toBeNull();
+    expect(updateCalls).toHaveLength(0);
+    expect(insertCalls).toHaveLength(0);
+  });
+
+  it("refuses a password account on an SSO domain", async () => {
+    tableResults.tenant_sso_domains = {
+      data: { tenantId: "tenant-1", jitRoleId: "role-1", providerId: "prov-1" },
+      error: null,
+    };
+
+    const result = await jitProvisionSsoUser({
+      authUserId: "auth-1",
+      email: "alice@acme.com",
+      metadata: undefined,
+      ssoProviderIds: [],
+    });
+
+    expect(result).toBeNull();
+    expect(insertCalls).toHaveLength(0);
+  });
+});
+
+describe("ssoProviderIds", () => {
+  it("reads SSO providers from app_metadata and identities", () => {
+    expect(
+      ssoProviderIds({
+        app_metadata: { provider: "sso:a", providers: ["email", "sso:b"] },
+        identities: [{ provider: "sso:c" }, { provider: "google" }],
+      }).sort()
+    ).toEqual(["a", "b", "c"]);
+  });
+
+  it("is empty for a password user", () => {
+    expect(ssoProviderIds({ app_metadata: { provider: "email", providers: ["email"] } })).toEqual(
+      []
+    );
   });
 });

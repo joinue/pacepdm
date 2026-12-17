@@ -25,6 +25,7 @@ vi.mock("@/lib/folder-access-guards", () => ({ loadFile }));
 
 import { GET, POST } from "./route";
 import { logAudit } from "@/lib/audit";
+import { notFound } from "@/lib/api-route";
 
 const T = "tenant-1";
 const FILE = "11111111-1111-4111-8111-111111111111";
@@ -157,6 +158,14 @@ describe("GET /api/share-tokens", () => {
     const [row] = await (await list()).json();
     expect(row.passwordHash).toBeUndefined();
     expect(row.hasPassword).toBe(true);
+  });
+
+  it("does not list the links on a file the caller cannot see", async () => {
+    state.fake.tables.share_tokens = [link({ id: "l-1" })];
+    loadFile.mockRejectedValue(notFound("File not found"));
+    const res = await list();
+    expect(res.status).toBe(404);
+    expect(loadFile).toHaveBeenCalledWith(expect.anything(), sharer, FILE, "view");
   });
 
   it("does not list another workspace's links", async () => {
