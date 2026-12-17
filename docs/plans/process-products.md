@@ -1,7 +1,7 @@
 # Process products — consumables beside the ERP, not inside it
 
 **Started:** 2026-12-17 · **Last updated:** 2026-12-17 · **Status:** Proposal,
-reviewed against the code and corrected the same day. Nothing built. Section 2
+reviewed against the code twice and corrected the same day. Nothing built. Section 2
 lists what the review changed; read it before trusting anything you remember
 of the first draft.
 
@@ -62,7 +62,9 @@ that only builds machines sees no change.
 ## 2. What the review changed (2026-12-17)
 
 The first draft was written from a skim. Checked line by line against the
-code, thirteen things in it were wrong or missing. Each is fixed in the
+code, thirteen things in it were wrong or missing. A second review the same
+day found ten more (releases, revise, unit changes, build order, roll stock
+among them); those are folded into the stages without a list here. Each is fixed in the
 stages below; they are listed here so nobody rebuilds the first version.
 
 1. **"Replace the category with item types" was the wrong shape.**
@@ -186,21 +188,29 @@ Not a stage, but nothing below is useful until the consumables are parts.
 
 ### Build order
 
-| Step | What                                         | Migration                     | Size   |
-| ---- | -------------------------------------------- | ----------------------------- | ------ |
-| 1    | Categories a workspace defines               | 1 table                       | Small  |
-| 2a   | Fields on parts                              | 3 tables                      | Medium |
-| 3a   | Units convert in cost and rollup             | none                          | Small  |
-| 3b   | Formulas are private                         | role backfill, and 3c's first | Medium |
-| 3c   | Formula BOMs                                 | columns on 2 tables           | Large  |
-| 2b   | An ECO carries field values (and 5's limits) | replaces `implement_eco`      | Medium |
-| 4    | Packs of a bulk product                      | none                          | Small  |
-| 6    | Release needs the category's documents       | 1 column                      | Small  |
-| 7    | Disposition of existing stock                | 1 column                      | Small  |
-| 5    | Spec limits                                  | 1 table, rides 2b's migration | Medium |
+| Step | What                                   | Migration                      | Size   |
+| ---- | -------------------------------------- | ------------------------------ | ------ |
+| 1    | Categories a workspace defines         | 1 table                        | Small  |
+| 2a   | Fields on parts                        | 3 tables                       | Medium |
+| 2b   | An ECO carries field values            | replaces `implement_eco`       | Medium |
+| 3a   | Units convert in cost and rollup       | none                           | Small  |
+| 3b   | Formulas are private                   | role backfill, and 3c's first  | Medium |
+| 3c   | Formula BOMs                           | columns on 2 tables            | Large  |
+| 4    | Packs of a bulk product                | none                           | Small  |
+| 6    | Release needs the category's documents | 1 column                       | Small  |
+| 7    | Disposition of existing stock          | 1 column                       | Small  |
+| 5    | Spec limits (when asked for)           | 1 table, replaces the fn again | Medium |
 
-3b must be live before 3c. Everything else after 2a is independent. Stage 5,
-alternates and lot effectivity (in Stage 7) wait until a workspace asks.
+2b follows 2a directly: part fields are not announced until an ECO can
+change them. 3b must be live before 3c. Everything else after 2b is
+independent. Stage 5, alternates and lot effectivity (in Stage 7) wait until
+a workspace asks.
+
+**Stage 5 is not built with 2b.** Holding 2b for a stage nobody has asked
+for would leave released field values editable only by an admin for that
+long. If Stage 5 is wanted later, it replaces `implement_eco` again, starting
+from 2b's definition; its capability key keeps the app from offering it
+before the paste.
 
 ### Rules for every stage
 
@@ -244,7 +254,7 @@ migration 068):
 | Column                                | Notes                                                           |
 | ------------------------------------- | --------------------------------------------------------------- |
 | `id`, `tenantId`                      |                                                                 |
-| `code`                                | What `parts.category` holds. Upper snake case. Never changes.   |
+| `code`                                | What `parts.category` holds. Upper snake case, see below.       |
 | `name`                                | The label. Renaming changes only this.                          |
 | `bomStyle`                            | `ASSEMBLY` or `FORMULA`. The default for a new BOM (Stage 3c).  |
 | `isSystem`                            | True for `MANUFACTURED` and `SUB_ASSEMBLY`: cannot be archived. |
@@ -253,6 +263,13 @@ migration 068):
 [`erp-export.md`](erp-export.md) adds one more column here, `erpItemType`.
 If its Stage 2 is being built alongside, put the column in this migration and
 save the owner a paste; otherwise leave it to that plan.
+
+**The code is made once, from the name, when the category is created**:
+upper case, every run of other characters an underscore, trimmed
+("Formulated product" → `FORMULATED_PRODUCT`), with `_2`, `_3` added if the
+workspace already has it, archived rows included. Renaming the category never
+touches it, and the admin page does not show it except as a hint beside the
+name.
 
 Unique on `(tenantId, code)` across archived rows too, because parts keep the
 code. Unique live name per tenant, partial on `archivedAt IS NULL`.
@@ -315,7 +332,9 @@ found and filtered.
 - `part_fields` (tenant-scoped): `name`, `fieldType` (`TEXT`, `NUMBER`,
   `DATE`, `BOOLEAN`, `SELECT`, `URL`, the same six as files), `options`,
   **`unit`** (text, for a number: "cP", "µm", "days"), `sortOrder`,
-  `archivedAt`.
+  `archivedAt`. **A field's type and unit cannot change once any part holds a
+  value for it**: changing "cP" to "Pa·s" would silently reinterpret every
+  stored number. Make a new field and archive the old one.
   [`erp-export.md`](erp-export.md) adds `exportColumn` to this table, on the
   same terms as `erpItemType` in Stage 1. Its product line, hazmat, country
   of origin and tariff code are fields made here, usually `SELECT` fields
@@ -330,11 +349,15 @@ found and filtered.
 
 - `GET /api/parts/[partId]` returns the fields of the part's category with
   their values. `PUT` takes `fieldValues: { [fieldId]: string | null }`.
-- **Values are design data.** Add them to the lock in `part-lock.ts`: once a
-  part leaves WIP, only an admin can change one, with the same refusal
-  sentence. Until Stage 2b that is the only way to change a released part's
-  value, which is the gap migration 083 closed for the seven built-in fields.
-  Do not announce the feature until 2b is live.
+- **Values are design data, locked once the part leaves WIP**, with the same
+  admin exemption and refusal wording as `part-lock.ts`. That module compares
+  columns on the part row, and these values live in their own table, so the
+  check is a second function beside `partEditRefusal` (say
+  `fieldValueEditRefusal(part, changedFieldIds, isAdmin)`), called by every
+  route that writes `part_field_values`: the part `PUT` and the CSV import.
+  Until Stage 2b, an admin is the only way to change a released part's value,
+  which is the gap migration 083 closed for the seven built-in fields. That
+  is why 2b follows directly and the feature is not announced before it.
 - **A part that changes category keeps its values.** Fields the new category
   does not have are hidden, not deleted, as migration 086 does for issue
   fields.
@@ -366,9 +389,14 @@ neither is needed to define a product.
   `record-history-text.ts`. The rule from
   [`eco-items.md`](../decisions/eco-items.md) holds: add a key in the
   function and in the app, or in neither.
-- If Stage 5 is wanted, build it first and carry `characteristics` in the
-  same migration. Two replacements of that function is two chances to paste
-  the older one over the newer.
+- **Refuse a unit change that would break a formula.** `unit` is one of the
+  seven keys an ECO can change. A formula's per-unit quantities are worked
+  out from its part's unit (Stage 3c), so changing the bulk part from kg to L
+  would leave its released formula silently wrong. Once 3c is built, a
+  blocker in `checkEcoRelease`: an item that changes the unit of a part with
+  a formula BOM is refused unless the same ECO carries a new revision of that
+  BOM, which is recomputed and checked on the way through. Not needed before
+  3c, because no formula exists.
 
 ### Stage 3a — Units convert in cost and rollup
 
@@ -377,8 +405,12 @@ No migration. Ships alone, and is right for machines too.
 - `src/lib/units.ts`: a small table and two functions, `dimensionOf(unit)`
   and `convert(quantity, from, to)` (null when it cannot). Mass: `mg`, `g`,
   `kg`, `oz`, `lb`. Volume: `mL`, `L`, `fl oz`, `qt`, `gal`, US measures.
-  Case-insensitive, with the obvious spellings. Anything else, `EA`
-  included, is a count.
+  Length: `mm`, `cm`, `m`, `in`, `ft`. Area: `mm²`, `cm²`, `m²`, `in²`,
+  `ft²` (also written `sq m`, `sqft`, `m2`). Case-insensitive, with the
+  obvious spellings. Anything else, `EA` included, is a count. Length and
+  area are there for roll and bar stock: abrasive paper or cloth bought by
+  the square metre and cut into discs, bar bought by the foot and used by the
+  inch.
 - **Cost**: `loadPartCostFacts` also returns the part's `unit`, and
   `resolveLineCost` converts the part's cost to the line's unit. It is the
   single place every reader gets a line's cost, so the table, the flat
@@ -389,8 +421,13 @@ No migration. Ships alone, and is right for machines too.
   dimension: convert. Different dimensions (kilograms against litres): the
   line has no cost, and is counted in a new `itemsUnitMismatch` beside
   `itemsMissingCost`, shown the same way. If either unit is unknown, do what
-  happens today. That keeps every existing machine total unchanged, since
-  those are `EA` against `EA`.
+  happens today.
+- **Some existing totals will change, and that is the fix.** A line in `g`
+  against a part costed per `kg` is overstated 1,000 times today. Before
+  shipping, count the lines whose unit differs from their part's unit in the
+  live data (PostgREST with the service role, as in the live-schema checks),
+  and say in the commit how many totals moved. Lines where both are `EA`, the
+  usual machine case, do not change.
 - **No density.** A product made by mass and filled by volume has its fill
   written in the bulk's unit (0.262 kg, not 250 mL). That is the first
   version's answer; see section 7.
@@ -432,7 +469,11 @@ person without the permission:
    `compare`, for either side.
 3. **Through a parent.** A pack's rollup, export and compare walk into the
    BOM a line links to. For someone who cannot see formulas the walk stops
-   at the line: the bulk part, its quantity, the part's own cost.
+   at the line: the bulk part and its quantity, costed at **the formula's
+   cost per unit of output**, worked out on the server. That number reveals
+   nothing the line does not already imply, and without it a pack would show
+   as missing cost, since a bulk part rarely has a cost of its own. The line
+   is marked so the reader knows why it cannot be opened.
 4. Where-used: `src/lib/where-used.ts` and `whereUsed` on
    `GET /api/parts/[partId]`. Formula BOMs are left out and counted, never
    named, as `hiddenFiles` already does for documents.
@@ -440,7 +481,16 @@ person without the permission:
    and revision and not its lines.
 6. Search. BOMs are one of its kinds, on both paths (`search_ranked` and
    the per-table fallback in `src/app/api/search/route.ts`).
-7. **Nothing public.** A formula BOM cannot be given a share link, and
+7. **Frozen copies.** Baselines (`bom_snapshots`) and releases hold their
+   own copy of the lines, as JSON, and never read `bom_items`. The internal
+   release page reads them through `releases.ts`, which loads every
+   snapshot's `items` for the release; for a formula BOM it returns the name
+   and revision without `items` unless the reader holds the permission. The
+   same for baselines, compare against a baseline, and the part package
+   (`part-package.ts`, which lists a part's BOMs). A snapshot records whether
+   its BOM was a formula (Stage 3c adds `formulaBasis` to it), so the check
+   needs no join to the live BOM.
+8. **Nothing public.** A formula BOM cannot be given a share link, and
    `shared-bom.ts` refuses one that became a formula afterwards. A release's
    public view shows a formula BOM's name and revision without its lines.
 
@@ -448,12 +498,20 @@ The audit log needs nothing new: it is already behind `audit.view`.
 
 **Make forgetting fail the build.** Add a rule to
 `scripts/lint-conventions.mjs`, a correctness rule that is never baselined:
-a source file that reads `bom_items` must import from
-`@/lib/formula-access` or carry `lint-conventions-allow: formula-gate` with
-the reason. The existing `unenforced-permission` rule already refuses a
+a source file that reads `bom_items` **or `bom_snapshots`, or a snapshot's
+`items`** must import from `@/lib/formula-access` or carry
+`lint-conventions-allow: formula-gate` with the reason. Checking only
+`bom_items` would miss every frozen copy in item 7, which is where the first
+draft of this plan missed them too. The existing `unenforced-permission` rule already refuses a
 permission that no route enforces.
 
 ### Stage 3c — Formula BOMs
+
+**What is not a formula.** Products cut from roll or bar stock (discs,
+pads, papers, cloths, gaskets) are made by count, so they are ordinary BOMs
+with a fractional quantity: 0.0045 m² of cloth per disc, and Stage 3a converts
+the unit. A formula is for output measured in mass or volume: suspensions,
+compounds, adhesives, resins.
 
 **A BOM is a formula when `boms.formulaBasis` is set.** It is chosen when the
 BOM is created, defaulted from the part's category (`bomStyle`), and cannot
@@ -478,7 +536,9 @@ it, and the server works `quantity` out.
 and the BOM's part's unit, and returns each line's three numbers plus a list
 of problems. Every write to a formula line, and every change to batch size,
 yield or the BOM's part, runs it and saves the result. Nothing else writes
-`quantity` on a formula line.
+`quantity` on a formula line. A change to the part's own unit is the one
+input that can arrive from elsewhere, through an ECO; Stage 2b refuses it
+unless the ECO also revises the formula.
 
 - **Output of a batch** = `batchSize × yieldPercent ÷ 100`, converted to the
   part's unit.
@@ -508,9 +568,14 @@ first alone is not a gate.
 
 **Everything that copies or freezes a line must carry the new columns:**
 
-- `boms/[bomId]/revise` copies lines into the new revision.
+- `boms/[bomId]/revise` copies the lines **and the header**. The route
+  names each header column it copies (`name`, `fileId`, `partId`), so
+  `formulaBasis`, `batchSize`, `batchUnit` and `yieldPercent` must be added
+  there by hand. Miss them and Rev B of a formula comes out as an ordinary
+  BOM with no batch, and every derived quantity is wrong.
 - `bom-snapshot.ts`: `BomSnapshotItem` and the metrics, so a baseline shows
-  the formula as it was.
+  the formula as it was, plus the BOM's `formulaBasis`, batch size and yield
+  on the snapshot itself (Stage 3b item 7 reads it).
 - `bom-compare.ts` and its dialog: show the percentage change, not only the
   per-unit quantity.
 - The CSV export adds `%` and `Per batch` columns for a formula.
@@ -529,7 +594,8 @@ Option groups are not offered on a formula.
 
 **Tests:** `bom-formula.ts` exhaustively (both bases, extras, yield, each
 problem, the 33.33 case); both gates refuse; revise and baseline carry the
-columns; a pack's rollup through a formula gives the right cost per pack.
+columns, header included; a pack's rollup through a formula gives the right
+cost per pack, with and without `formula.view`.
 
 ### Stage 4 — Packs of a bulk product
 
@@ -553,8 +619,8 @@ by one. **Nothing is stored to say so.**
   `unit`, `sortOrder`.
 - Design data: locked off WIP like field values, and changed through an ECO
   as `proposedChanges.characteristics`, a full replacement list, applied by
-  `implement_eco` (capability `itemCarriesCharacteristics`). Ride Stage 2b's
-  migration.
+  `implement_eco` (capability `itemCarriesCharacteristics`), in a new
+  migration that starts from 2b's definition of the function.
 - **There is no per-revision copy of a part.** What Rev B's limits were is
   answered by the `part.eco_released` audit row, which records old and new.
   Add the limits and field values to the release record in `releases.ts`
@@ -680,7 +746,8 @@ would change.**
    one?** As specified they see its name and not its lines. A workspace that
    minds gives its approvers the permission. Say so in the help article.
 2. **US measures only** (`gal`, `qt`, `fl oz`). An imperial workspace would
-   read `gal` wrongly. Nobody has asked.
+   read `gal` wrongly. Nobody has asked. Length and area have no such
+   ambiguity.
 3. **Where results live** when a workspace has neither an ERP quality module
    nor a QMS. Still a spreadsheet, not a table here. Revisit if several ask.
 
