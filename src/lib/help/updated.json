@@ -48,8 +48,8 @@
     "hash": "0d15d0730ffc"
   },
   "parts-and-boms/import-a-bom": {
-    "updated": "2026-12-16",
-    "hash": "8fd2f44681e4"
+    "updated": "2026-12-17",
+    "hash": "ca3e0479a999"
   },
   "parts-and-boms/where-used": {
     "updated": "2026-12-16",
@@ -108,8 +108,8 @@
     "hash": "c1c466318dec"
   },
   "vault/lifecycle-states": {
-    "updated": "2026-12-16",
-    "hash": "337793fdb2a8"
+    "updated": "2026-12-17",
+    "hash": "9c48605f5908"
   },
   "vault/revisions-and-versions": {
     "updated": "2026-12-16",
@@ -140,8 +140,8 @@
     "hash": "cc3ee909be5a"
   },
   "workspace-admin/metadata-fields": {
-    "updated": "2026-12-16",
-    "hash": "ec75a03ee60c"
+    "updated": "2026-12-17",
+    "hash": "93964fb0d947"
   },
   "workspace-admin/permissions": {
     "updated": "2026-12-16",
@@ -156,8 +156,8 @@
     "hash": "264b4d2dfde2"
   },
   "workspace-admin/workspace-settings": {
-    "updated": "2026-12-16",
-    "hash": "0679cf26ddb8"
+    "updated": "2026-12-17",
+    "hash": "c40f7a9f83df"
   },
   "your-account/notifications": {
     "updated": "2026-12-16",
