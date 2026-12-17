@@ -84,8 +84,8 @@
     "hash": "0eba03d132a4"
   },
   "troubleshooting/cant-find-a-file": {
-    "updated": "2026-12-16",
-    "hash": "d11712cff080"
+    "updated": "2026-12-17",
+    "hash": "61be8763a00a"
   },
   "troubleshooting/file-wont-open": {
     "updated": "2026-12-16",
@@ -160,15 +160,15 @@
     "hash": "c40f7a9f83df"
   },
   "your-account/notifications": {
-    "updated": "2026-12-16",
-    "hash": "cc216c66affc"
+    "updated": "2026-12-17",
+    "hash": "f8e1be52eded"
   },
   "your-account/profile": {
-    "updated": "2026-12-16",
-    "hash": "714715159dc5"
+    "updated": "2026-12-17",
+    "hash": "3cf155749136"
   },
   "your-account/signing-in": {
-    "updated": "2026-12-16",
-    "hash": "c48827692eac"
+    "updated": "2026-12-17",
+    "hash": "3de5d352e9f0"
   }
 }
