@@ -29,6 +29,7 @@ import {
   VendorsIcon,
 } from "@/components/icons";
 import { useRouter } from "next/navigation";
+import { useWarnBeforeUnload } from "@/hooks/use-warn-before-unload";
 import { SECTION_IDS, WORKSPACE_SECTIONS, enabledSections } from "@/lib/workspace-sections";
 import { toast } from "sonner";
 import { MAX_UPLOAD_SIZE_MB_CEILING } from "@/lib/upload-limits";
@@ -117,6 +118,10 @@ export function SettingsClient({
     )
   );
   const [saving, setSaving] = useState(false);
+  // A save takes a moment. Leaving for another page is safe (the request
+  // carries on and its toast still shows); closing or reloading the tab
+  // cancels it, so that asks first.
+  useWarnBeforeUnload(saving);
   const router = useRouter();
   const [sectionsAtLoad] = useState(() => enabledSections(initialSettings));
   const currentSections = enabledSections(settings);

@@ -74,6 +74,7 @@ import { ECO_REASON_LABELS } from "@/lib/status-flows";
 import { startOf } from "@/lib/release-change";
 import type { FileLifecycle, FileTransitionOption } from "@/lib/file-lifecycle";
 import { useRealtimeEchoGuard } from "@/hooks/use-realtime-echo-guard";
+import { useWarnBeforeUnload } from "@/hooks/use-warn-before-unload";
 import { WhereUsedSection } from "@/components/where-used-section";
 import type { FileWhereUsed } from "@/lib/where-used";
 import { FileViewer } from "@/components/vault/file-viewer";
@@ -674,15 +675,7 @@ export function FileDetailPanel({
   useEffect(() => () => onDirtyChangeRef.current?.(false), []);
 
   // Closing the tab or reloading the page with edits in the panel.
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (e: BeforeUnloadEvent) => {
-      e.preventDefault();
-      e.returnValue = "";
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useWarnBeforeUnload(dirty);
 
   const updateDraft = useCallback((change: (draft: FileProperties) => FileProperties) => {
     setForm((prev) => (prev ? { ...prev, draft: change(prev.draft) } : prev));
