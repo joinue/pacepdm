@@ -10,6 +10,7 @@
  */
 
 import { useState } from "react";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import NextLink from "next/link";
 import { toast } from "sonner";
 import { useFetch } from "@/hooks/use-fetch";
@@ -65,6 +66,7 @@ export function ShareLinksView() {
   const [state, setState] = useState<ShareLinkState>("active");
   const { data, loading, error, setData } = useFetch<Page>(shareLinksUrl(state));
   const [loadingMore, setLoadingMore] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
   const links = data?.links ?? [];
 
   async function loadMore() {
@@ -92,6 +94,13 @@ export function ShareLinksView() {
   }
 
   async function revoke(link: ListedLink) {
+    const ok = await confirm({
+      title: "Revoke this link?",
+      description:
+        "Anyone who has it, a supplier included, gets an error from now on. It cannot be turned back on; send a new link instead.",
+      confirmLabel: "Revoke link",
+    });
+    if (!ok) return;
     // Off the list at once; back in its place if the server refuses.
     const index = links.findIndex((l) => l.id === link.id);
     setData((prev) =>
@@ -113,6 +122,7 @@ export function ShareLinksView() {
 
   return (
     <PageContainer>
+      {confirmDialog}
       <PageHeader
         title="Share links"
         description="Every link that lets someone outside the workspace see a file, part, BOM or release."

@@ -1,5 +1,6 @@
 import { withTenant, badRequest } from "@/lib/api-route";
 import { processDecision, rejectForRework } from "@/lib/approval-engine";
+import { tellIssueOwnersOfRejection } from "@/lib/issue-store";
 import { processMentions } from "@/lib/mentions";
 import { sideEffect } from "@/lib/notifications";
 import { z, uuid } from "@/lib/validation";
@@ -79,6 +80,19 @@ export const PUT = withTenant(
     if ("error" in result) throw badRequest(result.error ?? "Could not record the decision");
 
     if (comment?.trim()) await mention(comment.trim());
+
+    // A rejection that settled an ECO's request leaves the issues that ECO
+    // answered with no work behind them: their owners are told.
+    if (status === "REJECTED") {
+      await sideEffect(
+        tellIssueOwnersOfRejection({
+          tenantId: tenantUser.tenantId,
+          actorId: tenantUser.id,
+          decisionId,
+        }),
+        `tell issue owners about the rejection in decision ${decisionId}`
+      );
+    }
     return result;
   }
 );

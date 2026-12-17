@@ -4,8 +4,8 @@ import userEvent from "@testing-library/user-event";
 
 /**
  * The workspace's list of share links. What matters: a link names what it
- * points at and who made it, revoking takes it off the list at once and puts
- * it back if the server refuses, and the view asks for exactly the URL the
+ * points at and who made it, revoking asks first, then takes it off the list
+ * at once and puts it back if the server refuses, and the view asks for exactly the URL the
  * page preloads.
  */
 
@@ -95,6 +95,11 @@ describe("ShareLinksView", () => {
     await waitFor(() => expect(rows()).toHaveLength(2));
 
     await user.click(within(rows()[0]).getByRole("button", { name: "Revoke link" }));
+    // It asks first: a revoked link cannot be turned back on.
+    expect(rows()).toHaveLength(2);
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Revoke link" })
+    );
     // Gone before the server has answered.
     expect(rows()).toHaveLength(1);
     expect(api.fetchJson).toHaveBeenLastCalledWith("/api/share-tokens/l-1", { method: "DELETE" });
@@ -113,6 +118,11 @@ describe("ShareLinksView", () => {
     await waitFor(() => expect(rows()).toHaveLength(2));
 
     await user.click(within(rows()[0]).getByRole("button", { name: "Revoke link" }));
+    // It asks first: a revoked link cannot be turned back on.
+    expect(rows()).toHaveLength(2);
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Revoke link" })
+    );
     await waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith("You do not have permission to do that.")
     );

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -97,6 +98,7 @@ export function ShareDialog({
 }: ShareDialogProps) {
   const [links, setLinks] = useState<ShareLink[]>([]);
   const [loading, setLoading] = useState(false);
+  const [confirm, confirmDialog] = useConfirm();
   // Track which row's activity panel is open. At most one open at a time
   // — keeps the dialog scrollable and avoids the "everyone expanded"
   // mess when there are many links.
@@ -210,6 +212,13 @@ export function ShareDialog({
   }
 
   async function handleRevoke(id: string) {
+    const ok = await confirm({
+      title: "Revoke this link?",
+      description:
+        "Anyone who has it, a supplier included, gets an error from now on. It cannot be turned back on; send a new link instead.",
+      confirmLabel: "Revoke link",
+    });
+    if (!ok) return;
     try {
       await fetchJson(`/api/share-tokens/${id}`, { method: "DELETE" });
       setLinks((prev) => prev.filter((l) => l.id !== id));
@@ -309,226 +318,233 @@ export function ShareDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-2xl">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <Link className="w-5 h-5" />
-            Share {RESOURCE_LABELS[resourceType]}
-          </DialogTitle>
-        </DialogHeader>
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="sm:max-w-2xl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Link className="w-5 h-5" />
+              Share {RESOURCE_LABELS[resourceType]}
+            </DialogTitle>
+          </DialogHeader>
 
-        <div className="text-sm text-muted-foreground -mt-2 mb-2 truncate">{resourceName}</div>
+          <div className="text-sm text-muted-foreground -mt-2 mb-2 truncate">{resourceName}</div>
 
-        {/* What the link will actually contain. Shown before the link is
+          {/* What the link will actually contain. Shown before the link is
             minted, because after it is sent it is too late. */}
-        {hasReleaseState && (
-          <div className="mb-2 space-y-2 rounded-lg bg-fill px-3 py-2 text-xs">
-            {resourceType === "part" ? (
-              <p className="text-muted-foreground">
-                Recipients see the{" "}
-                <strong className="font-medium text-foreground">
-                  {includeWip ? "current" : "released"}
-                </strong>{" "}
-                documents for this part, and the link follows future revisions.
-                {!includeWip &&
-                  " A document under revision stays in the package at its last released version."}
-              </p>
-            ) : resourceType === "bom" ? (
-              <p className="text-muted-foreground">
-                Recipients see the{" "}
-                <strong className="font-medium text-foreground">
-                  {includeWip ? "newest" : "released"}
-                </strong>{" "}
-                revision of this BOM, and the link follows it when a newer revision is{" "}
-                {includeWip ? "started" : "released"}.
-                {!includeWip &&
-                  " A revision still in work stays hidden until it is released. If no revision has been released, recipients are told it isn't available yet."}{" "}
-                Cost is never shown. To send exactly what one change order shipped, share its
-                release instead.
-              </p>
-            ) : (
-              <p className="text-muted-foreground">
-                Recipients see the{" "}
-                <strong className="font-medium text-foreground">
-                  {includeWip ? "latest checked-in" : "last released"}
-                </strong>{" "}
-                version of this file, and the link follows future{" "}
-                {includeWip ? "check-ins" : "releases"}.
-                {!includeWip &&
-                  " Edits checked in after a release stay hidden until they are released. If the file has never been released, recipients are told it isn't available yet."}
-              </p>
-            )}
-
-            {resourceType === "part" && pkg && (
-              <p>
-                {pkg.files.length === 0 ? (
-                  <span className="text-destructive">
-                    {includeWip
-                      ? "This part has no documents attached at all — recipients would see an empty package."
-                      : "This part has no released documents — recipients would see an empty package."}
-                  </span>
-                ) : (
-                  <span className="text-muted-foreground">
-                    {pkg.files.length} document{pkg.files.length === 1 ? "" : "s"} included
-                    {pkg.preliminaryCount > 0 && (
-                      <>
-                        {" · "}
-                        <span className="font-medium text-foreground">
-                          {pkg.preliminaryCount} preliminary
-                        </span>
-                      </>
-                    )}
-                    {pkg.filesWithheld > 0 && (
-                      <>
-                        {" · "}
-                        <span className="text-destructive">
-                          {pkg.filesWithheld} withheld (not released, or obsolete)
-                        </span>
-                      </>
-                    )}
-                  </span>
-                )}
-              </p>
-            )}
-
-            <label className="flex items-start gap-2 cursor-pointer pt-1">
-              <Checkbox
-                id="share-include-wip"
-                checked={includeWip}
-                onCheckedChange={(c) => setIncludeWip(c === true)}
-                className="mt-0.5"
-              />
-              <span className="min-w-0">
-                <span className="block font-medium text-foreground">Include work in progress</span>
-                <span className="block text-muted-foreground">
-                  For quoting before release. Recipients see a{" "}
-                  <strong className="font-medium">PRELIMINARY — NOT FOR PRODUCTION</strong> label on
-                  anything not released, and downloads prefix its filename. Recorded in the audit
-                  log.
-                </span>
-              </span>
-            </label>
-          </div>
-        )}
-
-        {/* ── Existing links ─────────────────────────────────────── */}
-        <div className="space-y-2">
-          <Label className="text-xs font-semibold text-muted-foreground">Active share links</Label>
-          {loading ? (
-            <div className="text-sm text-muted-foreground py-4 text-center">Loading…</div>
-          ) : activeLinks.length === 0 ? (
-            <div className="text-sm text-muted-foreground py-4 text-center bg-fill rounded-lg">
-              No active share links yet.
-            </div>
-          ) : (
-            <ul className="space-y-2">{activeLinks.map((link) => renderLink(link, true))}</ul>
-          )}
-        </div>
-
-        {expiredLinks.length > 0 && (
-          <div className="mt-3 space-y-2">
-            <Label className="text-xs font-semibold text-muted-foreground">
-              Expired, no longer open to anyone
-            </Label>
-            <ul className="space-y-2">{expiredLinks.map((link) => renderLink(link, false))}</ul>
-          </div>
-        )}
-
-        <Separator className="my-3" />
-
-        {/* ── Create a new link ──────────────────────────────────── */}
-        <div className="space-y-3">
-          <Label className="text-xs font-semibold text-muted-foreground">Create a new link</Label>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div className="col-span-2">
-              <Label htmlFor="share-label" className="text-xs">
-                Label (optional)
-              </Label>
-              <Input
-                id="share-label"
-                value={label}
-                onChange={(e) => setLabel(e.target.value)}
-                placeholder="e.g. CM handoff — rev B"
-                maxLength={200}
-              />
-            </div>
-
-            <div>
-              <Label htmlFor="share-expiry" className="text-xs">
-                Expiry
-              </Label>
-              <Select value={expiry} onValueChange={(v) => setExpiry(v as ExpiryOption)}>
-                <SelectTrigger id="share-expiry">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {(Object.keys(EXPIRY_LABELS) as ExpiryOption[]).map((key) => (
-                    <SelectItem key={key} value={key}>
-                      {EXPIRY_LABELS[key]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <Label htmlFor="share-password" className="text-xs">
-                Password (optional)
-              </Label>
-              <Input
-                id="share-password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Leave blank for no gate"
-                maxLength={200}
-                autoComplete="new-password"
-              />
-            </div>
-
-            <div className="col-span-2 space-y-1">
-              <div className="flex items-center gap-2">
-                <Checkbox
-                  id="share-download"
-                  checked={allowDownload}
-                  onCheckedChange={(v) => setAllowDownload(v === true)}
-                />
-                <Label htmlFor="share-download" className="text-sm font-normal cursor-pointer">
-                  Allow viewers to download{" "}
-                  {resourceType === "file"
-                    ? "the file"
-                    : resourceType === "bom"
-                      ? "the BOM as a CSV"
-                      : resourceType === "part"
-                        ? "the documents as a ZIP"
-                        : "the release as a ZIP"}
-                </Label>
-              </div>
-              {/* "View only" removes the button. It cannot stop a browser
-                  saving what it was sent to display, and a sender who
-                  believes otherwise may share something they shouldn't. */}
-              {!allowDownload && (resourceType === "file" || resourceType === "part") && (
-                <p className="pl-6 text-xs text-muted-foreground">
-                  View only hides the download button. A viewer can still save a PDF, image or 3D
-                  model their browser displays, so don&apos;t rely on it to keep a file from being
-                  copied.
+          {hasReleaseState && (
+            <div className="mb-2 space-y-2 rounded-lg bg-fill px-3 py-2 text-xs">
+              {resourceType === "part" ? (
+                <p className="text-muted-foreground">
+                  Recipients see the{" "}
+                  <strong className="font-medium text-foreground">
+                    {includeWip ? "current" : "released"}
+                  </strong>{" "}
+                  documents for this part, and the link follows future revisions.
+                  {!includeWip &&
+                    " A document under revision stays in the package at its last released version."}
+                </p>
+              ) : resourceType === "bom" ? (
+                <p className="text-muted-foreground">
+                  Recipients see the{" "}
+                  <strong className="font-medium text-foreground">
+                    {includeWip ? "newest" : "released"}
+                  </strong>{" "}
+                  revision of this BOM, and the link follows it when a newer revision is{" "}
+                  {includeWip ? "started" : "released"}.
+                  {!includeWip &&
+                    " A revision still in work stays hidden until it is released. If no revision has been released, recipients are told it isn't available yet."}{" "}
+                  Cost is never shown. To send exactly what one change order shipped, share its
+                  release instead.
+                </p>
+              ) : (
+                <p className="text-muted-foreground">
+                  Recipients see the{" "}
+                  <strong className="font-medium text-foreground">
+                    {includeWip ? "latest checked-in" : "last released"}
+                  </strong>{" "}
+                  version of this file, and the link follows future{" "}
+                  {includeWip ? "check-ins" : "releases"}.
+                  {!includeWip &&
+                    " Edits checked in after a release stay hidden until they are released. If the file has never been released, recipients are told it isn't available yet."}
                 </p>
               )}
+
+              {resourceType === "part" && pkg && (
+                <p>
+                  {pkg.files.length === 0 ? (
+                    <span className="text-destructive">
+                      {includeWip
+                        ? "This part has no documents attached at all — recipients would see an empty package."
+                        : "This part has no released documents — recipients would see an empty package."}
+                    </span>
+                  ) : (
+                    <span className="text-muted-foreground">
+                      {pkg.files.length} document{pkg.files.length === 1 ? "" : "s"} included
+                      {pkg.preliminaryCount > 0 && (
+                        <>
+                          {" · "}
+                          <span className="font-medium text-foreground">
+                            {pkg.preliminaryCount} preliminary
+                          </span>
+                        </>
+                      )}
+                      {pkg.filesWithheld > 0 && (
+                        <>
+                          {" · "}
+                          <span className="text-destructive">
+                            {pkg.filesWithheld} withheld (not released, or obsolete)
+                          </span>
+                        </>
+                      )}
+                    </span>
+                  )}
+                </p>
+              )}
+
+              <label className="flex items-start gap-2 cursor-pointer pt-1">
+                <Checkbox
+                  id="share-include-wip"
+                  checked={includeWip}
+                  onCheckedChange={(c) => setIncludeWip(c === true)}
+                  className="mt-0.5"
+                />
+                <span className="min-w-0">
+                  <span className="block font-medium text-foreground">
+                    Include work in progress
+                  </span>
+                  <span className="block text-muted-foreground">
+                    For quoting before release. Recipients see a{" "}
+                    <strong className="font-medium">PRELIMINARY — NOT FOR PRODUCTION</strong> label
+                    on anything not released, and downloads prefix its filename. Recorded in the
+                    audit log.
+                  </span>
+                </span>
+              </label>
             </div>
+          )}
+
+          {/* ── Existing links ─────────────────────────────────────── */}
+          <div className="space-y-2">
+            <Label className="text-xs font-semibold text-muted-foreground">
+              Active share links
+            </Label>
+            {loading ? (
+              <div className="text-sm text-muted-foreground py-4 text-center">Loading…</div>
+            ) : activeLinks.length === 0 ? (
+              <div className="text-sm text-muted-foreground py-4 text-center bg-fill rounded-lg">
+                No active share links yet.
+              </div>
+            ) : (
+              <ul className="space-y-2">{activeLinks.map((link) => renderLink(link, true))}</ul>
+            )}
           </div>
 
-          <div className="flex justify-end gap-2 pt-1">
-            <Button variant="outline" onClick={() => onOpenChange(false)}>
-              Close
-            </Button>
-            <Button onClick={handleCreate} disabled={creating}>
-              {creating ? "Creating…" : "Create link"}
-            </Button>
+          {expiredLinks.length > 0 && (
+            <div className="mt-3 space-y-2">
+              <Label className="text-xs font-semibold text-muted-foreground">
+                Expired, no longer open to anyone
+              </Label>
+              <ul className="space-y-2">{expiredLinks.map((link) => renderLink(link, false))}</ul>
+            </div>
+          )}
+
+          <Separator className="my-3" />
+
+          {/* ── Create a new link ──────────────────────────────────── */}
+          <div className="space-y-3">
+            <Label className="text-xs font-semibold text-muted-foreground">Create a new link</Label>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div className="col-span-2">
+                <Label htmlFor="share-label" className="text-xs">
+                  Label (optional)
+                </Label>
+                <Input
+                  id="share-label"
+                  value={label}
+                  onChange={(e) => setLabel(e.target.value)}
+                  placeholder="e.g. CM handoff — rev B"
+                  maxLength={200}
+                />
+              </div>
+
+              <div>
+                <Label htmlFor="share-expiry" className="text-xs">
+                  Expiry
+                </Label>
+                <Select value={expiry} onValueChange={(v) => setExpiry(v as ExpiryOption)}>
+                  <SelectTrigger id="share-expiry">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(Object.keys(EXPIRY_LABELS) as ExpiryOption[]).map((key) => (
+                      <SelectItem key={key} value={key}>
+                        {EXPIRY_LABELS[key]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div>
+                <Label htmlFor="share-password" className="text-xs">
+                  Password (optional)
+                </Label>
+                <Input
+                  id="share-password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Leave blank for no gate"
+                  maxLength={200}
+                  autoComplete="new-password"
+                />
+              </div>
+
+              <div className="col-span-2 space-y-1">
+                <div className="flex items-center gap-2">
+                  <Checkbox
+                    id="share-download"
+                    checked={allowDownload}
+                    onCheckedChange={(v) => setAllowDownload(v === true)}
+                  />
+                  <Label htmlFor="share-download" className="text-sm font-normal cursor-pointer">
+                    Allow viewers to download{" "}
+                    {resourceType === "file"
+                      ? "the file"
+                      : resourceType === "bom"
+                        ? "the BOM as a CSV"
+                        : resourceType === "part"
+                          ? "the documents as a ZIP"
+                          : "the release as a ZIP"}
+                  </Label>
+                </div>
+                {/* "View only" removes the button. It cannot stop a browser
+                  saving what it was sent to display, and a sender who
+                  believes otherwise may share something they shouldn't. */}
+                {!allowDownload && (resourceType === "file" || resourceType === "part") && (
+                  <p className="pl-6 text-xs text-muted-foreground">
+                    View only hides the download button. A viewer can still save a PDF, image or 3D
+                    model their browser displays, so don&apos;t rely on it to keep a file from being
+                    copied.
+                  </p>
+                )}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <Button variant="outline" onClick={() => onOpenChange(false)}>
+                Close
+              </Button>
+              <Button onClick={handleCreate} disabled={creating}>
+                {creating ? "Creating…" : "Create link"}
+              </Button>
+            </div>
           </div>
-        </div>
-      </DialogContent>
-    </Dialog>
+        </DialogContent>
+      </Dialog>
+      {confirmDialog}
+    </>
   );
 }

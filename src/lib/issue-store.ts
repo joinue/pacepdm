@@ -34,7 +34,8 @@ import { personName, type Person } from "@/lib/joined-person";
 import { issueIsClosed } from "@/lib/status-flows";
 import type { RecordRef } from "@/lib/record-refs";
 import { loadRecordLookup, recordRefsOf } from "@/lib/record-refs-server";
-import type { ScopedDb } from "@/lib/tenant-db";
+import { log } from "@/lib/log";
+import { createScopedDb, type ScopedDb } from "@/lib/tenant-db";
 import { uuid } from "@/lib/validation";
 import { enabledSections, sectionOffMessage } from "@/lib/workspace-sections";
 
@@ -607,6 +608,193 @@ export async function issueCountsByProject(db: ScopedDb): Promise<Record<string,
     if (there.has(link.issueId)) counts[link.projectId] = (counts[link.projectId] ?? 0) + 1;
   }
   return counts;
+}
+
+// ─── When linked work finishes or stops ─────────────────────────────────────
+
+/**
+ * Linked work has finished, or will not happen as it stands: tell whoever
+ * owns each open issue it answers.
+ *
+ * Linking never closes an issue and neither does the work finishing: one
+ * project can finish while the complaint behind it is still not solved. So
+ * the owner is asked, and decides. And when the work stops, they are told the
+ * issue has nothing behind it, which is the case a stored "In progress"
+ * would have hidden for good.
+ *
+ * It always reaches someone: the owner when there is one who is still active
+ * and can still manage issues, otherwise everyone who can. The person who
+ * made the change is not told about their own action.
+ *
+ * Called from routes outside `/api/issues` (ECOs, approvals, projects), where
+ * the section gate does not reach, so it reads the switch itself; and from
+ * work that has already succeeded, so it never throws.
+ *
+ * `what` is the sentence the notice opens with: "ECO-0012 is implemented".
+ * For a project it must not name the project: whoever manages issues may not
+ * be able to see the board.
+ */
+export async function tellIssueOwners(input: {
+  tenantId: string;
+  actorId?: string | null;
+  target: { ecoId: string } | { projectId: string };
+  outcome: "finished" | "stopped";
+  what: string;
+}): Promise<void> {
+  try {
+    const db = createScopedDb(input.tenantId);
+    const { data: tenant } = await db.from("tenants").select("settings").maybeSingle();
+    if (!enabledSections(tenant?.settings).issues) return;
+
+    const open = (await issuesAnsweredBy(db, input.target)).filter(
+      (issue) => !issueIsClosed(issue.status)
+    );
+    if (open.length === 0) return;
+
+    const targetId = "ecoId" in input.target ? input.target.ecoId : input.target.projectId;
+    const [managers, links] = await Promise.all([
+      issueManagers(db),
+      // No permissions: only where each link stands is read, never its name.
+      linksOf(
+        db,
+        [],
+        open.map((issue) => issue.id)
+      ),
+    ]);
+
+    for (const issue of open) {
+      const label = formatIssueNumber(issue.number);
+      const ownerStands = !!issue.ownerId && managers.some((person) => person.id === issue.ownerId);
+      const userIds = ownerStands ? [issue.ownerId as string] : managers.map((person) => person.id);
+      // Other work on the same issue that is still going changes what to say:
+      // it is not done, and it is not left with nothing.
+      const otherWorkLive = (links.get(issue.id) ?? []).some(
+        (link) => link.targetId !== targetId && link.state === "live"
+      );
+
+      const title = otherWorkLive
+        ? `${input.what}: ${label}`
+        : input.outcome === "finished"
+          ? `${input.what}. Resolve ${label}?`
+          : `${input.what}. ${label} has no work behind it`;
+      const message = otherWorkLive
+        ? `${issue.title}. Other work linked to this issue is still going.`
+        : input.outcome === "finished"
+          ? `${issue.title}. Resolve it if the problem is solved, or leave it open if it is not.`
+          : `${issue.title}. Link the work that will answer it, or close it and say why.`;
+
+      await notify({
+        tenantId: input.tenantId,
+        userIds,
+        title,
+        message,
+        type: "issue",
+        link: issueHref(issue.id),
+        refId: issue.id,
+        actorId: input.actorId ?? undefined,
+      });
+    }
+  } catch (err) {
+    log.error("Could not tell issue owners that linked work changed", err, {
+      tenantId: input.tenantId,
+      ...input.target,
+      outcome: input.outcome,
+    });
+  }
+}
+
+/**
+ * A project moved stage. Its issues' owners are told when it has just reached
+ * a finished stage, and not when it moves between two unfinished ones or out
+ * of a finished one.
+ */
+export async function tellIssueOwnersOfStageMove(input: {
+  tenantId: string;
+  actorId?: string | null;
+  projectId: string;
+  fromStageId: string | null;
+  toStageId: string;
+}): Promise<void> {
+  try {
+    const db = createScopedDb(input.tenantId);
+    const ids = [input.fromStageId, input.toStageId].filter((id): id is string => !!id);
+    const { data } = await db.from("project_stages").select("id, isDone").in("id", ids).limit(2);
+    const stages = (data ?? []) as { id: string; isDone: boolean }[];
+    const done = (id: string | null) => !!id && !!stages.find((stage) => stage.id === id)?.isDone;
+    if (!done(input.toStageId) || done(input.fromStageId)) return;
+  } catch (err) {
+    log.error("Could not read a project's stages to tell issue owners", err, {
+      tenantId: input.tenantId,
+      projectId: input.projectId,
+    });
+    return;
+  }
+  await tellIssueOwners({
+    tenantId: input.tenantId,
+    actorId: input.actorId,
+    target: { projectId: input.projectId },
+    outcome: "finished",
+    what: "The linked project is finished",
+  });
+}
+
+/**
+ * An approval decision was a rejection. If the request it settled was an
+ * ECO's, and the ECO now stands rejected, its issues' owners are told.
+ *
+ * The decision route knows the decision and not the ECO, so the ECO is found
+ * from it, through the request, which is read through the scoped client: a
+ * decision id from another workspace finds no request and nothing is sent.
+ */
+export async function tellIssueOwnersOfRejection(input: {
+  tenantId: string;
+  actorId?: string | null;
+  decisionId: string;
+}): Promise<void> {
+  let eco: { id: string; ecoNumber: string | null } | null = null;
+  try {
+    const db = createScopedDb(input.tenantId);
+    // lint-conventions-allow: child-table-direct-query — only the request id
+    // is taken from this row, and the request is then read through the scoped
+    // client, so another tenant's decision leads nowhere.
+    const { data: decision } = await db
+      .from("approval_decisions")
+      .select("requestId")
+      .eq("id", input.decisionId)
+      .maybeSingle();
+    if (!decision?.requestId) return;
+
+    const { data: request } = await db
+      .from("approval_requests")
+      .select("entityType, entityId")
+      .eq("id", decision.requestId)
+      .maybeSingle();
+    if (!request || request.entityType !== "eco") return;
+
+    const { data } = await db
+      .from("ecos")
+      .select("id, ecoNumber, status")
+      .eq("id", request.entityId)
+      .is("deletedAt", null)
+      .maybeSingle();
+    // Only an ECO the rejection actually landed on. One that had moved on
+    // keeps its status, and its issues keep their work.
+    if (!data || data.status !== "REJECTED") return;
+    eco = { id: data.id, ecoNumber: data.ecoNumber };
+  } catch (err) {
+    log.error("Could not find the ECO a rejection settled, to tell issue owners", err, {
+      tenantId: input.tenantId,
+      decisionId: input.decisionId,
+    });
+    return;
+  }
+  await tellIssueOwners({
+    tenantId: input.tenantId,
+    actorId: input.actorId,
+    target: { ecoId: eco.id },
+    outcome: "stopped",
+    what: `${eco.ecoNumber ?? "The linked ECO"} was rejected`,
+  });
 }
 
 // ─── Attachments ────────────────────────────────────────────────────────────

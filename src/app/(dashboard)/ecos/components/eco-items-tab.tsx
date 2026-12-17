@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { ArrowRight, FileText, Layers, Loader2, Package, Plus, Trash2 } from "@/components/icons";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { changeTypeLabels } from "../constants";
@@ -50,7 +51,18 @@ export function EcoItemsTab({
   /** The part item whose field changes are being edited. */
   const [editing, setEditing] = useState<ECOItem | null>(null);
 
+  const [confirm, confirmDialog] = useConfirm();
+
   async function handleRemove(itemId: string) {
+    // The item carries its reason and, for a part, the field changes typed
+    // for it, which a stray click on the icon would lose.
+    const ok = await confirm({
+      title: "Remove this item from the ECO?",
+      description:
+        "Its reason and any field changes entered for it are deleted. The part or file itself is not changed.",
+      confirmLabel: "Remove item",
+    });
+    if (!ok) return;
     try {
       await fetchJson(`/api/ecos/${ecoId}/items`, {
         method: "DELETE",
@@ -65,6 +77,7 @@ export function EcoItemsTab({
 
   return (
     <ScrollArea className="h-[calc(100vh-22rem)]">
+      {confirmDialog}
       <div className="space-y-3 pr-1">
         {/* The order, said once where a first-time author will see it. An ECO
             raised against a released, untouched drawing used to go all the
@@ -254,6 +267,7 @@ export function EcoItemsTab({
                       size="sm"
                       className="h-7 w-7 p-0 opacity-0 group-hover:opacity-100 text-destructive shrink-0"
                       onClick={() => handleRemove(item.id)}
+                      aria-label="Remove item"
                     >
                       <Trash2 className="w-3.5 h-3.5" />
                     </Button>

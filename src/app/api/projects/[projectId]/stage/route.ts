@@ -1,4 +1,6 @@
 import { withTenant, badRequest } from "@/lib/api-route";
+import { tellIssueOwnersOfStageMove } from "@/lib/issue-store";
+import { sideEffect } from "@/lib/notifications";
 import { PERMISSIONS } from "@/lib/permissions";
 import { changeStage, loadProject } from "@/lib/project-store";
 import { z, nonEmptyString, uuid } from "@/lib/validation";
@@ -31,6 +33,26 @@ export const POST = withTenant(
     if (project.archivedAt) {
       throw badRequest("This project is archived. Restore it before moving it.");
     }
-    return changeStage(db, tenantUser, project, body.stageId, body.approvedById ?? null);
+    const moved = await changeStage(
+      db,
+      tenantUser,
+      project,
+      body.stageId,
+      body.approvedById ?? null
+    );
+
+    // Reaching a finished stage asks whoever owns an issue this project
+    // answers whether it is solved. Nothing is closed for them.
+    await sideEffect(
+      tellIssueOwnersOfStageMove({
+        tenantId: tenantUser.tenantId,
+        actorId: tenantUser.id,
+        projectId: project.id,
+        fromStageId: project.stageId,
+        toStageId: body.stageId,
+      }),
+      `tell issue owners that project ${project.id} changed stage`
+    );
+    return moved;
   }
 );

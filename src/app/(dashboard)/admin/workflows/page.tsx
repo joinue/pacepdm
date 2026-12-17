@@ -3,6 +3,7 @@
 import { HelpArticleLink } from "@/components/help/help-article-link";
 import WorkflowsLoading from "./loading";
 import { useState } from "react";
+import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useFetch } from "@/hooks/use-fetch";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
@@ -107,6 +108,7 @@ export default function WorkflowsPage() {
   const { data: transitionData } = useFetch<Transition[]>("/api/lifecycle/transitions");
 
   const workflows = workflowData ?? [];
+  const [confirm, confirmDialog] = useConfirm();
   const groups = groupData ?? [];
   const transitions = transitionData ?? [];
 
@@ -150,6 +152,14 @@ export default function WorkflowsPage() {
   }
 
   async function handleDeleteWorkflow(id: string) {
+    const wf = workflows.find((w) => w.id === id);
+    const ok = await confirm({
+      title: `Delete ${wf ? `"${wf.name}"` : "this workflow"}?`,
+      description:
+        "Its steps and assignments go with it, and new ECOs stop being routed through it. ECOs already decided keep their record. It cannot be deleted while an approval is waiting on it.",
+      confirmLabel: "Delete workflow",
+    });
+    if (!ok) return;
     try {
       await fetchJson(`/api/workflows/${id}`, { method: "DELETE" });
       toast.success("Workflow deleted");
@@ -185,6 +195,12 @@ export default function WorkflowsPage() {
   }
 
   async function handleRemoveStep(workflowId: string, stepId: string) {
+    const ok = await confirm({
+      title: "Remove this approval step?",
+      description: "The step's group, approval rule and deadline are deleted with it.",
+      confirmLabel: "Remove step",
+    });
+    if (!ok) return;
     try {
       await fetchJson(`/api/workflows/${workflowId}/steps`, {
         method: "DELETE",
@@ -300,6 +316,7 @@ export default function WorkflowsPage() {
 
   return (
     <PageContainer>
+      {confirmDialog}
       <PageHeader
         title="Approval Workflows"
         description={
