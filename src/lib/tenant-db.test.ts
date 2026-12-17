@@ -11,7 +11,12 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, it, expect, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { createScopedDb, TENANT_SCOPED_TABLES, TENANT_CHILD_TABLES } from "./tenant-db";
+import {
+  createScopedDb,
+  TENANT_SCOPED_TABLES,
+  TENANT_CHILD_TABLES,
+  UNTENANTED_TABLES,
+} from "./tenant-db";
 
 const TENANT = "tenant-a";
 
@@ -281,9 +286,15 @@ describe("table registry — against the migrations", () => {
     // no parent, which has to be a decision written down here, not an accident.
     const unclassified = [...tables.keys()].filter(
       (name) =>
-        name !== "tenants" && !TENANT_SCOPED_TABLES.has(name) && !(name in TENANT_CHILD_TABLES)
+        name !== "tenants" &&
+        !TENANT_SCOPED_TABLES.has(name) &&
+        !(name in TENANT_CHILD_TABLES) &&
+        !(name in UNTENANTED_TABLES)
     );
-    expect(unclassified, "add each to TENANT_SCOPED_TABLES or TENANT_CHILD_TABLES").toEqual([]);
+    expect(
+      unclassified,
+      "add each to TENANT_SCOPED_TABLES, TENANT_CHILD_TABLES or (with its reason) UNTENANTED_TABLES"
+    ).toEqual([]);
   });
 
   it("does not call a table a child when it has a tenantId of its own", () => {

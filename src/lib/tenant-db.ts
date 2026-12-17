@@ -112,6 +112,17 @@ export const TENANT_CHILD_TABLES: Record<string, string> = {
 };
 
 /**
+ * Tables that belong to no workspace at all, with the reason. Not tenant data,
+ * so the scoped client has nothing to filter them by; each is reached only by
+ * the server code named here, with the service client. Adding one is a
+ * decision, and `tenant-db.test.ts` fails on a table in no list.
+ */
+export const UNTENANTED_TABLES: Record<string, string> = {
+  help_signals:
+    "what readers report about the public help center; stores no workspace or person (migration 087, /api/help/signals)",
+};
+
+/**
  * The column identifying the tenant, per table. Everything in
  * TENANT_SCOPED_TABLES uses "tenantId"; `tenants` itself is identified by its
  * own primary key, so scoping it means `id = <caller's tenant>`.
