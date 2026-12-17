@@ -1,8 +1,8 @@
 # Help center: what is left
 
 **Started:** 2026-12-16 · **Last updated:** 2026-12-17 · **Status:** All
-four stages built. Stage 4 waits on two steps by the owner (below). What is
-left after that is the findings list and the open questions.
+four stages built and live. What is left is two optional extras and two
+open questions for the owner.
 
 <!-- plan-metrics
 help-category-files: 10-->
@@ -33,35 +33,20 @@ This plan keeps only what is not done.
 "Was this helpful?" under each article, searches that found nothing, and
 "Help feedback" in the platform admin portal to read them. How it works is in the decision doc.
 
-**Owner, one step left before the page can be opened:**
-
-1. ~~Paste migration 087~~: done 17 Dec, confirmed from the live schema
-   (`help_signals` present, empty, and denied to anon by `npm run probe:rls`).
-2. In Vercel, Project Settings, Environment Variables, add
-   `PACE_OPERATOR_EMAILS` with the email you sign in to PACE with (several
-   are comma-separated), for Production, then redeploy. Until then
-   the portal, and its Help feedback page, is a 404 for everyone.
+Migration 087 and `PACE_OPERATOR_EMAILS` are both live (17 Dec): the page
+is at `/platform/help` and is a 404 for anyone not on the operator list.
 
 "Was this helpful?" is under every article on the public page and in the
 in-app help panel (17 Dec). Not built: any alert when a No arrives. Add one if
 the Help feedback page turns out to be read rarely.
 
-## Found while writing, not yet acted on
+## Found while writing
 
-- Some UI strings use em dashes, so the articles describe rather than quote
-  them: "Checked — clear the flag" (lead times), "Step 1 — Verify DNS" and
-  "Verified — awaiting IdP metadata" (SSO), "PRELIMINARY — NOT FOR
-  PRODUCTION", "Image too large — 10 MB max", and a check-in refusal.
-- Metadata fields show a "Required" column that the create dialog cannot
-  set.
-- A permission refusal shows its raw code ("Forbidden: requires
-  file.upload"); `troubleshooting/permission-refused` maps the codes to
-  labels until the message says the label itself.
-- An upload over 5 GB is refused with "Validation failed", not the size.
-
-Not done from Stage 2's list: links on check-out conflicts (they are toasts,
-which take no link) and an optional help link on `EmptyState`. Add either
-when an article would answer a question those screens raise.
+All acted on (17 Dec): the em-dash UI strings were reworded so articles can
+quote them, the unenforced metadata "Required" column is gone, a permission
+refusal names the permission's label, and an upload over 5 GB says its size
+and the limit. Check-out conflicts still show as toasts, which take no help
+link.
 
 ## Open questions for the owner
 
