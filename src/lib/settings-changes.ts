@@ -28,7 +28,10 @@ const LABELS: Record<string, string> = {
   issueField1: "Issue field 1",
   issueField2: "Issue field 2",
   ...Object.fromEntries(
-    SECTION_IDS.map((id) => [WORKSPACE_SECTIONS[id].setting, `${WORKSPACE_SECTIONS[id].label} section`])
+    SECTION_IDS.map((id) => [
+      WORKSPACE_SECTIONS[id].setting,
+      `${WORKSPACE_SECTIONS[id].label} section`,
+    ])
   ),
 };
 
