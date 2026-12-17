@@ -415,7 +415,7 @@ export function ShareDialog({
                   </span>
                   <span className="block text-muted-foreground">
                     For quoting before release. Recipients see a{" "}
-                    <strong className="font-medium">PRELIMINARY — NOT FOR PRODUCTION</strong> label
+                    <strong className="font-medium">PRELIMINARY: NOT FOR PRODUCTION</strong> label
                     on anything not released, and downloads prefix its filename. Recorded in the
                     audit log.
                   </span>

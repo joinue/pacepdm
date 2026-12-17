@@ -100,12 +100,12 @@
     "hash": "db48bb5133c1"
   },
   "troubleshooting/permission-refused": {
-    "updated": "2026-12-16",
-    "hash": "9d4e6bad941f"
+    "updated": "2026-12-17",
+    "hash": "8b491580c863"
   },
   "troubleshooting/upload-refused": {
-    "updated": "2026-12-16",
-    "hash": "897720417f9e"
+    "updated": "2026-12-17",
+    "hash": "739ec2a70a3e"
   },
   "vault/check-out-and-check-in": {
     "updated": "2026-12-16",
@@ -132,8 +132,8 @@
     "hash": "68399640581b"
   },
   "vendors/lead-times": {
-    "updated": "2026-12-16",
-    "hash": "800949b5824e"
+    "updated": "2026-12-17",
+    "hash": "52e737980d05"
   },
   "vendors/vendors": {
     "updated": "2026-12-16",

@@ -69,3 +69,17 @@ describe("uploadLimitProblem", () => {
 it("caps the setting at the platform's own limit", () => {
   expect(MAX_UPLOAD_SIZE_MB_CEILING * MB).toBe(MAX_UPLOAD_BYTES);
 });
+
+describe("PACE's own 5 GB cap", () => {
+  const none = { maxBytes: null, extensions: null };
+
+  it("refuses a file over 5 GB by name and size, whatever the workspace sets", () => {
+    expect(uploadLimitProblem(none, { fileName: "scan.stl", size: 6.2 * 1024 ** 3 })).toBe(
+      '"scan.stl" is 6.2 GB. A file can be at most 5 GB.'
+    );
+  });
+
+  it("accepts a file of exactly 5 GB", () => {
+    expect(uploadLimitProblem(none, { fileName: "scan.stl", size: 5 * 1024 ** 3 })).toBeNull();
+  });
+});

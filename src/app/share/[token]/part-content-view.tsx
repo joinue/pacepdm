@@ -134,7 +134,7 @@ export function PartContentView({ content, token }: { content: PartContent; toke
                       )}
                       {f.isPreliminary && (
                         <span className="ml-2 rounded bg-destructive/15 px-1.5 py-0.5 text-2xs font-medium text-destructive whitespace-nowrap">
-                          PRELIMINARY — NOT FOR PRODUCTION
+                          PRELIMINARY: NOT FOR PRODUCTION
                         </span>
                       )}
                     </td>

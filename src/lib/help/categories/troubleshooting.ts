@@ -98,7 +98,7 @@ export const troubleshooting: HelpCategory = {
         {
           type: "list",
           items: [
-            "A file can be up to 5 GB.",
+            '"... is 6.2 GB. A file can be at most 5 GB.": PACE takes files of up to 5 GB, whatever your workspace sets. Split the file or upload a smaller export.',
             '"... is larger than N MB, the largest file this workspace accepts": your workspace sets its own limit. Upload a smaller file, or ask an admin to raise "Maximum Upload Size (MB)". See [Workspace settings](/help/workspace-admin/workspace-settings#file-uploads).',
             '"This workspace accepts only ... files": your workspace allows only the types it lists. Upload one of those, or ask an admin to change "Allowed File Extensions".',
             '"... is larger than PACE can store right now": nothing was uploaded. Write to us from the [help center](/help) and we will raise the limit.',
@@ -111,7 +111,7 @@ export const troubleshooting: HelpCategory = {
           type: "list",
           items: [
             '"Forbidden": you can see the folder but do not have Edit access to it. See [Folder access](/help/vault/folder-access).',
-            '"Forbidden: requires file.upload": your role does not include "Upload files". See [A permission was refused](/help/troubleshooting/permission-refused).',
+            '"Your role does not allow this. It needs the "Upload files" permission, which an admin can add.": your role cannot upload. See [A permission was refused](/help/troubleshooting/permission-refused).',
             '"File is checked out by another user": you tried to add a version to a file someone else holds. Wait for them to check it in.',
             '"Cannot create a new version of a released/frozen file. Revise it first.": a released file does not take new versions until it is revised. See [Revisions and versions](/help/vault/revisions-and-versions).',
           ],
@@ -169,14 +169,15 @@ export const troubleshooting: HelpCategory = {
       slug: "permission-refused",
       title: "A permission was refused",
       summary:
-        'What "Forbidden: requires ..." means, which setting it names, and who can change your role.',
+        'What "Your role does not allow this" means, which permission it names, and who can change your role.',
       keywords: [
         "forbidden",
         "403",
         "not allowed",
         "access denied",
         "permission denied",
-        "requires",
+        "your role does not allow this",
+        "needs the permission",
         "role",
         "button missing",
         "greyed out",
@@ -184,26 +185,11 @@ export const troubleshooting: HelpCategory = {
       body: [
         {
           type: "p",
-          text: 'What you can do in PACE is set by your role. Buttons for things your role does not allow are usually hidden. When an action is refused anyway, the message names the missing permission by its code, for example "Forbidden: requires file.upload".',
-        },
-        { type: "h2", text: "What the codes mean" },
-        {
-          type: "p",
-          text: "Each code matches a permission on the role screen. The common ones:",
-        },
-        {
-          type: "list",
-          items: [
-            'file.upload is "Upload files". file.edit is "Edit files, BOMs, parts, and vendors". file.delete is "Delete files".',
-            'file.checkout and file.checkin are "Check out files" and "Check in files". file.transition is "Change lifecycle state".',
-            'eco.create, eco.edit and eco.approve are "Create ECOs", "Edit ECOs" and "Approve ECOs".',
-            'share.create is "Create share links". audit.view is "View the audit log".',
-            'project.view is "See the project board".',
-          ],
+          text: 'What you can do in PACE is set by your role. Buttons for things your role does not allow are usually hidden. When an action is refused anyway, the message names the permission it needs, as the role screen names it: "Your role does not allow this. It needs the "Upload files" permission, which an admin can add."',
         },
         {
           type: "p",
-          text: 'A bare "Forbidden" with no code is usually folder access: your role allows the action, but the folder gives you only View, or no access. See [Folder access](/help/vault/folder-access).',
+          text: 'A bare "Forbidden" with no permission named is usually folder access: your role allows the action, but the folder gives you only View, or no access. See [Folder access](/help/vault/folder-access).',
         },
         { type: "h2", text: "Getting it changed" },
         {

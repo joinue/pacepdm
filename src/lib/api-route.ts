@@ -34,7 +34,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getApiTenantUser } from "@/lib/auth";
 import { getPlatformAdmin } from "@/lib/platform-admin";
 import { enabledSections, sectionForPath, sectionOffMessage } from "@/lib/workspace-sections";
-import { hasPermission } from "@/lib/permissions";
+import { PERMISSION_INFO, hasPermission } from "@/lib/permissions";
 import { getServiceClient } from "@/lib/db";
 import { createScopedDb, type ScopedDb } from "@/lib/tenant-db";
 import { formatZodError } from "@/lib/validation";
@@ -225,6 +225,18 @@ interface TenantContext<TBody, TQuery, TParams> {
  */
 type HandlerResult = Response | unknown;
 
+/**
+ * The refusal for a missing permission, in the words of the role screen:
+ * 'Your role does not allow this. It needs the "Upload files" permission,
+ * which an admin can add.' Help's "A permission was refused" quotes it.
+ */
+export function permissionRefusal(missing: string[]): string {
+  const names = missing.map((p) => `"${PERMISSION_INFO[p]?.label ?? p}"`);
+  const list = names.length > 1 ? `${names.slice(0, -1).join(", ")} and ${names.at(-1)}` : names[0];
+  const noun = names.length > 1 ? "permissions" : "permission";
+  return `Your role does not allow this. It needs the ${list} ${noun}, which an admin can add.`;
+}
+
 // ─── Shared plumbing ────────────────────────────────────────────────────────
 
 function toPermissionList(role: { permissions: unknown } | undefined): string[] {
@@ -363,7 +375,7 @@ export function withTenant<
         const list = Array.isArray(required) ? required : [required];
         const missing = list.filter((p) => !hasPermission(permissions, p));
         if (missing.length > 0) {
-          throw forbidden(`Forbidden: requires ${missing.join(", ")}`);
+          throw forbidden(permissionRefusal(missing));
         }
       }
 

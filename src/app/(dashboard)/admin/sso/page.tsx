@@ -58,7 +58,7 @@ interface SsoDomain {
 
 const STATUS_LABEL: Record<DomainStatus, string> = {
   pending_verification: "Pending verification",
-  verified: "Verified — awaiting IdP metadata",
+  verified: "Verified, waiting for IdP metadata",
   active: "Active",
   error: "Error",
 };
@@ -344,7 +344,7 @@ function DomainCard({ domain, onChange }: { domain: SsoDomain; onChange: () => v
         {domain.status === "pending_verification" && (
           <>
             <div>
-              <p className="text-sm font-medium mb-2">Step 1 — Verify DNS</p>
+              <p className="text-sm font-medium mb-2">Step 1: Verify DNS</p>
               <p className="text-xs text-muted-foreground mb-3">
                 Add this TXT record at your DNS provider. Once it propagates (usually a few
                 minutes), click Verify.
@@ -389,7 +389,7 @@ function DomainCard({ domain, onChange }: { domain: SsoDomain; onChange: () => v
         {(domain.status === "verified" || domain.status === "error") && (
           <>
             <div>
-              <p className="text-sm font-medium mb-2">Step 2 — Add IdP metadata</p>
+              <p className="text-sm font-medium mb-2">Step 2: Add IdP metadata</p>
               <p className="text-xs text-muted-foreground mb-3">
                 First, create a SAML app in your identity provider (Okta, Azure AD, JumpCloud, etc.)
                 and give it these two values. Then export its SAML metadata and provide either a

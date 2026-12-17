@@ -83,7 +83,9 @@ export async function readThumbnailUpload(
     throw unprocessable(`Image is too large (max ${Math.round(maxBytes / 1024 / 1024)} MB)`);
   }
   if (!(file.type in ALLOWED_MIME)) {
-    throw unprocessable(`Unsupported image type — use ${Object.keys(ALLOWED_MIME).join(", ")}`);
+    throw unprocessable(
+      `That image type is not supported. Use ${Object.keys(ALLOWED_MIME).join(", ")}.`
+    );
   }
   return file;
 }

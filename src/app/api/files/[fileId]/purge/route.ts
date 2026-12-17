@@ -168,12 +168,12 @@ export const DELETE = withTenant(
     if (fileError) {
       throw conflict(
         `Could not delete the file record: ${fileError.message}. ` +
-          `Nothing was deleted — the file is still in the trash.`
+          `Nothing was deleted: the file is still in the trash.`
       );
     }
     if (!deleted || deleted.length === 0) {
       throw conflict(
-        `"${file.name}" is no longer in the trash — it may have just been restored. Nothing was deleted.`
+        `"${file.name}" is no longer in the trash. It may have just been restored. Nothing was deleted.`
       );
     }
 

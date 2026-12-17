@@ -21,8 +21,8 @@ picture nobody took.
   show. A claim that rests on a migration nobody has confirmed is live stays
   out.
 - **A change that alters what an article says updates the article in the same
-  commit** (AGENTS.md). Run `npm run help:stamp` afterwards: it re-dates the
-  articles whose words changed, and `stamps.test.ts` fails until you do.
+  commit** (AGENTS.md). The pre-commit hook re-dates it (`npm run help:stamp`),
+  and `stamps.test.ts` fails a commit that skipped the hook.
 - **Voice** follows the marketing site's rules: plain sentences, no em dashes
   (a test checks), and no explaining what a PDM is to people who chose one.
 - **Links** go to help pages or out of the site, never to app paths. Help is
@@ -36,7 +36,9 @@ picture nobody took.
 
 An article's "Updated" date is never typed. `src/lib/help/updated.json` holds,
 per article, the date and a fingerprint of its title, summary and prose.
-`npm run help:stamp` re-dates exactly the articles whose fingerprint changed.
+`npm run help:stamp` re-dates exactly the articles whose fingerprint changed,
+and the pre-commit hook runs it for any commit that touches an article, so a
+date is never forgotten.
 Keywords, related links and pictures are not in the fingerprint: retaking a
 screenshot says nothing about whether the words are still true.
 
@@ -60,7 +62,8 @@ screenshot says nothing about whether the words are still true.
 
 ## Hearing from readers
 
-- "Was this helpful?" sits under every article on the public page. Yes is
+- "Was this helpful?" sits under every article, on the public page and in
+  the in-app help panel. Yes is
   one click; No asks what was missing, and the note is optional. A search in
   the help center that finds nothing is reported once it has sat unchanged
   for two seconds, as a beacon, so it never shows the reader an error.

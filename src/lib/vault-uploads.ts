@@ -244,7 +244,7 @@ export async function assertCanAddVersion(
     }
     if (file.isFrozen) {
       throw conflict(
-        "Cannot check in a frozen/released file. The release happened during your checkout — undo your checkout instead."
+        "This file was released while you had it checked out, so it cannot be checked in. Undo your check-out instead."
       );
     }
   } else {

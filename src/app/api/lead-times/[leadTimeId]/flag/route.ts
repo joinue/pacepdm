@@ -67,7 +67,7 @@ export const POST = withTenant(
       .maybeSingle();
     if (!row) throw notFound("That item is not on the lead-time list");
     if (row.flaggedAt) {
-      throw conflict(`${row.model} is already flagged — whoever can answer has been told.`);
+      throw conflict(`${row.model} is already flagged, and whoever can answer has been told.`);
     }
 
     const reason = body.reason?.trim() || null;

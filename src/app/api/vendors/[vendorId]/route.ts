@@ -138,7 +138,7 @@ export const DELETE = withTenant(
       .eq("vendorId", params.vendorId);
     if (count && count > 0) {
       throw badRequest(
-        `Cannot delete — vendor is linked to ${count} part(s). Remove from all parts first.`
+        `This vendor is linked to ${count} part(s), so it cannot be deleted. Remove it from those parts first.`
       );
     }
 

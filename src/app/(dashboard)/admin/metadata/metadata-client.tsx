@@ -43,7 +43,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Plus, Tag, Trash2 } from "@/components/icons";
 import { EmptyState } from "@/components/ui/empty-state";
-import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
@@ -75,14 +74,15 @@ export function MetadataClient({ fields: initialFields }: { fields: Field[] }) {
   const [name, setName] = useState("");
   const [fieldType, setFieldType] = useState("TEXT");
   const [options, setOptions] = useState("");
-  const [isRequired, setIsRequired] = useState(false);
   const [loading, setLoading] = useState(false);
 
   async function handleCreate(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
 
-    const body: Record<string, unknown> = { name, fieldType, isRequired };
+    // No "required" here: nothing enforces it, so the screen does not offer
+    // it (the column stays in the table, unused).
+    const body: Record<string, unknown> = { name, fieldType };
     if (fieldType === "SELECT" && options.trim()) {
       body.options = options
         .split(",")
@@ -101,7 +101,6 @@ export function MetadataClient({ fields: initialFields }: { fields: Field[] }) {
       setName("");
       setFieldType("TEXT");
       setOptions("");
-      setIsRequired(false);
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
@@ -160,7 +159,6 @@ export function MetadataClient({ fields: initialFields }: { fields: Field[] }) {
             <TableRow>
               <TableHead>Name</TableHead>
               <TableHead className="w-28 sm:w-36">Type</TableHead>
-              <TableHead className="hidden w-24 sm:table-cell">Required</TableHead>
               <TableHead className="hidden md:table-cell">Options</TableHead>
               <TableHead className="w-10">
                 <span className="sr-only">Actions</span>
@@ -179,14 +177,6 @@ export function MetadataClient({ fields: initialFields }: { fields: Field[] }) {
                   </div>
                 </TableCell>
                 <TableCell>{FIELD_TYPE_LABELS[field.fieldType] ?? field.fieldType}</TableCell>
-                <TableCell
-                  className={cn(
-                    "hidden sm:table-cell",
-                    !field.isRequired && "text-muted-foreground"
-                  )}
-                >
-                  {field.isRequired ? "Yes" : "No"}
-                </TableCell>
                 <TableCell className="hidden text-muted-foreground md:table-cell">
                   <span
                     className="block truncate"

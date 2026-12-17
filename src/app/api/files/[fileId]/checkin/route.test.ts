@@ -154,7 +154,7 @@ describe("checking in a new version", () => {
     const res = await checkIn({ uploadToken: token });
 
     expect(res.status).toBe(409);
-    expect((await res.json()).error).toMatch(/frozen/i);
+    expect((await res.json()).error).toMatch(/released while you had it checked out/i);
     expect(file().currentVersion).toBe(2);
     expect(state.fake.objects.has(key)).toBe(false);
   });

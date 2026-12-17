@@ -142,7 +142,7 @@ export const POST = withTenant(
     if (body.lifecycleState && body.lifecycleState !== PART_EDITABLE_STATE) {
       throw badRequest(
         `A new part starts at ${PART_EDITABLE_STATE}. It reaches ` +
-          `${body.lifecycleState} by being carried on an ECO that is implemented — or, for a ` +
+          `${body.lifecycleState} by being carried on an ECO that is implemented, or, for a ` +
           `library that is already released elsewhere, through the parts importer.`
       );
     }

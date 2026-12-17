@@ -7,7 +7,6 @@ import { revisionForNewVersion } from "@/lib/file-revision";
 import { uploadLimitProblem } from "@/lib/upload-limits";
 import { z } from "@/lib/validation";
 import {
-  MAX_UPLOAD_BYTES,
   assertCanAddVersion,
   confirmUploadedObject,
   createUploadTarget,
@@ -22,7 +21,8 @@ import {
 
 export const PrepareVersionBodySchema = z.object({
   fileName: z.string(),
-  size: z.number().int().min(0).max(MAX_UPLOAD_BYTES, "Files can be at most 5 GB"),
+  // Over 5 GB is refused by uploadLimitProblem, in words that name the file.
+  size: z.number().int().min(0),
 });
 
 /**

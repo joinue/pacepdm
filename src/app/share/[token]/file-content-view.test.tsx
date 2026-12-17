@@ -50,7 +50,7 @@ describe("FileContentView", () => {
   it("never calls a preliminary version released", () => {
     render(<FileContentView content={{ ...released, isPreliminary: true, releasedAt: null }} />);
     expect(screen.queryByText("Released", { exact: true })).not.toBeInTheDocument();
-    expect(screen.getByText("PRELIMINARY — NOT FOR PRODUCTION")).toBeInTheDocument();
+    expect(screen.getByText("PRELIMINARY: NOT FOR PRODUCTION")).toBeInTheDocument();
   });
 
   it("tells the guest a withdrawn document is gone and to ask for the current one", () => {

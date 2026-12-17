@@ -115,7 +115,9 @@ export async function DELETE(
 
     if (pendingCount && pendingCount > 0) {
       return NextResponse.json(
-        { error: `Cannot delete — ${pendingCount} pending approval request(s) use this workflow` },
+        {
+          error: `${pendingCount} pending approval request(s) use this workflow, so it cannot be deleted.`,
+        },
         { status: 400 }
       );
     }

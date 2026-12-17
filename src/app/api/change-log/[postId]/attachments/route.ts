@@ -56,7 +56,7 @@ export const POST = withTenant(
     const contentType = attachmentContentType(file.name);
     if (!contentType) {
       throw unprocessable(
-        `${file.name} cannot be attached here — PDFs, images, text, CSV, ` +
+        `${file.name} cannot be attached here. PDFs, images, text, CSV, ` +
           `Excel, Word and PowerPoint files can.`
       );
     }

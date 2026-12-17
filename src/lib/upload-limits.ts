@@ -51,11 +51,25 @@ function extensionOf(fileName: string): string {
 
 const ADMIN_CAN_CHANGE = "An admin can change this in Admin, Settings.";
 
-/** Why this workspace refuses the file, in a sentence for the person, or null. */
+/** PACE's own cap on one file, whatever a workspace sets: 5 GB. */
+const PLATFORM_MAX_BYTES = MAX_UPLOAD_SIZE_MB_CEILING * 1024 * 1024;
+
+/** "6.2 GB" or "740 MB", for a refusal a person reads. */
+function sizeInWords(bytes: number): string {
+  const gb = bytes / 1024 ** 3;
+  if (gb >= 1) return `${Math.round(gb * 10) / 10} GB`;
+  return `${Math.max(1, Math.round(bytes / 1024 ** 2))} MB`;
+}
+
+/** Why the file is refused, by PACE's own 5 GB cap or this workspace's
+ * limits, in a sentence for the person, or null. */
 export function uploadLimitProblem(
   limits: UploadLimits,
   file: { fileName: string; size: number }
 ): string | null {
+  if (file.size > PLATFORM_MAX_BYTES) {
+    return `"${file.fileName}" is ${sizeInWords(file.size)}. A file can be at most 5 GB.`;
+  }
   if (limits.extensions) {
     const ext = extensionOf(file.fileName);
     if (!limits.extensions.includes(ext)) {

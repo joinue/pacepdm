@@ -9,6 +9,18 @@
 # make you update the plan in the SAME commit as the work. Catching it on
 # push is too late — by then the commit that should have carried the update
 # already exists.
+# Help articles are dated from their words (src/lib/help/updated.json). A
+# commit that changes an article re-dates it here, so nobody has to remember
+# `npm run help:stamp` and CI does not fail on a forgotten one. The stamp reads
+# the files on disk, so it runs only when every article edit is staged;
+# otherwise the date would be for words this commit does not carry.
+if git diff --cached --name-only | grep -q '^src/lib/help/categories/'; then
+  if [ -z "$(git diff --name-only -- src/lib/help/categories)" ]; then
+    npm run --silent help:stamp > /dev/null && git add src/lib/help/updated.json
+  else
+    echo "pre-commit: help articles have unstaged edits; run npm run help:stamp after staging them."
+  fi
+fi
 npx lint-staged
 npm run lint:tokens
 npm run lint:conventions

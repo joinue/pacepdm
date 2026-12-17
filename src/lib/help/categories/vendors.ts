@@ -111,7 +111,7 @@ export const vendors: HelpCategory = {
           type: "list",
           items: [
             'A note says why a lead time is what it is, such as a backorder or a special build. Open it from the row\'s "..." menu with "Add note" or "Notes". Writing one needs "Update lead times" or "Write lead-time notes".',
-            'With "Flag a lead time for review", choose "Ask for a check" from the row\'s menu and say why if you like. Everyone who can update lead times is notified, and the flag stays on the row until one of them clears it from the same menu.',
+            'With "Flag a lead time for review", choose "Ask for a check" from the row\'s menu and say why if you like. Everyone who can update lead times is notified, and the flag stays on the row until one of them chooses "Checked, clear the flag" from the same menu.',
           ],
         },
       ],

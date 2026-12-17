@@ -49,7 +49,7 @@ export const PUT = withTenant(
       const tooLong = options.find((o) => o.length > LEAD_TIME_OPTION_MAX_LENGTH);
       if (tooLong) {
         throw badRequest(
-          `"${tooLong}" is too long for a lead time — keep each to ${LEAD_TIME_OPTION_MAX_LENGTH} characters.`
+          `"${tooLong}" is too long for a lead time. Keep each to ${LEAD_TIME_OPTION_MAX_LENGTH} characters.`
         );
       }
       settings[LEAD_TIME_OPTIONS_KEY] = options;

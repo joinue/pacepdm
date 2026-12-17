@@ -109,7 +109,7 @@ export const POST = withTenant(
       .maybeSingle();
     if (!eco) throw notFound("ECO not found");
     if (eco.status !== "APPROVED") {
-      throw badRequest(`Cannot implement ECO in status ${eco.status} — must be APPROVED`);
+      throw badRequest(`Only an approved ECO can be implemented, and this one is ${eco.status}.`);
     }
 
     const plan = await checkEcoRelease(tenantUser.tenantId, ecoId, "implement");

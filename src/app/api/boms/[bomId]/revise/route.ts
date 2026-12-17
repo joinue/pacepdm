@@ -97,7 +97,7 @@ export const POST = withTenant(
     // drafts of the same thing and no way to say which is meant.
     if (source.status !== "RELEASED" && source.status !== "OBSOLETE") {
       throw conflict(
-        `Only a released BOM can be revised — this one is ${source.status}. ` +
+        `Only a released BOM can be revised, and this one is ${source.status}. ` +
           `Edit it directly instead.`
       );
     }

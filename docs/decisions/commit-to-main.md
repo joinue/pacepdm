@@ -38,6 +38,13 @@ gets to `main` safely.
    settle. Run it by hand with `npm run sync:folder`. On 2026-12-17 the folder
    had fallen 32 commits behind, and files on GitHub were missing from it,
    because nothing ever moved it forward.
+   Commits from any worktree run the pre-commit hook too: `core.hooksPath` is
+   set to the main folder's `.husky/_` by absolute path (a worktree has no
+   `.husky/_` of its own, so until 2026-12-17 no commit from a scratch worktree
+   ran a single check). On a new machine, run once:
+   `git config core.hooksPath C:/Users/MarcS/Documents/pace-pdm/.husky/_`.
+   Do not run `next dev` in the worktree you commit from: it writes
+   `.next/dev/types`, and the hook's typecheck then fails.
 4. **Run the full gate on the committed state.** A push deploys. Run
    `npm run check`, tests included, even for a commit that is only SQL or docs:
    some tests read migration files and plans. A green gate in the shared folder

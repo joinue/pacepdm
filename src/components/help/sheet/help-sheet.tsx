@@ -11,6 +11,7 @@ import { errorMessage } from "@/lib/api-client";
 import type { HelpArticlePayload } from "@/lib/help/types";
 import { helpArticleUrl } from "@/lib/help/urls";
 import { HELP_INLINE_LINK, HelpArticleBody, type HelpLinkRenderer } from "../article-body";
+import { HelpFeedback } from "../help-feedback";
 import { helpSheetPageHref, helpSheetTarget, type HelpSheetTarget } from "./target";
 
 // The in-app help panel: one article, drawn by the same renderer as its page,
@@ -120,6 +121,9 @@ export function HelpSheet({
                 <HelpArticleBody blocks={article.body} renderLink={renderLink} anchors={false} />
               </div>
               <div className="mt-8 border-t border-border pt-4">
+                <HelpFeedback key={article.ref} articleRef={article.ref} />
+              </div>
+              <div className="mt-6 border-t border-border pt-4">
                 <Link
                   href={helpSheetPageHref({ article: article.ref })}
                   data-help-page=""

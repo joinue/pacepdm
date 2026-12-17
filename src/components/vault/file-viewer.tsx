@@ -56,7 +56,7 @@ export interface FileViewerProps {
 /** How much of a text file is fetched and shown: the first 256 KB, by a Range request. */
 export const TEXT_PREVIEW_BYTES = 256 * 1024;
 
-export const PRELIMINARY_LABEL = "PRELIMINARY — NOT FOR PRODUCTION";
+export const PRELIMINARY_LABEL = "PRELIMINARY: NOT FOR PRODUCTION";
 
 export function FileViewer({
   previewType,

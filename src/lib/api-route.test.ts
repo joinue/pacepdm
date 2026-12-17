@@ -100,7 +100,10 @@ describe("withTenant — permissions", () => {
     const route = withTenant({ permission: "file.delete" }, async () => ({ ok: true }));
     const res = await route(req());
     expect(res.status).toBe(403);
-    expect((await res.json()).error).toContain("file.delete");
+    // Named as the role screen names it, not by its code.
+    expect((await res.json()).error).toBe(
+      'Your role does not allow this. It needs the "Delete files" permission, which an admin can add.'
+    );
   });
 
   it("allows a caller holding the permission", async () => {

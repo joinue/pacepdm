@@ -58,7 +58,8 @@ export const POST = withTenant(
     if (!/^image\//.test(contentType)) {
       throw badRequest(`Unsupported image content-type: ${contentType || "(unknown)"}`);
     }
-    if (image.size > MAX_BYTES) throw badRequest("Image too large — 10 MB max");
+    if (image.size > MAX_BYTES)
+      throw badRequest("That image is over 10 MB, the largest a thumbnail can be.");
 
     // Normalise via the dispatcher: the same 400px-bounded PNG the extracted
     // thumbnails get, so manual uploads look consistent with them.

@@ -42,9 +42,9 @@ This plan keeps only what is not done.
    are comma-separated), for Production, then redeploy. Until then
    the portal, and its Help feedback page, is a 404 for everyone.
 
-Not built: feedback in the in-app help panel (only the public article page
-asks), and any alert when a No arrives. Add either if the page turns out to
-be read rarely.
+"Was this helpful?" is under every article on the public page and in the
+in-app help panel (17 Dec). Not built: any alert when a No arrives. Add one if
+the Help feedback page turns out to be read rarely.
 
 ## Found while writing, not yet acted on
 

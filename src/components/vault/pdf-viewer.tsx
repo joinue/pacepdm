@@ -369,7 +369,7 @@ export function PdfDocument({
       {isPreliminary && (
         // Under the controls, not over them, in the page and in the window.
         <div className="shrink-0 bg-destructive/10 px-3 py-1 text-center text-2xs font-medium text-destructive">
-          PRELIMINARY — NOT FOR PRODUCTION
+          PRELIMINARY: NOT FOR PRODUCTION
         </div>
       )}
       <div className="relative min-h-0 flex-1">
@@ -543,7 +543,7 @@ export function PdfFirstPage({
       <canvas ref={canvasRef} className="block h-auto w-full bg-white" />
       {isPreliminary && (
         <span className="absolute top-2 left-2 rounded bg-card px-1.5 py-0.5 text-2xs font-medium text-destructive shadow-soft whitespace-nowrap">
-          PRELIMINARY — NOT FOR PRODUCTION
+          PRELIMINARY: NOT FOR PRODUCTION
         </span>
       )}
       {!pages && (

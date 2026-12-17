@@ -399,7 +399,7 @@ export const DELETE = withTenant(
       .eq("partId", partId);
     if (count && count > 0) {
       throw badRequest(
-        `Cannot delete — part is used in ${count} BOM item(s). Remove it from all BOMs first.`
+        `This part is used in ${count} BOM item(s), so it cannot be deleted. Remove it from those BOMs first.`
       );
     }
 

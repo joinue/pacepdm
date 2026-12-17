@@ -674,7 +674,7 @@ export function LeadTimesView() {
                           {row.flaggedAt
                             ? canEdit && (
                                 <DropdownMenuItem onClick={() => void setFlag(row)}>
-                                  <Check className="w-3.5 h-3.5 mr-2" /> Checked — clear the flag
+                                  <Check className="w-3.5 h-3.5 mr-2" /> Checked, clear the flag
                                 </DropdownMenuItem>
                               )
                             : canFlag && (
