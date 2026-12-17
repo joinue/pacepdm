@@ -662,9 +662,8 @@ roughly this order within an area.
 
 **BOMs**
 
-- **CSV import into an existing BOM has never worked** — `PostBodySchema`'s
-  union reads `{items:[…]}` as one empty item, inserts a blank line, and toasts
-  "Imported undefined items". Put the `items` schema first.
+- ~~**CSV import into an existing BOM has never worked**~~ Fixed in `30b6f37`
+  (`parsePostBody` picks the bulk schema whenever `items` is present).
 - Deleting a BOM ignores use: a superseded revision can be deleted out from under
   its parents and history, and a BOM on an approved ECO can be deleted, which
   implement then skips silently. Child BOMs of a carried BOM are not locked.
@@ -686,13 +685,16 @@ roughly this order within an area.
 
 **Parts**
 
-- Under `costSource: LOCKED` every part edit is refused, because the form always
-  sends `unitCost`. The generic import writes `unitCost` regardless of the
-  setting, and accepts a `Lifecycle State` column — Released without an ECO.
+- ~~Under `costSource: LOCKED` every part edit is refused~~ Fixed in `a2c691b`
+  (`unitCostWouldChange`); the generic import withholds `unitCost` when locked.
+  Still open: a **new** part imported with `Lifecycle State` = Released is
+  created Released without an ECO (updates already ignore the column). See
+  "Next up" below.
 - QuickBooks: a single candidate entry for the wrong revision is applied without
   a warning; a `0.00` cost is stored as 0 and hides `estimatedCost` in rollups.
-- `GET /api/parts` stops at 200 with no paging; export includes soft-deleted
-  parts (which a re-import revives) and truncates at 1,000.
+- ~~`GET /api/parts` stops at 200 with no paging; export includes soft-deleted
+  parts and truncates at 1,000.~~ Fixed in `3cf5f41` (Load more, with a total)
+  and `4ff1acc` (export pages with `selectAll` and skips deleted parts).
 
 **Vault**
 
@@ -707,12 +709,67 @@ roughly this order within an area.
 - Storage keys use the raw filename — _plausible_ refusal of non-ASCII and
   `#%[]{}~^`. Uploads go through a route handler — _plausible_ 4.5 MB ceiling on
   Vercel.
-- Two concurrent upload-versions pick the same number; checkout has no
-  compare-and-set; `fileSize` is INTEGER.
+- ~~Two concurrent upload-versions pick the same number~~ Fixed in `13d5d7b`
+  (the unique index's 23505 is handled and the file row moves by
+  compare-and-set). Still open: checkout has no compare-and-set, and
+  `file_versions.fileSize` is INTEGER. See "Next up" below.
 - ~~`GET /api/share-tokens` lists links to files in folders the caller cannot
   see.~~ Fixed 2026-12-16: it runs the same `loadFile(…, "view")` as minting.
 - Custom metadata values cannot be cleared; the Rejected badge outlives a later
   release; a desktop drop uploads only the first file.
+
+### Next up (planned 2026-12-16)
+
+Re-checked against the code and the live schema on 2026-12-16. The items
+struck above were already fixed; these three are what is left from that
+batch. Each is small and independent.
+
+**1. Two people can check out the same file at once.** `POST
+/api/files/[fileId]/checkout` reads `isCheckedOut`, then updates by id
+alone, so two requests that both read "free" both succeed. The second
+silently takes the lock and both people believe they hold it; the first
+person's check-in then fails or overwrites the other's work.
+
+- Add `.eq("isCheckedOut", false)` to the update and read it with
+  `.maybeSingle()`. No row back means someone won the race: re-read the
+  holder and throw `conflict("<name> checked this out a moment ago")`.
+- Write the audit row only after the update returned a row.
+- Test: the mocked update returns no row → 409, no audit row.
+
+**2. Files over 2 GB fail at the end of their upload.** Uploads accept up to
+5 GB (`MAX_UPLOAD_SIZE_MB_CEILING`, `/api/files/uploads`), but
+`file_versions.fileSize` is `INTEGER` (live, confirmed through PostgREST's
+OpenAPI on 2026-12-16), whose maximum is 2,147,483,647 bytes. A 2.5 GB
+assembly uploads to storage, then the version insert fails, so the person
+waits for the whole transfer and gets an error.
+
+- Migration 086: `ALTER TABLE "file_versions" ALTER COLUMN "fileSize" TYPE
+bigint;`. Idempotent as written (re-running a type change to the same type
+  is a no-op). It rewrites the table, so paste it at a quiet time; test it on
+  the local PostgreSQL 15 first.
+- No code change: PostgREST returns bigint as a JSON number, exact up to
+  2^53. Check any TypeScript that sums sizes (storage usage) still reads it
+  as a number.
+- Until the migration is live, nothing in code depends on it.
+
+**3. A part import can create Released parts without an ECO.** The generic
+import (`/api/parts/import`, `FILE_EDIT`) honours a `Lifecycle State` column
+on new parts. Updates already ignore it (`parts-csv-import.ts`). There is a
+real use: a team moving from another system has a library that is already
+released, and forcing an ECO per part would block adoption.
+
+- Recommendation: keep the column, but honour a state other than the
+  default only when the importer holds the permission that releases a part
+  through an ECO (`ECO_APPROVE`); otherwise import as WIP and say so in the
+  result ("12 parts were imported as WIP: Released needs ECO approval").
+- Record the imported state in the audit row, so "who released these
+  without an ECO" has an answer.
+- Help: the parts import article says what the column does and who it
+  applies to.
+- Tests in `src/app/api/parts/import/route.test.ts` for both callers.
+
+Order: 1 (minutes, prevents lost work), then 2 (one migration for the owner
+to paste), then 3 (needs a nod on the recommendation).
 
 ---
 
