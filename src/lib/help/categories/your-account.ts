@@ -164,20 +164,22 @@ export const yourAccount: HelpCategory = {
           type: "steps",
           items: [
             'On the sign-in page, click "Forgot password?".',
-            'Enter your email and click "Send Reset Link".',
-            'Open the link in the email. You can open it on a different device from the one you asked on. Choose a "New Password", confirm it and click "Update Password".',
+            'Enter your email and click "Send reset link". The page says a link is on its way if an account uses that address; it does not say whether one does. "Send it again" sends another, and "Use a different email" goes back to the form.',
+            'Open the link in the email. You can open it on a different device from the one you asked on. Choose a "New password", type it again under "Confirm new password" and click "Save password". If the link has expired the page says so before you type anything, with a button to send a new one.',
           ],
         },
         { type: "h2", text: "Signing in through your company" },
         {
           type: "p",
-          text: 'If your workspace uses single sign-on for your email domain, type your email and click "Sign In" or "Sign in with SSO". Either one sends you to your company\'s sign-in page. "Single sign-on is not enabled for this domain" means your email\'s domain is not set up for it, so sign in with a password. People who sign in this way have no PACE password: the Security page says "You sign in through your company, so your password is managed there, not in PACE." See [Single sign-on](/help/workspace-admin/single-sign-on) for the admin side.',
+          text: 'If your workspace uses single sign-on for your email domain, type your email and click "Sign in" or "Sign in with SSO", or just press Enter: you are not asked for a password. Either way you are sent to your company\'s sign-in page. "Single sign-on is not set up for this email\'s domain. Sign in with your password." means your email\'s domain is not set up for it. People who sign in this way have no PACE password: the Security page says "You sign in through your company, so your password is managed there, not in PACE." See [Single sign-on](/help/workspace-admin/single-sign-on) for the admin side.',
         },
         { type: "h2", text: "Other problems" },
         {
           type: "list",
           items: [
             '"Your email address has not been confirmed yet." Click "Send a new confirmation link" under the message.',
+            '"That email and password don\'t match." Check both, or click "Reset your password" under the message. After several wrong tries the message is "Too many attempts. Wait a minute, then try again."',
+            'You stay signed in on a device until you sign out there, so there is no "Remember me" box.',
             "An invitation link that has expired cannot be reused. Ask the person who invited you to resend it.",
             'To sign out, open your avatar menu and choose "Sign out".',
           ],

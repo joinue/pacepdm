@@ -4,9 +4,9 @@
 
 <!-- plan-metrics
 routes-total: 196
-routes-wrapped: 177
+routes-wrapped: 178
 unwrapped-route: 95
-raw-fetch: 18
+raw-fetch: 15
 generic-error-toast: 2
 swallowed-error: 5
 token-violations: 0

@@ -1,17 +1,21 @@
 import { requestOrigin } from "@/lib/app-url";
 import { publicEnv } from "@/lib/env";
-import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
-import { z, parseBody } from "@/lib/validation";
+import { ApiFailure, serverError, withPublicRoute } from "@/lib/api-route";
+import { z } from "@/lib/validation";
 
 const Schema = z.object({
-  email: z.string().email("Must be a valid email"),
+  email: z.string().trim().toLowerCase().email("Must be a valid email"),
 });
 
-export async function POST(request: NextRequest) {
-  const parsed = await parseBody(request, Schema);
-  if (!parsed.ok) return parsed.response;
-
+/**
+ * Email a password reset link. Public: the person cannot sign in.
+ *
+ * Answers the same whether or not an account uses the address, as Supabase
+ * does, so the form cannot be used to find out who has an account. The page
+ * says "if an account uses this address" for the same reason.
+ */
+export const POST = withPublicRoute({ body: Schema }, async ({ request, body }) => {
   // Plain client (no SSR cookies) so no PKCE code_verifier is stashed.
   // The resulting recovery email uses a non-PKCE token_hash, which means
   // the user can open the email on a different device than the one they
@@ -21,16 +25,19 @@ export async function POST(request: NextRequest) {
   });
 
   const origin = requestOrigin(request);
-  const { error } = await supabase.auth.resetPasswordForEmail(parsed.data.email, {
+  const { error } = await supabase.auth.resetPasswordForEmail(body.email, {
     redirectTo: `${origin}/auth/confirm?next=/reset-password`,
   });
 
   if (error) {
-    const message = /rate.limit|too.many/i.test(error.message)
-      ? "Too many reset requests. Please wait a few minutes or check your inbox for an existing reset link."
-      : error.message;
-    return NextResponse.json({ error: message }, { status: 400 });
+    if (error.status === 429 || /rate.?limit|too.?many/i.test(`${error.code} ${error.message}`)) {
+      throw new ApiFailure(
+        "Too many reset requests. Wait a few minutes, or use the link in the email we already sent.",
+        429
+      );
+    }
+    throw serverError("We could not send the reset email. Try again in a minute.", error);
   }
 
-  return NextResponse.json({ ok: true });
-}
+  return { ok: true };
+});

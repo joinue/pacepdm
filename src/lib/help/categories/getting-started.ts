@@ -33,7 +33,7 @@ export const gettingStarted: HelpCategory = {
         {
           type: "steps",
           items: [
-            'On the sign-up page, fill in "Company Name", "Full Name", "Email" and "Password", then click "Create Workspace".',
+            'On the sign-up page, fill in "Your name", "Work email", "Company name" and "Password", then click "Create workspace". Your workspace is named after the company, and you can rename it later.',
             'Open the confirmation email and click its link. It works on any device. If it hasn\'t arrived, click "Send it again" and check your spam folder.',
             "The workspace is created as soon as the link opens, and you land on Home.",
           ],
@@ -103,7 +103,7 @@ export const gettingStarted: HelpCategory = {
         },
         {
           type: "p",
-          text: 'The person shows as "Invited" until they open the email, set a password on the "Accept Invitation" page and click "Accept & Continue". If they already have a PACE account, they are added straight away and the email tells them how to sign in.',
+          text: 'The person shows as "Invited" until they open the email, set a password on the "Accept your invitation" page and click "Accept and continue". If they already have a PACE account, they are added straight away and the email tells them how to sign in.',
         },
         {
           type: "note",

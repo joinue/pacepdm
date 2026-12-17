@@ -24,16 +24,16 @@
     "hash": "de52abb483ab"
   },
   "getting-started/invite-your-team": {
-    "updated": "2026-12-16",
-    "hash": "4cce31af3b8d"
+    "updated": "2026-12-17",
+    "hash": "72ccf1161b22"
   },
   "getting-started/keyboard-shortcuts": {
     "updated": "2026-12-16",
     "hash": "0002260406dc"
   },
   "getting-started/set-up-a-workspace": {
-    "updated": "2026-12-16",
-    "hash": "25e07da2192b"
+    "updated": "2026-12-17",
+    "hash": "5bc1601e6dfb"
   },
   "getting-started/your-first-upload": {
     "updated": "2026-12-16",
@@ -177,6 +177,6 @@
   },
   "your-account/signing-in": {
     "updated": "2026-12-17",
-    "hash": "3de5d352e9f0"
+    "hash": "265fc39848ce"
   }
 }

@@ -1,10 +1,4 @@
 {
-  "src/app/(auth)/forgot-password/page.tsx": {
-    "raw-fetch": 1
-  },
-  "src/app/(auth)/login/page.tsx": {
-    "raw-fetch": 2
-  },
   "src/app/(dashboard)/parts/components/part-form-dialog.tsx": {
     "raw-fetch": 2
   },
