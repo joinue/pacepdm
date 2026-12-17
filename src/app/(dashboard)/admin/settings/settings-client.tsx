@@ -470,17 +470,17 @@ export function SettingsClient({
               </label>
               <Separator />
               <div className="space-y-2">
-                <Label>Your own fields</Label>
+                <Label>Issue fields</Label>
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <Input
-                    aria-label="First field's name"
+                    aria-label="First issue field's name"
                     value={settings.issueField1}
                     maxLength={ISSUE_FIELD_LABEL_MAX}
                     onChange={(e) => updateSetting("issueField1", e.target.value)}
                     placeholder="e.g., Serial number"
                   />
                   <Input
-                    aria-label="Second field's name"
+                    aria-label="Second issue field's name"
                     value={settings.issueField2}
                     maxLength={ISSUE_FIELD_LABEL_MAX}
                     onChange={(e) => updateSetting("issueField2", e.target.value)}
@@ -488,9 +488,10 @@ export function SettingsClient({
                   />
                 </div>
                 <p className="text-xs text-muted-foreground">
-                  Up to two lines of text a report can carry, named as you like. Leave a name empty
-                  and that field is not shown. Renaming one keeps what issues already hold; emptying
-                  it hides those values until the field is named again.
+                  Up to two lines of text each issue can carry, named as you like. They are only on
+                  issues: the properties files carry are metadata fields, set under Admin, Metadata.
+                  Leave a name empty and that field is not shown. Renaming one keeps what issues
+                  already hold; emptying it hides those values until the field is named again.
                 </p>
               </div>
             </CardContent>

@@ -127,6 +127,7 @@ export function MetadataClient({ fields: initialFields }: { fields: Field[] }) {
     <PageContainer>
       <PageHeader
         title="Metadata Fields"
+        description="Properties every file carries, filled in on its Properties tab. Issues have their own fields, set in Settings."
         actions={
           <>
             <Button size="sm" onClick={() => setShowCreate(true)}>

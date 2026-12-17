@@ -281,7 +281,7 @@ export const workspaceAdmin: HelpCategory = {
       slug: "metadata-fields",
       title: "Metadata fields",
       summary:
-        "Add your own properties to every file, such as heat treatment or finish, and fill them in on the file's Properties tab.",
+        "Add your own properties to every file, such as heat treatment or finish, and fill them in on the file's Properties tab. For issues only, see Workspace settings.",
       keywords: [
         "custom fields",
         "custom properties",
@@ -295,7 +295,7 @@ export const workspaceAdmin: HelpCategory = {
       body: [
         {
           type: "p",
-          text: 'Open your avatar menu, choose "Admin", then "Metadata". The page needs the "Manage metadata fields" permission. It lists every field with its type and options.',
+          text: 'Open your avatar menu, choose "Admin", then "Metadata". The page needs the "Manage metadata fields" permission. It lists every field with its type and options. Metadata fields are for files only. Issues have up to two text fields of their own, such as a serial number, named in Admin, Settings, under "Issues".',
         },
         { type: "h2", text: "Add a field" },
         {
@@ -350,7 +350,7 @@ export const workspaceAdmin: HelpCategory = {
         "email notifications",
         "issue severity",
         "customer field",
-        "custom fields",
+        "issue fields",
         "serial number",
       ],
       body: [
@@ -395,7 +395,7 @@ export const workspaceAdmin: HelpCategory = {
         { type: "h2", text: "Issues" },
         {
           type: "p",
-          text: 'Shown while the Issues section is on. "Severities" is the list a report and triage offer, one per line, most severe first; up to 10, of up to 40 characters each. Leave it empty and issues are not ranked, so the field is not shown. An issue keeps a severity you later remove. Untick "Ask which customer an issue came from" when your issues come from your own team: the field leaves the report and triage forms, and a customer already given still shows on its issue. Under "Your own fields", name up to two more lines a report can carry, such as "Serial number" or "Order number", of up to 120 characters each; they appear in the report, edit and triage forms and on the issue. Leave a name empty and that field is not shown. Renaming a field keeps what issues already hold in it; emptying its name hides those values until it is named again.',
+          text: 'Shown while the Issues section is on. "Severities" is the list a report and triage offer, one per line, most severe first; up to 10, of up to 40 characters each. Leave it empty and issues are not ranked, so the field is not shown. An issue keeps a severity you later remove. Untick "Ask which customer an issue came from" when your issues come from your own team: the field leaves the report and triage forms, and a customer already given still shows on its issue. Under "Issue fields", name up to two lines of text each issue can carry, such as "Serial number" or "Order number", of up to 120 characters each; they appear in the report, edit and triage forms and on the issue. Leave a name empty and that field is not shown. Renaming a field keeps what issues already hold in it; emptying its name hides those values until it is named again. These are separate from metadata fields: metadata fields are properties of files, set under Admin, Metadata, and never appear on an issue; issue fields appear only on issues.',
         },
         { type: "h2", text: "Notifications" },
         {

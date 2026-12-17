@@ -321,7 +321,9 @@ Following the project board's rule (optional, per workspace, nothing fixed):
   issue that already has a customer, so it can be read and cleared. The
   routes accept a customer either way: the switch shapes the form, it does
   not refuse data.
-- **The workspace's own fields** (2026-12-17, migration 086): up to two,
+- **Issue fields** (2026-12-17, migration 086), called that on the Settings
+  page to keep them apart from metadata fields, which are file properties
+  (Admin → Metadata) and never appear on an issue. Up to two,
   each a name the workspace picks ("Serial number") in
   `tenants.settings.issueField1` / `issueField2`, and a line of text per
   issue in `issues.customField1` / `customField2` (`issueCustomFieldsOf`).

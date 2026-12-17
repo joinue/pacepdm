@@ -220,7 +220,7 @@ export const adminItems: AdminNavItem[] = [
     section: "Workspace",
     icon: MetadataIcon,
     permission: PERMISSIONS.ADMIN_METADATA,
-    description: "Define the custom properties files carry.",
+    description: "Define the custom properties files carry. Issue fields are in Settings.",
   },
   {
     name: "Share links",
