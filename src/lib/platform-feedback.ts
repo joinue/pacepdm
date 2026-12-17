@@ -22,6 +22,11 @@ export const FEEDBACK_STATUS_LABELS: Record<FeedbackStatus, string> = {
 export const FEEDBACK_TITLE_MAX = 200;
 export const FEEDBACK_BODY_MAX = 5000;
 
+/** Screenshots a bug report can carry. Three covers before, broken and the error. */
+export const FEEDBACK_SCREENSHOTS_MAX = 3;
+/** Per screenshot. A full-screen PNG of a 5K display is well under this. */
+export const FEEDBACK_SCREENSHOT_MAX_BYTES = 10 * 1024 * 1024;
+
 /**
  * Where the portal lives, seen from a page on `host`. On app.<domain> it is
  * admin.<domain>; anywhere else (localhost, a preview deployment) the same

@@ -18,8 +18,9 @@ const FeedbackSchema = z.object({
  * is broken. Not audit-logged: it changes nothing a workspace can see.
  */
 export const POST = withTenant({ body: FeedbackSchema }, async ({ db, tenantUser, body }) => {
+  const id = newId();
   const { error } = await db.from("platform_feedback").insert({
-    id: newId(),
+    id,
     reporterId: tenantUser.id,
     reporterName: tenantUser.fullName,
     reporterEmail: tenantUser.email,
@@ -29,5 +30,6 @@ export const POST = withTenant({ body: FeedbackSchema }, async ({ db, tenantUser
     pageUrl: body.pageUrl || null,
   });
   if (error) throw error;
-  return NextResponse.json({ ok: true }, { status: 201 });
+  // The id is what a bug report's screenshots are then sent to.
+  return NextResponse.json({ id }, { status: 201 });
 });

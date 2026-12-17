@@ -10,6 +10,7 @@ import {
   type FeedbackStatus,
 } from "@/lib/platform-feedback";
 import { EmptyState } from "@/components/ui/empty-state";
+import { ImageViewer } from "@/components/ui/image-viewer";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -36,6 +37,10 @@ const IN_FILTER: Record<Filter, (s: FeedbackStatus) => boolean> = {
 export function FeedbackList({ items: initial, noun }: { items: FeedbackItem[]; noun: string }) {
   const [items, setItems] = useState(initial);
   const [filter, setFilter] = useState<Filter>("open");
+  // The screenshot open full size, and the report whose pictures the viewer
+  // steps through.
+  const [viewing, setViewing] = useState<{ itemId: string; shotId: string } | null>(null);
+  const viewingItem = viewing ? items.find((i) => i.id === viewing.itemId) : undefined;
   const shown = useMemo(() => items.filter((i) => IN_FILTER[filter](i.status)), [items, filter]);
   const openCount = items.filter((i) => IN_FILTER.open(i.status)).length;
 
@@ -110,6 +115,23 @@ export function FeedbackList({ items: initial, noun }: { items: FeedbackItem[]; 
                 <div className="hidden shrink-0 sm:block">{statusPicker(item)}</div>
               </div>
               <p className="whitespace-pre-wrap break-words text-sm">{item.body}</p>
+              {item.screenshots.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {item.screenshots.map((shot, n) => (
+                    <button
+                      key={shot.id}
+                      type="button"
+                      onClick={() => setViewing({ itemId: item.id, shotId: shot.id })}
+                      aria-label={`Open screenshot ${n + 1} of ${item.title}`}
+                      className="h-20 w-28 overflow-hidden rounded-lg border border-border bg-muted transition-opacity hover:opacity-90"
+                    >
+                      {/* A signed storage link: next/image would proxy and cache it. */}
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img src={shot.src} alt="" className="size-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
               {item.pageUrl && (
                 <p className="truncate text-xs text-muted-foreground">
                   Sent from <span className="font-mono">{item.pageUrl}</span>
@@ -122,6 +144,17 @@ export function FeedbackList({ items: initial, noun }: { items: FeedbackItem[]; 
           ))}
         </ul>
       )}
+      <ImageViewer
+        images={(viewingItem?.screenshots ?? []).map((shot, n) => ({
+          id: shot.id,
+          src: shot.src,
+          name: `${viewingItem?.title ?? "Screenshot"} (${n + 1})`,
+        }))}
+        activeId={viewing?.shotId ?? null}
+        onActiveChange={(shotId) =>
+          setViewing((v) => (shotId && v ? { itemId: v.itemId, shotId } : null))
+        }
+      />
     </div>
   );
 }

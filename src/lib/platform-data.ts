@@ -137,9 +137,20 @@ export interface FeedbackItem {
   reporterEmail: string | null;
   createdAt: string;
   workspace: string | null;
+  /** Signed links to the screenshots, in the order they were sent. */
+  screenshots: { id: string; src: string }[];
 }
 
-type FeedbackRow = Omit<FeedbackItem, "workspace"> & { tenant: { name: string } | null };
+type FeedbackRow = Omit<FeedbackItem, "workspace" | "screenshots"> & {
+  tenant: { name: string } | null;
+  /** Absent until migration 089 is pasted. */
+  screenshotKeys?: string[] | null;
+};
+
+/** Where feedback screenshots are stored (the issue attachments' bucket). */
+export const FEEDBACK_SCREENSHOT_BUCKET = "vault";
+/** Long enough to read a page of reports; a reload signs them again. */
+const SCREENSHOT_LINK_SECONDS = 60 * 60;
 
 /** Every report of one kind, newest first. */
 export async function listFeedback(
@@ -149,14 +160,52 @@ export async function listFeedback(
   const rows = await selectAll<FeedbackRow>((from, to) =>
     db
       .from("platform_feedback")
-      .select(
-        "id, kind, title, body, pageUrl, status, reporterName, reporterEmail, createdAt, tenant:tenants(name)"
-      )
+      // `*`, not a column list, so the page still reads before migration 089
+      // adds `screenshotKeys`.
+      .select("*, tenant:tenants(name)")
       .eq("kind", kind)
       .order("createdAt", { ascending: false })
       .order("id")
       .range(from, to)
       .overrideTypes<FeedbackRow[], { merge: false }>()
   );
-  return rows.map(({ tenant, ...row }) => ({ ...row, workspace: tenant?.name ?? null }));
+  const keys = rows.flatMap((row) => row.screenshotKeys ?? []);
+  const links = await signScreenshots(db, keys);
+  return rows.map((row) => ({
+    id: row.id,
+    kind: row.kind,
+    title: row.title,
+    body: row.body,
+    pageUrl: row.pageUrl,
+    status: row.status,
+    reporterName: row.reporterName,
+    reporterEmail: row.reporterEmail,
+    createdAt: row.createdAt,
+    workspace: row.tenant?.name ?? null,
+    screenshots: (row.screenshotKeys ?? [])
+      .filter((key) => links.has(key))
+      .map((key) => ({ id: key, src: links.get(key)! })),
+  }));
+}
+
+/**
+ * Storage key → signed link. A picture that cannot be signed is left out
+ * rather than failing the page: the report's words are the report.
+ */
+async function signScreenshots(db: SupabaseClient, keys: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  for (let i = 0; i < keys.length; i += 100) {
+    const batch = keys.slice(i, i + 100);
+    const { data, error } = await db.storage
+      .from(FEEDBACK_SCREENSHOT_BUCKET)
+      .createSignedUrls(batch, SCREENSHOT_LINK_SECONDS);
+    if (error) {
+      log.error("Platform admin: could not sign feedback screenshots", error);
+      continue;
+    }
+    for (const entry of data ?? []) {
+      if (entry.path && entry.signedUrl) out.set(entry.path, entry.signedUrl);
+    }
+  }
+  return out;
 }

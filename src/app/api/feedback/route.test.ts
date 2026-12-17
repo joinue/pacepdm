@@ -46,6 +46,8 @@ describe("POST /api/feedback", () => {
     });
 
     expect(res.status).toBe(201);
+    // The id the screenshots are then sent to.
+    expect((await res.json()).id).toBe(state.fake.tables.platform_feedback[0].id);
     expect(state.fake.tables.platform_feedback).toEqual([
       expect.objectContaining({
         tenantId: "tenant-1",
