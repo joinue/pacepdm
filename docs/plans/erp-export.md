@@ -6,13 +6,13 @@ nothing built. Checked against the code and against PACE's NetSuite design on
 
 <!-- plan-metrics
 erp-external-id: 1
-item-type-migrations: 0
+part-category-migrations: 0
 part-custom-field-migrations: 0
 erp-export-layout-files: 0
 -->
 
-> Verified by `npm run lint:plans`. `item-type-migrations` and
-> `part-custom-field-migrations` are 0 until process-products Stages 1 and 2
+> Verified by `npm run lint:plans`. `part-category-migrations` and
+> `part-custom-field-migrations` are 0 until process-products Stages 1 and 2a
 > land; `erp-export-layout-files` counts files in `src/lib/erp-export/` and is 0
 > until Stage 2 below starts.
 
@@ -24,7 +24,10 @@ plan is that work, in the order it pays off.
 
 It extends [`cad-erp-integration.md`](cad-erp-integration.md) (the handoff and
 `externalId`) and leans on [`process-products.md`](process-products.md) Stages
-1 and 2 for item types and part custom fields. It does not duplicate either.
+1 and 2a for part categories and part custom fields. It does not duplicate
+either. (That plan's review on 17 Dec kept `parts.category` and made the list
+of categories workspace-defined, so the setting in Stage 1 below sits on a
+category, not on a new "item type" record.)
 
 ## The rules this plan follows
 
@@ -96,16 +99,17 @@ releasing a handful of BOM revisions a month. Stage 5 waits until that hurts.
 
 ### Stage 1 — The item attributes an ERP needs
 
-**Built by process-products Stages 1 and 2, not here.** Workspace item types
-and custom fields on parts are the right home for these, and a separate
+**Built by process-products Stages 1 and 2a, not here.** Workspace-defined
+part categories and custom fields on parts are the right home for these, and a separate
 "ERP fields" feature would be a second copy. What this plan adds is two
 settings on what those stages build:
 
-- **On an item type: its ERP item type.** One of `ASSEMBLY`, `INVENTORY`,
-  `NON_INVENTORY`, `OTHER`, neutral names a layout maps to NetSuite's. A part
-  whose type says `INVENTORY` but that has a released BOM is exported as an
+- **On a part category: its ERP item type** (`part_categories.erpItemType`).
+  One of `ASSEMBLY`, `INVENTORY`, `NON_INVENTORY`, `OTHER`, neutral names a
+  layout maps to NetSuite's. A part whose category says `INVENTORY` but that has a released BOM is exported as an
   assembly and the export says so, because the BOM is the stronger fact.
-- **On a part custom field: an optional export column name.** A field with
+- **On a part custom field: an optional export column name**
+  (`part_fields.exportColumn`). A field with
   one is written to the export under that name; a field without one is not
   exported. This is how product line, hazmat, country of origin and HTS reach
   NetSuite without any of them being a hard-coded column.
@@ -128,20 +132,20 @@ produce two record sets:
 **Items** — every part the BOM touches that is new or changed since the
 last export, one row each:
 
-| Neutral field      | From                                         |
-| ------------------ | -------------------------------------------- |
-| `externalId`       | `parts.externalId`, blank if not linked      |
-| `partNumber`       | `parts.partNumber`                           |
-| `revision`         | `parts.revision`                             |
-| `name`             | `parts.name`                                 |
-| `description`      | `parts.description`                          |
-| `erpItemType`      | item type setting (Stage 1), or the BOM rule |
-| `unit`             | `parts.unit`                                 |
-| `forSale`          | `parts.isEndItem`                            |
-| `preferredVendor`  | primary `part_vendors` link's vendor name    |
-| `vendorPartNumber` | the same link                                |
-| `leadTimeDays`     | the same link                                |
-| custom fields      | each part field with an export column name   |
+| Neutral field      | From                                        |
+| ------------------ | ------------------------------------------- |
+| `externalId`       | `parts.externalId`, blank if not linked     |
+| `partNumber`       | `parts.partNumber`                          |
+| `revision`         | `parts.revision`                            |
+| `name`             | `parts.name`                                |
+| `description`      | `parts.description`                         |
+| `erpItemType`      | category setting (Stage 1), or the BOM rule |
+| `unit`             | `parts.unit`                                |
+| `forSale`          | `parts.isEndItem`                           |
+| `preferredVendor`  | primary `part_vendors` link's vendor name   |
+| `vendorPartNumber` | the same link                               |
+| `leadTimeDays`     | the same link                               |
+| custom fields      | each part field with an export column name  |
 
 **BOM revision** — one header plus its lines:
 

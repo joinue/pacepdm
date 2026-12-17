@@ -201,22 +201,23 @@ const METRICS = {
     ),
 
   // ── Process products (docs/plans/process-products.md) ──
-  /** Migrations creating the workspace-defined `item_types` table. 0 until Stage 1. */
-  "item-type-migrations": () =>
+  /** Migrations creating `part_categories`, the workspace's own list of part
+   *  categories. 0 until Stage 1; docs/plans/erp-export.md depends on it too. */
+  "part-category-migrations": () =>
     grepCountFiles(
       join(ROOT, "supabase/migrations"),
-      /create table[^;(]*"?item_types"?/i,
+      /create table[^;(]*"?part_categories"?/i,
       isMigration
     ),
   /** Migrations giving a BOM a batch size, the start of formula BOMs. 0 until Stage 3. */
   "formula-bom-migrations": () =>
     grepCountFiles(join(ROOT, "supabase/migrations"), /"?batchSize"?/, isMigration),
-  /** Migrations creating `part_metadata_values`, custom fields on parts. 0 until
-   *  process-products Stage 2; docs/plans/erp-export.md depends on it too. */
+  /** Migrations creating `part_field_values`, custom fields on parts. 0 until
+   *  process-products Stage 2a; docs/plans/erp-export.md depends on it too. */
   "part-custom-field-migrations": () =>
     grepCountFiles(
       join(ROOT, "supabase/migrations"),
-      /create table[^;(]*"?part_metadata_values"?/i,
+      /create table[^;(]*"?part_field_values"?/i,
       isMigration
     ),
 
