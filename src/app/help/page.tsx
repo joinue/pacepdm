@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { ArrowRight } from "@/components/icons";
 import { HelpContact } from "@/components/help/help-contact";
-import { helpMetadata } from "@/components/help/help-chrome";
+import { helpMetadata, helpSectionNumber } from "@/components/help/help-chrome";
 import { HelpSearch } from "@/components/help/help-search";
 import {
   HELP_CATEGORIES,
@@ -20,10 +20,6 @@ export const metadata = helpMetadata({
 
 // The hub reads like the contents page of a manual: a numbered index of every
 // topic with every article in it, so most visits are one click from the answer.
-
-function sectionNumber(index: number): string {
-  return String(index + 1).padStart(2, "0");
-}
 
 export default function HelpHubPage() {
   const popular = popularHelpArticles();
@@ -99,7 +95,7 @@ export default function HelpHubPage() {
                     aria-hidden="true"
                     className="pt-1 font-mono text-xs text-muted-foreground tabular-nums"
                   >
-                    {sectionNumber(index)}
+                    {helpSectionNumber(index)}
                   </span>
                   <div className="min-w-0">
                     <h3 className="text-lg font-semibold tracking-tight">

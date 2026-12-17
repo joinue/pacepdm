@@ -65,7 +65,7 @@ export function HelpArticleBody({
                 key={i}
                 id={anchors ? id : undefined}
                 data-help-section={id}
-                className="scroll-mt-24 pt-3 text-lg font-semibold tracking-tight text-foreground"
+                className="scroll-mt-24 pt-5 text-xl font-semibold tracking-tight text-foreground"
               >
                 {block.text}
               </h2>
@@ -79,13 +79,19 @@ export function HelpArticleBody({
             );
           case "steps":
             return (
-              <ol key={i} className="space-y-3">
+              <ol key={i}>
                 {block.items.map((item, j) => (
-                  <li key={j} className="flex gap-3">
-                    <span className="mt-0.5 flex size-6 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-semibold text-primary tabular-nums">
+                  <li key={j} className="relative flex gap-4 pb-4 last:pb-0">
+                    {j < block.items.length - 1 ? (
+                      <span
+                        aria-hidden="true"
+                        className="absolute top-8 bottom-1 left-3 w-px bg-border"
+                      />
+                    ) : null}
+                    <span className="flex size-6 shrink-0 items-center justify-center rounded-full border border-border bg-background font-mono text-xs text-foreground tabular-nums">
                       {j + 1}
                     </span>
-                    <span className="leading-relaxed text-muted-foreground">{inline(item)}</span>
+                    <span className="pt-px leading-relaxed text-muted-foreground">{inline(item)}</span>
                   </li>
                 ))}
               </ol>
@@ -95,7 +101,7 @@ export function HelpArticleBody({
               <ul key={i} className="space-y-2.5">
                 {block.items.map((item, j) => (
                   <li key={j} className="flex gap-3">
-                    <span className="mt-2.5 size-1.5 shrink-0 rounded-full bg-primary" />
+                    <span aria-hidden="true" className="mt-3 h-px w-2.5 shrink-0 bg-foreground/40" />
                     <span className="leading-relaxed text-muted-foreground">{inline(item)}</span>
                   </li>
                 ))}
@@ -105,7 +111,7 @@ export function HelpArticleBody({
             return (
               <div
                 key={i}
-                className="rounded-xl border border-primary/20 bg-primary/10 px-4 py-3.5 text-sm leading-relaxed text-foreground"
+                className="border-l-2 border-primary bg-primary/5 py-3 pr-4 pl-4 text-sm leading-relaxed text-foreground"
               >
                 {inline(block.text)}
               </div>

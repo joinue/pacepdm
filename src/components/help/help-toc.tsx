@@ -1,6 +1,7 @@
 "use client";
 
 import type * as React from "react";
+import { cn } from "@/lib/utils";
 
 /**
  * "On this page": an article's sections, each a jump to its heading.
@@ -9,7 +10,13 @@ import type * as React from "react";
  * article instead of stepping through every section the reader jumped to.
  * The address still carries the section, so copying it shares the exact spot.
  */
-export function HelpToc({ headings }: { headings: { id: string; text: string }[] }) {
+export function HelpToc({
+  headings,
+  className,
+}: {
+  headings: { id: string; text: string }[];
+  className?: string;
+}) {
   function jump(event: React.MouseEvent<HTMLAnchorElement>, id: string) {
     const target = document.getElementById(id);
     // A modified click (new tab) and a missing target fall to the browser.
@@ -20,7 +27,7 @@ export function HelpToc({ headings }: { headings: { id: string; text: string }[]
   }
 
   return (
-    <nav aria-label="On this page" className="mt-7 border-l border-border pl-4">
+    <nav aria-label="On this page" className={cn("border-l border-foreground/10 pl-4", className)}>
       <p className="text-xs font-medium text-muted-foreground">On this page</p>
       <ul className="mt-1.5">
         {headings.map((heading) => (
