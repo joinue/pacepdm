@@ -21,12 +21,12 @@ This plan keeps only what is not done.
   (`src/lib/help/updated.json`); the article page shows "Updated". The first
   stamps were set to 16 Dec, the day every topic file last changed.
 - `npm run help:shots` photographs the deployed app as the E2E workspace.
-  Three pictures so far: the file menu in "Check out and check in", a BOM in
-  "Build a BOM", and the Approval tab in "Approving your own change".
-- Candidates for the next pictures: the Check In dialog, the Add Item dialog's
-  three tabs, Admin Workflows, and the folder access dialog. The BOM picture
-  shows a line named "E2E Housing ...", because the review BOM uses a part the
-  E2E suite made; a cleaner review BOM would make a better picture.
+  Seven pictures (17 Dec): the file menu and the Check In dialog in "Check out
+  and check in", the folder access dialog, a BOM and the Add item dialog in
+  "Build a BOM", Approval Workflows, and the Approval tab in "Approving your
+  own change". The BOM picture shows a line named "E2E Housing ...", because
+  the review BOM uses a part the E2E suite made; a cleaner review BOM would
+  make a better picture.
 
 ## Stage 4: hearing from readers (built 17 Dec)
 
