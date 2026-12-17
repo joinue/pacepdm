@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Logo } from "@/components/layout/logo";
 import { buttonVariants } from "@/components/ui/button";
+import { NOT_FOUND_TITLE } from "@/lib/platform-admin";
 
 export const metadata: Metadata = {
-  title: "Page not found · PACE PDM",
+  title: NOT_FOUND_TITLE,
 };
 
 /**

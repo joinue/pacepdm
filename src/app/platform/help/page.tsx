@@ -1,9 +1,9 @@
-import type { Metadata } from "next";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
 import { SectionLabel } from "@/components/ui/section-label";
 import { getServiceClient } from "@/lib/db";
+import { platformPageMetadata } from "@/lib/platform-admin";
 import { buildHelpSignalReport, type HelpSignalRow } from "@/lib/help/signal-report";
 import { selectAll } from "@/lib/paged-query";
 
@@ -17,7 +17,7 @@ import { selectAll } from "@/lib/paged-query";
 
 const DAYS = 90;
 
-export const metadata: Metadata = { title: "Help feedback" };
+export const generateMetadata = platformPageMetadata("Help feedback");
 
 async function readSignals(): Promise<HelpSignalRow[] | "missing"> {
   const since = new Date(Date.now() - DAYS * 86_400_000).toISOString();

@@ -1,12 +1,12 @@
-import type { Metadata } from "next";
 import { getServiceClient } from "@/lib/db";
+import { platformPageMetadata } from "@/lib/platform-admin";
 import { countSignedInWithin, listPlatformUsers, platformCounts } from "@/lib/platform-data";
 import { PageContainer } from "@/components/ui/page-container";
 import { PageHeader } from "@/components/ui/page-header";
 import { Card, CardContent, CardHeader, CardDescription } from "@/components/ui/card";
 import { UsersTable } from "./components/users-table";
 
-export const metadata: Metadata = { title: "Users" };
+export const generateMetadata = platformPageMetadata("Users");
 
 const ACTIVE_WINDOW_DAYS = 30;
 

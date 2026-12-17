@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { cache } from "react";
 import { getSession } from "@/lib/auth";
 import { serverEnv } from "@/lib/env";
@@ -23,3 +24,20 @@ export const getPlatformAdmin = cache(async () => {
   if (!user || !isPlatformAdminEmail(user.email)) return null;
   return user;
 });
+
+/** The tab title of a page that is not there, the same as the app's 404. */
+export const NOT_FOUND_TITLE = "Page not found · PACE PDM";
+
+/**
+ * A portal page's `generateMetadata`: its own title for a platform admin, and
+ * the plain 404 title for anyone else. Next works out a page's metadata even
+ * when its layout answers with a 404, so a static title would put "Help
+ * feedback · PACE admin" in a refused visitor's tab and give the portal away.
+ *
+ *   export const generateMetadata = platformPageMetadata("Bug reports");
+ */
+export function platformPageMetadata(title: string) {
+  return async function generateMetadata(): Promise<Metadata> {
+    return (await getPlatformAdmin()) ? { title } : { title: { absolute: NOT_FOUND_TITLE } };
+  };
+}
