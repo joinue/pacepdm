@@ -84,7 +84,7 @@ screenshot says nothing about whether the words are still true.
     `help` slot, opening the article for that page.
   - A "?" beside the title of the dialogs people stall in: Upload, Check In,
     Change Lifecycle State, Start a revision, New Part, New bill of materials,
-    Add item, Import build list, New ECO, Invite User.
+    Add item, Import build list, New ECO, Invite User, Report an issue.
   - A "How this works" `HelpArticleLink` in each list's "nothing here yet"
     empty state (`EmptyState`'s `help` slot), and in an empty vault folder.
   - On Home, each Getting started step has its own "?", and the card links

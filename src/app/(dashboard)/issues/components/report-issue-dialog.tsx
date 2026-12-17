@@ -1,4 +1,5 @@
 "use client";
+import { HelpButton } from "@/components/help/help-button";
 
 import { useRef, useState } from "react";
 import { toast } from "sonner";
@@ -154,7 +155,14 @@ export function ReportIssueDialog({
     <Dialog open={open} onOpenChange={(next) => (next ? onOpenChange(true) : close())}>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Report an issue</DialogTitle>
+          <div className="flex items-center gap-1.5">
+            <DialogTitle>Report an issue</DialogTitle>
+            <HelpButton
+              article="changes-and-approvals/issues"
+              section="report-an-issue"
+              label="How reporting an issue works"
+            />
+          </div>
           <DialogDescription>
             Engineering is told straight away, and you are told when someone picks it up and when it
             is closed.

@@ -1,4 +1,6 @@
 "use client";
+import { HelpArticleLink } from "@/components/help/help-article-link";
+import { HelpButton } from "@/components/help/help-button";
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
@@ -135,6 +137,7 @@ export function IssuesView({
   return (
     <PageContainer width="medium" className="mx-auto">
       <PageHeader
+        help={<HelpButton article="changes-and-approvals/issues" label="How issues work" />}
         title="Issues"
         description="Problems and customer complaints reported to engineering, and what was done about them."
         actions={reportButton}
@@ -227,6 +230,11 @@ export function IssuesView({
                 : undefined
           }
           action={tab === "reported" ? reportButton : undefined}
+          help={
+            <HelpArticleLink article="changes-and-approvals/issues">
+              How issues work
+            </HelpArticleLink>
+          }
         />
       ) : (
         <div className="space-y-3">

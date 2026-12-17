@@ -4,9 +4,97 @@ import type { HelpCategory } from "../types";
 export const changesAndApprovals: HelpCategory = {
   slug: "changes-and-approvals",
   title: "Changes and approvals",
-  blurb: "Raise an ECO, route it to the right people, and release what it changes.",
+  blurb:
+    "Report an issue, raise an ECO, route it to the right people, and release what it changes.",
   icon: EcosIcon,
   articles: [
+    {
+      slug: "issues",
+      title: "Report and follow up an issue",
+      summary:
+        "Report a problem or a customer complaint to engineering, see who has it, and hear what was done about it.",
+      keywords: [
+        "issue",
+        "problem report",
+        "complaint",
+        "customer complaint",
+        "field failure",
+        "defect",
+        "bug",
+        "PR",
+        "NCR",
+        "pick up",
+        "won't fix",
+        "reopen",
+        "severity",
+        "ISS",
+      ],
+      body: [
+        {
+          type: "p",
+          text: "An issue is a problem reported to engineering: a customer complaint, a part that failed in the field, a drawing that is wrong. It does not change anything itself. It points at the ECO or project that does, and it is not done until someone says what happened.",
+        },
+        {
+          type: "p",
+          text: 'Anyone in the workspace can report an issue, read issues and reply on them. Picking one up, setting its owner, linking work and closing it need the "Manage issues" permission, which Engineer, Manager and Admin have by default.',
+        },
+        { type: "h2", text: "Report an issue" },
+        {
+          type: "steps",
+          items: [
+            'Open Issues in the sidebar and click "Report an issue".',
+            'Write "What is wrong, in a line" and "What happened": what the customer said or what you saw, which machine or part, and how often.',
+            'If you know it, pick the part, file or release it is about under "What it is about, if you know". Fill in "Customer" if it came from one, and a severity if your workspace uses them.',
+            'Attach photos or files if they help, then click "Report".',
+          ],
+        },
+        {
+          type: "p",
+          text: "Everyone who can manage issues is told straight away. The issue gets a number (ISS-0001) and shows as New. Until someone picks it up you can still edit or withdraw it from its page. After that your words stand as written, and more detail goes in a reply.",
+        },
+        { type: "h2", text: "Pick it up" },
+        {
+          type: "p",
+          text: 'On a New issue, "Pick up" makes you its owner and marks it Acknowledged. "Change", beside "Who has it", sets the owner, the severity, the customer and what it is about. Naming an owner on an issue nobody had picked up does the same as "Pick up". Either way, the person who reported it is told that someone has it.',
+        },
+        { type: "h2", text: "Link the work that answers it" },
+        {
+          type: "p",
+          text: 'Under "Work that answers this", "Link work" attaches an existing ECO or a project on the board. "Start an ECO" and "Start a project" open that record\'s own form filled in from the issue, and link it back when it is saved.',
+        },
+        {
+          type: "p",
+          text: "The issue stays open while the work goes on, and reads In progress while linked work is live. When the work finishes or stops, the issue's owner is told, so they can close the issue. Unlinking work does not change the work itself.",
+        },
+        { type: "h2", text: "Close it" },
+        {
+          type: "list",
+          items: [
+            '"Resolve" asks "What was done". The person who reported it is sent exactly what you write, so say it in words they can pass on to a customer.',
+            '"Won\'t fix" asks "Why it will not be fixed", and sends that the same way.',
+          ],
+        },
+        {
+          type: "p",
+          text: 'The reporter, or anyone who can manage issues, can "Reopen" a closed issue with a reason. It goes back to its owner, and the reason is added as a reply. A closed issue takes no new replies until it is reopened.',
+        },
+        { type: "h2", text: "Finding issues" },
+        {
+          type: "p",
+          text: 'The list has five tabs: "New", "Being handled", "Closed", "Reported by me" and "Assigned to me". "Search every issue" looks across all of them, by number, title, customer and your workspace\'s own issue fields. Issues also turn up in the search at the top of every page.',
+        },
+        { type: "h2", text: "Setting issues up" },
+        {
+          type: "p",
+          text: 'An admin sets what a report asks for in Admin, then "Settings", under "Issues": the severities to choose from (one per line, most severe first), whether to ask which customer an issue came from, and up to two fields of your own, such as a serial number or an order number. A workspace that does not use Issues can switch the section off on the same page.',
+        },
+      ],
+      related: [
+        "changes-and-approvals/raise-an-eco",
+        "projects/the-board",
+        "workspace-admin/workspace-settings",
+      ],
+    },
     {
       slug: "raise-an-eco",
       title: "Raise an ECO",
