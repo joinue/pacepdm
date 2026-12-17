@@ -55,3 +55,36 @@ describe("updateSession: paths the app does not have", () => {
     );
   });
 });
+
+describe("updateSession: the admin subdomain", () => {
+  beforeEach(() => {
+    user = null;
+  });
+
+  it("asks a signed-out visitor to sign in on the admin host itself", async () => {
+    const res = await visit("https://admin.example.test/");
+    expect(res.headers.get("location")).toBe("https://admin.example.test/login?next=%2Fplatform");
+    // The sign-in page is served there, not bounced to the app.
+    expect((await visit("https://admin.example.test/login")).headers.get("location")).toBeNull();
+  });
+
+  it("shows the portal at the root once signed in", async () => {
+    user = { id: "u1" };
+    const res = await visit("https://admin.example.test/");
+    expect(res.headers.get("x-middleware-rewrite")).toBe("https://admin.example.test/platform");
+  });
+
+  it("sends the app's own pages back to the app", async () => {
+    user = { id: "u1" };
+    expect((await visit("https://admin.example.test/vault")).headers.get("location")).toBe(
+      "https://app.example.test/vault"
+    );
+  });
+
+  it("moves the portal off the app subdomain", async () => {
+    user = { id: "u1" };
+    expect((await visit("https://app.example.test/platform/bugs")).headers.get("location")).toBe(
+      "https://admin.example.test/platform/bugs"
+    );
+  });
+});

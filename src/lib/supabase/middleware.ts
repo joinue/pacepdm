@@ -65,6 +65,59 @@ export async function updateSession(request: NextRequest) {
     pathname.startsWith("/unsubscribe") ||
     pathname.startsWith("/auth");
 
+  // ── Admin subdomain (admin.pacepdm.com) ─────────────────────────────
+  //
+  // The platform admin portal, and nothing else. Its pages live under
+  // /platform, so `/` is rewritten there. Sign-in works here as on the app:
+  // the session cookie is per host, so the portal asks once on its own.
+  // Who may see it is decided by the portal's layout, not here.
+
+  if (host.startsWith("admin.")) {
+    const isPortalPath =
+      pathname === "/" || pathname === "/platform" || pathname.startsWith("/platform/");
+    if (isPortalPath) {
+      if (!user) {
+        const url = request.nextUrl.clone();
+        url.pathname = "/login";
+        url.search = "";
+        url.searchParams.set("next", pathname === "/" ? "/platform" : pathname);
+        return NextResponse.redirect(url);
+      }
+      if (pathname === "/") {
+        const url = request.nextUrl.clone();
+        url.pathname = "/platform";
+        return withSessionCookies(NextResponse.rewrite(url), supabaseResponse);
+      }
+      return supabaseResponse;
+    }
+    if (user && (pathname.startsWith("/login") || pathname.startsWith("/register"))) {
+      const next = safeNextPath(request.nextUrl.searchParams.get("next"));
+      return NextResponse.redirect(
+        new URL(next === "/" ? "/platform" : next, request.nextUrl.origin)
+      );
+    }
+    if (isAuthPath || pathname.startsWith("/api")) return supabaseResponse;
+    // The app's own pages belong on app.<domain>, the public site on the apex.
+    const apex = host.replace(/^admin\./, "");
+    if (isSitePath(pathname)) {
+      return NextResponse.redirect(new URL(pathname + request.nextUrl.search, `https://${apex}`));
+    }
+    if (isAppPath(pathname)) {
+      return NextResponse.redirect(
+        new URL(pathname + request.nextUrl.search, `https://app.${apex}`)
+      );
+    }
+    return supabaseResponse;
+  }
+
+  // The portal on app.<domain> → its own subdomain. Localhost and preview
+  // deployments serve it at /platform directly.
+  if (host.startsWith("app.") && (pathname === "/platform" || pathname.startsWith("/platform/"))) {
+    return NextResponse.redirect(
+      new URL(pathname + request.nextUrl.search, `https://admin.${host.slice(4)}`)
+    );
+  }
+
   // ── Apex domain (pacepdm.com) ───────────────────────────────────────
 
   if (!isAppHost) {
@@ -120,4 +173,10 @@ export async function updateSession(request: NextRequest) {
   }
 
   return supabaseResponse;
+}
+
+/** A rewrite carries the refreshed session cookies the plain response would have. */
+function withSessionCookies(response: NextResponse, from: NextResponse): NextResponse {
+  from.cookies.getAll().forEach((cookie) => response.cookies.set(cookie));
+  return response;
 }

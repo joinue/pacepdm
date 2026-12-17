@@ -16,6 +16,8 @@ interface TenantUserContext {
   permissions: string[];
   /** Which optional sections this workspace has on (lib/workspace-sections.ts). */
   sections: SectionSwitches;
+  /** One of the people who run PACE (lib/platform-admin.ts): shows the portal link. */
+  isPlatformAdmin?: boolean;
 }
 
 const TenantContext = createContext<TenantUserContext | null>(null);

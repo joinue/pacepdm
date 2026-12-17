@@ -57,6 +57,7 @@ export const TENANT_SCOPED_TABLES = new Set([
   "metadata_fields",
   "notifications",
   "parts",
+  "platform_feedback",
   "product_lines",
   "project_changes",
   "project_comments",

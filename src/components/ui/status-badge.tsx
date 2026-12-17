@@ -7,6 +7,7 @@ import {
   PRIORITY_LABELS,
 } from "@/lib/status-flows";
 import { ISSUE_DISPLAY_LABELS, LINK_STATE_LABELS } from "@/lib/issues";
+import { FEEDBACK_STATUS_LABELS } from "@/lib/platform-feedback";
 
 /**
  * The one place that decides what a status looks like.
@@ -86,6 +87,12 @@ const TONES: Record<string, Record<string, Tone>> = {
   },
   // Lifecycle states are tenant-configurable, so this maps the defaults and
   // falls back to muted for anything a customer has invented.
+  feedback: {
+    open: "warning",
+    triaged: "info",
+    resolved: "success",
+    dismissed: "muted",
+  },
   lifecycle: {
     WIP: "warning",
     "In Work": "warning",
@@ -111,6 +118,7 @@ const LABELS: Record<string, Record<string, string>> = {
   issueLink: LINK_STATE_LABELS,
   // Tenant-configurable, so there is no fixed label set — the raw state is the
   // label, which is what `categoryLabel`'s fallback already does.
+  feedback: FEEDBACK_STATUS_LABELS,
   lifecycle: {},
 };
 

@@ -1,4 +1,5 @@
 import { getCurrentTenantUser } from "@/lib/auth";
+import { getPlatformAdmin } from "@/lib/platform-admin";
 import { AVATARS_URL, avatarUrlFor } from "@/lib/avatars";
 import { workspaceLogoUrlFor } from "@/lib/workspace-logo";
 import { preloadFetches } from "@/lib/preload-fetches";
@@ -11,6 +12,7 @@ import { HelpSheetProvider } from "@/components/help/sheet/help-sheet-provider";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const tenantUser = await getCurrentTenantUser();
+  const platformAdmin = await getPlatformAdmin();
 
   // Everyone else's pictures are one small list that `AvatarProvider` fetches
   // on mount. Starting it from the document means it is usually back by the
@@ -30,6 +32,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         role: tenantUser.role.name,
         permissions: tenantUser.role.permissions as string[],
         sections: enabledSections(tenantUser.tenant.settings),
+        isPlatformAdmin: platformAdmin !== null,
       }}
     >
       <AvatarProvider selfId={tenantUser.id} selfAvatarUrl={avatarUrlFor(tenantUser.avatarKey)}>

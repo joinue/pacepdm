@@ -32,6 +32,7 @@ import { randomUUID, timingSafeEqual } from "node:crypto";
 import type { ZodType } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getApiTenantUser } from "@/lib/auth";
+import { getPlatformAdmin } from "@/lib/platform-admin";
 import { enabledSections, sectionForPath, sectionOffMessage } from "@/lib/workspace-sections";
 import { hasPermission } from "@/lib/permissions";
 import { getServiceClient } from "@/lib/db";
@@ -485,6 +486,72 @@ export function withPublicRoute<
       return toResponse(result);
     } catch (err) {
       return handleError(err, label);
+    }
+  };
+}
+
+// ─── withPlatformAdmin ───────────────────────────────────────────────────────
+
+/**
+ * For the platform admin portal's own routes (`/api/platform/*`): the people
+ * named in `PACE_OPERATOR_EMAILS` (lib/platform-admin.ts), who run PACE
+ * itself and see across every workspace. Hands over the raw service client,
+ * because that is the point.
+ *
+ * Anyone else gets a 404, not a 403: the portal does not confirm it exists.
+ */
+export function withPlatformAdmin<
+  TBody extends ZodType | undefined = undefined,
+  TQuery extends ZodType | undefined = undefined,
+  TParams extends ZodType | undefined = undefined,
+>(
+  options: Omit<RouteOptions<TBody, TQuery, TParams>, "permission">,
+  handler: (
+    ctx: PublicContext<TBody, TQuery, TParams> & { adminEmail: string }
+  ) => Promise<HandlerResult>
+) {
+  return async function route(request: NextRequest, context?: NextRouteContext): Promise<Response> {
+    const label = labelFor(request, options.name);
+    const who: LogContext = {};
+
+    try {
+      const admin = await getPlatformAdmin();
+      if (!admin) throw notFound();
+      who.userId = admin.id;
+
+      const rawParams = (await context?.params) ?? {};
+      const params = options.params
+        ? await parseWithSchema(options.params as ZodType, rawParams, "Invalid route parameters")
+        : rawParams;
+
+      const body = options.body
+        ? await parseWithSchema(
+            options.body as ZodType,
+            await readJsonBody(request),
+            "Validation failed"
+          )
+        : undefined;
+
+      const query = options.query
+        ? await parseWithSchema(
+            options.query as ZodType,
+            searchParamsToObject(request),
+            "Invalid query parameters"
+          )
+        : undefined;
+
+      const result = await handler({
+        request,
+        params: params as ParamsOf<TParams>,
+        body: body as Inferred<TBody>,
+        query: query as Inferred<TQuery>,
+        db: getServiceClient(),
+        adminEmail: admin.email ?? "",
+      });
+
+      return toResponse(result);
+    } catch (err) {
+      return handleError(err, label, who);
     }
   };
 }

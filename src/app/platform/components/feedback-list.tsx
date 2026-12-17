@@ -1,0 +1,122 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { toast } from "sonner";
+import { fetchJson, errorMessage } from "@/lib/api-client";
+import type { FeedbackItem } from "@/lib/platform-data";
+import {
+  FEEDBACK_STATUSES,
+  FEEDBACK_STATUS_LABELS,
+  type FeedbackStatus,
+} from "@/lib/platform-feedback";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FormattedDate } from "@/components/ui/formatted-date";
+import { StatusBadge } from "@/components/ui/status-badge";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+
+type Filter = "open" | "closed" | "all";
+
+const IN_FILTER: Record<Filter, (s: FeedbackStatus) => boolean> = {
+  open: (s) => s === "open" || s === "triaged",
+  closed: (s) => s === "resolved" || s === "dismissed",
+  all: () => true,
+};
+
+/**
+ * Bug reports or feature requests, one card each. The status changes on the
+ * spot and is put back if the server refuses.
+ */
+export function FeedbackList({ items: initial, noun }: { items: FeedbackItem[]; noun: string }) {
+  const [items, setItems] = useState(initial);
+  const [filter, setFilter] = useState<Filter>("open");
+  const shown = useMemo(() => items.filter((i) => IN_FILTER[filter](i.status)), [items, filter]);
+  const openCount = items.filter((i) => IN_FILTER.open(i.status)).length;
+
+  async function changeStatus(id: string, status: FeedbackStatus) {
+    const before = items.find((i) => i.id === id)?.status;
+    if (!before || before === status) return;
+    const set = (s: FeedbackStatus) =>
+      setItems((list) => list.map((i) => (i.id === id ? { ...i, status: s } : i)));
+    set(status);
+    try {
+      await fetchJson(`/api/platform/feedback/${id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+    } catch (err) {
+      set(before);
+      toast.error(errorMessage(err));
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <Tabs value={filter} onValueChange={(v) => setFilter(v as Filter)}>
+        <TabsList>
+          <TabsTrigger value="open">Open ({openCount})</TabsTrigger>
+          <TabsTrigger value="closed">Closed</TabsTrigger>
+          <TabsTrigger value="all">All ({items.length})</TabsTrigger>
+        </TabsList>
+      </Tabs>
+      {shown.length === 0 ? (
+        <EmptyState
+          title={filter === "open" ? `No open ${noun}` : `No ${noun} here`}
+          description={
+            items.length === 0 ? "People send these from the account menu in the app." : undefined
+          }
+        />
+      ) : (
+        <ul className="space-y-3">
+          {shown.map((item) => (
+            <li key={item.id} className="space-y-2 rounded-card border border-border bg-card p-4">
+              <div className="flex items-start justify-between gap-3">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="font-medium">{item.title}</h2>
+                    <StatusBadge kind="feedback" status={item.status} />
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {item.reporterName ?? "Someone"}
+                    {item.reporterEmail && <> · {item.reporterEmail}</>}
+                    {item.workspace && <> · {item.workspace}</>} ·{" "}
+                    <FormattedDate date={item.createdAt} />
+                  </p>
+                </div>
+                <Select
+                  value={item.status}
+                  onValueChange={(v) => v && changeStatus(item.id, v as FeedbackStatus)}
+                >
+                  <SelectTrigger aria-label={`Status of ${item.title}`} className="w-32 shrink-0">
+                    <SelectValue>
+                      {(v) => FEEDBACK_STATUS_LABELS[v as FeedbackStatus] ?? String(v)}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {FEEDBACK_STATUSES.map((s) => (
+                      <SelectItem key={s} value={s}>
+                        {FEEDBACK_STATUS_LABELS[s]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <p className="whitespace-pre-wrap text-sm">{item.body}</p>
+              {item.pageUrl && (
+                <p className="truncate text-xs text-muted-foreground">
+                  Sent from <span className="font-mono">{item.pageUrl}</span>
+                </p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}

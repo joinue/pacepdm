@@ -77,6 +77,7 @@ const LOCKED_TABLES = [
   "part_files",
   "part_vendors",
   "parts",
+  "platform_feedback",
   "product_lines",
   "project_changes",
   "project_comments",

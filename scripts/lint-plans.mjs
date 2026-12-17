@@ -91,7 +91,11 @@ const isMigration = (p) => /migration-\d+.*\.sql$/.test(p.replace(/\\/g, "/"));
 const METRICS = {
   "routes-total": () => countFiles(join(ROOT, "src/app/api"), isRoute),
   "routes-wrapped": () =>
-    grepCountFiles(join(ROOT, "src/app/api"), /\bwith(Tenant|PublicRoute|Cron)\b/, isRoute),
+    grepCountFiles(
+      join(ROOT, "src/app/api"),
+      /\bwith(Tenant|PublicRoute|Cron|PlatformAdmin)\b/,
+      isRoute
+    ),
   "unwrapped-route": conventions("unwrapped-route"),
   "raw-fetch": conventions("raw-fetch"),
   "generic-error-toast": conventions("generic-error-toast"),

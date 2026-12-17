@@ -11,13 +11,18 @@ import {
   ChevronLeft,
   ChevronRight,
   FileQuestion,
+  Flag,
   Keyboard,
   Lock,
   LogOut,
   Menu,
   PanelLeft,
+  ShieldCheck,
+  Sparkles,
   User,
 } from "@/components/icons";
+import { FeedbackDialog } from "@/components/layout/feedback-dialog";
+import { platformAdminHref, type FeedbackKind } from "@/lib/platform-feedback";
 import { ShortcutsDialog, useShortcutsKey } from "@/components/layout/shortcuts-dialog";
 import { adminItems, navGroups, visibleAdminItems } from "@/components/layout/nav-items";
 import { useTenantUser } from "@/components/providers/tenant-provider";
@@ -194,6 +199,7 @@ export function Header({
 
   const [notifOpen, setNotifOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [feedbackKind, setFeedbackKind] = useState<FeedbackKind | null>(null);
   useShortcutsKey(() => setShortcutsOpen(true));
 
   // Refresh notifications when popover opens
@@ -527,6 +533,26 @@ export function Header({
               <FileQuestion className="w-4 h-4 mr-2" />
               Help center
             </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setFeedbackKind("bug")}>
+              <Flag className="w-4 h-4 mr-2" />
+              Report a bug
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => setFeedbackKind("feature")}>
+              <Sparkles className="w-4 h-4 mr-2" />
+              Request a feature
+            </DropdownMenuItem>
+            {/* PACE's own back office, for the people in PACE_OPERATOR_EMAILS
+                alone. It opens on its own subdomain, beside the app. */}
+            {user.isPlatformAdmin && (
+              <DropdownMenuItem
+                onClick={() =>
+                  window.open(platformAdminHref(window.location.host), "_blank", "noopener")
+                }
+              >
+                <ShieldCheck className="w-4 h-4 mr-2" />
+                Platform admin
+              </DropdownMenuItem>
+            )}
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={handleSignOut}>
               <LogOut className="w-4 h-4 mr-2" />
@@ -535,6 +561,10 @@ export function Header({
           </DropdownMenuContent>
         </DropdownMenu>
         <ShortcutsDialog open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+        <FeedbackDialog
+          kind={feedbackKind}
+          onOpenChange={(open) => !open && setFeedbackKind(null)}
+        />
       </div>
     </header>
   );
