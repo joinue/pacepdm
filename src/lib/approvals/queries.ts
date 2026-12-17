@@ -84,7 +84,10 @@ export async function findWorkflowForTrigger({
     return null;
   }
 
-  const { data } = await query.limit(1);
+  // A read failure must not read as "no workflow": the caller would run a
+  // gated transition directly.
+  const { data, error } = await query.limit(1);
+  if (error) throw new Error(`Could not read the approval workflow: ${error.message}`);
   if (!data || data.length === 0) return null;
 
   const assignment = data[0];

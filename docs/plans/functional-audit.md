@@ -698,8 +698,11 @@ roughly this order within an area.
 
 **Vault**
 
-- A transition marked "requires approval" runs directly when no workflow is
-  assigned, or when its workflow is inactive.
+- ~~A transition marked "requires approval" runs directly when no workflow is
+  assigned, or when its workflow is inactive.~~ Fixed 2026-12-17: single and
+  bulk transitions refuse with a 409 naming the fix, and
+  `findWorkflowForTrigger` throws on a read error instead of reading it as
+  "no workflow".
 - Folder rename does not rewrite descendants' `path`, so a zip of the renamed
   folder omits its subfolders and the old paths block new folders.
 - Lifecycle states are matched by name: the state-delete check always counts 0,

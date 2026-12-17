@@ -262,7 +262,7 @@ export const vault: HelpCategory = {
         },
         {
           type: "p",
-          text: 'A move that needs approval says from whom. The file stays where it is and the panel shows "Waiting for approval" with an "Open Approvals" link. The file cannot be changed until the request is decided. See [Approval workflows](/help/changes-and-approvals/approval-workflows).',
+          text: 'A move that needs approval says from whom. The file stays where it is and the panel shows "Waiting for approval" with an "Open Approvals" link. The file cannot be changed until the request is decided. A move marked "Requires approval" whose approval workflow has been switched off or deleted does not run at all until someone assigns an active one. See [Approval workflows](/help/changes-and-approvals/approval-workflows).',
         },
         { type: "h2", text: "Reopening or withdrawing a released file" },
         {

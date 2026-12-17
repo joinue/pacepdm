@@ -30,6 +30,7 @@ type FileRow = {
 type TransitionRow = {
   name: string;
   lifecycleId: string;
+  requiresApproval: boolean;
   fromState: { name: string };
   toState: { name: string };
   lifecycle: { tenantId: string } | null;
@@ -177,9 +178,10 @@ export async function transitionFile({
 
   // Workflow gate: if a workflow is assigned to this transition, route
   // the request through the engine. Otherwise the transition fires
-  // directly. Every requiresApproval=true transition gets a default
-  // workflow on tenant creation (see /api/tenants/route.ts) so the
-  // "no workflow on a gated transition" case is essentially extinct.
+  // directly, unless it is marked "Requires approval": then it refuses.
+  // Every such transition gets a default workflow at tenant creation, but
+  // an admin can deactivate or delete it, and falling through then
+  // released files with nobody's approval behind them.
   const workflow = await findWorkflowForTrigger({
     tenantId: tenantUser.tenantId,
     transitionId,
@@ -213,6 +215,8 @@ export async function transitionFile({
     if (!result.success) throw badRequest(result.error ?? "Could not start the approval");
     return result;
   }
+
+  if (transition.requiresApproval) throw conflict(gatedWithoutWorkflow(transition.name));
 
   // No workflow — execute immediately
   const toStateName = transition.toState.name;
@@ -346,4 +350,12 @@ export async function findReopenTransition(
     (t) => t.fromState && t.toState && isReopenTransition(t.fromState.name, t.toState.name)
   );
   return reopen?.id ?? null;
+}
+
+/** A transition marked "Requires approval" whose workflow is missing or inactive. */
+export function gatedWithoutWorkflow(transitionName: string): string {
+  return (
+    `"${transitionName}" needs approval, but no active approval workflow is assigned to it, ` +
+    `so it cannot run. Someone who manages workflows can assign one under Admin, Workflows.`
+  );
 }

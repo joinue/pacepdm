@@ -349,6 +349,27 @@ describe("POST /api/files/[fileId]/transition", () => {
     // Should NOT directly update the file (approval engine handles that)
     expect(updateCalls.length).toBe(0);
   });
+
+  /**
+   * An admin can deactivate or delete the workflow a gated transition had.
+   * It then ran directly, releasing files with nobody's approval behind them.
+   */
+  it("refuses a transition marked Requires approval when no active workflow is assigned", async () => {
+    mockTenantUser.current = engineer;
+    tableResults["files"] = { data: { ...wipFile }, error: null };
+    tableResults["lifecycle_transitions"] = {
+      data: { ...releaseTransition, requiresApproval: true },
+      error: null,
+    };
+    mockFindWorkflow.mockResolvedValue(null);
+
+    const res = await POST(makeRequest(), { params });
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/needs approval, but no active approval workflow/);
+    expect(updateCalls.length).toBe(0);
+    expect(logAudit).not.toHaveBeenCalled();
+  });
 });
 
 /**

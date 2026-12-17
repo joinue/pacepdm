@@ -1,4 +1,5 @@
 import { withTenant, badRequest, conflict } from "@/lib/api-route";
+import { gatedWithoutWorkflow } from "@/lib/file-transition";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { findWorkflowForTrigger } from "@/lib/approval-engine";
@@ -22,7 +23,9 @@ const BulkTransitionSchema = z.object({
 });
 
 type TransitionRow = {
+  name: string;
   lifecycleId: string;
+  requiresApproval: boolean;
   fromState: { name: string };
   toState: { name: string };
   lifecycle: { tenantId: string } | null;
@@ -86,6 +89,7 @@ export const POST = withTenant(
     if (workflow) {
       throw badRequest("This transition requires approval. Transition files individually.");
     }
+    if (transition.requiresApproval) throw conflict(gatedWithoutWorkflow(transition.name));
 
     // The same two rules the single-file route applies, asked once for the
     // batch: a reason for leaving the released state or becoming Obsolete, and

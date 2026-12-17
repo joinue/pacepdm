@@ -138,6 +138,15 @@ describe("POST /api/files/bulk-transition", () => {
     expect(stateOf("a")).toBe("In Review");
   });
 
+  it("refuses a transition marked Requires approval whose workflow is gone", async () => {
+    state.fake.tables["lifecycle_transitions"][0].requiresApproval = true;
+    state.fake.tables["lifecycle_transitions"][0].name = "Approve & Release";
+    const res = await post(["a"]);
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/"Approve & Release" needs approval/);
+    expect(stateOf("a")).toBe("In Review");
+  });
+
   it("refuses another tenant's transition", async () => {
     const res = await post(["a"], "txn-theirs");
     expect(res.status).toBe(400);
