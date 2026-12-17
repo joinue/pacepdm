@@ -1,4 +1,5 @@
 import { auditActionLabel } from "@/lib/audit-labels";
+import { describeChanges } from "@/lib/audit-changes";
 import { describePartChanges, readPartChanges } from "@/lib/eco-part-changes";
 import { fileRoleLabel, plainWords } from "@/lib/file-roles";
 import { isObsoleteState, isReleasedState, isReopenTransition } from "@/lib/lifecycle-states";
@@ -220,7 +221,7 @@ function describe(row: AuditRow, ctx: HistoryContext): HistoryLine | null {
     case "file.move":
       return line(str(d.toFolder) ? `Moved to ${str(d.toFolder)}.` : "Moved to another folder.");
     case "file.metadata_update":
-      return line("Properties edited.");
+      return line(describeChanges(d.changes) ?? "Properties edited.");
     case "file.reopen_cancelled":
       return line(
         `Reopen cancelled: nothing had been checked in.${str(d.revision) ? ` Rev ${str(d.revision)} is the released version, as before.` : ""}`

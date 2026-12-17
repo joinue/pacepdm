@@ -21,7 +21,7 @@ describe("describeSettingsChanges", () => {
         maxUploadSizeMb: { from: null, to: 200 },
         issueSeverities: { from: ["Low"], to: ["Low", "High"] },
       })
-    ).toBe("Maximum upload size: none → 200 MB. Issue severities: Low → Low, High.");
+    ).toBe("Maximum upload size: none → 200 MB. Issue severities: added High.");
   });
 
   it("says when a save changed nothing", () => {

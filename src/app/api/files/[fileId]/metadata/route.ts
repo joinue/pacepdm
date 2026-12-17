@@ -2,6 +2,7 @@ import { v4 as uuid } from "uuid";
 import { withTenant, ApiFailure, conflict, notFound, serverError } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
+import { fieldChanges, type AuditChanges } from "@/lib/audit-changes";
 import { z, uuid as uuidSchema, optionalString } from "@/lib/validation";
 import { loadFile } from "@/lib/folder-access-guards";
 import { fileChangeRefusal } from "@/lib/eco-content-lock";
@@ -40,6 +41,9 @@ export const PUT = withTenant(
 
     const file = (await loadFile(db, tenantUser, fileId, "edit")) as {
       name: string;
+      partNumber: string | null;
+      description: string | null;
+      category: string | null;
       isFrozen: boolean;
       isCheckedOut: boolean;
       checkedOutById: string | null;
@@ -64,13 +68,18 @@ export const PUT = withTenant(
 
     // Every custom field must be this tenant's before anything is written;
     // otherwise metadata_values could reference another tenant's fields.
+    // Their names label the audit row's changes.
+    const fieldNames = new Map<string, string>();
     if (metadata && metadata.length > 0) {
       const fieldIds = Array.from(new Set(metadata.map((m) => m.fieldId)));
       const { data: ownedFields } = await db
         .from("metadata_fields")
-        .select("id")
+        .select("id, name")
         .in("id", fieldIds);
-      const ownedIds = new Set(((ownedFields ?? []) as Array<{ id: string }>).map((f) => f.id));
+      for (const f of (ownedFields ?? []) as Array<{ id: string; name: string }>) {
+        fieldNames.set(f.id, f.name);
+      }
+      const ownedIds = new Set(fieldNames.keys());
       if (fieldIds.some((id) => !ownedIds.has(id))) {
         throw notFound("One or more metadata fields not found");
       }
@@ -89,15 +98,27 @@ export const PUT = withTenant(
     // and reported, because the alternative is `{ success: true }` over a
     // value the user watches disappear on their next refresh.
     const unsaved: string[] = [];
+    const changes: AuditChanges = fieldChanges(file, updates, [
+      "partNumber",
+      "description",
+      "category",
+    ]);
     for (const { fieldId, value } of metadata ?? []) {
       // lint-conventions-allow: child-table-direct-query — keyed on the file
       // loadFile resolved, and on a field checked against the tenant above.
       const { data: existing } = await db
         .from("metadata_values")
-        .select("id")
+        .select("id, value")
         .eq("fileId", fileId)
         .eq("fieldId", fieldId)
         .maybeSingle();
+      Object.assign(
+        changes,
+        fieldChanges(
+          { [fieldNames.get(fieldId) ?? fieldId]: existing?.value ?? null },
+          { [fieldNames.get(fieldId) ?? fieldId]: String(value) }
+        )
+      );
 
       if (existing) {
         // lint-conventions-allow: child-table-direct-query — the row just read.
@@ -130,7 +151,7 @@ export const PUT = withTenant(
       action: "file.metadata_update",
       entityType: "file",
       entityId: fileId,
-      details: { name: file.name },
+      details: { name: file.name, changes },
     });
 
     return { success: true };

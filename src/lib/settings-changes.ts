@@ -1,4 +1,5 @@
 import type { AuditValue } from "@/lib/audit";
+import { describeChanges, type AuditChanges } from "@/lib/audit-changes";
 import { SECTION_IDS, WORKSPACE_SECTIONS } from "@/lib/workspace-sections";
 
 /**
@@ -8,7 +9,7 @@ import { SECTION_IDS, WORKSPACE_SECTIONS } from "@/lib/workspace-sections";
  * nothing: the row records each value that differs, old and new, and the
  * audit log reads it back as a sentence ("Maximum upload size: none → 200 MB").
  */
-export type SettingsChanges = Record<string, { from: AuditValue; to: AuditValue }>;
+export type SettingsChanges = AuditChanges;
 
 const LABELS: Record<string, string> = {
   name: "Workspace name",
@@ -61,20 +62,11 @@ export function settingsChanges(
   return changes;
 }
 
-function show(key: string, value: unknown): string {
-  if (value === null || value === undefined || value === "") return "none";
-  if (typeof value === "boolean") return value ? "on" : "off";
-  if (Array.isArray(value)) return value.length ? value.join(", ") : "none";
-  if (key === "maxUploadSizeMb" && typeof value === "number") return `${value} MB`;
-  return typeof value === "object" ? JSON.stringify(value) : String(value);
-}
-
 /** "Maximum upload size: none → 200 MB. Issues section: on → off." */
 export function describeSettingsChanges(changes: unknown): string | null {
-  if (!changes || typeof changes !== "object") return null;
-  const parts = Object.entries(changes as Record<string, { from?: unknown; to?: unknown }>).map(
-    ([key, change]) =>
-      `${LABELS[key] ?? key}: ${show(key, change?.from)} → ${show(key, change?.to)}.`
-  );
-  return parts.length ? parts.join(" ") : "Saved with no changes.";
+  return describeChanges(changes, {
+    labels: LABELS,
+    show: (key, value) =>
+      key === "maxUploadSizeMb" && typeof value === "number" ? `${value} MB` : null,
+  });
 }

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/db";
 import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
+import { fieldChanges } from "@/lib/audit-changes";
 import { z, parseBody } from "@/lib/validation";
 
 const UpdateLifecycleSchema = z
@@ -37,7 +38,7 @@ export async function PUT(
     // Verify lifecycle belongs to tenant
     const { data: existing } = await db
       .from("lifecycles")
-      .select("id")
+      .select("id, name, isDefault")
       .eq("id", lifecycleId)
       .eq("tenantId", tenantUser.tenantId)
       .single();
@@ -88,7 +89,10 @@ export async function PUT(
       action: "lifecycle.update",
       entityType: "lifecycle",
       entityId: lifecycleId,
-      details: { name: lifecycle?.name },
+      details: {
+        name: lifecycle?.name,
+        changes: fieldChanges(existing, updates, ["name", "isDefault"]),
+      },
     });
 
     return NextResponse.json(lifecycle);

@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/db";
 import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
+import { fieldChanges } from "@/lib/audit-changes";
 import { z, parseBody, optionalString } from "@/lib/validation";
 
 const UpdateGroupSchema = z
@@ -148,6 +149,14 @@ export async function PATCH(
     const { groupId } = await params;
     const db = getServiceClient();
 
+    // What it was, for the audit row's before and after.
+    const { data: before } = await db
+      .from("approval_groups")
+      .select("name, description, isActive")
+      .eq("id", groupId)
+      .eq("tenantId", tenantUser.tenantId)
+      .maybeSingle();
+
     const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() };
     if (body.name !== undefined) updates.name = body.name;
     if (body.description !== undefined) updates.description = body.description;
@@ -178,7 +187,10 @@ export async function PATCH(
       action: body.isActive === true ? "approval_group.restore" : "approval_group.update",
       entityType: "approval_group",
       entityId: groupId,
-      details: { name: data.name },
+      details: {
+        name: data.name,
+        changes: fieldChanges(before ?? {}, updates, ["name", "description", "isActive"]),
+      },
     });
 
     return NextResponse.json(data);

@@ -1,6 +1,7 @@
 import { withTenant, badRequest, conflict, notFound } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
+import { fieldChanges } from "@/lib/audit-changes";
 import { z, optionalString, uuid } from "@/lib/validation";
 import { attachThumbnailUrl } from "@/lib/thumbnails";
 import { normalizeVendorName } from "@/lib/vendors";
@@ -59,7 +60,7 @@ export const PUT = withTenant(
   async ({ db, tenantUser, params, body }) => {
     const { data: existing } = await db
       .from("vendors")
-      .select("name")
+      .select("name, website, contactName, contactEmail, contactPhone, notes")
       .eq("id", params.vendorId)
       .maybeSingle();
     if (!existing) throw notFound("Vendor not found");
@@ -101,7 +102,17 @@ export const PUT = withTenant(
       action: "vendor.update",
       entityType: "vendor",
       entityId: params.vendorId,
-      details: { name: vendor.name },
+      details: {
+        name: vendor.name,
+        changes: fieldChanges(existing, updates, [
+          "name",
+          "website",
+          "contactName",
+          "contactEmail",
+          "contactPhone",
+          "notes",
+        ]),
+      },
     });
 
     return vendor;

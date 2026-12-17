@@ -1,6 +1,8 @@
 import type { ScopedDb } from "@/lib/tenant-db";
 import { selectAllIn } from "@/lib/paged-query";
 import { describeSettingsChanges } from "@/lib/settings-changes";
+import { describeChanges } from "@/lib/audit-changes";
+import { PERMISSION_INFO } from "@/lib/permissions";
 import { ilikeContains } from "@/lib/validation";
 import { loadContext, parseCursor } from "@/lib/record-history";
 import {
@@ -276,6 +278,17 @@ export function recordOf(row: AuditRow, ctx: HistoryContext): AuditLogRow["recor
 function auditOnlySentence(row: AuditRow): string | null {
   // Older rows carry only the name: they fall through to the plain summary.
   if (row.action === "settings.update") return describeSettingsChanges(row.details?.changes);
+  if (row.action === "role.update") {
+    return describeChanges(row.details?.changes, {
+      show: (key, value) =>
+        key === "permissions" && typeof value === "string"
+          ? (PERMISSION_INFO[value]?.label ?? (value === "*" ? "Everything" : null))
+          : null,
+    });
+  }
+  // An edit that recorded what it changed (lib/audit-changes.ts).
+  const changed = describeChanges(row.details?.changes);
+  if (changed) return changed;
   if (row.action !== "file.download") return null;
   const version = row.details?.version;
   return typeof version === "number" ? `Downloaded version ${version}.` : "Downloaded.";

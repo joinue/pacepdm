@@ -1,6 +1,7 @@
 import { withTenant, badRequest, conflict, forbidden, notFound } from "@/lib/api-route";
 import { PERMISSIONS, permissionsExceedingActor } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
+import { fieldChanges } from "@/lib/audit-changes";
 import type { ScopedDb } from "@/lib/tenant-db";
 import { z, optionalString, uuid } from "@/lib/validation";
 
@@ -77,7 +78,10 @@ export const PUT = withTenant(
       action: "role.update",
       entityType: "role",
       entityId: params.roleId,
-      details: { name: body.name ?? role.name },
+      details: {
+        name: body.name ?? role.name,
+        changes: fieldChanges(role, body, ["name", "description", "permissions"]),
+      },
     });
 
     return { success: true };

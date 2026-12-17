@@ -4,6 +4,7 @@ import { getServiceClient } from "@/lib/db";
 import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
 import { v4 as uuid } from "uuid";
 import { logAudit } from "@/lib/audit";
+import { fieldChanges } from "@/lib/audit-changes";
 import { z, parseBody, nonEmptyString } from "@/lib/validation";
 
 const CreateStateSchema = z.object({
@@ -164,6 +165,14 @@ export async function PUT(
       }
     }
 
+    // What it was, for the audit row's before and after.
+    const { data: before } = await db
+      .from("lifecycle_states")
+      .select("name, color, isInitial, isFinal")
+      .eq("id", stateId)
+      .eq("lifecycleId", lifecycleId)
+      .maybeSingle();
+
     const updates: Record<string, unknown> = {};
     if (name !== undefined) updates.name = name;
     if (color !== undefined) updates.color = color;
@@ -186,7 +195,11 @@ export async function PUT(
       action: "lifecycle_state.update",
       entityType: "lifecycle_state",
       entityId: stateId,
-      details: { name: state?.name, lifecycleId },
+      details: {
+        name: state?.name,
+        lifecycleId,
+        changes: fieldChanges(before ?? {}, updates, ["name", "color", "isInitial", "isFinal"]),
+      },
     });
 
     return NextResponse.json(state);
