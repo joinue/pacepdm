@@ -28,14 +28,18 @@ export function useSignedIn() {
 export function SignedInSwap({
   className,
   signedOut,
+  listItem = false,
 }: {
   className: string;
   signedOut: React.ReactNode;
+  /** Wrap the link in an `<li>`, for use inside a list. */
+  listItem?: boolean;
 }) {
   if (!useSignedIn()) return signedOut;
-  return (
+  const link = (
     <a href={APP_URL} className={className}>
       Open PACE PDM
     </a>
   );
+  return listItem ? <li>{link}</li> : link;
 }
