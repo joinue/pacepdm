@@ -11,6 +11,7 @@ import {
   FileText,
   FolderOpen,
   type IconType,
+  IssuesIcon,
   PartsIcon,
   RotateCw,
   Search,
@@ -85,6 +86,7 @@ const KIND_ICON: Record<Exclude<RowKind, "page">, IconType> = {
   file: FileText,
   part: PartsIcon,
   eco: EcosIcon,
+  issue: IssuesIcon,
   bom: BomsIcon,
   folder: FolderOpen,
   help: FileQuestion,
@@ -355,7 +357,11 @@ export function SearchPalette({
               <div className="min-w-0 flex-1">
                 <CommandInput
                   ref={inputRef}
-                  placeholder={PLACEHOLDER[scope]}
+                  placeholder={
+                    scope === "all" && !workspaceSections.issues
+                      ? "Search files, parts, ECOs, BOMs, folders…"
+                      : PLACEHOLDER[scope]
+                  }
                   value={term}
                   // 16px on a phone, or iOS zooms the page into the field.
                   className="text-base sm:text-sm"
@@ -392,11 +398,14 @@ export function SearchPalette({
                 {/* At least the panel's width, wider when a phone cannot fit
                     every kind: then the row scrolls sideways. */}
                 <TabsList aria-label="What to search" className="w-max min-w-full">
-                  {SCOPES.map((s) => (
-                    <TabsTrigger key={s.value} value={s.value}>
-                      {s.label}
-                    </TabsTrigger>
-                  ))}
+                  {/* Issues only while the workspace has the section on. */}
+                  {SCOPES.filter((s) => s.value !== "issues" || workspaceSections.issues).map(
+                    (s) => (
+                      <TabsTrigger key={s.value} value={s.value}>
+                        {s.label}
+                      </TabsTrigger>
+                    )
+                  )}
                 </TabsList>
               </Tabs>
             </div>
@@ -437,7 +446,9 @@ export function SearchPalette({
               {!trimmed && rows.length === 0 ? (
                 <p className="px-3 py-8 text-center text-sm text-muted-foreground">
                   {scope === "all"
-                    ? "Search files, parts, ECOs, BOMs and folders, or jump to any page."
+                    ? workspaceSections.issues
+                      ? "Search files, parts, ECOs, issues, BOMs and folders, or jump to any page."
+                      : "Search files, parts, ECOs, BOMs and folders, or jump to any page."
                     : `Search ${info.noun} by name or number.`}
                 </p>
               ) : null}

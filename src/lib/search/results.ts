@@ -62,6 +62,24 @@ export interface PartResult extends Scored {
   updatedAt: string;
 }
 
+/**
+ * An issue, as `searchIssues` (lib/issue-store.ts) returns it. Scored by
+ * lib/search/issue-score.ts rather than the database, on the same scale.
+ */
+export interface IssueResult extends Scored {
+  id: string;
+  number: number;
+  title: string;
+  customer: string | null;
+  /** The stored status. */
+  status: string;
+  /** What it reads as, worked out from its linked work. */
+  display: string;
+  createdAt: string;
+  /** The issue field the term matched in ("Serial number"), if it was one. */
+  matchedField: { label: string; value: string } | null;
+}
+
 export interface BOMResult extends Scored {
   id: string;
   name: string;
@@ -85,6 +103,7 @@ export interface SearchResponse {
   files?: FileResult[];
   ecos?: ECOResult[];
   parts?: PartResult[];
+  issues?: IssueResult[];
   boms?: BOMResult[];
   folders?: FolderResult[];
 }

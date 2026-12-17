@@ -29,6 +29,7 @@ import {
   formatIssueNumber,
   issueCustomFieldsOf,
   issueHref,
+  issueNumberIn,
   projectLinkState,
   type IssueCustomFieldKey,
   type IssueDisplayStatus,
@@ -40,7 +41,8 @@ import type { RecordRef } from "@/lib/record-refs";
 import { loadRecordLookup, recordRefsOf } from "@/lib/record-refs-server";
 import { log } from "@/lib/log";
 import { createScopedDb, type ScopedDb } from "@/lib/tenant-db";
-import { optionalString, uuid } from "@/lib/validation";
+import { ilikeContains, optionalString, uuid } from "@/lib/validation";
+import { issueSearchScore } from "@/lib/search/issue-score";
 import { enabledSections, sectionOffMessage } from "@/lib/workspace-sections";
 
 /** The columns an issue is read with, wherever it is read. */
@@ -881,4 +883,94 @@ export function assertOpenForAdditions(issue: { status: string; number: number }
   if (issueIsClosed(issue.status)) {
     throw conflict(`${formatIssueNumber(issue.number)} is closed. Reopen it to add to it.`);
   }
+}
+
+// ─── Search ─────────────────────────────────────────────────────────────────
+
+/** What a search reads of each matching issue: what it is scored on, and its row. */
+const SEARCH_COLUMNS = "id, number, title, customer, status, customField1, customField2, createdAt";
+
+type SearchedIssue = Pick<
+  IssueRow,
+  "id" | "number" | "title" | "customer" | "status" | "customField1" | "customField2" | "createdAt"
+>;
+
+/** An issue as global search returns it: enough for a row, and why it matched. */
+export interface IssueSearchRow {
+  id: string;
+  number: number;
+  title: string;
+  customer: string | null;
+  status: string;
+  display: IssueDisplayStatus;
+  createdAt: string;
+  /** The issue field the term matched in, named, so the row can say so. */
+  matchedField: { label: string; value: string } | null;
+  searchScore: number;
+}
+
+/**
+ * The issues that best match `term`, for the palette and the search page,
+ * scored by `issueSearchScore` (lib/search/issue-score.ts explains what counts
+ * and how much). Every word has to be in the number, title, customer or a
+ * named issue field. Every such issue is read and scored before the best
+ * `limit` are kept: cutting first and ranking after is what once hid the
+ * best match (docs/decisions/search.md). A workspace's issues number in the
+ * hundreds, so reading every match costs one or two small pages.
+ */
+export async function searchIssues(
+  db: ScopedDb,
+  permissions: readonly string[],
+  settings: unknown,
+  term: string,
+  limit: number
+): Promise<IssueSearchRow[]> {
+  const q = term.trim().replace(/\s+/g, " ");
+  if (!q) return [];
+  const fields = issueCustomFieldsOf(settings);
+  const columns = ["title", "customer", ...fields.map((field) => field.key)];
+
+  // One `.or()` per word: PostgREST ANDs them, so every word is somewhere.
+  const wordFilters = q.split(" ").map((word) => {
+    const pattern = ilikeContains(word);
+    const conditions = columns.map((column) => `${column}.ilike.${pattern}`);
+    const number = issueNumberIn(word);
+    if (number !== null) conditions.push(`number.eq.${number}`);
+    return conditions.join(",");
+  });
+  const data = await selectAll<SearchedIssue>((from, to) => {
+    let query = db.from("issues").select(SEARCH_COLUMNS).is("deletedAt", null);
+    for (const filter of wordFilters) query = query.or(filter);
+    return query.order("createdAt", { ascending: false }).order("id").range(from, to);
+  });
+
+  const keys = fields.map((field) => field.key);
+  const labelOf = new Map(fields.map((field) => [field.key, field.label]));
+  const scored = data
+    .map((issue) => ({ issue, match: issueSearchScore(q, issue, keys) }))
+    .filter(({ match }) => match.score > 0)
+    .sort(
+      (a, b) => b.match.score - a.match.score || b.issue.createdAt.localeCompare(a.issue.createdAt)
+    )
+    .slice(0, limit);
+
+  const links = await linksOf(
+    db,
+    permissions,
+    scored.map(({ issue }) => issue.id)
+  );
+  return scored.map(({ issue, match }) => {
+    const value = match.field ? issue[match.field] : null;
+    return {
+      id: issue.id,
+      number: issue.number,
+      title: issue.title,
+      customer: issue.customer,
+      status: issue.status,
+      display: displayOf(issue, links.get(issue.id) ?? []),
+      createdAt: issue.createdAt,
+      matchedField: match.field && value ? { label: labelOf.get(match.field) ?? "", value } : null,
+      searchScore: match.score,
+    };
+  });
 }

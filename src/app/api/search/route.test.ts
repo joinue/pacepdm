@@ -29,7 +29,7 @@ const harness = vi.hoisted(() => {
     const q: Query = { table, eq: {}, not: [] };
     queries.push(q);
     const chain: Record<string, (...args: unknown[]) => unknown> = {};
-    for (const m of ["select", "is", "order", "neq"]) chain[m] = () => chain;
+    for (const m of ["select", "is", "order", "neq", "range", "in"]) chain[m] = () => chain;
     chain.ilike = (col, pattern) => {
       q.or = `${col as string}.ilike.${pattern as string}`;
       return chain;
@@ -143,16 +143,49 @@ describe("GET /api/search — per-table fallback (072 not applied)", () => {
   it("scopes every bucket to the caller's tenant", async () => {
     await call("q=bracket");
     const tables = harness.queries.map((q) => q.table).sort();
-    expect(tables).toEqual(["boms", "ecos", "files", "folders", "parts"]);
+    expect(tables).toEqual(["boms", "ecos", "files", "folders", "issues", "parts"]);
     for (const q of harness.queries) expect(q.eq.tenantId).toBe("tenant-1");
   });
 
   it("passes the palette's limit to the database, defaulting to 50", async () => {
+    // Issues read up to 100 candidates and cut to the limit after scoring.
+    const database = () => harness.queries.filter((q) => q.table !== "issues");
     await call("q=bracket&limit=5");
-    expect(harness.queries.every((q) => q.limit === 5)).toBe(true);
+    expect(database().every((q) => q.limit === 5)).toBe(true);
     harness.queries.length = 0;
     await call("q=bracket");
-    expect(harness.queries.every((q) => q.limit === 50)).toBe(true);
+    expect(database().every((q) => q.limit === 50)).toBe(true);
+  });
+
+  it("searches issues only for a term, without the page's filters, while the section is on", async () => {
+    await call("q=bracket&type=issues");
+    expect(harness.queries.map((q) => q.table)).toEqual(["issues"]);
+    expect(harness.queries[0].eq.tenantId).toBe("tenant-1");
+
+    harness.queries.length = 0;
+    await call("q=bracket&category=PART");
+    expect(harness.queries.map((q) => q.table)).not.toContain("issues");
+
+    harness.queries.length = 0;
+    mockTenantUser.current = {
+      ...mockTenantUser.current!,
+      tenant: { settings: { sectionIssues: false } },
+    } as typeof mockTenantUser.current;
+    await call("q=bracket");
+    expect(harness.queries.map((q) => q.table)).not.toContain("issues");
+  });
+
+  it("keeps the other groups when reading issues fails", async () => {
+    harness.results.issues = { data: null, error: { message: "boom" } };
+    harness.results.parts = { data: [{ id: "p-1" }], error: null };
+    const body = await (await call("q=bracket")).json();
+    expect(body.issues).toEqual([]);
+    expect(body.parts).toEqual([{ id: "p-1" }]);
+    expect(log.error).toHaveBeenCalledWith(
+      "search bucket failed",
+      expect.anything(),
+      expect.objectContaining({ bucket: "issues" })
+    );
   });
 
   it("rejects a limit out of range", async () => {
@@ -249,8 +282,8 @@ describe("GET /api/search — ranked (072 applied)", () => {
         },
       },
     ]);
-    // No per-table reads when the function answers.
-    expect(harness.queries).toHaveLength(0);
+    // No per-table reads when the function answers; issues are read apart.
+    expect(harness.queries.map((q) => q.table)).toEqual(["issues"]);
   });
 
   it("returns each kind best match first, in the response shape callers read", async () => {
@@ -381,7 +414,7 @@ describe("GET /api/search — revision and state on each row", () => {
     ]);
     const body = await (await call("q=bracket")).json();
 
-    expect(harness.queries).toHaveLength(0);
+    expect(harness.queries.map((q) => q.table)).toEqual(["issues"]);
     expect(body.files.map((f: { releasedVersion: number | null }) => f.releasedVersion)).toEqual([
       3,
       null,

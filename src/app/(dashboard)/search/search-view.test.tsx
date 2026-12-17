@@ -183,3 +183,50 @@ describe("search page — the address bar", () => {
     expect(searches()[2].get("q")).toBe("bracket");
   });
 });
+
+describe("search page — the All tab", () => {
+  it("puts the kind with the best match first, as the palette does, and names the field an issue matched on", async () => {
+    fetchJson.mockImplementation((url: string) => {
+      if (url === "/api/saved-searches") return Promise.resolve([]);
+      if (url.startsWith("/api/search?"))
+        return Promise.resolve({
+          parts: [
+            {
+              id: "p-1",
+              partNumber: "PN-7",
+              name: "Fan",
+              description: "Fits SN-0042",
+              category: "MANUFACTURED",
+              revision: "A",
+              lifecycleState: "WIP",
+              unitCost: null,
+              updatedAt: "2026-12-01T00:00:00Z",
+              searchScore: 15,
+            },
+          ],
+          issues: [
+            {
+              id: "i-1",
+              number: 9,
+              title: "Fan rattles",
+              customer: null,
+              status: "OPEN",
+              display: "OPEN",
+              createdAt: "2026-12-01T00:00:00Z",
+              matchedField: { label: "Serial number", value: "SN-0042" },
+              searchScore: 97,
+            },
+          ],
+        });
+      return Promise.resolve({});
+    });
+    nav.becomes("/search?q=SN-0042");
+    render(<SearchView />);
+
+    const issues = await screen.findByText("Issues", { selector: "span" });
+    const parts = screen.getByText("Parts", { selector: "span" });
+    // Issues' heading comes before Parts' in the document.
+    expect(issues.compareDocumentPosition(parts) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByText(/Serial number:/)).toBeInTheDocument();
+  });
+});

@@ -19,6 +19,7 @@ import {
   EcosIcon,
   FileText,
   FolderOpen,
+  IssuesIcon,
   Lock,
   Package,
   PartsIcon,
@@ -40,7 +41,15 @@ import { revisionAndVersionShort } from "@/lib/revision-label";
 function partCategoryLabel(category: string): string {
   return PART_CATEGORIES.find((c) => c.value === category)?.label ?? plainWords(category);
 }
-import type { FileResult, ECOResult, PartResult, BOMResult, FolderResult } from "./search-types";
+import type {
+  FileResult,
+  ECOResult,
+  PartResult,
+  BOMResult,
+  FolderResult,
+  IssueResult,
+} from "./search-types";
+import { formatIssueNumber, issueHref } from "@/lib/issues";
 
 // --- Highlight helper ---
 
@@ -242,6 +251,64 @@ export function ECOResults({
                 <HighlightText text={eco.description} query={query} />
               </p>
             )}
+          </div>
+          <ChevronRight className="w-4 h-4 text-muted-foreground/30 group-hover:text-muted-foreground transition-colors shrink-0 ml-3" />
+        </div>
+      ))}
+    </ResultSection>
+  );
+}
+
+// --- Issue Results ---
+
+export function IssueResults({
+  issues,
+  query,
+  onNavigate,
+}: {
+  issues: IssueResult[];
+  query: string;
+  onNavigate: (url: string) => void;
+}) {
+  return (
+    <ResultSection icon={<IssuesIcon className="w-4 h-4" />} title="Issues" count={issues.length}>
+      {issues.map((issue) => (
+        <div
+          key={issue.id}
+          className="flex items-center justify-between rounded-lg p-3 hover:bg-accent cursor-pointer transition-colors group"
+          onClick={() => onNavigate(issueHref(issue.id))}
+        >
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span className="text-xs font-mono text-muted-foreground">
+                <HighlightText text={formatIssueNumber(issue.number)} query={query} />
+              </span>
+              <span className="text-sm font-medium truncate">
+                <HighlightText text={issue.title} query={query} />
+              </span>
+            </div>
+            <div className="flex items-center gap-2 mt-1 text-xs text-muted-foreground">
+              <StatusBadge status={issue.display} kind="issue" className="text-3xs px-1.5 py-0" />
+              {/* The issue field it matched on, named, or else the customer. */}
+              {issue.matchedField ? (
+                <>
+                  <span className="text-border">&middot;</span>
+                  <span className="truncate">
+                    {issue.matchedField.label}:{" "}
+                    <HighlightText text={issue.matchedField.value} query={query} />
+                  </span>
+                </>
+              ) : issue.customer ? (
+                <>
+                  <span className="text-border">&middot;</span>
+                  <span className="truncate">
+                    <HighlightText text={issue.customer} query={query} />
+                  </span>
+                </>
+              ) : null}
+              <span className="text-border">&middot;</span>
+              <FormattedDate date={issue.createdAt} variant="date" />
+            </div>
           </div>
           <ChevronRight className="w-4 h-4 text-muted-foreground/30 group-hover:text-muted-foreground transition-colors shrink-0 ml-3" />
         </div>

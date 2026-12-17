@@ -15,6 +15,7 @@ export type {
   PartResult,
   BOMResult,
   FolderResult,
+  IssueResult,
   SearchResponse,
 } from "@/lib/search/results";
 

@@ -1,7 +1,7 @@
 # Search
 
 **Status:** active (December 2026)
-**Applies to:** `GET /api/search`, the `search_ranked` database function, the ⌘K palette and the search page
+**Applies to:** `GET /api/search`, the `search_ranked` database function, issue scoring (`src/lib/search/issue-score.ts`), the ⌘K palette and the search page
 
 ## Context
 
@@ -35,9 +35,27 @@ When the palette has no `searchScore` (the per-table fallback the route uses whi
 
 **Show why a row matched.** Every typed word is highlighted in the row's name and second line. A row matched only by its description shows the matching part of it in place of its usual context.
 
+**Issues are the one kind scored outside the database** (2026-12-17). A workspace has hundreds of issues, not hundreds of thousands, so `searchIssues` (`src/lib/issue-store.ts`) reads _every_ issue holding each typed word, then scores them on this same scale with `issueSearchScore` and keeps the best. Reading every match first is what keeps it clear of the bug below: nothing is cut before it is ranked. What an issue matches on, and is worth:
+
+| Score | Match                                                                                     |
+| ----- | ----------------------------------------------------------------------------------------- |
+| 97    | the issue's number, written as one ("ISS-0042", "#42"); a named issue field, whole        |
+| 95    | the title is the term                                                                     |
+| 80    | a named issue field starts with the term                                                  |
+| 78    | a bare number that is the issue's ("42"): it may be anything, so a part number leads      |
+| 75–40 | the title's start, a word's start, anywhere, as for any name                              |
+| 55–25 | the customer, the same steps lower: "Acme" finds Acme's issues, under a part of that name |
+| 12–95 | every word found, not together: their average less 5                                      |
+| −2    | for a closed issue, so an open one leads when they tie                                    |
+
+Not matched: what the reporter wrote (long text matches weakly and often, and would crowd five-row groups), and an issue field with no name (its value is not shown). No typo matching.
+
+**Golden searches** (`src/lib/search/golden.test.ts`) pin what comes first for a set of terms across kinds: an exact identifier, a serial number, a bare number, open against closed, a weak customer match. A change to a tier or a new kind runs against them.
+
 ## Rules for new work
 
-- A new searchable kind goes into `search_ranked` with the same three steps (text, typo, picked) and the same tiers. Not a second ranking in the route or the client.
+- A new searchable kind goes into `search_ranked` with the same three steps (text, typo, picked) and the same tiers. Not a second ranking in the route or the client. The exception is a kind small enough per workspace to read every match before ranking, as issues are; it states its tiers here.
+- A new kind adds golden searches for what it must and must not put first.
 - Change a tier in the migration and in `browserScore` together, and in the table above.
 - `search_compact` is built into indexes. Changing it means `REINDEX` of those indexes in the same migration.
 - The palette asks for one row more than it shows, so a group knows whether it has more. Do not ask for exactly what is shown.

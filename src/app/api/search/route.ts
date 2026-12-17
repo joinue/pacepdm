@@ -8,6 +8,8 @@ import {
 import type { ScopedDb } from "@/lib/tenant-db";
 import { ilikeContains, z } from "@/lib/validation";
 import { log } from "@/lib/log";
+import { searchIssues } from "@/lib/issue-store";
+import { enabledSections } from "@/lib/workspace-sections";
 import { releaseStanding, releasedVersionOf } from "@/lib/released-version";
 
 /**
@@ -29,15 +31,18 @@ import { releaseStanding, releasedVersionOf } from "@/lib/released-version";
  * also the fallback while 072 is not yet pasted.
  */
 
+/** What the database ranks (`search_ranked`). */
 const BUCKETS = ["files", "ecos", "parts", "boms", "folders"] as const;
 type Bucket = (typeof BUCKETS)[number];
+/** Every kind a caller may ask for: the database's, and issues, scored here. */
+const KINDS = [...BUCKETS, "issues"] as const;
 
 const SearchQuerySchema = z.object({
   q: z.string().max(200).optional().default(""),
   category: z.string().optional().default(""),
   state: z.string().optional().default(""),
   type: z
-    .enum(["all", ...BUCKETS])
+    .enum(["all", ...KINDS])
     .optional()
     .default("all"),
   /** Rows per bucket. The palette asks for what it shows; the page takes the default. */
@@ -47,7 +52,7 @@ const SearchQuerySchema = z.object({
 /** The most a folder-scoped bucket over-reads when ACLs may filter rows out. */
 const MAX_ROWS = 50;
 
-type Results = Partial<Record<Bucket, unknown[]>>;
+type Results = Partial<Record<Bucket | "issues", unknown[]>>;
 
 interface SearchInput {
   query: string;
@@ -66,7 +71,7 @@ interface Caller {
 
 export const GET = withTenant(
   { query: SearchQuerySchema },
-  async ({ db, tenantUser, query: params }) => {
+  async ({ db, tenantUser, permissions, query: params }) => {
     const { q, category, state, type, limit } = params;
     const query = q.trim();
 
@@ -78,23 +83,58 @@ export const GET = withTenant(
       query,
       category,
       state,
-      buckets: type === "all" ? [...BUCKETS] : [type],
+      buckets: type === "all" ? [...BUCKETS] : type === "issues" ? [] : [type],
       limit,
     };
+    // Issues answer a term, not the page's category and state filters (those
+    // are files', parts' and ECOs'), and only while the section is on.
+    const settings = tenantUser.tenant?.settings;
+    const withIssues =
+      (type === "all" || type === "issues") &&
+      !!query &&
+      !category &&
+      !state &&
+      enabledSections(settings).issues;
     const caller: Caller = {
       db,
       scope: await getFolderAccessScope(tenantUser),
       who: { route: "GET /api/search", tenantId: tenantUser.tenantId, userId: tenantUser.id },
     };
 
-    const results =
-      (query && (await rankedSearch(caller, input))) || (await recentSearch(caller, input));
+    const databaseKinds = async (): Promise<Results> => {
+      if (input.buckets.length === 0) return {};
+      return (query && (await rankedSearch(caller, input))) || (await recentSearch(caller, input));
+    };
+    const [results, issues] = await Promise.all([
+      databaseKinds(),
+      withIssues ? searchIssueBucket(caller, permissions, settings, query, limit) : null,
+    ]);
+    if (issues) results.issues = issues;
     if (results.files) {
       results.files = await withReleasedVersions(caller, results.files as FileRow[]);
     }
     return results;
   }
 );
+
+/**
+ * Issues for the term, or none when reading them fails: the other groups are
+ * still worth showing, as when one of the database's buckets fails.
+ */
+async function searchIssueBucket(
+  { db, who }: Caller,
+  permissions: readonly string[],
+  settings: unknown,
+  query: string,
+  limit: number
+): Promise<unknown[]> {
+  try {
+    return await searchIssues(db, permissions, settings, query, limit);
+  } catch (err) {
+    log.error("search bucket failed", err, { ...who, bucket: "issues" });
+    return [];
+  }
+}
 
 type FileRow = {
   id: string;

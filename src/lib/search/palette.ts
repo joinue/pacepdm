@@ -7,7 +7,15 @@
 
 import { releaseStanding } from "@/lib/released-version";
 import { revisionAndVersionShort } from "@/lib/revision-label";
-import type { BOMResult, ECOResult, FileResult, FolderResult, PartResult } from "./results";
+import { formatIssueNumber, issueHref } from "@/lib/issues";
+import type {
+  BOMResult,
+  ECOResult,
+  FileResult,
+  FolderResult,
+  IssueResult,
+  PartResult,
+} from "./results";
 
 /** Fewest letters sent to the server. One letter matches nearly every row. */
 export const MIN_SEARCH = 2;
@@ -18,14 +26,14 @@ export const PALETTE_LIMIT = 5;
 /** Rows when narrowed to one kind: it has the list to itself. */
 export const NARROWED_LIMIT = 25;
 
-export type RowKind = "file" | "part" | "eco" | "bom" | "folder" | "page" | "help";
+export type RowKind = "file" | "part" | "eco" | "issue" | "bom" | "folder" | "page" | "help";
 
 /**
  * What the palette searches: everything, or one kind. An engineer usually
  * knows they want a part or an ECO, and on All a busy term gives each kind
  * only five rows. The values are the search route's `type`.
  */
-export type PaletteScope = "all" | "files" | "parts" | "ecos" | "boms" | "folders";
+export type PaletteScope = "all" | "files" | "parts" | "ecos" | "issues" | "boms" | "folders";
 
 export const SCOPES: {
   value: PaletteScope;
@@ -40,6 +48,7 @@ export const SCOPES: {
   { value: "files", label: "Files", section: "Files", kind: "file", noun: "files" },
   { value: "parts", label: "Parts", section: "Parts", kind: "part", noun: "parts" },
   { value: "ecos", label: "ECOs", section: "ECOs", kind: "eco", noun: "ECOs" },
+  { value: "issues", label: "Issues", section: "Issues", kind: "issue", noun: "issues" },
   { value: "boms", label: "BOMs", section: "BOMs", kind: "bom", noun: "BOMs" },
   { value: "folders", label: "Folders", section: "Folders", kind: "folder", noun: "folders" },
 ];
@@ -51,10 +60,11 @@ export const scopeForSection = (section: string) =>
   SCOPES.find((s) => s.section === section) ?? null;
 
 export const PLACEHOLDER: Record<PaletteScope, string> = {
-  all: "Search files, parts, ECOs, BOMs, folders…",
+  all: "Search files, parts, ECOs, issues, BOMs…",
   files: "Search files by name or part number…",
   parts: "Search parts by name or number…",
   ecos: "Search ECOs by title or number…",
+  issues: "Search issues by number, title or customer…",
   boms: "Search BOMs by name…",
   folders: "Search folders by name or path…",
 };
@@ -77,7 +87,7 @@ export interface PaletteRow {
   /** Revision and version, compactly: "Rev C · v4", "Rev B". Beside the status. */
   detail?: string;
   status?: string;
-  statusKind?: "lifecycle" | "eco" | "bom";
+  statusKind?: "lifecycle" | "eco" | "issue" | "bom";
   /** How well the row matches, 0–100: the database's `searchScore` when it
    * sent one (migration 075's tiers), else `browserScore` on the same scale. */
   score: number;
@@ -109,6 +119,8 @@ export interface PaletteResults {
     Partial<Pick<ECOResult, "description" | "searchScore">>)[];
   parts?: (Pick<PartResult, "id" | "name" | "partNumber" | "category" | "lifecycleState"> &
     Partial<Pick<PartResult, "description" | "revision" | "searchScore">>)[];
+  issues?: (Pick<IssueResult, "id" | "number" | "title" | "customer" | "display"> &
+    Partial<Pick<IssueResult, "matchedField" | "searchScore">>)[];
   boms?: (Pick<BOMResult, "id" | "name" | "status"> & Partial<Pick<BOMResult, "searchScore">>)[];
   folders?: (Pick<FolderResult, "id" | "name" | "path"> &
     Partial<Pick<FolderResult, "searchScore">>)[];
@@ -220,7 +232,7 @@ function fileDetail(f: NonNullable<PaletteResults["files"]>[number]): string | u
 }
 
 /** The groups' order when their best matches tie: what people search for most. */
-const SECTION_ORDER = ["Go to", "Files", "Parts", "ECOs", "BOMs", "Folders"];
+const SECTION_ORDER = ["Go to", "Files", "Parts", "ECOs", "Issues", "BOMs", "Folders"];
 
 /**
  * Rows for a response, grouped, with the group whose best row matches `term`
@@ -279,6 +291,27 @@ export function buildRows(
       status: e.status,
       statusKind: "eco",
       score: e.searchScore ?? browserScore(term, e.ecoNumber, e.title),
+    });
+  }
+  for (const i of data?.issues ?? []) {
+    const code = formatIssueNumber(i.number);
+    rows.push({
+      key: `issue:${i.id}`,
+      section: "Issues",
+      kind: "issue",
+      href: issueHref(i.id),
+      title: i.title,
+      // What it matched on when that is an issue field ("Serial number:
+      // SN-0042"), since nothing else on the row would explain it.
+      subtitle: [
+        code,
+        i.matchedField ? `${i.matchedField.label}: ${i.matchedField.value}` : i.customer,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+      status: i.display,
+      statusKind: "issue",
+      score: i.searchScore ?? browserScore(term, code, i.title),
     });
   }
   for (const b of data?.boms ?? []) {
@@ -357,6 +390,7 @@ export const PAGE_KEYWORDS: Record<string, string[]> = {
   "/boms": ["bill", "materials", "assemblies", "structure"],
   "/updates": ["announcements", "news", "change", "log"],
   "/lead-times": ["delivery", "shipping", "turnaround"],
+  "/issues": ["complaints", "defects", "problems", "bugs", "failures", "quality", "reports"],
   "/ecos": ["change", "orders", "ecn", "requests"],
   "/approvals": ["review", "sign", "pending"],
   "/releases": ["publish", "packages", "ship"],
@@ -366,7 +400,17 @@ export const PAGE_KEYWORDS: Record<string, string[]> = {
   "/admin/workflows": ["process", "flows"],
   "/admin/approval-groups": ["reviewers", "approvers"],
   "/admin/lifecycle": ["states", "revisions"],
-  "/admin/settings": ["preferences", "organization", "workspace"],
+  // Issue fields and severities are set here: "issue fields" finds this page,
+  // and "custom fields" finds it beside Metadata (file properties).
+  "/admin/settings": [
+    "preferences",
+    "organization",
+    "workspace",
+    "issue",
+    "fields",
+    "custom",
+    "severity",
+  ],
   "/admin/metadata": ["fields", "properties", "attributes", "custom"],
   "/admin/share-links": ["shared", "external", "supplier", "revoke", "public"],
   "/admin/projects": ["columns", "stages", "types"],

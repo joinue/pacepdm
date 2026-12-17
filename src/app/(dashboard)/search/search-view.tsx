@@ -1,7 +1,7 @@
 "use client";
 
 import { useLifecycleStateNames } from "@/hooks/use-lifecycle-states";
-import { useState, useEffect, useCallback, useRef } from "react";
+import { Fragment, useState, useEffect, useCallback, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { useFetch } from "@/hooks/use-fetch";
@@ -32,6 +32,7 @@ import {
   Hash,
   Package,
   PartsIcon,
+  IssuesIcon,
   Search,
   SearchX,
   SettingsIcon,
@@ -51,6 +52,7 @@ import type {
   PartResult,
   BOMResult,
   FolderResult,
+  IssueResult,
   SavedSearch,
   SearchResponse,
 } from "./search-types";
@@ -61,7 +63,9 @@ import {
   PartResults,
   BOMResults,
   FolderResults,
+  IssueResults,
 } from "./search-results";
+import { KIND_ORDER, orderKinds, type SearchKind } from "@/lib/search/rank";
 
 // --- Sort options ---
 
@@ -117,6 +121,7 @@ export function SearchView() {
   const [parts, setParts] = useState<PartResult[]>([]);
   const [boms, setBoms] = useState<BOMResult[]>([]);
   const [folders, setFolders] = useState<FolderResult[]>([]);
+  const [issues, setIssues] = useState<IssueResult[]>([]);
   // A link that arrives with `?q=` searches on mount. Starting as loading
   // shows the results skeleton for that first paint instead of the "start
   // searching" prompt, which flashed before the search began.
@@ -175,6 +180,7 @@ export function SearchView() {
         setParts(data.parts || []);
         setBoms(data.boms || []);
         setFolders(data.folders || []);
+        setIssues(data.issues || []);
       } catch (err) {
         // Previously this silently rendered "no results" for a failed
         // search, which is indistinguishable from a genuinely empty one.
@@ -183,6 +189,7 @@ export function SearchView() {
         setParts([]);
         setBoms([]);
         setFolders([]);
+        setIssues([]);
         toast.error(errorMessage(err) || "Search failed");
       }
       setLoading(false);
@@ -250,6 +257,7 @@ export function SearchView() {
     setParts([]);
     setBoms([]);
     setFolders([]);
+    setIssues([]);
     setSearched(false);
     setAnswered(false);
     setCategoryFilter("");
@@ -316,8 +324,33 @@ export function SearchView() {
   const sortedParts = sortResults(parts, sortBy);
   const sortedBoms = sortResults(boms, sortBy);
   const sortedFolders = sortResults(folders, sortBy);
+  const sortedIssues = sortResults(issues, sortBy);
 
-  const totalResults = files.length + ecos.length + parts.length + boms.length + folders.length;
+  const totalResults =
+    files.length + ecos.length + parts.length + boms.length + folders.length + issues.length;
+
+  // Each kind's list, for the All tab. By relevance the kind with the best
+  // match leads, as in the ⌘K palette; sorted any other way, the usual order.
+  const kindLists: Record<SearchKind, React.ReactNode> = {
+    files: (
+      <FileResults
+        files={sortedFiles}
+        query={query}
+        onNavigate={router.push}
+        onDownload={handleDownload}
+      />
+    ),
+    parts: <PartResults parts={sortedParts} query={query} onNavigate={router.push} />,
+    ecos: <ECOResults ecos={sortedEcos} query={query} onNavigate={router.push} />,
+    issues: <IssueResults issues={sortedIssues} query={query} onNavigate={router.push} />,
+    boms: <BOMResults boms={sortedBoms} query={query} onNavigate={router.push} />,
+    folders: <FolderResults folders={sortedFolders} query={query} onNavigate={router.push} />,
+  };
+  const byKind = { files, parts, ecos, issues, boms, folders };
+  const kindsInOrder =
+    sortBy === "relevance"
+      ? orderKinds(byKind)
+      : KIND_ORDER.filter((kind) => byKind[kind].length > 0);
   const hasActiveFilters = categoryFilter || stateFilter;
   const firstLoad = loading && !answered;
 
@@ -326,7 +359,7 @@ export function SearchView() {
       {/* Header */}
       <PageHeader
         title="Search"
-        description="Search across files, folders, ECOs, parts, and BOMs"
+        description="Search across files, folders, ECOs, issues, parts, and BOMs"
         actions={
           <>
             {searched && query.trim() && (
@@ -566,7 +599,7 @@ export function SearchView() {
           </div>
           <p className="font-medium text-sm text-muted-foreground">Start searching</p>
           <p className="text-xs text-muted-foreground mt-1 max-w-sm mx-auto">
-            Search across files, folders, ECOs, parts, and BOMs by name, part number, or
+            Search across files, folders, ECOs, issues, parts, and BOMs by name, part number, or
             description. Use filters to narrow your results.
           </p>
           <div className="flex items-center justify-center gap-4 mt-4 text-xs text-muted-foreground/60">
@@ -647,6 +680,17 @@ export function SearchView() {
                   </Badge>
                 )}
               </TabsTrigger>
+              {(issues.length > 0 || searchType === "issues") && (
+                <TabsTrigger value="issues">
+                  <IssuesIcon className="w-3.5 h-3.5" />
+                  Issues
+                  {issues.length > 0 && (
+                    <Badge variant="secondary" className="ml-1 text-3xs px-1.5 py-0">
+                      {issues.length}
+                    </Badge>
+                  )}
+                </TabsTrigger>
+              )}
               <TabsTrigger value="boms" disabled={boms.length === 0 && searchType !== "boms"}>
                 <Package className="w-3.5 h-3.5" />
                 BOMs
@@ -672,26 +716,9 @@ export function SearchView() {
 
             {/* All tab */}
             <TabsContent value="all" className="space-y-5 mt-4">
-              {files.length > 0 && (
-                <FileResults
-                  files={sortedFiles}
-                  query={query}
-                  onNavigate={router.push}
-                  onDownload={handleDownload}
-                />
-              )}
-              {ecos.length > 0 && (
-                <ECOResults ecos={sortedEcos} query={query} onNavigate={router.push} />
-              )}
-              {parts.length > 0 && (
-                <PartResults parts={sortedParts} query={query} onNavigate={router.push} />
-              )}
-              {boms.length > 0 && (
-                <BOMResults boms={sortedBoms} query={query} onNavigate={router.push} />
-              )}
-              {folders.length > 0 && (
-                <FolderResults folders={sortedFolders} query={query} onNavigate={router.push} />
-              )}
+              {kindsInOrder.map((kind) => (
+                <Fragment key={kind}>{kindLists[kind]}</Fragment>
+              ))}
             </TabsContent>
 
             {/* Individual tabs */}
@@ -719,6 +746,13 @@ export function SearchView() {
                 <PartResults parts={sortedParts} query={query} onNavigate={router.push} />
               ) : (
                 <EmptyTab type="parts" />
+              )}
+            </TabsContent>
+            <TabsContent value="issues" className="mt-4">
+              {issues.length > 0 ? (
+                <IssueResults issues={sortedIssues} query={query} onNavigate={router.push} />
+              ) : (
+                <EmptyTab type="issues" />
               )}
             </TabsContent>
             <TabsContent value="boms" className="mt-4">
