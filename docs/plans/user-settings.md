@@ -268,6 +268,8 @@ passes through the app. It would need sign-in recorded server-side first.
 **6.3 Timezone and date format in Stage 1.** The browser already renders
 every on-screen date in the person's own zone and locale. A stored timezone
 only changes emails, so it waits for a feature that sends timed email.
+_Superseded 2026-12-17:_ the owner wants a timezone people set and PACE always
+uses, server-side too. See [`timezones.md`](timezones.md).
 
 **6.4 Theme synced across devices.** The theme is applied before the page
 knows who is signed in, so a stored value can only arrive after first paint

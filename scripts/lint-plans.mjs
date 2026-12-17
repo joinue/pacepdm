@@ -129,6 +129,31 @@ const METRICS = {
     existsSync(join(ROOT, "src/app/api/issues"))
       ? countFiles(join(ROOT, "src/app/api/issues"), isRoute)
       : 0,
+  /**
+   * Server or shared code that takes "today" as a UTC date
+   * (docs/plans/timezones.md). Comment lines do not count.
+   */
+  "utc-today-reads": () => {
+    const pattern = /\b(new Date\(\)|now)\.toISOString\(\)\.slice\(0, ?10\)/;
+    let n = 0;
+    const walk = (d) => {
+      for (const entry of readdirSync(d)) {
+        const full = join(d, entry);
+        if (statSync(full).isDirectory()) walk(full);
+        else if (/\.tsx?$/.test(full) && !/\.test\.tsx?$/.test(full)) {
+          for (const line of readFileSync(full, "utf8").split("\n")) {
+            const code = line.trim();
+            if (code.startsWith("*") || code.startsWith("//")) continue;
+            if (pattern.test(code)) n++;
+          }
+        }
+      }
+    };
+    walk(join(ROOT, "src"));
+    return n;
+  },
+  /** The timezone resolver exists (docs/plans/timezones.md, Stage 1). */
+  "timezone-module": () => (existsSync(join(ROOT, "src/lib/timezone.ts")) ? 1 : 0),
   /** Home section modules, each exporting `available` (docs/plans/home-page.md). */
   "home-section-files": () => {
     const dir = join(ROOT, "src/app/(dashboard)/components/home");

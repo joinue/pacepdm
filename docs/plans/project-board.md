@@ -738,7 +738,10 @@ _all_ email, that is a feature of the email layer (`src/lib/email/send.ts`),
 for every notification type at once. It is not part of this plan.
 
 There are **no per-person timezones**. `timezone` is required before reporting
-can be switched on. `tenants` has no timezone of its own.
+can be switched on. `tenants` has no timezone of its own. (Proposed
+2026-12-17: a workspace timezone replaces `project_settings.timezone`, and
+people get their own for display; schedules stay on the workspace's clock.
+See [`timezones.md`](timezones.md).)
 
 ### 5.4 Records are permanent
 
