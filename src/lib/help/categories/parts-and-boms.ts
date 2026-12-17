@@ -110,7 +110,12 @@ export const partsAndBoms: HelpCategory = {
         { type: "h2", text: "Add lines" },
         {
           type: "p",
-          text: 'Click "Add Item". The dialog has three tabs:',
+          text: 'Click "Add item". The dialog has three tabs:',
+        },
+        {
+          type: "image",
+          shot: "bom-add-item",
+          alt: 'The Add item dialog on its "From library" tab: a part search, then "Item #", "Qty", "Cost override" and "Vendor override".',
         },
         {
           type: "list",

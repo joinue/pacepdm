@@ -65,12 +65,17 @@ async function blur(page) {
   );
 }
 
-/** The open dialog, unfocused, padded. */
+/** The open dialog, unfocused, cropped to its edge. */
 async function aroundDialog(page) {
   const dialog = page.getByRole("dialog").filter({ visible: true }).first();
   await dialog.waitFor();
   await blur(page);
-  return around(page, [dialog]);
+  // Measured after its opening animation, or the box is the scaled-down one.
+  await page.waitForTimeout(600);
+  // The dialog's own edge, no padding: around it is the blurred page, and a
+  // padded crop catches stray words from the list behind.
+  const box = await dialog.boundingBox();
+  return { x: box.x, y: box.y, width: box.width, height: box.height };
 }
 
 /** Each shot opens its screen and returns the part of it to keep. */

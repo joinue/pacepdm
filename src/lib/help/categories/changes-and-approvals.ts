@@ -215,6 +215,11 @@ export const changesAndApprovals: HelpCategory = {
           ],
         },
         {
+          type: "image",
+          shot: "admin-workflows",
+          alt: "Admin, Approval Workflows: a workflow with one step, Approvers on Any one member, assigned to the file transition from In Review to Released.",
+        },
+        {
           type: "list",
           items: [
             '"Any one member": the first approval completes the step.',

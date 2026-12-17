@@ -120,6 +120,11 @@ export const vault: HelpCategory = {
           type: "p",
           text: 'To give up a check-out without changes, open "Check In", leave the file box empty and click "Undo Check-Out". No version is written. The first check-in after a release also starts the next revision: see [Revisions and versions](/help/vault/revisions-and-versions).',
         },
+        {
+          type: "image",
+          shot: "vault-checkin-dialog",
+          alt: 'The Check In File dialog with no file dropped in yet, so its button reads "Undo Check-Out", and a box for a comment on what changed.',
+        },
         { type: "h2", text: "Finding your check-outs" },
         {
           type: "p",
@@ -387,6 +392,11 @@ export const vault: HelpCategory = {
             'Optionally set "Expires" and a "Note". Leave "Apply to sub-folders" ticked to cover every folder below.',
             'Click "Add rule". The first rule on a folder asks "Restrict this folder?", because from then on everyone without a matching Allow rule loses access.',
           ],
+        },
+        {
+          type: "image",
+          shot: "folder-access-dialog",
+          alt: "A folder's Manage access dialog with no rules yet: a note that the folder is public, and the Add rule form with principal type, role, level, effect, expiry and note.",
         },
         { type: "h2", text: "Levels and effects" },
         {

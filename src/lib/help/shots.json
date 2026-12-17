@@ -1,4 +1,12 @@
 {
+  "admin-workflows": {
+    "width": 2108,
+    "height": 922
+  },
+  "bom-add-item": {
+    "width": 1152,
+    "height": 692
+  },
   "bom-editor": {
     "width": 2108,
     "height": 542
@@ -6,6 +14,14 @@
   "eco-approval": {
     "width": 1046,
     "height": 1250
+  },
+  "folder-access-dialog": {
+    "width": 1344,
+    "height": 1224
+  },
+  "vault-checkin-dialog": {
+    "width": 768,
+    "height": 928
   },
   "vault-file-menu": {
     "width": 2140,
