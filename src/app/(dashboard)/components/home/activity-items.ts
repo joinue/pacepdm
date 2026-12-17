@@ -3,6 +3,7 @@ import { IN_FILTER_CHUNK } from "@/lib/paged-query";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import type { TenantUserForAccess } from "@/lib/folder-access";
 import type { SectionSwitches } from "@/lib/workspace-sections";
+import { mustRead } from "./must-read";
 
 /**
  * The Home activity feed: Mine (the default) or Everyone.
@@ -50,8 +51,9 @@ export async function myRecordIds(
   const permissions = Array.isArray(caller.role.permissions)
     ? (caller.role.permissions as string[])
     : [];
-  const ids = (q: PromiseLike<{ data: unknown }>) =>
-    q.then(({ data }) => ((data ?? []) as { id: string }[]).map((r) => r.id));
+  type Result = { data: unknown; error: { message: string } | null };
+  const ids = (q: PromiseLike<Result>, what: string) =>
+    q.then((r) => ((mustRead(r, what).data ?? []) as { id: string }[]).map((row) => row.id));
   const recent = (table: string, column: string) =>
     ids(
       db
@@ -60,7 +62,8 @@ export async function myRecordIds(
         .eq(column, caller.id)
         .gte("updatedAt", since)
         .order("updatedAt", { ascending: false })
-        .limit(RECORDS_PER_KIND)
+        .limit(RECORDS_PER_KIND),
+      `your ${table}`
     );
   const none = Promise.resolve<string[]>([]);
   const projectsOn = sections.projects && hasPermission(permissions, PERMISSIONS.PROJECT_VIEW);
@@ -80,8 +83,10 @@ export async function myRecordIds(
             .select("projectId")
             .eq("tenantUserId", caller.id)
             .limit(RECORDS_PER_KIND)
-            .then(({ data }: { data: unknown }) =>
-              ((data ?? []) as { projectId: string }[]).map((r) => r.projectId)
+            .then((r: Result) =>
+              ((mustRead(r, "your project memberships").data ?? []) as { projectId: string }[]).map(
+                (m) => m.projectId
+              )
             )
         : none,
     ]);
@@ -118,11 +123,14 @@ export async function loadActivity(
   now = new Date()
 ): Promise<ActivityRow[]> {
   if (scope === "everyone") {
-    const { data } = await db
-      .from("audit_logs")
-      .select(LOG_COLUMNS)
-      .order("createdAt", { ascending: false })
-      .limit(ACTIVITY_LIMIT);
+    const { data } = mustRead(
+      await db
+        .from("audit_logs")
+        .select(LOG_COLUMNS)
+        .order("createdAt", { ascending: false })
+        .limit(ACTIVITY_LIMIT),
+      "recent activity"
+    );
     return (data ?? []) as ActivityRow[];
   }
 
@@ -140,7 +148,10 @@ export async function loadActivity(
           .or(`userId.is.null,userId.neq.${caller.id}`)
           .order("createdAt", { ascending: false })
           .limit(ACTIVITY_LIMIT)
-          .then(({ data }: { data: unknown }) => (data ?? []) as ActivityRow[])
+          .then(
+            (r: { data: unknown; error: { message: string } | null }) =>
+              (mustRead(r, "activity on your work").data ?? []) as ActivityRow[]
+          )
       );
     }
   }

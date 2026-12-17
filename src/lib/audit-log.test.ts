@@ -45,6 +45,8 @@ function setup(audit: Record<string, unknown>[]) {
     ],
     ecos: [{ id: ECO, tenantId: "t1", ecoNumber: "ECO-0011", title: "Hole 6.5 to 7.0" }],
     boms: [{ id: BOM, tenantId: "t1", name: "Frame assembly", revision: "R2" }],
+    issues: [{ id: "issue-1", tenantId: "t1", number: 12, title: "Hole misaligned" }],
+    projects: [{ id: "project-1", tenantId: "t1", name: "Gen 3 frame" }],
     tenant_users: [{ id: "u1", tenantId: "t1", ...carol }],
     eco_items: [{ id: "ei1", ecoId: ECO, partId: PART, fileId: null }],
     bom_items: [{ id: "bi1", bomId: BOM, partId: PART }],
@@ -236,6 +238,25 @@ describe("recordsForActivity", () => {
       () => true
     );
     expect(records.get("r3")).toEqual({ label: "ECO-0015", href: null });
+  });
+
+  it("names an issue for anyone, and a project only for a reader who can see projects", async () => {
+    const more = [
+      { id: "r7", entityType: "issue", entityId: "issue-1" },
+      { id: "r8", entityType: "project", entityId: "project-1" },
+    ];
+    const without = await recordsForActivity(setup([]), more, () => true);
+    expect(Object.fromEntries(without)).toEqual({
+      r7: { label: "#12 Hole misaligned", href: "/issues/issue-1" },
+    });
+
+    const withProjects = await recordsForActivity(setup([]), more, () => true, {
+      canSeeProjects: true,
+    });
+    expect(withProjects.get("r8")).toEqual({
+      label: "Gen 3 frame",
+      href: "/projects?project=project-1",
+    });
   });
 
   it("leaves a file unnamed when the reader cannot open its folder", async () => {

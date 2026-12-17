@@ -334,7 +334,7 @@ export const gettingStarted: HelpCategory = {
         { type: "h2", text: "What's new" },
         {
           type: "p",
-          text: "Posts in Updates from the last 30 days that you haven't read, and releases from the last 30 days. Your own posts aren't listed. Opening a post marks it as read, and it drops off Home.",
+          text: "Posts in Updates from the last 30 days that you haven't read, and releases from the last 30 days. Your own posts aren't listed. Click \"Mark as read\" on a post in Updates and it drops off Home.",
         },
         { type: "h2", text: "Recent activity" },
         {

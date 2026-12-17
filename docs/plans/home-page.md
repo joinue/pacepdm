@@ -143,6 +143,10 @@ folder check.
   each in `<Suspense>` and `<ErrorBoundary>`. Needs you renders first; the rest
   stream in. The `home-section-files` metric counts the modules.
 
+- **Every read goes through `mustRead`** (`components/home/must-read.ts`).
+  Supabase returns `{ data: null, error }` rather than throwing, and `data ??
+[]` would turn a failed read into "Nothing is waiting on you". Steps 1–2
+  shipped without it and were fixed on review (2026-12-17).
 - **Reads use `createScopedDb(tenantId)`**, not `getServiceClient()` with a
   hand-written filter, as today's page does. The caller comes from the cached
   `getCurrentTenantUser()`.

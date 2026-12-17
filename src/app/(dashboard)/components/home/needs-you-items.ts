@@ -5,6 +5,7 @@ import { loadApprovalSubjects, withSubject, type SubjectRef } from "@/lib/approv
 import { canViewFolder, getFolderAccessScope, type TenantUserForAccess } from "@/lib/folder-access";
 import { ISSUE_CLOSED_STATUSES } from "@/lib/status-flows";
 import { ecosAwaitingDirectDecision } from "@/lib/eco-sign-off";
+import { mustRead } from "./must-read";
 import type { SectionSwitches } from "@/lib/workspace-sections";
 
 /**
@@ -110,10 +111,10 @@ function daysFromNow(days: number, now: Date): string {
 
 /** Decisions pending for a group you are in, on a request still open. As /api/approvals. */
 async function approvals(db: ScopedDb, caller: NeedsYouCaller): Promise<Loaded> {
-  const { data: memberships } = await db
-    .from("approval_group_members")
-    .select("groupId")
-    .eq("userId", caller.id);
+  const { data: memberships } = mustRead(
+    await db.from("approval_group_members").select("groupId").eq("userId", caller.id),
+    "your approval groups"
+  );
   const groupIds = ((memberships ?? []) as { groupId: string }[]).map((m) => m.groupId);
   if (groupIds.length === 0) return none;
 
@@ -198,7 +199,9 @@ async function ownEcos(db: ScopedDb, caller: NeedsYouCaller, permissions: string
       .is("deletedAt", null)
       .order("updatedAt", { ascending: true })
       .limit(KIND_FETCH_LIMIT);
-  const [rejected, approved] = await Promise.all([read("REJECTED"), read("APPROVED")]);
+  const [rejected, approved] = (await Promise.all([read("REJECTED"), read("APPROVED")])).map((r) =>
+    mustRead(r, "your ECOs")
+  );
   type Row = { id: string; ecoNumber: string; title: string; updatedAt: string };
   const toItems = (kind: "eco-rejected" | "eco-approved", rows: Row[] | null) =>
     (rows ?? []).map((e): NeedsYouItem => ({
@@ -220,17 +223,20 @@ async function ownEcos(db: ScopedDb, caller: NeedsYouCaller, permissions: string
 
 /** Files you have held for a week or more. A file in a folder you can no longer open is not named. */
 async function staleCheckouts(db: ScopedDb, caller: NeedsYouCaller, now: Date): Promise<Loaded> {
-  const { data, count } = await db
-    .from("files")
-    .select("id, name, checkedOutAt, folderId, folder:folders!files_folderId_fkey(name)", {
-      count: "exact",
-    })
-    .eq("checkedOutById", caller.id)
-    .eq("isCheckedOut", true)
-    .is("deletedAt", null)
-    .lte("checkedOutAt", daysFromNow(-STALE_CHECKOUT_DAYS, now))
-    .order("checkedOutAt", { ascending: true })
-    .limit(KIND_FETCH_LIMIT);
+  const { data, count } = mustRead(
+    await db
+      .from("files")
+      .select("id, name, checkedOutAt, folderId, folder:folders!files_folderId_fkey(name)", {
+        count: "exact",
+      })
+      .eq("checkedOutById", caller.id)
+      .eq("isCheckedOut", true)
+      .is("deletedAt", null)
+      .lte("checkedOutAt", daysFromNow(-STALE_CHECKOUT_DAYS, now))
+      .order("checkedOutAt", { ascending: true })
+      .limit(KIND_FETCH_LIMIT),
+    "your checked-out files"
+  );
   type Row = {
     id: string;
     name: string;
@@ -261,14 +267,17 @@ async function staleCheckouts(db: ScopedDb, caller: NeedsYouCaller, now: Date): 
 /** Open issues you own. Only while the workspace has Issues on. */
 async function ownIssues(db: ScopedDb, caller: NeedsYouCaller, sections: SectionSwitches) {
   if (!sections.issues) return none;
-  const { data, count } = await db
-    .from("issues")
-    .select("id, number, title, createdAt", { count: "exact" })
-    .eq("ownerId", caller.id)
-    .not("status", "in", `(${ISSUE_CLOSED_STATUSES.join(",")})`)
-    .is("deletedAt", null)
-    .order("createdAt", { ascending: true })
-    .limit(KIND_FETCH_LIMIT);
+  const { data, count } = mustRead(
+    await db
+      .from("issues")
+      .select("id, number, title, createdAt", { count: "exact" })
+      .eq("ownerId", caller.id)
+      .not("status", "in", `(${ISSUE_CLOSED_STATUSES.join(",")})`)
+      .is("deletedAt", null)
+      .order("createdAt", { ascending: true })
+      .limit(KIND_FETCH_LIMIT),
+    "your issues"
+  );
   type Row = { id: string; number: number; title: string; createdAt: string };
   const items = ((data ?? []) as Row[]).map((i): NeedsYouItem => ({
     kind: "issue",
@@ -294,18 +303,20 @@ async function dueProjects(
   now: Date
 ): Promise<Loaded> {
   if (!sections.projects || !hasPermission(permissions, PERMISSIONS.PROJECT_VIEW)) return none;
-  const [{ data }, { data: stageRows }] = await Promise.all([
-    db
-      .from("projects")
-      .select("id, name, targetDate, stageId")
-      .eq("leadId", caller.id)
-      .is("archivedAt", null)
-      .lte("targetDate", daysFromNow(PROJECT_DUE_DAYS, now).slice(0, 10))
-      .order("targetDate", { ascending: true })
-      .limit(50),
-    // A workspace's stage list is a board's columns: a handful, never near the cap.
-    db.from("project_stages").select("id, name, isDone").limit(500),
-  ]);
+  const [{ data }, { data: stageRows }] = (
+    await Promise.all([
+      db
+        .from("projects")
+        .select("id, name, targetDate, stageId")
+        .eq("leadId", caller.id)
+        .is("archivedAt", null)
+        .lte("targetDate", daysFromNow(PROJECT_DUE_DAYS, now).slice(0, 10))
+        .order("targetDate", { ascending: true })
+        .limit(50),
+      // A workspace's stage list is a board's columns: a handful, never near the cap.
+      db.from("project_stages").select("id, name, isDone").limit(500),
+    ])
+  ).map((r) => mustRead(r, "your projects"));
   type Row = { id: string; name: string; targetDate: string; stageId: string };
   type Stage = { id: string; name: string; isDone: boolean };
   const stages = new Map(((stageRows ?? []) as Stage[]).map((s) => [s.id, s]));

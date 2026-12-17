@@ -8,6 +8,7 @@ import { auditActionLabel } from "@/lib/audit-labels";
 import { recordsForActivity, type ActivityRecord } from "@/lib/audit-log";
 import { canViewFolder, getFolderAccessScope, type TenantUserForAccess } from "@/lib/folder-access";
 import type { ScopedDb } from "@/lib/tenant-db";
+import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import type { SectionSwitches } from "@/lib/workspace-sections";
 import { ACTIVE_DAYS, loadActivity, type ActivityRow, type ActivityScope } from "./activity-items";
 import { ActivityTabs } from "./activity-tabs";
@@ -86,7 +87,15 @@ export async function Activity({
   const records = await recordsForActivity(
     db,
     rows,
-    (folderId) => !!scope && canViewFolder(scope, folderId)
+    (folderId) => !!scope && canViewFolder(scope, folderId),
+    {
+      canSeeProjects:
+        sections.projects &&
+        hasPermission(
+          Array.isArray(caller.role.permissions) ? (caller.role.permissions as string[]) : [],
+          PERMISSIONS.PROJECT_VIEW
+        ),
+    }
   );
 
   // Your work first; when nothing has happened to it, the page opens on

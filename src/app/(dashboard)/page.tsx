@@ -14,6 +14,7 @@ import * as whatsNew from "./components/home/whats-new";
 import * as activity from "./components/home/activity";
 import { ACTIVITY_PARAM } from "./components/home/activity-items";
 import { ActivitySkeleton, NeedsYouSkeleton } from "./components/home/skeletons";
+import { mustRead } from "./components/home/must-read";
 
 /**
  * Home: what is waiting on this person, then what is happening.
@@ -97,7 +98,8 @@ export default async function HomePage({
 
 /** The checklist's counts, asked only while the card is still showing. */
 async function GettingStartedSlot({ db, canInvite }: { db: ScopedDb; canInvite: boolean }) {
-  const count = (q: PromiseLike<{ count: number | null }>) => q.then((r) => r.count ?? 0);
+  const count = (q: PromiseLike<{ count: number | null; error: { message: string } | null }>) =>
+    q.then((r) => mustRead(r, "the getting-started counts").count ?? 0);
   const [files, parts, boms, submittedEcos, releasedFiles, teammates] = await Promise.all([
     count(db.from("files").select("*", { count: "exact", head: true }).is("deletedAt", null)),
     count(db.from("parts").select("*", { count: "exact", head: true }).is("deletedAt", null)),

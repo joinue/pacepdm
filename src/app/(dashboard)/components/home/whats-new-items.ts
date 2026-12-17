@@ -1,6 +1,7 @@
 import type { ScopedDb } from "@/lib/tenant-db";
 import type { SectionSwitches } from "@/lib/workspace-sections";
 import { categoryLabel, UPDATES_PATH } from "@/lib/change-log";
+import { mustRead } from "./must-read";
 
 /**
  * "What's new" on Home: Updates posts you have not read, and recent releases.
@@ -65,6 +66,7 @@ export async function loadWhatsNew(
     author: { fullName: string } | null;
   };
   type ReleaseRow = { id: string; name: string; ecoNumber: string | null; releasedAt: string };
+  type Result = { data: unknown; error: { message: string } | null };
 
   const [posts, releases]: [PostRow[], ReleaseRow[]] = await Promise.all([
     sections.changeLog
@@ -74,11 +76,13 @@ export async function loadWhatsNew(
             "id, body, category, createdAt, author:tenant_users!change_log_posts_authorId_fkey(fullName)"
           )
           .is("deletedAt", null)
-          .neq("authorId", callerId)
+          // Not your own. A post whose author has left keeps a null author,
+          // and `neq` alone would drop it.
+          .or(`authorId.is.null,authorId.neq.${callerId}`)
           .gte("createdAt", since)
           .order("createdAt", { ascending: false })
           .limit(POSTS_CHECKED)
-          .then(({ data }: { data: unknown }) => (data ?? []) as PostRow[])
+          .then((r: Result) => (mustRead(r, "recent updates").data ?? []) as PostRow[])
       : Promise.resolve<PostRow[]>([]),
     db
       .from("releases")
@@ -86,20 +90,23 @@ export async function loadWhatsNew(
       .gte("releasedAt", since)
       .order("releasedAt", { ascending: false })
       .limit(WHATS_NEW_LIMIT)
-      .then(({ data }: { data: unknown }) => (data ?? []) as ReleaseRow[]),
+      .then((r: Result) => (mustRead(r, "recent releases").data ?? []) as ReleaseRow[]),
   ]);
 
   let unread = posts;
   if (posts.length > 0) {
-    const { data: reads } = await db
-      .from("change_log_reads")
-      .select("postId")
-      .eq("userId", callerId)
-      .in(
-        "postId",
-        posts.map((p) => p.id)
-      )
-      .limit(POSTS_CHECKED);
+    const { data: reads } = mustRead(
+      await db
+        .from("change_log_reads")
+        .select("postId")
+        .eq("userId", callerId)
+        .in(
+          "postId",
+          posts.map((p) => p.id)
+        )
+        .limit(POSTS_CHECKED),
+      "which updates you have read"
+    );
     const read = new Set(((reads ?? []) as { postId: string }[]).map((r) => r.postId));
     unread = posts.filter((p) => !read.has(p.id));
   }

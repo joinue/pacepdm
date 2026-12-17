@@ -256,6 +256,13 @@ describe("loadNeedsYou", () => {
     expect(issues.calls).toContainEqual(["not", ["status", "in", "(RESOLVED,WONT_FIX)"]]);
   });
 
+  it("throws when a read fails, rather than saying nothing is waiting", async () => {
+    const { db } = fakeDb({ files: { data: [], error: { message: "column does not exist" } } });
+    await expect(loadNeedsYou(db, caller([]), ALL_OFF, NOW)).rejects.toThrow(
+      "Home could not read your checked-out files: column does not exist"
+    );
+  });
+
   it("gives a session with no permissions and nothing of its own an empty list, not an error", async () => {
     const { db } = fakeDb({});
     expect(await loadNeedsYou(db, caller([]), ALL_OFF, NOW)).toEqual({ items: [], more: {} });

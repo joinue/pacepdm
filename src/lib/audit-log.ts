@@ -366,13 +366,19 @@ export interface ActivityRecord {
 export async function recordsForActivity(
   db: ScopedDb,
   rows: Array<{ id: string; entityType: string; entityId: string }>,
-  canSeeFolder: (folderId: string) => boolean
+  canSeeFolder: (folderId: string) => boolean,
+  /**
+   * Projects are named only for a reader holding `project.view`: unreleased
+   * work and its dates stay inside engineering (lib/permissions.ts). Issues
+   * are readable by any session, so they are always named.
+   */
+  { canSeeProjects = false }: { canSeeProjects?: boolean } = {}
 ): Promise<Map<string, ActivityRecord>> {
   const idsOf = (type: string) =>
     unique(rows.filter((r) => r.entityType === type).map((r) => r.entityId));
   type Deletable = { id: string; deletedAt: string | null };
 
-  const [files, parts, ecos, boms] = await Promise.all([
+  const [files, parts, ecos, boms, issues, projects] = await Promise.all([
     selectAllIn<Deletable & { name: string; folderId: string }>(idsOf("file"), (chunk, from, to) =>
       db
         .from("files")
@@ -402,6 +408,19 @@ export async function recordsForActivity(
           .order("id")
           .range(from, to)
     ),
+    selectAllIn<Deletable & { number: number; title: string }>(idsOf("issue"), (chunk, from, to) =>
+      db
+        .from("issues")
+        .select("id, number, title, deletedAt")
+        .in("id", chunk)
+        .order("id")
+        .range(from, to)
+    ),
+    selectAllIn<{ id: string; name: string }>(
+      canSeeProjects ? idsOf("project") : [],
+      (chunk, from, to) =>
+        db.from("projects").select("id, name").in("id", chunk).order("id").range(from, to)
+    ),
   ]);
 
   // A deleted record is still named, so "ECO Delete" says which ECO; it has
@@ -416,6 +435,11 @@ export async function recordsForActivity(
   for (const e of ecos) put(`eco:${e.id}`, e, e.ecoNumber, `/ecos/${e.id}`);
   for (const b of boms) {
     put(`bom:${b.id}`, b, b.revision ? `${b.name} Rev ${b.revision}` : b.name, `/boms/${b.id}`);
+  }
+  for (const i of issues) put(`issue:${i.id}`, i, `#${i.number} ${i.title}`, `/issues/${i.id}`);
+  // An archived project keeps its card, so it keeps its link.
+  for (const p of projects) {
+    byRecord.set(`project:${p.id}`, { label: p.name, href: `/projects?project=${p.id}` });
   }
 
   const byRow = new Map<string, ActivityRecord>();

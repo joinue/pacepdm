@@ -38,7 +38,8 @@ describe("loadWhatsNew", () => {
     });
     expect(result.morePosts).toBe(2);
     const read = f.reads.find((r) => r.table === "change_log_posts")!;
-    expect(read.calls).toContainEqual(["neq", ["authorId", "u1"]]);
+    // Not your own, but a post whose author has left (null) still counts.
+    expect(read.calls).toContainEqual(["or", ["authorId.is.null,authorId.neq.u1"]]);
     expect(read.calls).toContainEqual(["is", ["deletedAt", null]]);
   });
 
@@ -55,6 +56,13 @@ describe("loadWhatsNew", () => {
     expect(result.releases).toEqual([
       expect.objectContaining({ name: "Bracket Rev B", href: "/releases/r1" }),
     ]);
+  });
+
+  it("throws when a read fails, rather than saying there is nothing new", async () => {
+    const f = fakeScopedDb({ releases: { data: [], error: { message: "boom" } } });
+    await expect(loadWhatsNew(f.db, "u1", ON, NOW)).rejects.toThrow(
+      "Home could not read recent releases: boom"
+    );
   });
 
   it("does not ask about reads when there are no recent posts", async () => {

@@ -2,8 +2,12 @@ import type { ScopedDb } from "@/lib/tenant-db";
 
 /** Tests only. What a table answers: fixed rows, or rows chosen from the read's own filters. */
 export type FakeTable =
-  | { data: unknown[]; count?: number }
-  | ((calls: Array<[string, unknown[]]>) => { data: unknown[]; count?: number });
+  | { data: unknown[]; count?: number; error?: { message: string } }
+  | ((calls: Array<[string, unknown[]]>) => {
+      data: unknown[];
+      count?: number;
+      error?: { message: string };
+    });
 
 /**
  * A ScopedDb stand-in for the Home section tests: each `from(table)` returns
@@ -23,6 +27,7 @@ export function fakeScopedDb(tables: Record<string, FakeTable>) {
         const spec = tables[table] ?? { data: [] };
         const result = typeof spec === "function" ? spec(read.calls) : spec;
         const rows = range ? result.data.slice(range[0], range[1] + 1) : result.data;
+        if (result.error) return { data: null, count: null, error: result.error };
         return { data: rows, count: result.count ?? result.data.length, error: null };
       };
       const chain: Record<string, unknown> = {

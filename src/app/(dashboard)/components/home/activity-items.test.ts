@@ -105,6 +105,13 @@ describe("loadActivity", () => {
     expect(logRead.calls).toContainEqual(["or", ["userId.is.null,userId.neq.u1"]]);
   });
 
+  it("throws when a read fails, rather than showing an empty feed", async () => {
+    const f = fakeScopedDb({ ecos: { data: [], error: { message: "boom" } } });
+    await expect(loadActivity(f.db, caller([]), ALL_OFF, "mine", NOW)).rejects.toThrow(
+      "Home could not read your ecos: boom"
+    );
+  });
+
   it("Mine is empty, with no audit read at all, for someone with nothing of their own", async () => {
     const f = fakeScopedDb({});
     expect(await loadActivity(f.db, caller([]), ALL_OFF, "mine", NOW)).toEqual([]);
