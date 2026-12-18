@@ -61,9 +61,9 @@ describe("EcoDetailsTab edit form", () => {
     const { user, onDirtyChange } = setup();
     await user.click(screen.getByRole("button", { name: /Edit Details/ }));
 
-    expect(screen.getByText("No changes yet.")).toBeVisible();
+    expect(screen.getByText("No changes yet")).toBeVisible();
     await user.type(title(), "s");
-    expect(screen.getByText("You have unsaved changes.")).toBeVisible();
+    expect(screen.getByText("Unsaved changes")).toBeVisible();
     expect(onDirtyChange).toHaveBeenLastCalledWith(true);
 
     await user.click(screen.getByRole("button", { name: "Cancel" }));

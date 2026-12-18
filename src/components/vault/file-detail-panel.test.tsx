@@ -204,7 +204,7 @@ describe("FileDetailPanel — unsaved state", () => {
 
     await user.type(screen.getByLabelText("Description"), " v2");
     expect(onDirtyChange).toHaveBeenLastCalledWith(true);
-    expect(screen.getByText("You have unsaved changes.")).toBeInTheDocument();
+    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
 
     server.file = fileRow({ description: "Bracket v2" });
     await user.click(screen.getByRole("button", { name: /save properties/i }));
