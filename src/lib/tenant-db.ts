@@ -72,6 +72,8 @@ export const TENANT_SCOPED_TABLES = new Set([
   "releases",
   "roles",
   "saved_searches",
+  "share_package_items",
+  "share_packages",
   "share_token_access",
   "share_tokens",
   "tenant_sso_domains",

@@ -94,6 +94,8 @@ const LOCKED_TABLES = [
   "saved_searches",
   "share_token_access",
   "share_tokens",
+  "share_packages",
+  "share_package_items",
   "tenant_sso_domains",
   "tenant_users",
   "tenants",
