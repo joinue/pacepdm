@@ -237,7 +237,7 @@ export function VaultBrowser({
               if (!open) vault.selectFile(null);
             }}
           >
-            <SheetContent side="right" className="max-w-none! p-0" showCloseButton={false}>
+            <SheetContent className="max-w-none! p-0" showCloseButton={false}>
               <ErrorBoundary>
                 <FileDetailPanel key={detailProps.fileId} {...detailProps} layout="compact" />
               </ErrorBoundary>

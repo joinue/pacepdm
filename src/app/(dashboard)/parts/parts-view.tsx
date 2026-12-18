@@ -801,7 +801,7 @@ export function PartsView() {
               if (!open) closeDetail();
             }}
           >
-            <SheetContent side="right" className="p-0 sm:max-w-2xl!" showCloseButton={false}>
+            <SheetContent className="p-0 sm:max-w-2xl!" showCloseButton={false}>
               <SheetTitle className="sr-only">
                 {detail?.partNumber ? `Part ${detail.partNumber}` : "Part details"}
               </SheetTitle>

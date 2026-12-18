@@ -280,7 +280,10 @@ export function CadViewer({
   }, [url, fileType]);
 
   return (
+    // One finger orbits the model. In the vault's phone sheet that same drag
+    // would otherwise swipe the sheet closed, so the sheet leaves it alone.
     <div
+      data-base-ui-swipe-ignore=""
       className={`relative rounded-xl bg-fill overflow-hidden ${className ?? ""}`}
       style={{ minHeight: 400 }}
     >

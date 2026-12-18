@@ -106,9 +106,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Below 1024px: a frosted drawer over a dim scrim. The scrim, Esc and
           following a link all close it. */}
-      <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
+      <Sheet side="left" open={mobileOpen} onOpenChange={setMobileOpen}>
         <SheetContent
-          side="left"
           showCloseButton={false}
           className="gap-0 bg-frame/94 p-0 data-[side=left]:w-56 dark:bg-sheet"
         >

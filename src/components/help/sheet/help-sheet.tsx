@@ -89,7 +89,7 @@ export function HelpSheet({
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       {/* An article is prose: wider than a form panel, narrower than a table. */}
-      <SheetContent side="right" className="gap-0 sm:max-w-lg!" data-help-sheet="">
+      <SheetContent className="gap-0 sm:max-w-lg!" data-help-sheet="">
         <div className="flex items-start gap-1 p-5 pr-14">
           {canGoBack ? (
             <Button
