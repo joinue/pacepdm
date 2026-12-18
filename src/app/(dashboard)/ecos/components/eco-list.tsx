@@ -7,6 +7,9 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { EcosIcon, Plus, SearchX } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { prefetchJson } from "@/lib/api-client";
+import { useHoverIntent } from "@/hooks/use-hover-intent";
+import { initialEcoRequests } from "../initial-requests";
 import { EcoListSkeleton } from "./eco-skeletons";
 import type { ECO } from "../types";
 
@@ -38,6 +41,10 @@ export function EcoList({
   onCreate,
   filtered = false,
 }: EcoListProps) {
+  // An ECO's items and approval start when the pointer rests on its row, so
+  // the click that opens it renders from requests already on their way.
+  const hover = useHoverIntent(prefetchEco);
+
   if (loading) return <EcoListSkeleton />;
 
   if (ecos.length === 0) {
@@ -78,6 +85,13 @@ export function EcoList({
             <button
               type="button"
               onClick={() => onSelect(eco)}
+              {...(selected
+                ? {}
+                : {
+                    onPointerEnter: () => hover.begin(eco.id),
+                    onPointerLeave: hover.cancel,
+                    onPointerDown: () => hover.now(eco.id),
+                  })}
               aria-current={selected ? "true" : undefined}
               className={cn(
                 "block w-full rounded-lg px-2 py-2.5 text-left transition-colors duration-150 ease-ios outline-none focus-visible:ring-4 focus-visible:ring-focus-ring",
@@ -106,4 +120,8 @@ export function EcoList({
       })}
     </ul>
   );
+}
+
+function prefetchEco(ecoId: string) {
+  prefetchJson(initialEcoRequests(ecoId));
 }

@@ -232,10 +232,30 @@ changes from others alike) drops all of them, because a move or a delete can
 change a folder that is not the one on screen. A failed prefetch shows
 nothing; the navigation fetches again and reports its own failure.
 
+The same holds for opening a record from a list: BOMs, ECOs and parts start
+the requests their detail makes (the same `initial-requests.ts` lists their
+pages preload) through `prefetchJson`. The cache for those is
+[`prefetch-store.ts`](../../src/lib/prefetch-store.ts), with the vault's rules,
+and it invalidates itself: any write through `fetchJson` or `uploadFile`, and
+any `useRealtimeTable` event, drops every entry. `useFetch` takes a prefetched
+response the first time it loads a URL, never on `refetch`; a view that loads
+by hand calls `fetchAhead` where it opens a record and `fetchJson` where it
+reloads one.
+
 **Rule:** use [`useHoverIntent`](../../src/hooks/use-hover-intent.ts) rather
 than firing on `mouseenter`, so sweeping the pointer down a list does not
 request every row. Invalidate on every mutation, not just the ones that touch
 the current view.
+
+## Not done: `staleTimes`
+
+`experimental.staleTimes.dynamic` would let a link back to a page visited in
+the last few seconds skip its server render. It was looked at and left off.
+Back and forward already restore from the client cache without it, and most
+list pages render a client view that fetches on mount anyway, so the saving is
+one thin server round trip. The cost lands on the pages that read on the
+server, Home first: after approving something, going back to Home would show
+it still waiting until the time ran out.
 
 ## Not done, and the honest reason
 

@@ -51,7 +51,15 @@ import {
   Upload,
 } from "@/components/icons";
 import { toast } from "sonner";
-import { ApiError, fetchJson, errorMessage, uploadFile } from "@/lib/api-client";
+import {
+  ApiError,
+  fetchAhead,
+  fetchJson,
+  errorMessage,
+  prefetchJson,
+  uploadFile,
+} from "@/lib/api-client";
+import { useHoverIntent } from "@/hooks/use-hover-intent";
 import type { Part, PartDetail, PartDocument } from "./parts-types";
 import { usePartDeepLink } from "./use-part-deep-link";
 import {
@@ -60,6 +68,9 @@ import {
   PARTS_SETTINGS_URL,
   partsCountsUrl,
   partsListUrl,
+  partDetailRequests,
+  partUrl,
+  partWhereUsedUrl,
 } from "./initial-requests";
 import { useLoadedPages } from "./use-loaded-pages";
 import { CATEGORIES } from "./parts-types";
@@ -231,7 +242,7 @@ export function PartsView() {
    * same reason: only the most recently issued request may write state.
    */
   const loadPartDetail = useCallback(
-    async (partId: string, { linked = false } = {}): Promise<boolean | void> => {
+    async (partId: string, { linked = false, ahead = false } = {}): Promise<boolean | void> => {
       const seq = ++detailRequestSeq.current;
       const isCurrent = () => detailRequestSeq.current === seq;
 
@@ -239,11 +250,16 @@ export function PartsView() {
       setLoadingDetail(true);
       try {
         const [detailData, whereUsedData] = await Promise.all([
-          fetchJson<PartDetail>(`/api/parts/${partId}`),
+          // `ahead` when a row is opened: it takes what hovering the row
+          // started. Reloads after a change always ask the server again.
+          ahead ? fetchAhead<PartDetail>(partUrl(partId)) : fetchJson<PartDetail>(partUrl(partId)),
           // A failure here must not read as "used nowhere": that is the one
           // wrong answer to give someone about to change a part. It is kept
           // apart from the part itself, which can still be shown.
-          fetchJson<PartWhereUsed>(`/api/parts/${partId}/where-used`).then(
+          (ahead
+            ? fetchAhead<PartWhereUsed>(partWhereUsedUrl(partId))
+            : fetchJson<PartWhereUsed>(partWhereUsedUrl(partId))
+          ).then(
             (data) => ({ data, failed: false }),
             () => ({ data: null, failed: true })
           ),
@@ -307,6 +323,10 @@ export function PartsView() {
     if (settingsData?.settings?.partNumberMode === "MANUAL") setPartNumberMode("MANUAL");
     if (settingsData?.settings?.costSource === "LOCKED") setCostSource("LOCKED");
   }, [settingsData]);
+
+  // A part and its where-used start when the pointer rests on its row, so the
+  // click that opens it renders from requests already on their way.
+  const partHover = useHoverIntent(prefetchPart);
 
   // `/parts?partId=<id>` opens that part, loaded in the list or not. A link
   // to a part that cannot be read (deleted since) shows the server's message
@@ -687,7 +707,14 @@ export function PartsView() {
                     key={part.id}
                     className="cursor-pointer"
                     data-state={selectedPartId === part.id ? "selected" : undefined}
-                    onClick={() => loadPartDetail(part.id)}
+                    onClick={() => loadPartDetail(part.id, { ahead: true })}
+                    {...(selectedPartId === part.id
+                      ? {}
+                      : {
+                          onPointerEnter: () => partHover.begin(part.id),
+                          onPointerLeave: partHover.cancel,
+                          onPointerDown: () => partHover.now(part.id),
+                        })}
                   >
                     {showImages && (
                       <TableCell>
@@ -705,7 +732,7 @@ export function PartsView() {
                         type="button"
                         onClick={(e) => {
                           e.stopPropagation();
-                          loadPartDetail(part.id);
+                          loadPartDetail(part.id, { ahead: true });
                         }}
                         className="block max-w-full truncate text-left font-medium focus-visible:underline focus-visible:outline-none"
                         title={part.name}
@@ -873,4 +900,8 @@ export function PartsView() {
       <ImportResultsDialog result={importResult} onClose={() => setImportResult(null)} />
     </PageContainer>
   );
+}
+
+function prefetchPart(partId: string) {
+  prefetchJson(partDetailRequests(partId));
 }

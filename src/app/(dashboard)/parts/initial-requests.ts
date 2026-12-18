@@ -69,3 +69,11 @@ export function partsCountsUrl({
 export function initialPartsRequests(): string[] {
   return [partsListUrl(), partsCountsUrl(), PARTS_SETTINGS_URL];
 }
+
+export const partUrl = (partId: string) => `/api/parts/${partId}`;
+export const partWhereUsedUrl = (partId: string) => `/api/parts/${partId}/where-used`;
+
+/** What opening one part fetches: the part, and where it is used. Prefetched on hover. */
+export function partDetailRequests(partId: string): string[] {
+  return [partUrl(partId), partWhereUsedUrl(partId)];
+}

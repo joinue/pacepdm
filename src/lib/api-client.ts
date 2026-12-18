@@ -8,6 +8,8 @@
  * Use this for all client-side API calls instead of raw `fetch()`.
  */
 
+import { clearPrefetched, rememberPrefetch, takePrefetched } from "./prefetch-store";
+
 export class ApiError extends Error {
   status: number;
   details?: unknown;
@@ -40,6 +42,12 @@ export async function fetchJson<T = unknown>(
   options: FetchJsonOptions = {}
 ): Promise<T> {
   const { body, headers, ...rest } = options;
+  const writes = isWrite(rest.method);
+  // A write may change what a prefetched response says, and the record it
+  // changes need not be the one on screen. Dropped before the write, so a
+  // prefetch already on its way is not taken, and again after it, so one
+  // started while it ran is not either.
+  if (writes) clearPrefetched();
 
   const init: RequestInit = {
     ...rest,
@@ -57,10 +65,13 @@ export async function fetchJson<T = unknown>(
   try {
     response = await fetch(url, init);
   } catch (err) {
+    if (writes) clearPrefetched();
     // Network failure or aborted
     if (err instanceof DOMException && err.name === "AbortError") throw err;
     throw new ApiError("Network error. Check your connection", 0, err);
   }
+
+  if (writes) clearPrefetched();
 
   // Try to parse body as JSON regardless of status — many error responses include {error: "..."}
   let data: unknown = null;
@@ -111,13 +122,16 @@ export async function uploadFile<T = unknown>(
   form.append(field, file);
   for (const [key, value] of Object.entries(extra ?? {})) form.append(key, value);
 
+  clearPrefetched();
   let response: Response;
   try {
     response = await fetch(url, { method, body: form });
   } catch (err) {
+    clearPrefetched();
     if (err instanceof DOMException && err.name === "AbortError") throw err;
     throw new ApiError("Network error. Check your connection", 0, err);
   }
+  clearPrefetched();
 
   const text = await response.text();
   let data: unknown = null;
@@ -162,4 +176,23 @@ export function errorMessage(err: unknown): string {
  */
 export function isAbortError(err: unknown): boolean {
   return err instanceof DOMException && err.name === "AbortError";
+}
+
+function isWrite(method: string | undefined): boolean {
+  const m = (method ?? "GET").toUpperCase();
+  return m !== "GET" && m !== "HEAD";
+}
+
+// ─── Prefetch on hover intent ──────────────────────────────────────────
+//
+// The cache itself is in `prefetch-store.ts`; see it for the rules.
+
+/** Start the GET requests opening something will make. Idempotent while fresh. */
+export function prefetchJson(urls: readonly string[]): void {
+  for (const url of urls) rememberPrefetch(url, () => fetchJson(url));
+}
+
+/** The prefetched response for `url` if one is fresh, otherwise a new request. */
+export function fetchAhead<T>(url: string): Promise<T> {
+  return takePrefetched<T>(url) ?? fetchJson<T>(url);
 }

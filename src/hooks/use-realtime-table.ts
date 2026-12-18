@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { clearPrefetched } from "@/lib/prefetch-store";
 
 type RealtimeEvent = "INSERT" | "UPDATE" | "DELETE" | "*";
 
@@ -81,6 +82,9 @@ export function useRealtimeTable({
     let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 
     const fire = () => {
+      // Someone changed this table, so a response prefetched from it may
+      // already be out of date.
+      clearPrefetched();
       if (debounceTimer) clearTimeout(debounceTimer);
       debounceTimer = setTimeout(() => {
         debounceTimer = null;

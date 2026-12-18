@@ -29,7 +29,7 @@ import { Archive, Camera, Download, Eye, Loader2 } from "@/components/icons";
 import { baselineCsv } from "../baseline-csv";
 import { BomPanelRowsSkeleton } from "./bom-skeletons";
 import { bomBaselinesUrl } from "../initial-requests";
-import { fetchJson, errorMessage } from "@/lib/api-client";
+import { fetchAhead, fetchJson, errorMessage } from "@/lib/api-client";
 import type { BomSnapshotItem, BomSnapshotMetrics } from "@/lib/bom-snapshot";
 
 interface BaselineListRow {
@@ -87,20 +87,28 @@ export function BomBaselinesPanel({ bomId, canCapture }: BomBaselinesPanelProps)
   const [captureNote, setCaptureNote] = useState("");
   const [viewingId, setViewingId] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await fetchJson<BaselineListRow[]>(bomBaselinesUrl(bomId));
-      setBaselines(Array.isArray(data) ? data : []);
-    } catch (err) {
-      toast.error(errorMessage(err) || "Failed to load baselines");
-    } finally {
-      setLoading(false);
-    }
-  }, [bomId]);
+  // `ahead` on opening the BOM: it takes what hovering the BOM's row, or the
+  // page's preload, already started. Reloads after a capture ask again.
+  const load = useCallback(
+    async (ahead = false) => {
+      setLoading(true);
+      try {
+        const url = bomBaselinesUrl(bomId);
+        const data = await (ahead
+          ? fetchAhead<BaselineListRow[]>(url)
+          : fetchJson<BaselineListRow[]>(url));
+        setBaselines(Array.isArray(data) ? data : []);
+      } catch (err) {
+        toast.error(errorMessage(err) || "Failed to load baselines");
+      } finally {
+        setLoading(false);
+      }
+    },
+    [bomId]
+  );
 
   useEffect(() => {
-    void load();
+    void load(true);
   }, [load]);
 
   async function handleCapture() {

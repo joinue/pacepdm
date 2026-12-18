@@ -8,7 +8,14 @@ import { useFetch } from "@/hooks/use-fetch";
 import { usePathname } from "next/navigation";
 import { Skeleton } from "@/components/ui/skeleton";
 import { BomListSkeleton, BomHeaderSkeleton, BomItemsSkeleton } from "./components/bom-skeletons";
-import { BOMS_LIST_URL, BOM_UNREAD_URL, bomItemsUrl, selectedBomIdFrom } from "./initial-requests";
+import {
+  BOMS_LIST_URL,
+  BOM_UNREAD_URL,
+  bomItemsUrl,
+  initialBomRequests,
+  selectedBomIdFrom,
+} from "./initial-requests";
+import { useHoverIntent } from "@/hooks/use-hover-intent";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,7 +53,7 @@ import { toast } from "sonner";
 import { BOM_STATUS_FLOW, BOM_STATUS_LABELS } from "@/lib/status-flows";
 import { DataToolbar, FilterSegments } from "@/components/ui/data-toolbar";
 import { BomStatusConfirmDialog } from "./components/bom-status-confirm-dialog";
-import { fetchJson, errorMessage, uploadFile } from "@/lib/api-client";
+import { fetchJson, errorMessage, prefetchJson, uploadFile } from "@/lib/api-client";
 import { EntityThumbnail, ThumbnailPicker } from "@/components/ui/entity-thumbnail";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/lib/permissions";
@@ -266,6 +273,10 @@ export function BomsView() {
   const selectBom = useCallback((bomId: string) => {
     window.history.pushState(null, "", `/boms/${encodeURIComponent(bomId)}`);
   }, []);
+
+  // A BOM's lines, baselines and revisions start when the pointer rests on
+  // its row, so the click that opens it renders from requests on their way.
+  const bomHover = useHoverIntent(prefetchBom);
 
   const clearSelection = useCallback(() => {
     // Deselecting IS a return to the index; there is no record to link to.
@@ -772,6 +783,7 @@ export function BomsView() {
                   selectedBomId={selectedBomId}
                   unread={bomUnread[node.bom.id] || 0}
                   onSelect={onPick}
+                  hover={bomHover}
                   canEdit={canEdit}
                   relinkingId={relinkingId}
                   onRelink={handleRelink}
@@ -1534,6 +1546,7 @@ function BomTreeRow({
   selectedBomId,
   unread,
   onSelect,
+  hover,
   canEdit,
   relinkingId,
   onRelink,
@@ -1553,6 +1566,8 @@ function BomTreeRow({
   selectedBomId: string | null;
   unread: number;
   onSelect: (id: string) => void;
+  /** Prefetches a BOM when the pointer rests on its row. One for the list. */
+  hover: ReturnType<typeof useHoverIntent<string>>;
   canEdit: boolean;
   relinkingId: string | null;
   onRelink: (bom: BOM) => void;
@@ -1594,6 +1609,13 @@ function BomTreeRow({
             : "text-foreground hover:bg-accent"
         }`}
         onClick={() => onSelect(bom.id)}
+        {...(selectedBomId === bom.id
+          ? {}
+          : {
+              onPointerEnter: () => hover.begin(bom.id),
+              onPointerLeave: hover.cancel,
+              onPointerDown: () => hover.now(bom.id),
+            })}
       >
         {/*
           Two layouts, because the two contexts have opposite problems.
@@ -1916,4 +1938,8 @@ function BomPartLine({
       )}
     </div>
   );
+}
+
+function prefetchBom(bomId: string) {
+  prefetchJson(initialBomRequests(bomId));
 }

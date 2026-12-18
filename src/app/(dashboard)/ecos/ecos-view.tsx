@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ArrowRight, Loader2, Package, Plus, RotateCw, Trash2, X } from "@/components/icons";
 import Link from "next/link";
-import { fetchJson, errorMessage, ApiError } from "@/lib/api-client";
+import { fetchAhead, fetchJson, errorMessage, ApiError } from "@/lib/api-client";
 import { usePermissions } from "@/hooks/use-permissions";
 import { useRealtimeTable } from "@/hooks/use-realtime-table";
 import { useTenantUser } from "@/components/providers/tenant-provider";
@@ -56,7 +56,13 @@ import { EcoBomImpact } from "./components/eco-bom-impact";
 import { EcoBlockersPanel, blockersFromError } from "./components/eco-blockers-panel";
 import { HeaderAction, PageHeader } from "@/components/ui/page-header";
 import { useRealtimeEchoGuard } from "@/hooks/use-realtime-echo-guard";
-import { ECOS_URL, selectedEcoIdFrom } from "./initial-requests";
+import {
+  ECOS_URL,
+  ecoApprovalUrl,
+  ecoItemsUrl,
+  ecoReleaseUrl,
+  selectedEcoIdFrom,
+} from "./initial-requests";
 import { EcoDetailSkeleton } from "./components/eco-skeletons";
 
 /**
@@ -201,9 +207,12 @@ export function EcosView() {
     }
   }, []);
 
-  const loadItems = useCallback(async (ecoId: string) => {
+  // `ahead` is for opening an ECO: it takes what hovering its row, or the
+  // page's preload, already started. Reloads after a change always ask again.
+  const loadItems = useCallback(async (ecoId: string, ahead = false) => {
     try {
-      const data = await fetchJson<ECOItem[]>(`/api/ecos/${ecoId}/items`);
+      const url = ecoItemsUrl(ecoId);
+      const data = await (ahead ? fetchAhead<ECOItem[]>(url) : fetchJson<ECOItem[]>(url));
       if (wantedRef.current !== ecoId) return;
       setItems(Array.isArray(data) ? data : []);
       setItemsOf(ecoId);
@@ -214,10 +223,13 @@ export function EcosView() {
     }
   }, []);
 
-  const loadApproval = useCallback(async (ecoId: string) => {
+  const loadApproval = useCallback(async (ecoId: string, ahead = false) => {
     let data: EcoApprovalResponse | null;
     try {
-      data = await fetchJson<EcoApprovalResponse>(`/api/ecos/${ecoId}/approval`);
+      const url = ecoApprovalUrl(ecoId);
+      data = await (ahead
+        ? fetchAhead<EcoApprovalResponse>(url)
+        : fetchJson<EcoApprovalResponse>(url));
     } catch {
       // The ECO may have gone (404): the tab shows its empty state.
       data = null;
@@ -231,9 +243,10 @@ export function EcosView() {
   // Load the release id for an ECO if one exists. 404 is the expected
   // "no release yet" case; any other failure is silent because missing
   // the link shouldn't block the rest of the detail panel from rendering.
-  const loadRelease = useCallback(async (ecoId: string) => {
+  const loadRelease = useCallback(async (ecoId: string, ahead = false) => {
     try {
-      const data = await fetchJson<{ id: string }>(`/api/ecos/${ecoId}/release`);
+      const url = ecoReleaseUrl(ecoId);
+      const data = await (ahead ? fetchAhead<{ id: string }>(url) : fetchJson<{ id: string }>(url));
       if (wantedRef.current === ecoId) setReleaseIdForSelected(data?.id ?? null);
     } catch (err) {
       if (wantedRef.current !== ecoId) return;
@@ -282,9 +295,9 @@ export function EcosView() {
     setSignOff(null);
     setReleaseIdForSelected(null);
     setReleaseMissingFor(null);
-    void loadItems(selectedEcoId);
-    void loadApproval(selectedEcoId);
-    void loadRelease(selectedEcoId);
+    void loadItems(selectedEcoId, true);
+    void loadApproval(selectedEcoId, true);
+    void loadRelease(selectedEcoId, true);
   }, [selectedEcoId, loadItems, loadApproval, loadRelease]);
 
   // ─── Realtime ────────────────────────────────────────────────────────

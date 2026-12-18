@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useCallback, useRef } from "react";
 import { fetchJson, errorMessage, isAbortError, ApiError } from "@/lib/api-client";
+import { takePrefetched } from "@/lib/prefetch-store";
 
 interface UseFetchOptions {
   /** If false, the request is not made until `refetch()` is called manually. */
@@ -27,6 +28,8 @@ interface UseFetchResult<T> {
  * - Aborts in-flight requests on unmount or URL change
  * - Surfaces errors as `Error` instances instead of swallowing them
  * - Returns a `refetch` function for explicit refresh after mutations
+ * - Takes a response `prefetchJson` started on hover intent, the first time
+ *   it loads a URL; `refetch` always asks the server
  *
  * Use this in client components instead of writing your own
  * `useState + useCallback + useEffect + fetch` boilerplate.
@@ -53,34 +56,41 @@ export function useFetch<T>(url: string | null, options: UseFetchOptions = {}): 
   const onSuccessRef = useRef(onSuccess);
   onSuccessRef.current = onSuccess;
 
-  const performFetch = useCallback(async () => {
-    if (!url) return;
-    abortRef.current?.abort();
-    const controller = new AbortController();
-    abortRef.current = controller;
+  const performFetch = useCallback(
+    async (useAhead: boolean) => {
+      if (!url) return;
+      abortRef.current?.abort();
+      const controller = new AbortController();
+      abortRef.current = controller;
 
-    setLoading(true);
-    setError(null);
-    try {
-      const result = await fetchJson<T>(url, { signal: controller.signal });
-      if (controller.signal.aborted) return;
-      setDataState(result);
-      onSuccessRef.current?.(result);
-    } catch (err) {
-      if (isAbortError(err)) return;
-      const e = err instanceof Error ? err : new Error(errorMessage(err));
-      setError(e);
-    } finally {
-      if (abortRef.current === controller) setLoading(false);
-    }
-  }, [url]);
+      // A prefetched response is not tied to the abort signal, so a fetch
+      // that has been superseded is checked for by hand below.
+      const ahead = useAhead ? takePrefetched<T>(url) : null;
+      if (!ahead) setLoading(true);
+      setError(null);
+      try {
+        const result = await (ahead ?? fetchJson<T>(url, { signal: controller.signal }));
+        if (controller.signal.aborted) return;
+        setDataState(result);
+        onSuccessRef.current?.(result);
+      } catch (err) {
+        if (isAbortError(err) || controller.signal.aborted) return;
+        const e = err instanceof Error ? err : new Error(errorMessage(err));
+        setError(e);
+      } finally {
+        if (abortRef.current === controller) setLoading(false);
+      }
+    },
+    [url]
+  );
+  const refetch = useCallback(() => performFetch(false), [performFetch]);
 
   useEffect(() => {
     if (!enabled || !url) {
       setLoading(false);
       return;
     }
-    performFetch();
+    void performFetch(true);
     return () => abortRef.current?.abort();
   }, [enabled, url, performFetch]);
 
@@ -90,5 +100,5 @@ export function useFetch<T>(url: string | null, options: UseFetchOptions = {}): 
     );
   }, []);
 
-  return { data, loading, error, refetch: performFetch, setData };
+  return { data, loading, error, refetch, setData };
 }

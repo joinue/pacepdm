@@ -4,7 +4,7 @@
 
 <!-- plan-metrics
 client-pages: 4
-preloading-pages: 19
+preloading-pages: 20
 router-replace-files: 0
 not-found-wired: 1
 instrumentation: 1
@@ -596,6 +596,14 @@ Measured on dev with one BOM: opening a BOM went from about 1.5s, in three
 waves of requests, to one wave of about 0.9s. The same dev check found the
 view's fetches going to the network a second time after the preloads, most
 likely because Strict Mode mounts twice in dev; confirm on a production build.
+
+**Done 2026-12-18: an opened ECO, and hover prefetch on BOMs, ECOs and parts.**
+`ecos/[ecoId]/page.tsx` now preloads the opened ECO's items, approval and
+release the way `[bomId]/page.tsx` does. Resting the pointer on a BOM, ECO or
+part row starts the requests opening it makes, through `prefetchJson` and the
+cache in `src/lib/prefetch-store.ts` (perceived-performance.md, section 8).
+Not checked in a browser yet: look for one request per URL in the Network panel
+after hovering, then clicking.
 
 **Still open: the four admin pages** (lifecycle, workflows, roles, sso). They
 are low-traffic. Convert each when it is next touched, copying
