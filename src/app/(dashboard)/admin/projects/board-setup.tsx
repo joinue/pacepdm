@@ -24,7 +24,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { ToneBadge } from "@/components/projects/tone-badge";
 import { fetchJson, errorMessage } from "@/lib/api-client";
-import type { ReportingFormState } from "@/lib/projects";
+import { customColourOf, type ReportingFormState } from "@/lib/projects";
 import type { BoardListItem } from "@/lib/project-store";
 import { ListItemDialog, type ListItemValues } from "./list-item-dialog";
 import { ReportingSettings } from "./reporting-settings";
@@ -126,7 +126,11 @@ function useBoardList(config: ListConfig, initial: BoardListItem[]) {
       toast.success(`${created.name} added`);
     } else {
       // Saving with nothing changed is just closing the dialog.
-      const current = target as unknown as Record<string, unknown>;
+      // A custom colour is written lowercase; compare the stored one the same way.
+      const current: Record<string, unknown> = {
+        ...(target as unknown as Record<string, unknown>),
+        tone: customColourOf(target.tone) ?? target.tone,
+      };
       if (
         Object.entries(values).every(([key, value]) => (current[key] ?? null) === (value ?? null))
       ) {

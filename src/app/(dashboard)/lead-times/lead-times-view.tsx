@@ -728,7 +728,7 @@ export function LeadTimesView() {
         onSave={async (note) => {
           if (!notesFor) return;
           const current = rows.find((r) => r.id === notesFor.id) ?? notesFor;
-          if ((current.notes || null) === note) return;
+          if ((current.notes?.trim() || null) === note) return;
           await save(notesFor, { notes: note });
         }}
         onClose={() => setNotesFor(null)}

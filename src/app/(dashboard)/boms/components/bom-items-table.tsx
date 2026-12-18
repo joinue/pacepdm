@@ -238,7 +238,8 @@ export function BomItemsTable({
       vendor: item.vendor || null,
       name: item.name,
       partNumber: item.partNumber || null,
-      unit: item.unit,
+      // The editor fills a blank unit with EA, as the save does.
+      unit: item.unit.trim() || "EA",
       material: item.material || null,
     };
     if (Object.entries(body).every(([key, value]) => current[key] === value)) {
