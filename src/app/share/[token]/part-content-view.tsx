@@ -236,12 +236,15 @@ export function PartContentView({
         </section>
       )}
 
-      <div className="text-2xs text-muted-foreground pt-4">
-        This page always shows the current documents for {content.partNumber}. Check back here
-        rather than saving a copy: if the part is revised, this link updates.
-        {content.containsPreliminary &&
-          " Preliminary documents in particular are expected to change."}
-      </div>
+      {/* Inside a package, the package says this once, at the end. */}
+      {!embedded && (
+        <div className="text-2xs text-muted-foreground pt-4">
+          This page always shows the current documents for {content.partNumber}. Check back here
+          rather than saving a copy: if the part is revised, this link updates.
+          {content.containsPreliminary &&
+            " Preliminary documents in particular are expected to change."}
+        </div>
+      )}
     </div>
   );
 }

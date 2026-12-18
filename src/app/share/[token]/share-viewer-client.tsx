@@ -90,7 +90,9 @@ export function ShareViewerClient({ token }: { token: string }) {
         ? "release"
         : metadata?.resourceType === "part"
           ? "part"
-          : "file";
+          : metadata?.resourceType === "package"
+            ? "package"
+            : "file";
   const header = (
     <header className="bg-card/60 backdrop-blur">
       <div className="max-w-5xl mx-auto px-6 py-3 flex items-center gap-3">
@@ -185,8 +187,8 @@ export function ShareViewerClient({ token }: { token: string }) {
               Password required
             </div>
             <p className="text-xs text-muted-foreground">
-              The person who shared this {metadata?.resourceType === "bom" ? "BOM" : "file"} has set
-              a password. Enter it below to continue.
+              The person who shared this {resourceLabel} has set a password. Enter it below to
+              continue.
             </p>
             <Field label="Password" htmlFor="share-pw">
               <Input
