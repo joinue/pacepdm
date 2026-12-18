@@ -51,6 +51,7 @@ import { WorkspaceLogo } from "@/components/ui/workspace-logo";
 import { toast } from "sonner";
 import Link from "next/link";
 import { GlobalSearch } from "@/components/layout/global-search";
+import { useRecordCrumbValue } from "@/components/layout/record-crumb";
 import { ThemeMenuItems } from "@/components/layout/theme-choice";
 
 // Words that appear as a path segment but are not a page of their own. A page
@@ -135,6 +136,7 @@ export function Header({
   } = useNotifications();
 
   const segments = pathname.split("/").filter(Boolean);
+  const recordCrumb = useRecordCrumbValue();
   // Offered on the same rule the /admin fence admits by, so the entry never
   // leads to a refusal.
   const canAdmin = useMemo(
@@ -178,26 +180,40 @@ export function Header({
           dynamicRecord.name || dynamicRecord.ecoNumber || dynamicRecord.title || null
       : null;
 
-  const crumbs = segments.map((seg, i) => {
-    const isLast = i === segments.length - 1;
-    const href = "/" + segments.slice(0, i + 1).join("/");
-    // A page's crumb uses the name the sidebar or the admin hub gives it, so
-    // /admin/projects reads "Board Setup", the card that led there, not
-    // "projects".
-    // A record's crumb is its name. Until that has loaded it is an ellipsis,
-    // never the record's id: a 36-character id in the trail read as a fault.
-    // An id with no resolver above is still never shown raw.
-    const isRecord = isLast && dynamicSegment?.id === seg;
-    const label = isRecord
-      ? (dynamicLabel ?? "…")
-      : UUID_RE.test(seg)
-        ? "…"
-        : (pageLabels.get(href) ?? breadcrumbLabels[seg] ?? seg);
-    return {
-      label,
-      href,
-    };
-  });
+  const pathCrumbs: { label: string; href: string; onClick?: () => void }[] = segments.map(
+    (seg, i) => {
+      const isLast = i === segments.length - 1;
+      const href = "/" + segments.slice(0, i + 1).join("/");
+      // A page's crumb uses the name the sidebar or the admin hub gives it, so
+      // /admin/projects reads "Board Setup", the card that led there, not
+      // "projects".
+      // A record's crumb is its name. Until that has loaded it is an ellipsis,
+      // never the record's id: a 36-character id in the trail read as a fault.
+      // An id with no resolver above is still never shown raw.
+      const isRecord = isLast && dynamicSegment?.id === seg;
+      const label = isRecord
+        ? (dynamicLabel ?? "…")
+        : UUID_RE.test(seg)
+          ? "…"
+          : (pageLabels.get(href) ?? breadcrumbLabels[seg] ?? seg);
+      return {
+        label,
+        href,
+      };
+    }
+  );
+
+  // A record the page has open in a panel (a part on /parts) is the trail's
+  // last crumb. The page's own crumb then closes it, rather than linking to
+  // the page already showing.
+  const crumbs =
+    recordCrumb && pathCrumbs.length > 0
+      ? [
+          ...pathCrumbs.slice(0, -1),
+          { ...pathCrumbs[pathCrumbs.length - 1], onClick: recordCrumb.close },
+          { label: recordCrumb.label, href: `${pathname}#record` },
+        ]
+      : pathCrumbs;
 
   // On a phone the trail gives way to an iOS back link to the level above;
   // the page's own large title already says where you are.
@@ -298,6 +314,14 @@ export function Header({
         {up && (
           <Link
             href={up.href}
+            onClick={
+              up.onClick
+                ? (e) => {
+                    e.preventDefault();
+                    up.onClick?.();
+                  }
+                : undefined
+            }
             className="sm:hidden flex min-w-0 items-center text-sm text-primary"
             aria-label={`Back to ${up.label}`}
           >
@@ -338,7 +362,18 @@ export function Header({
                   {crumb.label}
                 </span>
               ) : (
-                <Link href={crumb.href} className="hover:text-foreground transition-colors">
+                <Link
+                  href={crumb.href}
+                  className="hover:text-foreground transition-colors"
+                  onClick={
+                    crumb.onClick
+                      ? (e) => {
+                          e.preventDefault();
+                          crumb.onClick?.();
+                        }
+                      : undefined
+                  }
+                >
                   {crumb.label}
                 </Link>
               )}

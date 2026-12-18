@@ -87,6 +87,7 @@ import { HeaderAction, PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { TableSkeleton } from "@/components/ui/page-skeleton";
 import { cn } from "@/lib/utils";
+import { useRecordCrumb } from "@/components/layout/record-crumb";
 
 // --- Component ---
 
@@ -355,6 +356,9 @@ export function PartsView() {
     setPartWhereUsed(null);
     clearDeepLink();
   }, [clearDeepLink]);
+
+  // The open part's number is the header trail's last crumb: "Parts > PRT-0042".
+  useRecordCrumb(detail?.partNumber, closeDetail);
 
   useEffect(() => {
     const id = setTimeout(() => setDebouncedQuery(searchQuery), 300);
