@@ -2,9 +2,22 @@
   "name": "PACE PDM",
   "short_name": "PACE",
   "description": "Lightweight product data management for engineering teams",
-  "start_url": "/dashboard",
+  "id": "/",
+  "start_url": "/",
   "scope": "/",
   "icons": [
+    {
+      "src": "/images/favicon/web-app-manifest-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/images/favicon/web-app-manifest-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
     {
       "src": "/images/favicon/web-app-manifest-192x192.png",
       "sizes": "192x192",
@@ -18,8 +31,8 @@
       "purpose": "maskable"
     }
   ],
-  "theme_color": "#ffffff",
-  "background_color": "#ffffff",
+  "theme_color": "#141416",
+  "background_color": "#141416",
   "display": "standalone",
   "categories": ["business", "productivity"]
 }
