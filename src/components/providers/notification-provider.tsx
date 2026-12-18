@@ -236,7 +236,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const markRead = useCallback(
     async (notificationId: string) => {
       try {
-        await fetchJson("/api/notifications", { method: "PUT", body: { notificationId } });
+        await fetchJson("/api/notifications", {
+          method: "PUT",
+          body: { notificationId },
+          keepPrefetched: true,
+        });
         setNotifications((prev) =>
           prev.map((n) => (n.id === notificationId ? { ...n, isRead: true } : n))
         );
@@ -269,7 +273,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   const clearRef = useCallback(
     async (refId: string) => {
       try {
-        await fetchJson("/api/notifications", { method: "PUT", body: { clearRef: refId } });
+        await fetchJson("/api/notifications", {
+          method: "PUT",
+          body: { clearRef: refId },
+          keepPrefetched: true,
+        });
         // Refetch counts + list rather than trying to patch optimistically —
         // we don't know how many rows the server updated, and getting the
         // per-category bucket math wrong would leave a stale badge.
@@ -284,7 +292,11 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
   // Throws on failure, so the caller can say so instead of claiming success.
   const markAllRead = useCallback(async () => {
-    await fetchJson("/api/notifications", { method: "PUT", body: { markAllRead: true } });
+    await fetchJson("/api/notifications", {
+      method: "PUT",
+      body: { markAllRead: true },
+      keepPrefetched: true,
+    });
     setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
     setUnreadCount(0);
     setCounts(emptyCounts);

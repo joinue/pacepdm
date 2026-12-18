@@ -49,6 +49,30 @@ describe("prefetch cache", () => {
     expect(takePrefetched("/api/parts/p1")).toBeNull();
   });
 
+  it("keeps entries across a write that says it changes no record", async () => {
+    prefetchJson(["/api/ecos/e1/items"]);
+    await fetchJson("/api/notifications", { method: "PUT", body: {}, keepPrefetched: true });
+    expect(takePrefetched("/api/ecos/e1/items")).not.toBeNull();
+  });
+
+  it("keeps a 4xx answer, which asking again would only repeat", async () => {
+    fetchMock.mockImplementationOnce(
+      async () => new Response(JSON.stringify({ error: "No release" }), { status: 404 })
+    );
+    prefetchJson(["/api/ecos/e1/release"]);
+    await new Promise((r) => setTimeout(r, 0));
+    await expect(takePrefetched("/api/ecos/e1/release")).rejects.toMatchObject({ status: 404 });
+  });
+
+  it("drops a failure that asking again might fix", async () => {
+    fetchMock.mockImplementationOnce(
+      async () => new Response(JSON.stringify({ error: "Boom" }), { status: 500 })
+    );
+    prefetchJson(["/api/ecos/e1/items"]);
+    await new Promise((r) => setTimeout(r, 0));
+    expect(takePrefetched("/api/ecos/e1/items")).toBeNull();
+  });
+
   it("keeps entries across a read", async () => {
     prefetchJson(["/api/parts/p1"]);
     await fetchJson("/api/parts");

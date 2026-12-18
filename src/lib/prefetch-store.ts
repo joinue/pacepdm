@@ -33,9 +33,13 @@ export function rememberPrefetch(url: string, load: () => Promise<unknown>): voi
   const entry = { at: Date.now(), response: load() };
   prefetched.set(url, entry);
   // A failed prefetch is not something the person did, so nothing is shown
-  // for it here. Whoever takes it reports the failure as their own.
-  entry.response.catch(() => {
-    if (prefetched.get(url) === entry) prefetched.delete(url);
+  // for it here. Whoever takes it reports the failure as their own. A 4xx is
+  // kept, because asking again gets the same answer (an ECO with no release
+  // is a 404); anything else is dropped so the click asks again.
+  entry.response.catch((err: unknown) => {
+    const status = (err as { status?: unknown } | null)?.status;
+    const settled = typeof status === "number" && status >= 400 && status < 500;
+    if (!settled && prefetched.get(url) === entry) prefetched.delete(url);
   });
 }
 

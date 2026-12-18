@@ -25,6 +25,13 @@ export class ApiError extends Error {
 interface FetchJsonOptions extends Omit<RequestInit, "body"> {
   body?: unknown;
   signal?: AbortSignal;
+  /**
+   * This write changes no record a prefetched response could show, so the
+   * prefetch cache is kept. For marking notifications read, which happens the
+   * moment a record opens: clearing then threw away the very responses the
+   * record was about to take.
+   */
+  keepPrefetched?: boolean;
 }
 
 /**
@@ -41,8 +48,8 @@ export async function fetchJson<T = unknown>(
   url: string,
   options: FetchJsonOptions = {}
 ): Promise<T> {
-  const { body, headers, ...rest } = options;
-  const writes = isWrite(rest.method);
+  const { body, headers, keepPrefetched = false, ...rest } = options;
+  const writes = !keepPrefetched && isWrite(rest.method);
   // A write may change what a prefetched response says, and the record it
   // changes need not be the one on screen. Dropped before the write, so a
   // prefetch already on its way is not taken, and again after it, so one
