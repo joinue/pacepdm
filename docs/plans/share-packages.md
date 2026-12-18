@@ -138,14 +138,13 @@ Built (migration 096; standing rules in `supplier-access.md`, "Consequences"):
 - Needs attention and the ECO release notice reach package links: a package
   is as revised as its latest item.
 - Screens: "Add to package…" on a part's panel, "Share (n)" for a selection in
-  the vault, and Shared → Packages, with a sheet per package (rename, note,
+  the vault or the Parts Library (ticked parts are kept across filters and
+  searches until cleared), and Shared → Packages, with a sheet per package (rename, note,
   take out, make a link, delete). The recipient's page lists every item, each
   as its own link shows it.
 
 Not done, on purpose:
 
-- **No multi-select in the parts list.** Parts are added one at a time from
-  their panel. Add selection there if sourcing builds big packages often.
 - **BOM lines are not expanded into the package.** Adding a BOM shows its
   table; its parts' drawings are not added for you. Completeness (below)
   would do it.

@@ -83,6 +83,8 @@ import { LinkFileDialog } from "./components/link-file-dialog";
 import { FilePreviewDialog } from "./components/file-preview-dialog";
 import { ImportResultsDialog } from "./components/import-results-dialog";
 import { EntityThumbnail } from "@/components/ui/entity-thumbnail";
+import { Checkbox } from "@/components/ui/checkbox";
+import { AddToPackageDialog } from "@/components/share/add-to-package-dialog";
 import { HeaderAction, PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { TableSkeleton } from "@/components/ui/page-skeleton";
@@ -96,6 +98,19 @@ export function PartsView() {
   const detailRequestSeq = useRef(0);
   const user = useTenantUser();
   const canEditParts = hasPermission(user.permissions, PERMISSIONS.FILE_EDIT);
+  // Ticking parts is for sending several to a supplier in one link (a share
+  // package), so only someone who can share is offered the boxes.
+  const canShare = hasPermission(user.permissions, PERMISSIONS.SHARE_CREATE);
+  const [checkedIds, setCheckedIds] = useState<Set<string>>(() => new Set());
+  const [packageOpen, setPackageOpen] = useState(false);
+  const toggleChecked = useCallback((partId: string) => {
+    setCheckedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(partId)) next.delete(partId);
+      else next.add(partId);
+      return next;
+    });
+  }, []);
   const [partNumberMode, setPartNumberMode] = useState<"AUTO" | "MANUAL">("AUTO");
   // OPEN unless the tenant has a connected source of cost truth. Only a UI
   // affordance — the parts route enforces it. See lib/cost-source.ts.
@@ -602,6 +617,18 @@ export function PartsView() {
             </Select>
           </>
         }
+        actions={
+          checkedIds.size > 0 ? (
+            <>
+              <Button size="sm" onClick={() => setPackageOpen(true)}>
+                <Package className="mr-2 size-4" /> Share ({checkedIds.size})
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => setCheckedIds(new Set())}>
+                Clear
+              </Button>
+            </>
+          ) : undefined
+        }
       />
 
       {/* The skeleton is for the first load only. `useFetch` reports every
@@ -653,6 +680,24 @@ export function PartsView() {
             <Table variant="flat" className="table-fixed">
               <TableHeader>
                 <TableRow>
+                  {canShare && (
+                    <TableHead className="w-10">
+                      <Checkbox
+                        aria-label="Select every part shown"
+                        checked={parts.length > 0 && parts.every((p) => checkedIds.has(p.id))}
+                        onCheckedChange={(checked) =>
+                          setCheckedIds((prev) => {
+                            const next = new Set(prev);
+                            for (const p of parts) {
+                              if (checked) next.add(p.id);
+                              else next.delete(p.id);
+                            }
+                            return next;
+                          })
+                        }
+                      />
+                    </TableHead>
+                  )}
                   {/* Only once some part has a picture: a column of the same
                       placeholder tells the rows apart no better than none. */}
                   {showImages && (
@@ -720,6 +765,15 @@ export function PartsView() {
                           onPointerDown: () => partHover.now(part.id),
                         })}
                   >
+                    {canShare && (
+                      <TableCell onClick={(e) => e.stopPropagation()}>
+                        <Checkbox
+                          aria-label={`Select ${part.partNumber}`}
+                          checked={checkedIds.has(part.id)}
+                          onCheckedChange={() => toggleChecked(part.id)}
+                        />
+                      </TableCell>
+                    )}
                     {showImages && (
                       <TableCell>
                         <EntityThumbnail src={part.thumbnailUrl} kind="part" size="sm" />
@@ -902,6 +956,13 @@ export function PartsView() {
 
       <FilePreviewDialog file={previewFile} onClose={() => setPreviewFile(null)} />
       <ImportResultsDialog result={importResult} onClose={() => setImportResult(null)} />
+      <AddToPackageDialog
+        open={packageOpen}
+        onOpenChange={setPackageOpen}
+        items={[...checkedIds].map((itemId) => ({ itemType: "part" as const, itemId }))}
+        what={`${checkedIds.size} part${checkedIds.size === 1 ? "" : "s"}`}
+        defaultName={`${checkedIds.size} part${checkedIds.size === 1 ? "" : "s"} for a supplier`}
+      />
     </PageContainer>
   );
 }

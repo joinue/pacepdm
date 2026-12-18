@@ -179,7 +179,7 @@ export const releases: HelpCategory = {
         { type: "h2", text: "Several parts in one link" },
         {
           type: "p",
-          text: 'A package is a saved list of parts, files and BOMs that one link can carry, for a request for quote that covers many parts. Make one with "Add to package…" in the "…" menu on a part\'s panel, or by selecting files in the vault and clicking "Share". Add more to it the same way, choosing it instead of "New package".',
+          text: 'A package is a saved list of parts, files and BOMs that one link can carry, for a request for quote that covers many parts. Make one by ticking parts in the Parts Library or files in the vault and clicking "Share", or with "Add to package…" in the "…" menu on a part\'s panel. Add more to it the same way, choosing it instead of "New package".',
         },
         {
           type: "p",
