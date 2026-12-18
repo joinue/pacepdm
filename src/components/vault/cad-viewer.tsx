@@ -274,6 +274,19 @@ export function CadViewer({
         };
         look("iso");
 
+        // Fit: the whole model back in view, seen from where the camera is now.
+        const fit = () => {
+          const direction = camera.position.clone().sub(orbit.target);
+          if (direction.lengthSq() === 0) return look("iso");
+          direction.normalize();
+          const distance = fitDistance(maxDim, camera.fov, camera.aspect);
+          camera.position.copy(center).addScaledVector(direction, distance);
+          orbit.target.copy(center);
+          camera.lookAt(center);
+          camera.updateProjectionMatrix();
+          orbit.update();
+        };
+
         // Section: one plane, clipping everything on the far side of it.
         const plane = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0);
         let sectionAxis: SectionAxis | null = null;
@@ -366,7 +379,7 @@ export function CadViewer({
 
         control.current = {
           setView: look,
-          fit: () => look("iso"),
+          fit,
           setEdges: (on) => {
             for (const lines of edgeLines) lines.visible = on;
           },
