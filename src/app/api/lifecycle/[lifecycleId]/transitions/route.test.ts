@@ -54,7 +54,17 @@ beforeEach(() => {
       { id: S_THEIRS, lifecycleId: LC_THEIRS, name: "Theirs" },
     ],
     lifecycle_transitions: [
-      { id: TR_MINE, lifecycleId: LC, fromStateId: S_WIP, toStateId: S_REL, name: "Release" },
+      {
+        id: TR_MINE,
+        lifecycleId: LC,
+        fromStateId: S_WIP,
+        toStateId: S_REL,
+        name: "Release",
+        requiresApproval: true,
+        // What the route's embedded selects return; the fake keeps rows whole.
+        fromState: { name: "WIP" },
+        toState: { name: "Released" },
+      },
       {
         id: TR_THEIRS,
         lifecycleId: LC_THEIRS,
@@ -132,13 +142,55 @@ describe("DELETE /api/lifecycle/[lifecycleId]/transitions", () => {
     expect(state.fake.rows("audit_logs")).toEqual([]);
   });
 
-  it("deletes the transition and records it", async () => {
+  it("deletes the transition and records what it was", async () => {
     const res = await del({ transitionId: TR_MINE });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true });
     expect(state.fake.rows("lifecycle_transitions").map((t) => t.id)).toEqual([TR_THEIRS]);
     expect(state.fake.rows("audit_logs")).toEqual([
-      expect.objectContaining({ action: "lifecycle_transition.delete", entityId: TR_MINE }),
+      expect.objectContaining({
+        action: "lifecycle_transition.delete",
+        entityId: TR_MINE,
+        details: {
+          lifecycleId: LC,
+          name: "Release",
+          from: "WIP",
+          to: "Released",
+          requiresApproval: true,
+        },
+      }),
     ]);
+  });
+
+  /**
+   * AUD-003 CHG-5: the delete took the workflow assignment with it, and the
+   * transition added back in its place had no approval. Taking a gate away
+   * is now its own step.
+   */
+  it("refuses while an approval workflow is assigned to it, and deletes nothing", async () => {
+    state.fake.tables.approval_workflow_assignments = [
+      {
+        id: "as-1",
+        tenantId: T1,
+        transitionId: TR_MINE,
+        workflowId: "wf-1",
+        workflow: { name: "Release sign-off" },
+      },
+    ];
+    const res = await del({ transitionId: TR_MINE });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe(
+      '"Release" is approved through "Release sign-off". Remove that workflow from it under ' +
+        "Admin, Workflows first: taking away a transition's approval is its own step."
+    );
+    expect(state.fake.rows("lifecycle_transitions").map((t) => t.id)).toContain(TR_MINE);
+    expect(state.fake.rows("audit_logs")).toEqual([]);
+  });
+
+  it("is not held up by another tenant's assignment naming the same id", async () => {
+    state.fake.tables.approval_workflow_assignments = [
+      { id: "as-2", tenantId: T2, transitionId: TR_MINE, workflowId: "wf-2" },
+    ];
+    expect((await del({ transitionId: TR_MINE })).status).toBe(200);
   });
 });

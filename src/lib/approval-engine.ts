@@ -24,4 +24,5 @@ export {
   getRequestTimeline,
   findEcoApprovalWorkflow,
   findWorkflowForTrigger,
+  findTransitionWorkflow,
 } from "./approvals/queries";

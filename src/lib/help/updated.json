@@ -1,7 +1,7 @@
 {
   "changes-and-approvals/approval-workflows": {
-    "updated": "2026-12-16",
-    "hash": "59449882d703"
+    "updated": "2026-12-17",
+    "hash": "82a2c3520388"
   },
   "changes-and-approvals/approve-or-reject": {
     "updated": "2026-12-16",
@@ -117,7 +117,7 @@
   },
   "vault/lifecycle-states": {
     "updated": "2026-12-17",
-    "hash": "9c48605f5908"
+    "hash": "21ff1890c763"
   },
   "vault/revisions-and-versions": {
     "updated": "2026-12-16",

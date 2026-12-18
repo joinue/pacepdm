@@ -2,7 +2,7 @@ import type { TenantUser } from "@/lib/api-route";
 import { badRequest, conflict, notFound, serverError } from "@/lib/api-route";
 import { logAudit } from "@/lib/audit";
 import { notifyFileTransition, sideEffect } from "@/lib/notifications";
-import { startWorkflow, findWorkflowForTrigger } from "@/lib/approval-engine";
+import { startWorkflow, findTransitionWorkflow } from "@/lib/approval-engine";
 import { loadFile } from "@/lib/folder-access-guards";
 import { lockingEcoForFile, ecoLockMessage } from "@/lib/eco-content-lock";
 import { nextRevision } from "@/lib/revision";
@@ -177,15 +177,18 @@ export async function transitionFile({
   }
 
   // Workflow gate: if a workflow is assigned to this transition, route
-  // the request through the engine. Otherwise the transition fires
-  // directly, unless it is marked "Requires approval": then it refuses.
-  // Every such transition gets a default workflow at tenant creation, but
-  // an admin can deactivate or delete it, and falling through then
-  // released files with nobody's approval behind them.
-  const workflow = await findWorkflowForTrigger({
+  // the request through the engine. An assigned workflow that has been
+  // switched off refuses rather than letting the transition run unapproved
+  // (AUD-003 CHG-5), and so does a transition marked "Requires approval"
+  // with no workflow at all. Only a transition with neither fires directly.
+  const assigned = await findTransitionWorkflow({
     tenantId: tenantUser.tenantId,
     transitionId,
   });
+  if (assigned && !assigned.isActive) {
+    throw conflict(workflowSwitchedOff(transition.name, assigned.name));
+  }
+  const workflow = assigned;
 
   if (workflow) {
     // Idempotency-Key (RFC draft) — clients send the same key on
@@ -352,7 +355,16 @@ export async function findReopenTransition(
   return reopen?.id ?? null;
 }
 
-/** A transition marked "Requires approval" whose workflow is missing or inactive. */
+/** A transition whose assigned workflow has been deactivated or archived. */
+export function workflowSwitchedOff(transitionName: string, workflowName: string): string {
+  return (
+    `"${transitionName}" needs approval through "${workflowName}", which is switched off, ` +
+    `so it cannot run. Someone who manages workflows can turn it back on, or remove it ` +
+    `from this transition under Admin, Workflows.`
+  );
+}
+
+/** A transition marked "Requires approval" with no workflow assigned. */
 export function gatedWithoutWorkflow(transitionName: string): string {
   return (
     `"${transitionName}" needs approval, but no active approval workflow is assigned to it, ` +

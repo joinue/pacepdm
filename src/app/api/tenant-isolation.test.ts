@@ -175,6 +175,7 @@ vi.mock("@/lib/mentions", () => ({
 vi.mock("@/lib/approval-engine", () => ({
   startWorkflow: vi.fn().mockResolvedValue({ success: true }),
   findWorkflowForTrigger: vi.fn().mockResolvedValue(null),
+  findTransitionWorkflow: vi.fn().mockResolvedValue(null),
   processDecision: vi.fn().mockResolvedValue({ success: true }),
   rejectForRework: vi.fn().mockResolvedValue({ success: true }),
 }));

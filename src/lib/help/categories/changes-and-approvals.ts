@@ -233,7 +233,7 @@ export const changesAndApprovals: HelpCategory = {
         },
         {
           type: "p",
-          text: 'When a step passes its deadline, its approvers get an overdue reminder. A workflow marked inactive with "Deactivate" is not used until you activate it again.',
+          text: 'When a step passes its deadline, its approvers get an overdue reminder. A workflow marked inactive with "Deactivate" is not used until you activate it again. A lifecycle move it approves does not run while it is inactive: turn it back on, or remove it from that move. A workflow still assigned to a move cannot be deleted, and neither can the move, until you remove the workflow from it, so taking away the approval on a move is always a step someone chooses.',
         },
         { type: "h2", text: "With no ECO workflow" },
         {

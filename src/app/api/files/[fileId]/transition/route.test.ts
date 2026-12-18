@@ -111,7 +111,7 @@ vi.mock("@/lib/notifications", () => ({
 
 vi.mock("@/lib/approval-engine", () => ({
   startWorkflow: mockStartWorkflow,
-  findWorkflowForTrigger: mockFindWorkflow,
+  findTransitionWorkflow: mockFindWorkflow,
 }));
 
 // Only the ACL scope resolver is stubbed — `loadFile` itself runs for real.
@@ -331,7 +331,7 @@ describe("POST /api/files/[fileId]/transition", () => {
       data: releaseTransition,
       error: null,
     };
-    mockFindWorkflow.mockResolvedValue({ id: "wf-1" });
+    mockFindWorkflow.mockResolvedValue({ id: "wf-1", name: "Release sign-off", isActive: true });
     mockStartWorkflow.mockResolvedValue({ success: true, requestId: "req-1" });
 
     const res = await POST(makeRequest(), { params });
@@ -347,6 +347,29 @@ describe("POST /api/files/[fileId]/transition", () => {
     );
 
     // Should NOT directly update the file (approval engine handles that)
+    expect(updateCalls.length).toBe(0);
+  });
+
+  /**
+   * AUD-003 CHG-5: a transition gated only by its workflow assignment (not
+   * marked Requires approval) ran directly once that workflow was switched
+   * off. Deactivating a workflow is not a way to stop asking for approval.
+   */
+  it("refuses a transition whose assigned workflow is switched off, flagged or not", async () => {
+    mockTenantUser.current = engineer;
+    tableResults["files"] = { data: { ...wipFile }, error: null };
+    tableResults["lifecycle_transitions"] = {
+      data: { ...releaseTransition, requiresApproval: false },
+      error: null,
+    };
+    mockFindWorkflow.mockResolvedValue({ id: "wf-1", name: "Release sign-off", isActive: false });
+
+    const res = await POST(makeRequest(), { params });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(
+      /needs approval through "Release sign-off", which is switched off/
+    );
+    expect(mockStartWorkflow).not.toHaveBeenCalled();
     expect(updateCalls.length).toBe(0);
   });
 
@@ -480,7 +503,7 @@ describe("POST /api/files/[fileId]/transition — leaving the released state", (
   });
 
   it("carries the reason to the approvers when the reopen needs approval", async () => {
-    mockFindWorkflow.mockResolvedValue({ id: "wf-1" });
+    mockFindWorkflow.mockResolvedValue({ id: "wf-1", name: "Release sign-off", isActive: true });
     mockStartWorkflow.mockResolvedValue({ success: true, requestId: "req-1" });
 
     await POST(makeRequest("trans-2", { reason: "Hole pattern changed" }), { params });

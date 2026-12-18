@@ -49,7 +49,9 @@ beforeEach(() => {
       { id: WF_THEIRS, tenantId: OTHER, name: "Theirs", description: null, isActive: true },
     ],
     approval_workflow_assignments: [
-      { id: "a1", tenantId: T, workflowId: WF, transitionId: "tr-1", ecoTrigger: null },
+      // An ECO trigger: archiving clears it, since an ECO with no workflow is
+      // still decided by whoever holds the approve permission.
+      { id: "a1", tenantId: T, workflowId: WF, transitionId: null, ecoTrigger: "SUBMITTED" },
     ],
   });
 });
@@ -120,6 +122,46 @@ describe("DELETE /api/workflows/[workflowId]", () => {
     expect(state.fake.rows("approval_workflows").find((w) => w.id === WF)?.isActive).toBe(false);
     expect(state.fake.rows("approval_workflow_assignments")).toHaveLength(0);
     expect(state.fake.rows("audit_logs")[0]).toMatchObject({ action: "workflow.archive" });
+  });
+
+  /**
+   * AUD-003 CHG-5: archiving cleared a transition's assignment and deleting
+   * cascaded it, so a transition not marked Requires approval then ran with
+   * no approval at all.
+   */
+  it("refuses to archive or delete a workflow that approves a transition", async () => {
+    state.fake.tables.approval_workflow_assignments.push({
+      id: "a2",
+      tenantId: T,
+      workflowId: WF,
+      transitionId: "tr-1",
+      ecoTrigger: null,
+    });
+    // With history (the archive path) and without (the delete path).
+    for (const requests of [[{ id: "r1", tenantId: T, workflowId: WF, status: "APPROVED" }], []]) {
+      state.fake.tables.approval_requests = requests;
+      const res = await del(WF);
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toMatch(
+        /approves 1 lifecycle transition\. Remove it from that transition/
+      );
+    }
+    expect(state.fake.rows("approval_workflows").find((w) => w.id === WF)?.isActive).not.toBe(
+      false
+    );
+    expect(state.fake.rows("approval_workflow_assignments")).toHaveLength(2);
+    expect(state.fake.rows("audit_logs")).toEqual([]);
+  });
+
+  it("does not count another tenant's transition assignments", async () => {
+    state.fake.tables.approval_workflow_assignments.push({
+      id: "a3",
+      tenantId: OTHER,
+      workflowId: WF,
+      transitionId: "tr-9",
+      ecoTrigger: null,
+    });
+    expect((await del(WF)).status).toBe(200);
   });
 
   it("does not count another tenant's requests as history", async () => {

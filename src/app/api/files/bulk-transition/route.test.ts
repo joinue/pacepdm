@@ -25,7 +25,7 @@ vi.mock("@/lib/notifications", () => ({
   sideEffect: vi.fn((promise: Promise<unknown>) => promise),
 }));
 vi.mock("@/lib/approval-engine", () => ({
-  findWorkflowForTrigger: vi.fn(async () => state.workflow),
+  findTransitionWorkflow: vi.fn(async () => state.workflow),
 }));
 vi.mock("@/lib/eco-content-lock", () => ({
   lockingEcoForFile: vi.fn(async (_t: string, fileId: string) =>
@@ -132,9 +132,17 @@ describe("POST /api/files/bulk-transition", () => {
   });
 
   it("refuses a transition that has an approval workflow", async () => {
-    state.workflow = { id: "wf-1" };
+    state.workflow = { id: "wf-1", name: "Release sign-off", isActive: true };
     const res = await post(["a"]);
     expect(res.status).toBe(400);
+    expect(stateOf("a")).toBe("In Review");
+  });
+
+  it("refuses the batch when the transition's workflow is switched off", async () => {
+    state.workflow = { id: "wf-1", name: "Release sign-off", isActive: false };
+    const res = await post(["a"]);
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/which is switched off/);
     expect(stateOf("a")).toBe("In Review");
   });
 

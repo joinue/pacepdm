@@ -100,3 +100,38 @@ export async function findWorkflowForTrigger({
 
   return workflow;
 }
+
+/**
+ * The workflow assigned to a lifecycle transition, active or not.
+ *
+ * `findWorkflowForTrigger` answers "is there an active workflow to start?",
+ * and reads an inactive one as none. That is right for an ECO, which is then
+ * decided by whoever holds the approve permission, but for a file transition
+ * it failed open: deactivating the workflow let the transition run with no
+ * approval at all (AUD-003 CHG-5). A file transition asks this instead, and
+ * refuses when the workflow it is assigned is switched off.
+ */
+export async function findTransitionWorkflow({
+  tenantId,
+  transitionId,
+}: {
+  tenantId: string;
+  transitionId: string;
+}): Promise<{ id: string; name: string; isActive: boolean } | null> {
+  const db = getServiceClient();
+  const { data, error } = await db
+    .from("approval_workflow_assignments")
+    .select(
+      "workflow:approval_workflows!approval_workflow_assignments_workflowId_fkey(id, name, isActive)"
+    )
+    .eq("tenantId", tenantId)
+    .eq("transitionId", transitionId)
+    .limit(1);
+  if (error) throw new Error(`Could not read the approval workflow: ${error.message}`);
+  const workflow = (data?.[0]?.workflow ?? null) as unknown as {
+    id: string;
+    name: string;
+    isActive: boolean;
+  } | null;
+  return workflow;
+}

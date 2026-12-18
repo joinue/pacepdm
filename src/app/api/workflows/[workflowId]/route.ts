@@ -98,6 +98,33 @@ export const DELETE = withTenant(
       );
     }
 
+    // A workflow wired to a lifecycle transition is that transition's
+    // approval gate. Archiving cleared the assignment and deleting cascaded
+    // it, so a transition not marked "Requires approval" then ran with no
+    // approval at all (AUD-003 CHG-5). Taking the gate away is now its own
+    // step: remove the workflow from those transitions first. ECO triggers
+    // are not counted: an ECO with no workflow is still decided by whoever
+    // holds the approve permission.
+    const { count: transitionCount, error: transitionError } = await db
+      .from("approval_workflow_assignments")
+      .select("id", { count: "exact", head: true })
+      .eq("workflowId", workflowId)
+      .not("transitionId", "is", null);
+    if (transitionError) {
+      throw serverError(
+        "Could not check which transitions use this workflow. Nothing was changed.",
+        transitionError
+      );
+    }
+    if (transitionCount && transitionCount > 0) {
+      throw conflict(
+        `"${workflow.name}" approves ${transitionCount} lifecycle transition` +
+          `${transitionCount === 1 ? "" : "s"}. Remove it from ` +
+          `${transitionCount === 1 ? "that transition" : "them"} under Admin, Workflows first, so ` +
+          `that taking away their approval is its own step.`
+      );
+    }
+
     // Historical (non-pending) requests preserve the audit trail. If
     // any exist we soft-delete (deactivate) so the request → workflow
     // linkage stays resolvable forever. Only never-used workflows are

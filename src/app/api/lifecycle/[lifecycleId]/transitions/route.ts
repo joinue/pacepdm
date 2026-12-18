@@ -98,11 +98,46 @@ export const DELETE = withTenant(
     // lifecycle loaded through the scoped client.
     const { data: existing } = await db
       .from("lifecycle_transitions")
-      .select("id")
+      .select(
+        "id, name, requiresApproval, fromState:lifecycle_states!lifecycle_transitions_fromStateId_fkey(name), toState:lifecycle_states!lifecycle_transitions_toStateId_fkey(name)"
+      )
       .eq("id", transitionId)
       .eq("lifecycleId", lifecycleId)
       .maybeSingle();
     if (!existing) throw notFound("Transition not found");
+    const transition = existing as unknown as {
+      id: string;
+      name: string;
+      requiresApproval: boolean;
+      fromState: { name: string } | null;
+      toState: { name: string } | null;
+    };
+
+    // Deleting a transition took its workflow assignment with it (ON DELETE
+    // CASCADE), and there is no way to edit a transition, only to delete and
+    // add it again: the new one had no workflow, so an approval gate went
+    // without anyone deciding it should (AUD-003 CHG-5). Removing the
+    // workflow is now its own step, taken on purpose under Admin, Workflows.
+    const { data: assignment, error: assignmentError } = await db
+      .from("approval_workflow_assignments")
+      .select("id, workflow:approval_workflows!approval_workflow_assignments_workflowId_fkey(name)")
+      .eq("transitionId", transitionId)
+      .limit(1);
+    if (assignmentError) {
+      throw serverError(
+        "Could not check this transition's approval workflow. Nothing was deleted.",
+        assignmentError
+      );
+    }
+    const assigned = assignment?.[0] as unknown as
+      { workflow: { name: string } | null } | undefined;
+    if (assigned) {
+      const workflowName = assigned.workflow?.name ?? "an approval workflow";
+      throw conflict(
+        `"${transition.name}" is approved through "${workflowName}". Remove that workflow from it ` +
+          `under Admin, Workflows first: taking away a transition's approval is its own step.`
+      );
+    }
 
     // lint-conventions-allow: child-table-direct-query — filtered on a
     // lifecycle loaded through the scoped client.
@@ -124,7 +159,15 @@ export const DELETE = withTenant(
       action: "lifecycle_transition.delete",
       entityType: "lifecycle_transition",
       entityId: transitionId,
-      details: { lifecycleId },
+      // What it was, since the row is gone: whether a release path required
+      // approval is the thing a reviewer of this log needs to see.
+      details: {
+        lifecycleId,
+        name: transition.name,
+        from: transition.fromState?.name ?? null,
+        to: transition.toState?.name ?? null,
+        requiresApproval: transition.requiresApproval,
+      },
     });
 
     return NextResponse.json({ success: true });

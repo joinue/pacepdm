@@ -1,8 +1,8 @@
 import { withTenant, badRequest, conflict } from "@/lib/api-route";
-import { gatedWithoutWorkflow } from "@/lib/file-transition";
+import { gatedWithoutWorkflow, workflowSwitchedOff } from "@/lib/file-transition";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
-import { findWorkflowForTrigger } from "@/lib/approval-engine";
+import { findTransitionWorkflow } from "@/lib/approval-engine";
 import { z, nonEmptyString, optionalString } from "@/lib/validation";
 import { canEditFolder, canViewFolder, getFolderAccessScope } from "@/lib/folder-access";
 import { nextRevision } from "@/lib/revision";
@@ -85,7 +85,12 @@ export const POST = withTenant(
     // Workflow-gated transitions can't be bulk-applied — every file
     // needs its own approval request, so route the user through the
     // single-file flow instead.
-    const workflow = await findWorkflowForTrigger({ tenantId: tenantUser.tenantId, transitionId });
+    // An assigned workflow that is switched off refuses too, rather than
+    // letting the whole batch through unapproved (AUD-003 CHG-5).
+    const workflow = await findTransitionWorkflow({ tenantId: tenantUser.tenantId, transitionId });
+    if (workflow && !workflow.isActive) {
+      throw conflict(workflowSwitchedOff(transition.name, workflow.name));
+    }
     if (workflow) {
       throw badRequest("This transition requires approval. Transition files individually.");
     }

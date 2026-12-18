@@ -145,6 +145,7 @@ import {
   startWorkflow,
   recallRequest,
   findWorkflowForTrigger,
+  findTransitionWorkflow,
   processDecision,
   rejectForRework,
   resubmitAfterRework,
@@ -744,6 +745,36 @@ describe("findWorkflowForTrigger", () => {
     };
     const result = await findWorkflowForTrigger({ tenantId: "tenant-1", ecoTrigger: "SUBMITTED" });
     expect(result).toEqual({ id: "wf-2", name: "ECO Review", isActive: true });
+  });
+});
+
+describe("findTransitionWorkflow", () => {
+  beforeEach(resetMockState);
+
+  it("returns an inactive workflow rather than reading it as none", async () => {
+    tableResults["approval_workflow_assignments"] = {
+      data: [{ workflow: { id: "wf-1", name: "Old", isActive: false } }],
+      error: null,
+    };
+    const result = await findTransitionWorkflow({ tenantId: "tenant-1", transitionId: "trans-1" });
+    expect(result).toEqual({ id: "wf-1", name: "Old", isActive: false });
+  });
+
+  it("returns null when nothing is assigned", async () => {
+    tableResults["approval_workflow_assignments"] = { data: [], error: null };
+    expect(
+      await findTransitionWorkflow({ tenantId: "tenant-1", transitionId: "trans-1" })
+    ).toBeNull();
+  });
+
+  it("throws on a read error instead of reading it as no workflow", async () => {
+    tableResults["approval_workflow_assignments"] = {
+      data: null,
+      error: { message: "connection reset" },
+    };
+    await expect(
+      findTransitionWorkflow({ tenantId: "tenant-1", transitionId: "trans-1" })
+    ).rejects.toThrow(/Could not read the approval workflow/);
   });
 });
 
