@@ -26,6 +26,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { fetchJson, errorMessage } from "@/lib/api-client";
+import { TimeZoneInput } from "@/components/timezone/time-zone-input";
 import {
   ESCALATE_WEEKS_MAX,
   GRACE_DAYS_MAX,
@@ -241,13 +242,19 @@ function Recipients({
  *
  * Nothing is saved until Save, and the server's reason is shown if it
  * refuses: switching on without a timezone is the usual one.
+ *
+ * The timezone is the workspace's, not this form's (docs/plans/timezones.md).
+ * Someone who may change Admin → Settings picks it here too; Save writes it
+ * first, through its own route, so switching on in the same save finds it.
  */
 export function ReportingSettings({
   initial,
   people,
+  canSetTimezone = false,
 }: {
   initial: ReportingFormState;
   people: Person[];
+  canSetTimezone?: boolean;
 }) {
   const [saved, setSaved] = useState(initial);
   const [values, setValues] = useState<ReportingFormValues>(() => valuesOf(initial));
@@ -267,6 +274,12 @@ export function ReportingSettings({
     event.preventDefault();
     setSaving(true);
     try {
+      const zone = values.timezone.trim();
+      if (canSetTimezone && zone !== "" && zone !== saved.timezone) {
+        await fetchJson("/api/settings/timezone", { method: "PUT", body: { timezone: zone } });
+        // Kept if the reporting save below is refused: the zone did change.
+        setSaved((prev) => ({ ...prev, timezone: zone }));
+      }
       const result = await fetchJson<ReportingFormState>("/api/project-settings", {
         method: "PUT",
         body: values,
@@ -414,24 +427,41 @@ export function ReportingSettings({
                   <Setting
                     label={<Label htmlFor="reporting-timezone">Timezone</Label>}
                     hint={
-                      needsTimezone
-                        ? "The workspace has no timezone yet. An admin sets it in Admin → Settings."
-                        : "Every time here is on the workspace's clock, set in Admin → Settings."
+                      canSetTimezone
+                        ? "The workspace's clock: changing it here changes it in Admin → Settings too."
+                        : needsTimezone
+                          ? "The workspace has no timezone yet. An admin sets it in Admin → Settings."
+                          : "Every time here is on the workspace's clock, set in Admin → Settings."
                     }
                     invalid={needsTimezone}
                   >
                     {/* The workspace's zone, not this page's (docs/plans/timezones.md). */}
-                    <Input
-                      id="reporting-timezone"
-                      className="w-56"
-                      value={values.timezone}
-                      placeholder="Not set"
-                      readOnly
-                      aria-invalid={needsTimezone || undefined}
-                    />
-                    <Link href="/admin/settings" className="text-xs text-primary hover:underline">
-                      Change
-                    </Link>
+                    {canSetTimezone ? (
+                      <TimeZoneInput
+                        id="reporting-timezone"
+                        className="w-72"
+                        value={values.timezone}
+                        onChange={(zone) => set("timezone", zone)}
+                        invalid={needsTimezone}
+                      />
+                    ) : (
+                      <>
+                        <Input
+                          id="reporting-timezone"
+                          className="w-56"
+                          value={values.timezone}
+                          placeholder="Not set"
+                          readOnly
+                          aria-invalid={needsTimezone || undefined}
+                        />
+                        <Link
+                          href="/admin/settings"
+                          className="text-xs text-primary hover:underline"
+                        >
+                          Change
+                        </Link>
+                      </>
+                    )}
                   </Setting>
                   <Setting
                     label={<Label htmlFor="reporting-workday-start">Working hours</Label>}

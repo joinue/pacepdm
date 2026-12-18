@@ -239,7 +239,7 @@ export const projects: HelpCategory = {
         { type: "h2", text: "Weekly reporting" },
         {
           type: "p",
-          text: 'Weekly reporting is off in a new workspace, and while it is off the board sends nothing on a schedule. You can set everything up and preview it first. Tick "Send reminders and digests" and click "Save and switch on" when you are ready. Every time on this page is on the workspace\'s timezone, which an admin sets in [Workspace settings](/help/workspace-admin/workspace-settings). Reporting cannot be switched on until it is set.',
+          text: 'Weekly reporting is off in a new workspace, and while it is off the board sends nothing on a schedule. You can set everything up and preview it first. Tick "Send reminders and digests" and click "Save and switch on" when you are ready. Every time on this page is on the workspace\'s timezone, which an admin sets in [Workspace settings](/help/workspace-admin/workspace-settings). Someone who can change workspace settings can also pick it here, from the \"Timezone\" box: search by city, region or offset, and \"Save\" changes the workspace\'s timezone everywhere. Reporting cannot be switched on until it is set.',
         },
         {
           type: "list",

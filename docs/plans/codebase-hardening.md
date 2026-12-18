@@ -3,8 +3,8 @@
 **Started:** 2026-08-04 · **Last updated:** 2026-12-17 · **Status:** in progress
 
 <!-- plan-metrics
-routes-total: 196
-routes-wrapped: 195
+routes-total: 197
+routes-wrapped: 196
 unwrapped-route: 0
 raw-fetch: 15
 generic-error-toast: 2
@@ -169,7 +169,8 @@ lacks them (it logs a warning naming 070), but production does not need it.
 >
 > `POST /api/vendors/import` and `POST /api/vendors/[vendorId]/logo-from-website`
 > (2026-12-16) are wrapped from the start; they add to both totals and leave
-> the unwrapped count where it was.
+> the unwrapped count where it was. So is `PUT /api/settings/timezone`
+> (2026-12-18).
 
 Makes tenant isolation correct by construction rather than by review. Note the reprioritisation above: with a single tenant this is readability and testability rather than a live isolation risk, so it no longer outranks the operational items.
 

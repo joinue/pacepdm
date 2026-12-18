@@ -192,6 +192,7 @@ export function BoardSetup({
   stages,
   reporting,
   people,
+  canSetTimezone = false,
 }: {
   lines: BoardListItem[];
   types: BoardListItem[];
@@ -199,6 +200,8 @@ export function BoardSetup({
   reporting: ReportingFormState;
   /** People who can see the board: the only ones a reporting list can name. */
   people: Array<{ id: string; fullName: string | null }>;
+  /** Whether the reporting timezone can be changed here (Admin → Settings permission). */
+  canSetTimezone?: boolean;
 }) {
   return (
     <PageContainer>
@@ -217,7 +220,7 @@ export function BoardSetup({
         <ProductLines initial={lines} />
         <ProjectTypes initialTypes={types} initialStages={stages} />
       </div>
-      <ReportingSettings initial={reporting} people={people} />
+      <ReportingSettings initial={reporting} people={people} canSetTimezone={canSetTimezone} />
     </PageContainer>
   );
 }

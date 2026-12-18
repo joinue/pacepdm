@@ -36,6 +36,7 @@ export function TimeZoneInput({
   placeholder = "Choose a timezone",
   className = "w-80",
   automatic,
+  invalid: invalidProp = false,
 }: {
   id: string;
   value: string;
@@ -47,6 +48,8 @@ export function TimeZoneInput({
    * under it, for a field where no zone means "follow the browser".
    */
   automatic?: string;
+  /** Mark the field invalid for a reason the caller knows (none chosen yet). */
+  invalid?: boolean;
 }) {
   const mounted = useHasMounted();
   const [open, setOpen] = useState(false);
@@ -111,7 +114,7 @@ export function TimeZoneInput({
   );
 
   return (
-    <div className="space-y-1">
+    <div className="min-w-0 space-y-1">
       <Popover
         open={open}
         onOpenChange={(next) => {
@@ -127,7 +130,7 @@ export function TimeZoneInput({
               variant="outline"
               role="combobox"
               aria-expanded={open}
-              aria-invalid={invalid || undefined}
+              aria-invalid={invalid || invalidProp || undefined}
               className={`${className} max-w-full justify-between`}
             />
           }

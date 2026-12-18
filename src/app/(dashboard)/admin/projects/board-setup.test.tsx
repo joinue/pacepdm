@@ -486,6 +486,44 @@ describe("weekly reporting", () => {
     expect(within(section()).getByText("Off")).toBeInTheDocument();
   });
 
+  it("lets an admin pick the workspace's timezone, saved before the rest", async () => {
+    const user = userEvent.setup();
+    fetchJson.mockImplementation((url: string) =>
+      Promise.resolve(
+        url === "/api/settings/timezone"
+          ? { timezone: "Europe/Berlin" }
+          : { ...reporting, timezone: "Europe/Berlin" }
+      )
+    );
+    render(
+      <BoardSetup
+        lines={lines}
+        types={types}
+        stages={stages}
+        reporting={reporting}
+        people={people}
+        canSetTimezone
+      />
+    );
+
+    await user.click(within(section()).getByRole("combobox", { name: "Timezone" }));
+    await user.keyboard("Berlin");
+    await user.click(await screen.findByRole("option", { name: /Berlin/ }));
+    await user.click(button("Save"));
+
+    await waitFor(() => expect(toastCalls.success).toHaveBeenCalled());
+    expect(sent().map(({ url }) => url)).toEqual([
+      "/api/settings/timezone",
+      "/api/project-settings",
+    ]);
+    expect(sent()[0].body).toEqual({ timezone: "Europe/Berlin" });
+  });
+
+  it("shows the timezone read-only to someone who cannot change workspace settings", () => {
+    show();
+    expect(within(section()).getByLabelText("Timezone")).toHaveAttribute("readonly");
+  });
+
   it("names every field, so each can be reached by its label", () => {
     show();
 

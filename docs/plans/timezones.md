@@ -215,8 +215,12 @@ existing tests are unchanged. Still to check by hand: Safari and Firefox.
   reminder job all go through it. It gives a workspace with a zone and no
   reporting row a clock too: without that, the first "switch on" in such a
   workspace was refused (caught by the route tests).
-- The reporting form shows the zone read-only and no longer saves one; the
-  zone it shows is the effective one (workspace, else reporting's old one).
+- The reporting form never saves a zone of its own; the zone it shows is the
+  effective one (workspace, else reporting's old one). Someone with
+  `admin.settings` gets the picker there, and Save writes the workspace zone
+  first through `PUT /api/settings/timezone` (which changes that key alone;
+  `PUT /api/settings` replaces the whole object). Everyone else sees it
+  read-only with a link to Admin → Settings.
 - Admin → Settings shows the effective zone, so saving that page once also
   moves an old reporting zone across.
 - **Migration 090** (`migration-090-workspace-timezone.sql`) copies
