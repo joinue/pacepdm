@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 
 /**
  * What the person about to send a link can tell from the dialog: which links
@@ -14,7 +15,18 @@ vi.mock("@/lib/api-client", () => ({
   fetchJson: api.fetchJson,
   errorMessage: (e: unknown) => String(e),
 }));
-vi.mock("@/hooks/use-fetch", () => ({ useFetch: () => ({ data: null }) }));
+// What the dialog reads on its own: the pre-send check, by address.
+const fetched = vi.hoisted(() => ({
+  check: null as { findings: unknown[] } | null,
+  recheck: vi.fn(),
+}));
+vi.mock("@/hooks/use-fetch", () => ({
+  useFetch: (url: string | null) =>
+    url?.startsWith("/api/share-tokens/check")
+      ? { data: fetched.check, loading: false, refetch: fetched.recheck }
+      : { data: null },
+}));
+vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/components/ui/formatted-date", () => ({
   FormattedDate: ({ date }: { date: string }) => <time>{date.slice(0, 10)}</time>,
 }));
@@ -52,6 +64,7 @@ const open = (resourceType: "file" | "bom" | "release" | "part" = "file") =>
 beforeEach(() => {
   vi.clearAllMocks();
   api.fetchJson.mockResolvedValue([]);
+  fetched.check = null;
 });
 
 describe("ShareDialog", () => {
@@ -88,5 +101,91 @@ describe("ShareDialog", () => {
     open("release");
     await screen.findByText("No active share links yet.");
     expect(screen.queryByText("Include work in progress")).not.toBeInTheDocument();
+  });
+});
+
+/**
+ * Before the link is made: the sender is told what is wrong with what they
+ * are about to send, and has to say they saw it. After it is sent is too late.
+ */
+describe("ShareDialog warnings", () => {
+  const approved = {
+    key: "change:e-1:APPROVED",
+    code: "change-approved",
+    level: "confirm",
+    message: "ECO-0001 is approved and waiting to be released.",
+  };
+  const draft = {
+    key: "change:e-2:DRAFT",
+    code: "change-drafted",
+    level: "note",
+    message: "ECO-0002 is a draft change order that lists this part.",
+  };
+  const created = () =>
+    api.fetchJson.mock.calls.find(([url, init]) => url === "/api/share-tokens" && init)?.[1].body;
+
+  it("holds Create link until a warning is ticked, then sends which warning it was", async () => {
+    fetched.check = { findings: [approved, draft] };
+    open("part");
+    const create = await screen.findByRole("button", { name: "Create link" });
+    expect(screen.getByText(approved.message)).toBeInTheDocument();
+    expect(screen.getByText(draft.message)).toBeInTheDocument();
+    expect(create).toBeDisabled();
+
+    await userEvent.click(screen.getByRole("checkbox", { name: /I have read this warning/ }));
+    expect(create).toBeEnabled();
+
+    api.fetchJson.mockResolvedValue(link({ id: "new" }));
+    await userEvent.click(create);
+    expect(created()).toMatchObject({ acknowledged: ["change:e-1:APPROVED"] });
+  });
+
+  it("asks for no tick when there is only something to note", async () => {
+    fetched.check = { findings: [draft] };
+    open("part");
+    expect(await screen.findByRole("button", { name: "Create link" })).toBeEnabled();
+    expect(screen.getByText(draft.message)).toBeInTheDocument();
+    expect(screen.queryByRole("checkbox", { name: /I have read/ })).not.toBeInTheDocument();
+  });
+
+  /** A tick covers the warnings it was given for, and no others. */
+  it("drops the tick when the warnings change", async () => {
+    fetched.check = { findings: [approved] };
+    const view = open("part");
+    await userEvent.click(
+      await screen.findByRole("checkbox", { name: /I have read this warning/ })
+    );
+    expect(screen.getByRole("button", { name: "Create link" })).toBeEnabled();
+
+    fetched.check = {
+      findings: [approved, { ...approved, key: "stale-copy:f-1", message: "Bracket.pdf is old." }],
+    };
+    view.rerender(
+      <ShareDialog
+        open
+        onOpenChange={vi.fn()}
+        resourceType="part"
+        resourceId="r-1"
+        resourceName="Gearbox"
+      />
+    );
+    expect(screen.getByRole("button", { name: "Create link" })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: /I have read these warnings/ })).not.toBeChecked();
+  });
+
+  /** The server found a warning the dialog had not shown: read the list again. */
+  it("reads the warnings again when the server refuses the link over one", async () => {
+    open("part");
+    const create = await screen.findByRole("button", { name: "Create link" });
+    api.fetchJson.mockRejectedValue(Object.assign(new Error("warnings"), { status: 409 }));
+    await userEvent.click(create);
+    expect(fetched.recheck).toHaveBeenCalled();
+  });
+
+  it("has nothing to check on a release", async () => {
+    fetched.check = { findings: [approved] };
+    open("release");
+    expect(await screen.findByRole("button", { name: "Create link" })).toBeEnabled();
+    expect(screen.queryByTestId("share-findings")).not.toBeInTheDocument();
   });
 });

@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { withTenant, notFound, badRequest } from "@/lib/api-route";
+import { withTenant, notFound, badRequest, conflict } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { z } from "@/lib/validation";
@@ -10,6 +10,8 @@ import {
 } from "@/lib/share-tokens";
 import { loadFile } from "@/lib/folder-access-guards";
 import { listShareLinks, shareLinkBase } from "@/lib/share-links";
+import { unacknowledged } from "@/lib/share-check";
+import { loadShareFindings } from "@/lib/share-check-server";
 
 /**
  * Share links. Converted to `withTenant` when part shares landed — the
@@ -58,6 +60,13 @@ const CreateSchema = z.object({
    * for a BOM, the released revision in effect (lib/shared-bom.ts).
    */
   includeWip: z.boolean().optional().default(false),
+  /**
+   * The warnings the sender was shown and chose to send past, by key
+   * (lib/share-check.ts). A link with a warning that is not listed here is
+   * refused: the dialog cannot be skipped, and a warning that appeared after
+   * it loaded is not covered by a tick made before.
+   */
+  acknowledged: z.array(z.string().max(200)).max(100).optional().default([]),
 });
 
 const ListSchema = z.object({
@@ -112,6 +121,21 @@ export const POST = withTenant(
       resourceName = release.name as string;
     }
 
+    // What the sender should have been told first, read again here rather
+    // than trusted from the dialog.
+    const findings = await loadShareFindings(db, tenantUser, {
+      resourceType: body.resourceType as ShareResourceType,
+      resourceId: body.resourceId,
+      includeWip: body.includeWip,
+    });
+    if (unacknowledged(findings, body.acknowledged).length > 0) {
+      throw conflict(
+        "This link has warnings that have not been confirmed. Read them, then create the link.",
+        { findings }
+      );
+    }
+    const warnings = findings.filter((f) => f.level === "confirm");
+
     const created = await createShareToken({
       tenantId: tenantUser.tenantId,
       createdById: tenantUser.id,
@@ -139,6 +163,11 @@ export const POST = withTenant(
         // Recorded so "was this supplier sent preliminary drawings, and who
         // decided that" is answerable from the audit log months later.
         includeWip: created.includeWip,
+        // What the sender was warned of and sent anyway, in the words they
+        // read. Left out when there was nothing to warn of.
+        ...(warnings.length > 0
+          ? { warnings: warnings.map((f) => ({ code: f.code, message: f.message })) }
+          : {}),
       },
     });
 

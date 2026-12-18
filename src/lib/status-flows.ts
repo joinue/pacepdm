@@ -144,6 +144,20 @@ export function ecoAwaitsApproval(status: string): boolean {
   return (ECO_STATUSES_AWAITING_APPROVAL as readonly string[]).includes(status);
 }
 
+/**
+ * The ECO statuses in which a change is still on its way: written, in review,
+ * or approved and not yet released. What such an ECO carries is about to
+ * change, which is what a share link's sender is warned of
+ * (lib/share-check.ts). REJECTED is left out: it cannot release anything
+ * until it has been through review again, as a draft.
+ */
+export const ECO_STATUSES_NOT_YET_RELEASED = [
+  "DRAFT",
+  "SUBMITTED",
+  "IN_REVIEW",
+  "APPROVED",
+] as const;
+
 /** Why an ECO was raised (`ecos.reason`). */
 export const ECO_REASON_LABELS: Record<string, string> = {
   DESIGN_IMPROVEMENT: "Design Improvement",

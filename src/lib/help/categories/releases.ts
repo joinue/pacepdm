@@ -147,6 +147,8 @@ export const releases: HelpCategory = {
         "password",
         "expiry",
         "revoke",
+        "warning",
+        "out of date",
         "preliminary",
         "work in progress",
         "quote",
@@ -180,6 +182,29 @@ export const releases: HelpCategory = {
             'Leave "Allow viewers to download" ticked to show a download button: the file, the BOM as CSV, or the documents as a ZIP.',
             'Click "Create link". It is copied to your clipboard.',
           ],
+        },
+        { type: "h2", text: "Warnings before you create a link" },
+        {
+          type: "p",
+          text: 'Above "Create link", the dialog says what is wrong with what you are about to send. A warning has to be ticked ("I have read this warning. Create the link anyway.") before the button works, and the audit log records what you were warned of.',
+        },
+        {
+          type: "list",
+          items: [
+            "Nothing to show: a file or BOM with nothing released, or a part with no released documents. The recipient would open an empty page.",
+            "Obsolete: the part, file or BOM has been made Obsolete.",
+            "A change order that is approved or in review carries it, so what the link shows is about to change. This counts a change order on the part a file belongs to, and on a file that belongs to the part.",
+            "A PDF or STEP that was checked in before the SOLIDWORKS drawing or model of the same name last changed. It may be an export of the older one.",
+          ],
+        },
+        {
+          type: "p",
+          text: "Two things are mentioned without asking for a tick: a draft change order that lists what you are sharing, and a SOLIDWORKS drawing going out with no PDF, which a recipient without SOLIDWORKS cannot open. A release link has no warnings, because a release never changes.",
+        },
+        { type: "h2", text: "When something you shared is revised" },
+        {
+          type: "p",
+          text: "A link shows the new revision as soon as it is released. Anyone who saved a copy before that is still working from the old one, so when a change order releases a new revision of something you shared, or makes it obsolete, you get a notification. It names what changed, and says how many of your active links carry it and how many had already been opened.",
         },
         { type: "h2", text: "Restricted folders" },
         {

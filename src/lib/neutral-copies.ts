@@ -98,8 +98,12 @@ export function rankCopies(
  */
 export const STALE_GRACE_MS = 30 * 60 * 1000;
 
-/** A copy is stale when it last changed well before the document it was exported from. */
-function isStale(copyChangedAt: string | null, sourceChangedAt: string | null): boolean {
+/**
+ * A copy is stale when it last changed well before the document it was
+ * exported from. Also what a share link's pre-send check asks
+ * (lib/share-check.ts): one rule for "out of date", not two.
+ */
+export function isStale(copyChangedAt: string | null, sourceChangedAt: string | null): boolean {
   if (!copyChangedAt || !sourceChangedAt) return false;
   return Date.parse(copyChangedAt) < Date.parse(sourceChangedAt) - STALE_GRACE_MS;
 }

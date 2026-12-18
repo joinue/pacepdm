@@ -17,11 +17,14 @@ const state: { fake: FakeSupabase; user: unknown } = {
   user: null,
 };
 const loadFile = vi.hoisted(() => vi.fn());
+const loadShareFindings = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/db", () => ({ getServiceClient: () => state.fake.client }));
 vi.mock("@/lib/auth", () => ({ getApiTenantUser: () => Promise.resolve(state.user) }));
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/folder-access-guards", () => ({ loadFile }));
+// What the check reads has its own tests (lib/share-check-server.test.ts).
+vi.mock("@/lib/share-check-server", () => ({ loadShareFindings }));
 
 import { GET, POST } from "./route";
 import { logAudit } from "@/lib/audit";
@@ -54,6 +57,7 @@ beforeEach(() => {
     share_tokens: [],
   });
   loadFile.mockResolvedValue({ id: FILE, tenantId: T });
+  loadShareFindings.mockResolvedValue([]);
 });
 
 describe("POST /api/share-tokens", () => {
@@ -105,6 +109,78 @@ describe("POST /api/share-tokens", () => {
     state.user = viewer;
     const res = await create({ resourceType: "file", resourceId: FILE });
     expect(res.status).toBe(403);
+  });
+
+  describe("warnings", () => {
+    const approved = {
+      key: "change:e-1:APPROVED",
+      code: "change-approved",
+      level: "confirm",
+      message: "ECO-0001 is approved and waiting to be released.",
+    };
+    const draft = {
+      key: "change:e-2:DRAFT",
+      code: "change-drafted",
+      level: "note",
+      message: "ECO-0002 is a draft change order that lists this file.",
+    };
+
+    /** The dialog cannot be skipped: the route reads the warnings itself. */
+    it("refuses a link whose warning has not been acknowledged, and says what it is", async () => {
+      loadShareFindings.mockResolvedValue([approved]);
+      const res = await create({ resourceType: "file", resourceId: FILE });
+      expect(res.status).toBe(409);
+      const body = await res.json();
+      expect(body.error).toMatch(/warnings that have not been confirmed/);
+      expect(body.details.findings).toEqual([approved]);
+      expect(state.fake.tables.share_tokens).toEqual([]);
+    });
+
+    /** A tick made before a warning existed does not cover it. */
+    it("refuses when a different warning was acknowledged", async () => {
+      loadShareFindings.mockResolvedValue([approved]);
+      const res = await create({
+        resourceType: "file",
+        resourceId: FILE,
+        acknowledged: ["change:e-1:IN_REVIEW"],
+      });
+      expect(res.status).toBe(409);
+    });
+
+    it("creates the link once the warning is acknowledged, and records what was said", async () => {
+      loadShareFindings.mockResolvedValue([approved, draft]);
+      const res = await create({
+        resourceType: "file",
+        resourceId: FILE,
+        acknowledged: [approved.key],
+      });
+      expect(res.status).toBe(200);
+      expect(logAudit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "share.create",
+          details: expect.objectContaining({
+            warnings: [{ code: "change-approved", message: approved.message }],
+          }),
+        })
+      );
+    });
+
+    it("asks nothing for a note", async () => {
+      loadShareFindings.mockResolvedValue([draft]);
+      const res = await create({ resourceType: "file", resourceId: FILE });
+      expect(res.status).toBe(200);
+      const details = vi.mocked(logAudit).mock.calls[0][0].details as Record<string, unknown>;
+      expect(details.warnings).toBeUndefined();
+    });
+
+    it("checks the link as it will be made, work in progress included", async () => {
+      await create({ resourceType: "file", resourceId: FILE, includeWip: true });
+      expect(loadShareFindings).toHaveBeenCalledWith(expect.anything(), sharer, {
+        resourceType: "file",
+        resourceId: FILE,
+        includeWip: true,
+      });
+    });
   });
 });
 

@@ -20,6 +20,11 @@ import {
   describeObsoleted,
   describeReleased,
 } from "@/lib/eco-release-notices";
+import {
+  shareLinkCreatorsToTell,
+  shareLinkObsoleteMessage,
+  shareLinkReleasedMessage,
+} from "@/lib/share-link-notices";
 
 /**
  * BOMs this ECO will release that have lines not released, with those lines.
@@ -316,6 +321,51 @@ export const POST = withTenant(
         }
       })(),
       `notify BOM creators about parts ECO ${eco.ecoNumber} made obsolete`
+    );
+
+    // Whoever sent one of these outside the company. Their link shows the new
+    // revision from now on; a supplier who downloaded the old one last week
+    // does not know, and until now neither did the person who sent it.
+    // No `actorId`: the person releasing may be the one who shared it, and
+    // releasing a part does not tell them a supplier is holding the old one.
+    await sideEffect(
+      (async () => {
+        const released = await shareLinkCreatorsToTell(db, {
+          parts: plan.partsToRelease,
+          files: plan.filesToRelease,
+          boms: plan.bomsToRelease,
+        });
+        for (const notice of released) {
+          await notify({
+            tenantId: tenantUser.tenantId,
+            userIds: [notice.creatorId],
+            title:
+              notice.what.length === 1
+                ? "Something you shared has a new revision"
+                : "Things you shared have a new revision",
+            message: shareLinkReleasedMessage(notice, eco.ecoNumber as string),
+            type: "eco",
+            link: notice.href,
+            refId: ecoId,
+          });
+        }
+        const obsoleted = await shareLinkCreatorsToTell(db, plan.toObsolete);
+        for (const notice of obsoleted) {
+          await notify({
+            tenantId: tenantUser.tenantId,
+            userIds: [notice.creatorId],
+            title:
+              notice.what.length === 1
+                ? "Something you shared is now obsolete"
+                : "Things you shared are now obsolete",
+            message: shareLinkObsoleteMessage(notice, eco.ecoNumber as string),
+            type: "eco",
+            link: notice.href,
+            refId: ecoId,
+          });
+        }
+      })(),
+      `notify share link creators about ECO ${eco.ecoNumber}`
     );
 
     return { ...(result as object), releaseId, releaseFailed };

@@ -24,10 +24,19 @@ import {
   DisclosureChevron,
 } from "@/components/ui/collapsible";
 import { toast } from "sonner";
-import { Copy, ExternalLink, Link, Lock, Trash2 } from "@/components/icons";
+import {
+  AlertCircle,
+  AlertTriangle,
+  Copy,
+  ExternalLink,
+  Link,
+  Lock,
+  Trash2,
+} from "@/components/icons";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { useFetch } from "@/hooks/use-fetch";
 import { shareLinkStatus } from "@/lib/share-link-status";
+import type { ShareFinding } from "@/lib/share-check";
 import { ShareActivityPanel } from "./share-activity-panel";
 
 interface ShareLink {
@@ -143,6 +152,7 @@ export function ShareDialog({
       setAllowDownload(true);
       setPassword("");
       setIncludeWip(false);
+      setAcknowledgedFor(null);
     }
   }, [open, loadLinks]);
 
@@ -161,6 +171,28 @@ export function ShareDialog({
   // is history: everything in it was released.
   const hasReleaseState = resourceType !== "release";
 
+  // What the sender should know before the link exists: it would open on
+  // nothing, a change order is about to change it, the PDF going out is older
+  // than its drawing (lib/share-check.ts). The route that makes the link reads
+  // the same list and refuses one whose warnings were not acknowledged, so
+  // this is the place to see them, not the only thing enforcing them.
+  const {
+    data: check,
+    loading: checking,
+    refetch: recheck,
+  } = useFetch<{ findings: ShareFinding[] }>(
+    open && hasReleaseState && resourceId
+      ? `/api/share-tokens/check?resourceType=${resourceType}&resourceId=${encodeURIComponent(resourceId)}&includeWip=${includeWip}`
+      : null
+  );
+  const findings = check?.findings ?? [];
+  const warnings = findings.filter((f) => f.level === "confirm");
+  // The tick is kept against the warnings it was given for. When they change
+  // (work in progress toggled, an ECO approved meanwhile) it no longer counts.
+  const warningKey = warnings.map((f) => f.key).join("|");
+  const [acknowledgedFor, setAcknowledgedFor] = useState<string | null>(null);
+  const acknowledged = warnings.length > 0 && acknowledgedFor === warningKey;
+
   // An expired link sat under "Active share links": a sender reading the
   // list could believe a supplier still had access.
   const activeLinks = links.filter((l) => shareLinkStatus(l) === "active");
@@ -177,6 +209,7 @@ export function ShareDialog({
         password: password.trim() ? password : null,
         label: label.trim() || null,
         ...(hasReleaseState ? { includeWip } : {}),
+        acknowledged: acknowledged ? warnings.map((f) => f.key) : [],
       };
       const created = await fetchJson<ShareLink>("/api/share-tokens", {
         method: "POST",
@@ -188,6 +221,8 @@ export function ShareDialog({
       setExpiry("never");
       setAllowDownload(true);
       setIncludeWip(false);
+      // One tick, one link: the next one is asked again.
+      setAcknowledgedFor(null);
       // Copy the new URL immediately — the whole point of opening this
       // dialog is usually "give me a link to paste somewhere."
       try {
@@ -197,6 +232,9 @@ export function ShareDialog({
         toast.success("Share link created");
       }
     } catch (err) {
+      // 409: a warning appeared after the dialog loaded, or the list had not
+      // arrived yet. Read it again so the person sees what the server saw.
+      if ((err as { status?: number } | null)?.status === 409) void recheck();
       toast.error(errorMessage(err));
     } finally {
       setCreating(false);
@@ -369,42 +407,31 @@ export function ShareDialog({
                 </p>
               )}
 
+              {/* An empty package is a warning beside the button, which asks for a tick. */}
               {resourceType === "part" && pkg && (
-                <p>
-                  {pkg.files.length === 0 ? (
-                    <span className="text-destructive">
-                      {includeWip
-                        ? "This part has no documents attached at all — recipients would see an empty package."
-                        : "This part has no released documents — recipients would see an empty package."}
-                    </span>
-                  ) : (
-                    <span className="text-muted-foreground">
-                      {pkg.files.length} document{pkg.files.length === 1 ? "" : "s"} included
-                      {pkg.preliminaryCount > 0 && (
-                        <>
-                          {" · "}
-                          <span className="font-medium text-foreground">
-                            {pkg.preliminaryCount} preliminary
-                          </span>
-                        </>
-                      )}
-                      {pkg.filesWithheld > 0 && (
-                        <>
-                          {" · "}
-                          <span className="text-destructive">
-                            {pkg.filesWithheld} withheld (not released, or obsolete)
-                          </span>
-                        </>
-                      )}
-                      {pkg.filesHidden > 0 && (
-                        <>
-                          {" · "}
-                          <span className="text-muted-foreground">
-                            {pkg.filesHidden} in folders you cannot open, not included
-                          </span>
-                        </>
-                      )}
-                    </span>
+                <p className="text-muted-foreground">
+                  {pkg.files.length} document{pkg.files.length === 1 ? "" : "s"} included
+                  {pkg.preliminaryCount > 0 && (
+                    <>
+                      {" · "}
+                      <span className="font-medium text-foreground">
+                        {pkg.preliminaryCount} preliminary
+                      </span>
+                    </>
+                  )}
+                  {pkg.filesWithheld > 0 && (
+                    <>
+                      {" · "}
+                      <span className="text-destructive">
+                        {pkg.filesWithheld} withheld (not released, or obsolete)
+                      </span>
+                    </>
+                  )}
+                  {pkg.filesHidden > 0 && (
+                    <>
+                      {" · "}
+                      {pkg.filesHidden} in folders you cannot open, not included
+                    </>
                   )}
                 </p>
               )}
@@ -531,11 +558,53 @@ export function ShareDialog({
               </div>
             </div>
 
+            {/* Beside the button, because this is where the decision is made. */}
+            {findings.length > 0 && (
+              <div
+                role="status"
+                data-testid="share-findings"
+                className="space-y-2 rounded-lg bg-fill px-3 py-2 text-xs"
+              >
+                <ul className="space-y-1.5">
+                  {findings.map((f) =>
+                    f.level === "confirm" ? (
+                      <li key={f.key} className="flex items-start gap-1.5 font-medium text-warning">
+                        <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0">{f.message}</span>
+                      </li>
+                    ) : (
+                      <li key={f.key} className="flex items-start gap-1.5 text-muted-foreground">
+                        <AlertCircle className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+                        <span className="min-w-0">{f.message}</span>
+                      </li>
+                    )
+                  )}
+                </ul>
+                {warnings.length > 0 && (
+                  <label className="flex cursor-pointer items-start gap-2">
+                    <Checkbox
+                      id="share-acknowledge"
+                      checked={acknowledged}
+                      onCheckedChange={(c) => setAcknowledgedFor(c === true ? warningKey : null)}
+                      className="mt-0.5"
+                    />
+                    <span className="min-w-0 font-medium text-foreground">
+                      I have read {warnings.length === 1 ? "this warning" : "these warnings"}.
+                      Create the link anyway. Recorded in the audit log.
+                    </span>
+                  </label>
+                )}
+              </div>
+            )}
+
             <div className="flex justify-end gap-2 pt-1">
               <Button variant="outline" onClick={() => onOpenChange(false)}>
                 Close
               </Button>
-              <Button onClick={handleCreate} disabled={creating}>
+              <Button
+                onClick={handleCreate}
+                disabled={creating || checking || (warnings.length > 0 && !acknowledged)}
+              >
                 {creating ? "Creating…" : "Create link"}
               </Button>
             </div>

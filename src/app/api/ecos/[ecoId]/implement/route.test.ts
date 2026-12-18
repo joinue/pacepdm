@@ -264,6 +264,65 @@ describe("an ECO releasing a part that is on someone's BOM", () => {
   });
 });
 
+/**
+ * A share link is live, so a supplier who opens it tomorrow sees the new
+ * revision. The one who saved the drawing last week does not, and the person
+ * who sent it is the one who can tell them.
+ */
+describe("an ECO releasing something that has been shared outside", () => {
+  const link = (id: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    tenantId: TENANT,
+    resourceType: "file",
+    resourceId: "bracket",
+    createdById: "user-9",
+    expiresAt: null,
+    revokedAt: null,
+    accessCount: 0,
+    ...extra,
+  });
+  const shareNotices = () =>
+    vi
+      .mocked(notify)
+      .mock.calls.map(([n]) => n)
+      .filter((n) => n.link === "/vault?fileId=bracket");
+
+  it("tells whoever shared it, and says whether the link had been opened", async () => {
+    state.fake.tables.share_tokens = [link("l-1", { accessCount: 2 })];
+    expect((await implement()).status).toBe(200);
+    expect(shareNotices()).toHaveLength(1);
+    expect(shareNotices()[0]).toMatchObject({
+      userIds: ["user-9"],
+      title: "Something you shared has a new revision",
+      message:
+        "ECO-0042 released bracket.SLDDRW. A share link you made now shows the new version. " +
+        "It had already been opened, so whoever has it may be working from the old one.",
+    });
+  });
+
+  /** Releasing a part does not tell the person doing it that a supplier holds the old one. */
+  it("tells the person releasing too, when the link is theirs", async () => {
+    state.fake.tables.share_tokens = [link("l-1", { createdById: "user-1" })];
+    await implement();
+    expect(shareNotices()[0]).toMatchObject({ userIds: ["user-1"] });
+    expect(shareNotices()[0].actorId).toBeUndefined();
+  });
+
+  it("says nothing about a link that has been revoked, or to a file it left alone", async () => {
+    state.fake.tables.share_tokens = [
+      link("l-1", { revokedAt: "2026-12-01T00:00:00.000Z" }),
+      link("l-2", { resourceId: "released-already" }),
+    ];
+    await implement();
+    expect(
+      vi
+        .mocked(notify)
+        .mock.calls.map(([n]) => n)
+        .filter((n) => String(n.link).startsWith("/vault"))
+    ).toEqual([]);
+  });
+});
+
 describe("POST /api/ecos/[ecoId]/implement", () => {
   it("implements, and tells the workspace once, counting only the files that moved", async () => {
     const res = await implement();

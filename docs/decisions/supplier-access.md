@@ -1,7 +1,7 @@
 # Supplier access: shares resolve at view time, and release released work by default
 
 **Status:** active
-**Applies to:** `share_tokens`, `files.releasedVersion`, `src/lib/released-version.ts`, `src/lib/part-package.ts`, `src/lib/shared-bom.ts`, `src/lib/share-document.ts`, `src/lib/releases.ts`, `/api/public/share/*`
+**Applies to:** `share_tokens`, `files.releasedVersion`, `src/lib/released-version.ts`, `src/lib/part-package.ts`, `src/lib/shared-bom.ts`, `src/lib/share-document.ts`, `src/lib/share-check.ts`, `src/lib/share-link-notices.ts`, `src/lib/releases.ts`, `/api/share-tokens/*`, `/api/public/share/*`
 
 ## The rule
 
@@ -318,6 +318,59 @@ unticked. Do not describe "view only" to customers as preventing copying.
   everyone. The per-IP token bucket stays as the first line, but it lives in
   each instance's memory, so on its own its ceiling grew with the instance
   count. The count fails open: a logging outage must not lock a vendor out.
+
+## The sender is warned before the link is made
+
+A live link keeps the page honest. It does not tell the person sending it
+that the part is on a change order approved yesterday, or that the PDF going
+out was exported from the drawing's last revision. Those are how a supplier
+quotes from the wrong thing while every rule above is being followed.
+
+So the share dialog reads a check before "Create link"
+(`GET /api/share-tokens/check`, rules in
+[`share-check.ts`](../../src/lib/share-check.ts), facts in
+[`share-check-server.ts`](../../src/lib/share-check-server.ts)):
+
+| Finding                                                                | Level   |
+| ---------------------------------------------------------------------- | ------- |
+| The link would open on nothing (nothing released, or an empty package) | confirm |
+| The part, file or BOM is Obsolete                                      | confirm |
+| A change order that is approved, submitted or in review carries it     | confirm |
+| A PDF or STEP older than the SOLIDWORKS document of the same name      | confirm |
+| A draft change order lists it                                          | note    |
+| A SOLIDWORKS drawing going out with no PDF                             | note    |
+
+- **Two levels, and few findings.** A `confirm` has to be ticked; a `note` is
+  only said. A warning on every link is one nobody reads, so a finding that
+  is often true of a correct send is a note or is not there at all. A drawing
+  with no PDF is a note because plenty of suppliers run SOLIDWORKS. Adding a
+  `confirm` needs the same argument.
+- **The server holds the sender to it.** `POST /api/share-tokens` reads the
+  findings again and answers 409 with them unless every `confirm` is named in
+  `acknowledged`. Each finding has a key that lasts as long as its cause, so a
+  warning that appeared after the dialog loaded, or an ECO that went from in
+  review to approved, is not covered by an earlier tick.
+- **What was acknowledged is in the audit row** (`share.create`,
+  `details.warnings`), in the words the sender read.
+- **An ECO on a part counts for its files, and the other way round.** An ECO
+  that lists a part releases every file linked to it
+  (`lib/eco-content-lock.ts`).
+- **A copy is measured against the version of its source the link stands
+  for:** the source's released version on a released-only link, its newest on
+  one that includes work in progress. A drawing reopened for its next revision
+  does not make the released PDF stale. Sources are matched by name only, on
+  the same part or in the same folder, and only where the sender can open
+  them. "Out of date" is `isStale` in `neutral-copies.ts`, the vault's rule.
+- **A release has no findings.** It never moves.
+
+When an ECO releases a new revision of something with an active link, or makes
+it obsolete, the link's creator is told
+([`share-link-notices.ts`](../../src/lib/share-link-notices.ts)): what
+changed, how many of their links carry it, and how many had already been
+opened. A file reached through a part link is named by the part, never by the
+file, because the creator may not be able to open the file's folder. A file
+or part released by hand, outside an ECO, does not send this notice yet
+(see [`../plans/share-packages.md`](../plans/share-packages.md)).
 
 ## Consequences for anything you build next
 

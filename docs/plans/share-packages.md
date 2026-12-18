@@ -1,270 +1,167 @@
-# Share packages: one link, many parts and drawings, and proof they are current
+# Supplier sharing: checks before sending, a Shared page, then packages
 
-**Started:** 2026-12-18 · **Last updated:** 2026-12-18 · **Status:** Proposal.
-Nothing built. Checked against the share-link code as of `955ce10`.
+**Started:** 2026-12-18 · **Last updated:** 2026-12-18 · **Status:** Step 1
+built. Steps 2 and 3 not started.
 
 <!-- plan-metrics
 share-package-modules: 0
 -->
 
 > Verified by `npm run lint:plans`. `share-package-modules` counts
-> `src/lib/share-package*.ts` (tests excluded) and stays 0 until Stage 1
+> `src/lib/share-package*.ts` (tests excluded) and stays 0 until Step 3
 > starts.
 
 Sourcing asked for one share link that gives a supplier several parts and
-drawings at once. Today a link points at exactly one thing (`share_tokens`
-has one `resourceType` and one `resourceId`), so an RFQ for twelve parts
-means twelve links in an email.
+drawings at once, and for confidence that what goes out is the most
+up-to-date data. Today a link points at exactly one thing, so an RFQ for
+twelve parts means twelve links in an email.
 
-The second requirement matters more than the first: **when sourcing sends a
-package, it must be the most up-to-date data, and the person sending it has
-to know if it isn't.** If a supplier quotes Rev B while Rev C is in review,
-the result is a wrong quote, or wrong parts on the dock. So this plan is
-really about three controls: a check **before** sending, a record **at**
-sending, and a watch **after** sending. The multi-item link is what carries
-them.
+The first version of this plan built the multi-item link first and hung
+eleven checks, a send log, pinned links and strictness settings off it. It
+was reviewed the same day and cut down, for three reasons:
 
-## What already exists, and is reused rather than rewritten
+- **The checks belong on every link, not only on packages.** A single-part
+  link is how sourcing shares today, and it had none. So they come first.
+- **A package has nowhere to live.** It is not attached to one record, and
+  the only list of links is an admin page most of sourcing cannot open. So
+  the page comes second.
+- **Eleven warnings is ten too many to read.** The ones kept are the ones
+  that predict a wrong quote.
 
-- **Part links resolve at view time** (`src/lib/part-package.ts`). A link
-  follows the part to its next released revision, and each file is handed
-  over at its _released version_, not its latest check-in
-  (`pickPartDocumentVersion`, `src/lib/released-version.ts`). Obsolete files
-  never go out. A package is a list of these, not a new resolver.
-- **Released-only by default; `includeWip` stamps PRELIMINARY.** The share
-  viewer stamps each row, and the zip prefixes file names and writes
-  `READ-ME-FIRST.txt` plus `manifest.json` (`partTrailer`). The package
-  inherits both unchanged.
-- **The creator's folder access applies** (`shareFolderFilter`,
-  `src/lib/share-scope.ts`). A file the creator cannot open is not on the
-  link, and the guest is not told it exists.
-- **Stale neutral copies are already detected** (`src/lib/neutral-copies.ts`).
-  A PDF/STEP last changed more than 30 minutes before its SOLIDWORKS source
-  is `stale`. Today that is shown in the vault, and it becomes a pre-send
-  check here.
-- **Only the share dialog sees what was left out** (`filesWithheld`,
-  `filesHidden`, `preliminaryCount`). The package check below generalises
-  that.
-- **Guest-facing plumbing:** password, expiry, revoke, the access log
-  (migration 037), the click-time signed file route
-  (`/api/public/share/[token]/file`, via `resolveSharedDocument` in
-  `src/lib/share-document.ts`), and the rate-limited zip route.
+The standing rules for all of this are in
+[`../decisions/supplier-access.md`](../decisions/supplier-access.md). Read
+"The sender is warned before the link is made" there before changing Step 1.
 
-What is missing: a link that holds a list, and any check that looks past
-"is it released?" to "is it about to change, and is what I'm sending
-consistent with itself?"
+## Step 1: checks in the share dialog, and a notice when it changes — built
 
-## Shape
+What exists:
 
-**A package is a saved list; a link points at a package.** Sourcing builds
-"Bracket assembly RFQ" once and then makes **one link per supplier** from it.
-Each link has its own password, expiry, access log and revoke, so you can
-see which supplier opened which drawing and cut one off without touching the
-others. The item list lives on the package, so adding a forgotten drawing
-reaches every supplier on it, and each edit is checked and audited like
-the first send (see Stage 3).
+- **The check.** Rules in `src/lib/share-check.ts`, facts in
+  `src/lib/share-check-server.ts`, read by the dialog through
+  `GET /api/share-tokens/check`. Four findings ask for a tick (the link would
+  open on nothing; Obsolete; an ECO that is approved or in review; a PDF or
+  STEP older than the SOLIDWORKS document of the same name). Two are only
+  mentioned (a draft ECO; a SOLIDWORKS drawing with no PDF).
+- **The server enforces it.** `POST /api/share-tokens` reads the findings
+  again and answers 409 unless each warning's key is in `acknowledged`. What
+  was acknowledged is in the `share.create` audit row.
+- **The notice.** When an ECO releases a new revision of something with an
+  active link, or makes it obsolete, the link's creator is told how many of
+  their links carry it and how many had been opened
+  (`src/lib/share-link-notices.ts`, called from the implement route).
+- The help article "Share outside your workspace" describes both.
 
-```
-share_packages        id, tenantId, name, note, createdById, createdAt, updatedAt
-share_package_items   id, tenantId, packageId, itemType ('part'|'file'|'bom'),
-                      itemId, position, addedById, addedAt
-share_tokens          + resourceType 'package', resourceId = share_packages.id
-share_link_sends      id, tenantId, shareTokenId, sentAt, sentById,
-                      snapshot jsonb, findings jsonb, acknowledgedAt
-```
+What Step 1 does not do, so nobody assumes it does:
 
-- Part, file and BOM items. Releases are not item types: a release is
-  already a frozen set and has its own link.
-- `share_link_sends` is the record of what the link showed when it was made
-  (and after each package edit). It is **not** what the page renders, because
-  the page stays live. It is what drift is measured against and what an
-  auditor reads. See the "At send" controls below.
-- All three new tables get RLS on with no policies (deny-all) in the
-  migration that creates them, are added to `npm run probe:rls`, and are only
-  reached through `withTenant`. The `share_tokens_resourceType_check`
-  constraint is widened in the same migration, idempotently.
-- Cap: 200 items per package. That is well past a real RFQ and keeps the
-  check and the zip bounded. Every read pages with `selectAll`/`selectAllIn`.
+- **A file or part released by hand sends no notice.** Only the ECO implement
+  route calls `shareLinkCreatorsToTell`. The other ways into Released are
+  `transitionFile` (directly, and through the approval engine when the
+  transition has a workflow) and `/api/files/bulk-transition`. Hook them
+  where `notifyFileTransition` is called.
+- **The recipient is told nothing.** Their page shows the new revision; it
+  does not say "this changed since you last looked". That is in Step 2's
+  list, because it needs the same "since last opened" reading.
+- **A BOM's lines are not checked.** A BOM link is checked for its own state
+  and ECOs, not for whether a part on it is mid-change.
 
-## The currency controls
+Learned while building it:
 
-Each check returns a finding with a level, an item, and one plain sentence.
-The levels are:
+- The fake Supabase client in tests does not follow embedded selects, so the
+  check's reads are flat (child table by id, then the parent through the
+  scoped client). Keep them that way or the loader cannot be tested.
+- The stale-copy check runs one query per exported copy, capped at 25. Fine
+  for one part. A package of 200 parts must load its facts in bulk and call
+  the pure `shareFindings`, not call `loadShareFindings` per item.
 
-- **Stop:** the link cannot be made with this item as it is. The sender
-  removes it, swaps in the replacement, or turns on "include work in
-  progress", which labels the item PRELIMINARY for the supplier.
-- **Confirm:** the link can be made, but the sender has to tick that they
-  have seen it. The tick, and the findings as they stood, go into
-  `share_link_sends.findings` and the audit row.
-- **Note:** shown, nothing required.
+## Step 2: a Shared page, and a supplier on each link
 
-The check is one function, `checkSharePackage` in
-`src/lib/share-package-check.ts`. The compose dialog calls it to show the
-findings, and **the mint route runs it again on the server** and refuses a
-link whose Stop findings are unresolved or whose Confirm findings were not
-acknowledged. The acknowledgement names the finding ids it covers, so a
-finding that appeared between dialog and click (someone released something)
-is not covered by a stale tick. The client cannot skip it.
+The only list of links is `/admin/share-links`, behind "Manage settings",
+because each row carries the public URL and the list crosses every folder.
+Everyone else can only find a link from the record it was made for.
 
-### Before send: is everything in it current?
+- **A Shared page** for anyone with "Create share links": the links they
+  made, newest first. An admin gets an "Everyone's" filter, which is the
+  admin page's list; that page then goes. A list of your own links needs no
+  wider permission, since you made each of them from something you could see.
+- **Who it was for.** `share_tokens.vendorId`, optional, picked from the
+  Vendors list in the share dialog; the free-text label stays. A vendor's
+  record then lists what they have been sent, and a part's share dialog
+  names the supplier on each link.
+- **Needs attention**, as a filter and a count:
+  - revised since last opened: something the link carries was released after
+    `lastAccessedAt`. Files have `releasedAt` (migration 077). Parts have no
+    released-at of their own; work out whether the release manifest or the
+    audit log is the source before building this.
+  - never opened, a week after it was made
+  - expiring within a week
+  - carries something now Obsolete
+- **The same reading on the recipient's page:** "Revised since you last
+  opened this link", per document. No ECO numbers, no reasons.
+- The ECO release notice links here instead of to the record.
 
-| #   | Check                                                                                                                                                                                                               | Level                             | Source of truth                                                           |
-| --- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------- |
-| 1   | **Nothing released.** The part or file has no released version, so a released-only link would show the supplier an empty row.                                                                                       | Stop (or PRELIMINARY with WIP)    | `releasedVersion`, `pickSharedFileVersion`                                |
-| 2   | **Obsolete or superseded.** The part or file is Obsolete; the BOM was superseded (`supersededById`). Offer the replacement in one click when there is one.                                                          | Stop                              | `isObsoleteState`, `boms.supersededById`                                  |
-| 3   | **Change in progress.** The item is on an open ECO. Approved-but-not-released says "Rev C is approved and will release soon; the supplier will see Rev B." Draft and in-review say "ECO-014 is changing this part." | Confirm (approved) / Note (draft) | `eco_items.partId`/`fileId` joined to `ecos.status` via `status-flows.ts` |
-| 4   | **Newer work than released.** The file is checked out, or reopened with check-ins past its released version. The supplier gets the released one; the sender is told a newer one is in progress.                     | Note                              | `checkedOutById`, `currentVersion > releasedVersion`                      |
-| 5   | **Stale exported copy.** The PDF or STEP going out was last changed before its SOLIDWORKS drawing or model.                                                                                                         | Confirm                           | `rankCopies(...).stale`                                                   |
-| 6   | **No viewable copy.** A SOLIDWORKS drawing with no PDF beside it. Most suppliers cannot open `.SLDDRW`.                                                                                                             | Confirm                           | `neutralCopyExtensions`, `rankCopies`                                     |
-| 7   | **Revision mismatch.** The part is at Rev C but its primary drawing's released version was checked in as Rev B.                                                                                                     | Confirm                           | `parts.revision` vs `file_versions.revision`                              |
-| 8   | **Part with no released drawing.** The part is released but no document on it is.                                                                                                                                   | Confirm                           | `filesWithheld` with no released file                                     |
-| 9   | **Hidden from you.** Linked files in folders the sender cannot open are left out. Shown as a count, the same way the share dialog shows it today.                                                                   | Note                              | `filesHidden`                                                             |
-| 10  | **Duplicate.** A file listed on its own and also on a part in the package. It is shown once.                                                                                                                        | Note                              | item resolution                                                           |
-| 11  | **Incomplete assembly (later).** A BOM or assembly in the package uses parts that are not in it. Offer "add the 4 missing parts."                                                                                   | Note                              | `where-used`, BOM lines                                                   |
+Measured against "last opened", not against when the link was made: the app
+does not know when a link was sent, and a "mark as re-sent" button is a step
+people forget.
 
-Checks 1, 2 and 9 are what the part link already enforces silently. The
-change is that the sender now sees them per item, before sending. Checks
-3–8 are new. Check 11 is about completeness, not currency, so it is Stage 6.
+## Step 3: packages
 
-**Strictness is a workspace setting, not hard-coded.** Under
-Settings → Sharing: "Require confirmation for change-in-progress and
-stale-copy warnings" (default on), and "Block sending a part that is on an
-approved ECO" (default off). Some teams want the hard stop and others
-quote ahead of every release. Neither choice belongs in the code.
+A package is a saved list of parts, files and BOMs, and a link points at a
+package. Sourcing builds "Bracket assembly RFQ" once and makes **one link per
+supplier** from it, each with its own password, expiry, access log and
+revoke.
 
-### At send: record exactly what went out
+- **It is a live view, like a part share**, not a third model: each item
+  resolves by the rule its own link would (`buildPartPackage`,
+  `pickSharedFileVersion`, `shared-bom.ts`) under the link creator's folder
+  access. `supplier-access.md` says a set of N files must be one of the two
+  models; this is the live one. A frozen set is still a release.
+- **Tables:** `share_packages` (id, tenantId, name, note, createdById) and
+  `share_package_items` (packageId, itemType, itemId, position). RLS on with
+  no policies in the same migration, and both added to `npm run probe:rls`.
+- **A new share resource type needs four things** (`supplier-access.md`,
+  "Consequences"): the `ShareResourceType` union, branches in the public
+  resolve and content routes, and a widened CHECK on both
+  `share_tokens.resourceType` and `share_token_access.resourceType`. Add a
+  `package` branch to `resolveSharedDocument` too, so the file route serves
+  only documents on the package.
+- **The check runs over every item** and names the item in each finding. One
+  tick covers the package's warnings, by key, as it does for one record.
+- **What the link showed when it was made** (each item's revision and
+  version) goes in the `share.create` audit row. No separate send log.
+- **Screens:** "Share selected" from the parts list and the vault, and
+  "Add to package" on a part or file. The package and its links live on the
+  Shared page. The recipient sees a list of items, each opening the existing
+  part, file or BOM view, and "Download all".
+- **The zip** gets a `PACKAGE-CONTENTS.txt` listing every part, revision,
+  file and version; each part keeps its own `manifest.json` and
+  `READ-ME-FIRST.txt`.
+- Cap of 200 items. Editing a package with active links changes what each
+  supplier sees, so each edit is checked and audited like a new link.
 
-When the link is minted, write a `share_link_sends` row:
+## Left out until someone asks
 
-- `snapshot`: for each item, what the page resolves to at that moment: the
-  part number and revision, and each file's id, name, version, revision
-  letter, released-at, and whether it is PRELIMINARY.
-- `findings`, and which ones the sender acknowledged.
-
-The audit row (`share.create`) carries the package id, item count, finding
-counts and the send id. That answers "what exactly did supplier X receive
-on Dec 18, and was anyone warned?" without reconstructing history.
-
-The zip gets a top-level `PACKAGE-CONTENTS.txt` listing every part, revision,
-file and version with its released date, plus "Generated <time>. This
-link always shows the latest released revision; if you saved files from it,
-check the link again before ordering." Each part folder keeps its existing
-`manifest.json`/`READ-ME-FIRST.txt`.
-
-### After send: catch drift and tell both sides
-
-The link stays live, so a supplier who reopens it sees the new revision. The
-risk is the supplier who downloaded on day one and quotes on day ten, so:
-
-1. **Sender is notified.** When `implement_eco` releases a new revision of
-   a part or file that is on an active package link, or makes one Obsolete,
-   the link's creator gets an in-app notice (and email when email is on):
-   "RVW-1001 is now Rev C. 3 active links show it; Acme last opened theirs
-   on Dec 12, when it was Rev B." This is built in the release path beside
-   `eco-release-notices.ts`, wrapped in `sideEffect`, and computed by
-   comparing against the latest `share_link_sends.snapshot`.
-2. **Supplier sees it on the page.** An item whose revision differs from the
-   send snapshot shows "Revised since this link was sent: Rev B → C". The
-   package header says "2 items have been revised since Dec 18". No
-   internal detail (no ECO numbers, no reasons) is shown unless the ECO's
-   change summary is already what a release link shows.
-3. **Share links admin page:** a "Changed since sent" column, filterable,
-   so sourcing can see every link that needs a "please re-quote" email.
-4. **Re-send.** "Mark as re-sent" reruns the check and writes a new
-   `share_link_sends` row, which becomes the new baseline. The badge
-   clears, and the audit shows the second send.
-5. **Later:** a Note when a new ECO is opened against an item on an active
-   link ("ECO-020 now changing a part Acme is quoting"). This is useful but
-   noisy, so it ships behind its own notification preference.
-
-### Live, or pinned?
-
-Live is the default and matches part links: a link always shows the current
-released revision. Some RFQs need the opposite: "quote exactly these
-revisions." **Pinned** is an option on the link: the page renders the
-`share_link_sends` snapshot's versions, and when a newer revision exists the
-item says "A newer revision has been released. Ask <workspace> for an updated
-package" instead of silently showing old data as current. Pinning needs
-version-exact file serving, which `resolveSharedDocument` already does by
-version. It is Stage 5 and gets built only if sourcing asks after using
-live links.
-
-## Stages
-
-Each stage ships on its own and leaves main working.
-
-**Stage 0: settle the open questions** (below) with sourcing. No code.
-
-**Stage 1: data and resolver.** Migration (three tables, RLS deny-all,
-widened check constraint, idempotent, leading comment block per
-`migration-039`), `probe:rls` list, `src/lib/share-package.ts`:
-`resolveSharePackage(db, row)` maps each item through `buildPartPackage` /
-`pickSharedFileVersion` / `shared-bom.ts` under the creator's
-`shareFolderFilter`. Add a `package` branch to `resolveSharedDocument` so the
-file route serves only documents on the package. Tests: tenant isolation on
-every item read, a part in another tenant's id, a file the creator can no
-longer see, an obsolete item, more than 1,000 part files.
-
-**Stage 2: the check.** `src/lib/share-package-check.ts` with checks 1–10
-as pure functions over a loaded snapshot, each with its own test. Read-only
-endpoint `POST /api/share-packages/check` (`withTenant`,
-`SHARE_CREATE`). Workspace settings for strictness, with a `PERMISSION_INFO`
-entry if a new permission turns out to be needed (I don't expect one).
-
-**Stage 3: package CRUD and minting.** `/api/share-packages` (create, rename,
-add/remove items, delete) and the `package` branch of
-`POST /api/share-tokens`, which runs the check again, rejects unresolved
-Stops and unacknowledged Confirms (400 with the finding ids), writes
-`share_link_sends`, and calls `logAudit`. An item edit on a package with
-active links runs the check and writes a send row for each link. Idempotency
-key on create per `src/app/api/boms/route.ts`. Route tests with a mocked
-client.
-
-**Stage 4: the screens.**
-
-- "Share selected" from the parts list and the vault (multi-select), and
-  "Add to package…" on a part or file's own panel.
-- The package dialog: items with their findings inline, the Confirm
-  checkboxes, the existing link options (password, expiry, download,
-  include WIP), and "New link for another supplier" on a package that
-  already has links.
-- The guest viewer: a `package` branch in `share-viewer-client.tsx`, a list
-  of items, each opening the existing `PartContentView` / file / BOM view,
-  plus "Download all".
-- The zip route's package branch, with `PACKAGE-CONTENTS.txt`.
-- `loading.tsx` shaped like the page; `MiddleTruncate` on part numbers and
-  file names.
-- Help article in `src/lib/help/categories/` for sharing, same commit.
-
-**Stage 5: drift.** Release-path notices, "revised since sent" on the guest
-page, the admin column, "Mark as re-sent". Then pinned links if asked.
-
-**Stage 6: completeness.** Check 11 (missing assembly children) and the
-"ECO opened on a shared item" notice.
-
-E2E (Playwright): build a package of two parts, see a Confirm finding for
-a stale PDF, acknowledge, mint, open as guest, release Rev C of one part,
-see the sender's notice and the guest's "revised since sent" badge.
+- **Pinned links** that hold the revisions they were made with and say when a
+  newer one exists. Live is the default everywhere; build this only if
+  sourcing ties quotes to a revision on paper.
+- **Workspace settings for strictness** (for instance, an approved ECO blocks
+  sending outright). Two levels is enough until a team wants a third.
+- **Completeness:** an assembly in a package that uses parts not in it.
+- **A notice when a new ECO is opened** against something already shared.
+  Useful and noisy.
 
 ## Open questions for sourcing
 
-1. **One link per supplier, or one link for all?** The plan assumes one per
-   supplier. If they want one shared link, the access log can't tell
-   suppliers apart and a revoke cuts everyone off.
-2. **Live or pinned by default?** The plan says live, with pinned as an
-   option later. Ask whether quotes are ever tied to a specific revision on
-   paper.
-3. **Should "on an approved ECO" block sending?** The plan makes this a
-   workspace setting, default off. Ask which they expect.
-4. **Do they need the BOM in the package, or only the parts?** BOM items are
-   cheap to include since `shared-bom.ts` exists. Ask whether suppliers
-   should see quantities.
-5. **Who gets the drift notice?** The plan says the link's creator. A
-   sourcing team may want everyone with `SHARE_CREATE`, or a named buyer.
+1. **One link per supplier, or one for all?** The plan assumes one each. A
+   shared link cannot tell suppliers apart in the access log, and revoking it
+   cuts everyone off.
+2. **Is a quote ever tied to a specific revision on paper?** If so, pinned
+   links move up.
+3. **Should a supplier see BOM quantities,** or only the parts and drawings?
+4. **Who should hear that a shared part was revised:** the person who made
+   the link (built), or the whole sourcing team?
 
 ## Not in scope
 
 RFQs, quotes, supplier replies and supplier accounts. Procurement lives in
-the owner's other project, and this plan stops at "send a supplier the right
-drawings and know when they go stale."
+the owner's other project; this stops at "send a supplier the right drawings
+and know when they go stale."
