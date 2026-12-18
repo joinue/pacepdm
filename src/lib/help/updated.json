@@ -92,8 +92,8 @@
     "hash": "3493a45029d6"
   },
   "troubleshooting/cant-find-a-file": {
-    "updated": "2026-12-17",
-    "hash": "bdbc818d14b5"
+    "updated": "2026-12-18",
+    "hash": "0f2f1e441f2c"
   },
   "troubleshooting/file-wont-open": {
     "updated": "2026-12-16",
@@ -149,7 +149,7 @@
   },
   "workspace-admin/metadata-fields": {
     "updated": "2026-12-18",
-    "hash": "f81f8b87d764"
+    "hash": "346921febd46"
   },
   "workspace-admin/permissions": {
     "updated": "2026-12-16",

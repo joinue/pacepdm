@@ -7,7 +7,10 @@ import {
   notFound,
   serverError,
 } from "@/lib/api-route";
-import { PERMISSIONS } from "@/lib/permissions";
+import { PERMISSIONS, hasPermission } from "@/lib/permissions";
+import { referenceNames } from "@/lib/metadata-search";
+import type { ScopedDb } from "@/lib/tenant-db";
+import type { TenantUser } from "@/lib/api-route";
 import { logAudit } from "@/lib/audit";
 import { log } from "@/lib/log";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -77,157 +80,212 @@ type VersionRow = {
  * URL limit — with the error discarded, so sizes, uploaders and approval
  * badges went blank (AUD-003 OPS-6).
  */
-export const GET = withTenant({ query: ListQuerySchema }, async ({ db, tenantUser, query }) => {
-  const checkedOutByMe = query.checkedOutByMe === "1";
-  const folderId = query.folderId;
-  if (!folderId && !checkedOutByMe) {
-    throw badRequest("folderId or a flat-view flag is required");
-  }
+export const GET = withTenant(
+  { query: ListQuerySchema },
+  async ({ db, tenantUser, query, permissions }) => {
+    const checkedOutByMe = query.checkedOutByMe === "1";
+    const folderId = query.folderId;
+    if (!folderId && !checkedOutByMe) {
+      throw badRequest("folderId or a flat-view flag is required");
+    }
 
-  const scope = await getFolderAccessScope(tenantUser);
+    const scope = await getFolderAccessScope(tenantUser);
 
-  let files: RawFileRow[];
-  if (checkedOutByMe) {
-    const rows = await selectAll<RawFileRow>((from, to) =>
-      db
-        .from("files")
-        .select(
-          `*, checkedOutBy:tenant_users!files_checkedOutById_fkey(fullName), folder:folders!files_folderId_fkey(id, name, path)`
-        )
-        .is("deletedAt", null)
-        .eq("isCheckedOut", true)
-        .eq("checkedOutById", tenantUser.id)
-        .order("checkedOutAt", { ascending: true })
-        .order("id")
-        .range(from, to)
+    let files: RawFileRow[];
+    if (checkedOutByMe) {
+      const rows = await selectAll<RawFileRow>((from, to) =>
+        db
+          .from("files")
+          .select(
+            `*, checkedOutBy:tenant_users!files_checkedOutById_fkey(fullName), folder:folders!files_folderId_fkey(id, name, path)`
+          )
+          .is("deletedAt", null)
+          .eq("isCheckedOut", true)
+          .eq("checkedOutById", tenantUser.id)
+          .order("checkedOutAt", { ascending: true })
+          .order("id")
+          .range(from, to)
+      );
+      // A revoked folder never leaks a row, even to the user holding the checkout.
+      files = rows.filter((f) => canViewFolder(scope, f.folderId));
+    } else {
+      // An empty list rather than a 403 keeps a hidden folder's existence hidden.
+      if (!canViewFolder(scope, folderId!)) return [];
+      files = await selectAll<RawFileRow>((from, to) =>
+        db
+          .from("files")
+          .select(`*, checkedOutBy:tenant_users!files_checkedOutById_fkey(fullName)`)
+          .is("deletedAt", null)
+          .eq("folderId", folderId!)
+          .order("name")
+          .order("id")
+          .range(from, to)
+      );
+    }
+
+    const fileIds = files.map((f) => f.id);
+
+    // lint-conventions-allow: child-table-direct-query — `file_versions` has no
+    // tenant column; every id here came from the scoped `files` read above,
+    // which is what makes this lookup safe.
+    const [versions, approvals, properties] = await Promise.all([
+      selectAllIn<VersionRow>(fileIds, (chunk, from, to) =>
+        db
+          .from("file_versions")
+          .select(
+            "fileId, version, revision, storageKey, fileSize, createdAt, uploadedBy:tenant_users!file_versions_uploadedById_fkey(fullName)"
+          )
+          .in("fileId", chunk)
+          .order("fileId")
+          .order("version", { ascending: false })
+          .range(from, to)
+      ),
+      selectAllIn<{ id: string; entityId: string; status: string }>(fileIds, (chunk, from, to) =>
+        db
+          .from("approval_requests")
+          .select("id, entityId, status")
+          .eq("entityType", "file")
+          .in("entityId", chunk)
+          .in("status", ["PENDING", "REJECTED"])
+          .order("id")
+          .range(from, to)
+      ),
+      fileProperties(db, tenantUser, hasPermission(permissions, PERMISSIONS.PROJECT_VIEW), fileIds),
+    ]);
+
+    // Sorted by version descending within each file, so the first is the latest.
+    const versionsByFile = new Map<string, VersionRow[]>();
+    for (const v of versions) {
+      const list = versionsByFile.get(v.fileId) ?? [];
+      list.push(v);
+      versionsByFile.set(v.fileId, list);
+    }
+    const currentVersionOf = (file: RawFileRow) =>
+      versionsByFile.get(file.id)?.find((v) => v.version === file.currentVersion);
+
+    // PENDING wins over REJECTED when a file has both.
+    const approvalMap = new Map<string, string>();
+    for (const req of approvals) {
+      const existing = approvalMap.get(req.entityId);
+      if (!existing || req.status === "PENDING") approvalMap.set(req.entityId, req.status);
+    }
+
+    queueThumbnailBackfill(
+      // It runs after the response, with no request to scope it, so it takes
+      // the raw client and filters by the tenant it is handed on every write.
+      db.unscoped("thumbnail backfill runs after the response and filters by tenantId itself"),
+      tenantUser.tenantId,
+      files,
+      currentVersionOf
     );
-    // A revoked folder never leaks a row, even to the user holding the checkout.
-    files = rows.filter((f) => canViewFolder(scope, f.folderId));
-  } else {
-    // An empty list rather than a 403 keeps a hidden folder's existence hidden.
-    if (!canViewFolder(scope, folderId!)) return [];
-    files = await selectAll<RawFileRow>((from, to) =>
-      db
-        .from("files")
-        .select(`*, checkedOutBy:tenant_users!files_checkedOutById_fkey(fullName)`)
-        .is("deletedAt", null)
-        .eq("folderId", folderId!)
-        .order("name")
-        .order("id")
-        .range(from, to)
-    );
+
+    // Thumbnails come from `thumbnailKey`; SVG is served from the file itself,
+    // which browsers render. Signed in one call rather than one per file.
+    const thumbKeys = new Map<string, string>();
+    for (const file of files) {
+      if (file.thumbnailKey) {
+        thumbKeys.set(file.id, file.thumbnailKey);
+      } else if ((file.fileType ?? "").toLowerCase() === "svg") {
+        const current = currentVersionOf(file);
+        if (current?.storageKey) thumbKeys.set(file.id, current.storageKey);
+      }
+    }
+    const signedByKey = new Map<string, string>();
+    if (thumbKeys.size > 0) {
+      const { data: signed, error: signError } = await db.storage
+        .from(VAULT_BUCKET)
+        .createSignedUrls([...new Set(thumbKeys.values())], 300);
+      if (signError) {
+        console.warn("[files/list] could not sign thumbnail URLs:", signError.message);
+      }
+      for (const s of signed ?? []) {
+        if (s.path && s.signedUrl) signedByKey.set(s.path, s.signedUrl);
+      }
+    }
+
+    return files.map((file) => {
+      const latest = versionsByFile.get(file.id)?.[0];
+      const key = thumbKeys.get(file.id);
+      // The letter of the released version's own row: a file reopened for its
+      // next revision shows "Released: B" beside its in-work state.
+      const releasedVersion = releasedVersionOf(file);
+      const releasedRow =
+        releasedVersion === null
+          ? undefined
+          : versionsByFile.get(file.id)?.find((v) => v.version === releasedVersion);
+      return {
+        ...file,
+        releasedVersion,
+        releasedRevision: releasedRow?.revision ?? null,
+        // The response has always carried only the latest version, without the
+        // internal fileId/storageKey.
+        versions: latest
+          ? [
+              {
+                version: latest.version,
+                fileSize: latest.fileSize,
+                createdAt: latest.createdAt,
+                uploadedBy: latest.uploadedBy,
+              },
+            ]
+          : [],
+        approvalStatus: approvalMap.get(file.id) ?? null,
+        thumbnailUrl: (key && signedByKey.get(key)) || null,
+        properties: properties.get(file.id) ?? {},
+      };
+    });
   }
+);
 
-  const fileIds = files.map((f) => f.id);
-
-  // lint-conventions-allow: child-table-direct-query — `file_versions` has no
-  // tenant column; every id here came from the scoped `files` read above,
-  // which is what makes this lookup safe.
-  const [versions, approvals] = await Promise.all([
-    selectAllIn<VersionRow>(fileIds, (chunk, from, to) =>
+/**
+ * Each file's custom properties as the list shows them, by field id: a
+ * vendor or project by name, the rest as stored (the page adds a number's
+ * unit and words for yes/no, as it knows the field). A project is named only
+ * to someone who can open the board.
+ *
+ * For the vault's property columns and its search box. Values are few per
+ * file, so this is one paged read beside the versions and approvals.
+ */
+async function fileProperties(
+  db: ScopedDb,
+  viewer: TenantUser,
+  canSeeProjects: boolean,
+  fileIds: string[]
+): Promise<Map<string, Record<string, string>>> {
+  const out = new Map<string, Record<string, string>>();
+  if (fileIds.length === 0) return out;
+  // lint-conventions-allow: child-table-direct-query — `metadata_values` has no
+  // tenant column; every id here came from the scoped `files` read.
+  const [rows, { data: fieldRows }] = await Promise.all([
+    selectAllIn<{ fileId: string; fieldId: string; value: string }>(fileIds, (chunk, from, to) =>
       db
-        .from("file_versions")
-        .select(
-          "fileId, version, revision, storageKey, fileSize, createdAt, uploadedBy:tenant_users!file_versions_uploadedById_fkey(fullName)"
-        )
+        .from("metadata_values")
+        .select("fileId, fieldId, value")
         .in("fileId", chunk)
-        .order("fileId")
-        .order("version", { ascending: false })
-        .range(from, to)
-    ),
-    selectAllIn<{ id: string; entityId: string; status: string }>(fileIds, (chunk, from, to) =>
-      db
-        .from("approval_requests")
-        .select("id, entityId, status")
-        .eq("entityType", "file")
-        .in("entityId", chunk)
-        .in("status", ["PENDING", "REJECTED"])
         .order("id")
         .range(from, to)
     ),
+    db.from("metadata_fields").select("id, fieldType").limit(500),
   ]);
-
-  // Sorted by version descending within each file, so the first is the latest.
-  const versionsByFile = new Map<string, VersionRow[]>();
-  for (const v of versions) {
-    const list = versionsByFile.get(v.fileId) ?? [];
-    list.push(v);
-    versionsByFile.set(v.fileId, list);
-  }
-  const currentVersionOf = (file: RawFileRow) =>
-    versionsByFile.get(file.id)?.find((v) => v.version === file.currentVersion);
-
-  // PENDING wins over REJECTED when a file has both.
-  const approvalMap = new Map<string, string>();
-  for (const req of approvals) {
-    const existing = approvalMap.get(req.entityId);
-    if (!existing || req.status === "PENDING") approvalMap.set(req.entityId, req.status);
-  }
-
-  queueThumbnailBackfill(
-    // It runs after the response, with no request to scope it, so it takes
-    // the raw client and filters by the tenant it is handed on every write.
-    db.unscoped("thumbnail backfill runs after the response and filters by tenantId itself"),
-    tenantUser.tenantId,
-    files,
-    currentVersionOf
+  const typeOf = new Map(
+    ((fieldRows ?? []) as Array<{ id: string; fieldType: string }>).map((f) => [f.id, f.fieldType])
   );
+  const idsOf = (type: string) => [
+    ...new Set(rows.filter((r) => typeOf.get(r.fieldId) === type).map((r) => r.value)),
+  ];
+  const names = await referenceNames(db, viewer, canSeeProjects, idsOf("VENDOR"), idsOf("PROJECT"));
 
-  // Thumbnails come from `thumbnailKey`; SVG is served from the file itself,
-  // which browsers render. Signed in one call rather than one per file.
-  const thumbKeys = new Map<string, string>();
-  for (const file of files) {
-    if (file.thumbnailKey) {
-      thumbKeys.set(file.id, file.thumbnailKey);
-    } else if ((file.fileType ?? "").toLowerCase() === "svg") {
-      const current = currentVersionOf(file);
-      if (current?.storageKey) thumbKeys.set(file.id, current.storageKey);
-    }
+  for (const row of rows) {
+    const type = typeOf.get(row.fieldId);
+    // A field deleted while this ran: nothing to label it with.
+    if (!type) continue;
+    const value = names.label(type, row.value);
+    const props = out.get(row.fileId) ?? {};
+    props[row.fieldId] = value;
+    out.set(row.fileId, props);
   }
-  const signedByKey = new Map<string, string>();
-  if (thumbKeys.size > 0) {
-    const { data: signed, error: signError } = await db.storage
-      .from(VAULT_BUCKET)
-      .createSignedUrls([...new Set(thumbKeys.values())], 300);
-    if (signError) {
-      console.warn("[files/list] could not sign thumbnail URLs:", signError.message);
-    }
-    for (const s of signed ?? []) {
-      if (s.path && s.signedUrl) signedByKey.set(s.path, s.signedUrl);
-    }
-  }
-
-  return files.map((file) => {
-    const latest = versionsByFile.get(file.id)?.[0];
-    const key = thumbKeys.get(file.id);
-    // The letter of the released version's own row: a file reopened for its
-    // next revision shows "Released: B" beside its in-work state.
-    const releasedVersion = releasedVersionOf(file);
-    const releasedRow =
-      releasedVersion === null
-        ? undefined
-        : versionsByFile.get(file.id)?.find((v) => v.version === releasedVersion);
-    return {
-      ...file,
-      releasedVersion,
-      releasedRevision: releasedRow?.revision ?? null,
-      // The response has always carried only the latest version, without the
-      // internal fileId/storageKey.
-      versions: latest
-        ? [
-            {
-              version: latest.version,
-              fileSize: latest.fileSize,
-              createdAt: latest.createdAt,
-              uploadedBy: latest.uploadedBy,
-            },
-          ]
-        : [],
-      approvalStatus: approvalMap.get(file.id) ?? null,
-      thumbnailUrl: (key && signedByKey.get(key)) || null,
-    };
-  });
-});
+  return out;
+}
 
 /**
  * Thumbnails for files that have never had one attempted — mostly formats the

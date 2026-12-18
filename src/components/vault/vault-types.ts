@@ -49,6 +49,11 @@ export interface FileItem {
   // Populated only when the list was fetched via a flat (cross-folder) view
   // such as `?checkedOutByMe=1`, so the row can render its parent folder.
   folder?: { id: string; name: string; path: string } | null;
+  /**
+   * Custom property values by field id, as the list shows them: vendors and
+   * projects by name, everything else as stored.
+   */
+  properties?: Record<string, string>;
   versions: {
     version: number;
     fileSize: number;

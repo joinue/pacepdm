@@ -60,3 +60,14 @@ describe("nextSort", () => {
     });
   });
 });
+
+describe("sortFiles by a property", () => {
+  const weighed = (name: string, weight?: string) =>
+    ({ name, properties: weight === undefined ? {} : { w: weight } }) as unknown as FileItem;
+  const list = [weighed("a", "10"), weighed("b"), weighed("c", "9"), weighed("d", "1.25")];
+
+  it("compares numbers as numbers, with files lacking the property last", () => {
+    expect(names(sortFiles(list, { key: "prop:w", dir: "asc" }))).toEqual(["d", "c", "a", "b"]);
+    expect(names(sortFiles(list, { key: "prop:w", dir: "desc" }))).toEqual(["a", "c", "d", "b"]);
+  });
+});

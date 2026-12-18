@@ -3,16 +3,30 @@
 import { useState, useMemo, useCallback } from "react";
 import type { FileItem } from "@/components/vault/vault-types";
 
-/** The columns the file list can be sorted by. */
-export type VaultSortKey = "name" | "partNumber" | "updatedAt";
+/** The columns the file list can be sorted by: its own, or a custom property's. */
+export type VaultSortKey = "name" | "partNumber" | "updatedAt" | `prop:${string}`;
 export type VaultSort = { key: VaultSortKey; dir: "asc" | "desc" } | null;
 
 // Natural order, so "Bracket 2" sorts before "Bracket 10" and part numbers
 // with differing digit counts still line up.
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
+/** A file's value for a sort key that names a property, or "" without one. */
+function propertyOf(file: FileItem, key: VaultSortKey): string {
+  return key.startsWith("prop:") ? (file.properties?.[key.slice(5)] ?? "") : "";
+}
+
 function compareFiles(a: FileItem, b: FileItem, key: VaultSortKey): number {
   if (key === "updatedAt") return a.updatedAt.localeCompare(b.updatedAt);
+  if (key.startsWith("prop:")) {
+    const x = propertyOf(a, key);
+    const y = propertyOf(b, key);
+    // Numbers compare as numbers: the collator reads "1.5" after "1.25".
+    const nx = Number(x);
+    const ny = Number(y);
+    if (x !== "" && y !== "" && Number.isFinite(nx) && Number.isFinite(ny)) return nx - ny;
+    return collator.compare(x, y);
+  }
   if (key === "partNumber") {
     // A file with no part number sorts after every file that has one,
     // whichever way the column is sorted; see `sortFiles`.
@@ -32,6 +46,10 @@ export function sortFiles(files: FileItem[], sort: VaultSort): FileItem[] {
   return [...files].sort((a, b) => {
     if (sort.key === "partNumber" && !a.partNumber !== !b.partNumber) {
       return a.partNumber ? -1 : 1;
+    }
+    // Likewise a file without the property, under its column.
+    if (sort.key.startsWith("prop:") && !propertyOf(a, sort.key) !== !propertyOf(b, sort.key)) {
+      return propertyOf(a, sort.key) ? -1 : 1;
     }
     return sign * compareFiles(a, b, sort.key);
   });
@@ -59,7 +77,15 @@ export function useVaultFilter(files: FileItem[]) {
     const matching = files.filter((f) => {
       if (searchQuery) {
         const q = searchQuery.toLowerCase();
-        if (!f.name.toLowerCase().includes(q) && !(f.partNumber || "").toLowerCase().includes(q)) {
+        // A property's value counts too: "6061" finds the files made of it.
+        const inProperties = Object.values(f.properties ?? {}).some((v) =>
+          v.toLowerCase().includes(q)
+        );
+        if (
+          !f.name.toLowerCase().includes(q) &&
+          !(f.partNumber || "").toLowerCase().includes(q) &&
+          !inProperties
+        ) {
           return false;
         }
       }

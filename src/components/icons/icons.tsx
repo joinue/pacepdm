@@ -849,6 +849,16 @@ export const CalendarRange = draw(
 
 // ── Screen ───────────────────────────────────────────────────────────────
 
+/** A table's columns: which ones a list shows. */
+export const Columns = draw(
+  "Columns",
+  <>
+    <rect x="3" y="4" width="18" height="16" rx="2" />
+    <path d="M9 4v16" />
+    <path d="M15 4v16" />
+  </>
+);
+
 export const LayoutGrid = draw(
   "LayoutGrid",
   <>

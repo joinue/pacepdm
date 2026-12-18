@@ -37,6 +37,8 @@ export interface FileResult extends Scored {
   updatedAt: string;
   folderId: string;
   folder: { path: string };
+  /** With property filters: the filtered properties' values on this file. */
+  matchedProperties?: Array<{ fieldId: string; name: string; value: string }>;
 }
 
 export interface ECOResult extends Scored {
@@ -122,6 +124,8 @@ export interface FolderResult extends Scored {
 /** Every bucket is optional and may be absent. */
 export interface SearchResponse {
   files?: FileResult[];
+  /** With property filters: every file that matched, of which `files` is the first page. */
+  filesTotal?: number;
   ecos?: ECOResult[];
   parts?: PartResult[];
   issues?: IssueResult[];

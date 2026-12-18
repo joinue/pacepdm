@@ -6,7 +6,12 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { useFetch } from "@/hooks/use-fetch";
 import { fetchJson, errorMessage } from "@/lib/api-client";
-import { SAVED_SEARCHES_URL, isSearchable, searchRequestUrl } from "./initial-requests";
+import {
+  METADATA_FIELDS_URL,
+  SAVED_SEARCHES_URL,
+  isSearchable,
+  searchRequestUrl,
+} from "./initial-requests";
 import { SearchResultsSkeleton } from "./results-skeleton";
 import { cn } from "@/lib/utils";
 import { downloadVaultFile } from "@/lib/file-download";
@@ -72,6 +77,9 @@ import {
   VendorResults,
 } from "./search-results";
 import { KIND_ORDER, orderKinds, type SearchKind } from "@/lib/search/rank";
+import { isComplete, type PropertyCondition } from "@/lib/metadata-filters";
+import type { MetadataFieldDef } from "@/lib/metadata-fields";
+import { PropertyFilters } from "./property-filters";
 
 // --- Sort options ---
 
@@ -120,6 +128,12 @@ export function SearchView() {
   const [searchType, setSearchType] = useState(initialType);
   const [categoryFilter, setCategoryFilter] = useState("");
   const [stateFilter, setStateFilter] = useState("");
+  // Custom-property conditions: with any set, only files are searched.
+  const [propFilters, setPropFilters] = useState<PropertyCondition[]>([]);
+  const [filesTotal, setFilesTotal] = useState<number | null>(null);
+  const { data: metadataFields } = useFetch<MetadataFieldDef[]>(METADATA_FIELDS_URL);
+  const activeProps = propFilters.filter(isComplete);
+  const propDebounceRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [sortBy, setSortBy] = useState<SortOption>("relevance");
   const [showFilters, setShowFilters] = useState(false);
   const [files, setFiles] = useState<FileResult[]>([]);
@@ -173,8 +187,14 @@ export function SearchView() {
   }, []);
 
   const executeSearch = useCallback(
-    async (q: string, type: string, category?: string, state?: string) => {
-      const request = { q, type, category, state };
+    async (
+      q: string,
+      type: string,
+      category?: string,
+      state?: string,
+      props?: PropertyCondition[]
+    ) => {
+      const request = { q, type, category, state, props };
       if (!isSearchable(request)) return;
       setLoading(true);
       setSearched(true);
@@ -184,6 +204,7 @@ export function SearchView() {
         // preload the search a link arrives with. Do not assemble it here.
         const data = await fetchJson<SearchResponse>(searchRequestUrl(request));
         setFiles(data.files || []);
+        setFilesTotal(data.filesTotal ?? null);
         setEcos(data.ecos || []);
         setParts(data.parts || []);
         setBoms(data.boms || []);
@@ -234,7 +255,7 @@ export function SearchView() {
     debounceRef.current = setTimeout(() => {
       if (value.trim()) {
         writeUrl(value, searchType);
-        executeSearch(value, searchType, categoryFilter, stateFilter);
+        executeSearch(value, searchType, categoryFilter, stateFilter, propFilters);
       }
     }, 350);
   }
@@ -242,24 +263,46 @@ export function SearchView() {
   function handleSearch(e: React.FormEvent) {
     e.preventDefault();
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    if (!query.trim() && !categoryFilter && !stateFilter) return;
+    if (
+      !isSearchable({ q: query, category: categoryFilter, state: stateFilter, props: propFilters })
+    )
+      return;
     writeUrl(query, searchType);
-    executeSearch(query, searchType, categoryFilter, stateFilter);
+    executeSearch(query, searchType, categoryFilter, stateFilter, propFilters);
   }
 
   function handleTabChange(value: string) {
     setSearchType(value);
-    if (searched && query.trim()) {
-      executeSearch(query, value, categoryFilter, stateFilter);
+    if (searched && (query.trim() || activeProps.length > 0)) {
+      executeSearch(query, value, categoryFilter, stateFilter, propFilters);
     }
   }
 
-  function handleFilterChange(category: string, state: string) {
+  function handleFilterChange(
+    category: string,
+    state: string,
+    props: PropertyCondition[] = propFilters
+  ) {
     setCategoryFilter(category);
     setStateFilter(state);
-    if (query.trim() || category || state) {
-      executeSearch(query, searchType, category, state);
+    if (isSearchable({ q: query, category, state, props })) {
+      executeSearch(query, searchType, category, state, props);
     }
+  }
+
+  // Typing a value searches after a pause, as the search box does; picking
+  // one searches at once. Only complete conditions are sent.
+  function handlePropsChange(next: PropertyCondition[]) {
+    setPropFilters(next);
+    if (propDebounceRef.current) clearTimeout(propDebounceRef.current);
+    propDebounceRef.current = setTimeout(() => {
+      if (isSearchable({ q: query, category: categoryFilter, state: stateFilter, props: next })) {
+        executeSearch(query, searchType, categoryFilter, stateFilter, next);
+      } else {
+        setFiles([]);
+        setFilesTotal(null);
+      }
+    }, 350);
   }
 
   function clearSearch() {
@@ -276,6 +319,8 @@ export function SearchView() {
     setAnswered(false);
     setCategoryFilter("");
     setStateFilter("");
+    setPropFilters([]);
+    setFilesTotal(null);
     inputRef.current?.focus();
   }
 
@@ -285,8 +330,10 @@ export function SearchView() {
     setSearchType(f.type || "all");
     setCategoryFilter(f.category || "");
     setStateFilter(f.state || "");
-    if (f.q || f.category || f.state) {
-      executeSearch(f.q || "", f.type || "all", f.category, f.state);
+    setPropFilters(f.props ?? []);
+    if (f.props?.length) setShowFilters(true);
+    if (isSearchable({ q: f.q || "", category: f.category, state: f.state, props: f.props })) {
+      executeSearch(f.q || "", f.type || "all", f.category, f.state, f.props);
       writeUrl(f.q || "");
     }
   }
@@ -299,7 +346,13 @@ export function SearchView() {
         method: "POST",
         body: {
           name: saveName,
-          filters: { q: query, type: searchType, category: categoryFilter, state: stateFilter },
+          filters: {
+            q: query,
+            type: searchType,
+            category: categoryFilter,
+            state: stateFilter,
+            ...(activeProps.length > 0 ? { props: activeProps } : {}),
+          },
           isShared: false,
         },
       });
@@ -358,6 +411,7 @@ export function SearchView() {
     files: (
       <FileResults
         files={sortedFiles}
+        total={filesTotal}
         query={query}
         onNavigate={router.push}
         onDownload={handleDownload}
@@ -376,7 +430,7 @@ export function SearchView() {
     sortBy === "relevance"
       ? orderKinds(byKind)
       : KIND_ORDER.filter((kind) => byKind[kind].length > 0);
-  const hasActiveFilters = categoryFilter || stateFilter;
+  const hasActiveFilters = Boolean(categoryFilter || stateFilter || activeProps.length > 0);
   const firstLoad = loading && !answered;
 
   return (
@@ -387,7 +441,7 @@ export function SearchView() {
         description="Search across files, folders, ECOs, issues, projects, vendors, parts, and BOMs"
         actions={
           <>
-            {searched && query.trim() && (
+            {searched && (query.trim() || activeProps.length > 0) && (
               <HeaderAction
                 variant="outline"
                 icon={BookmarkPlus}
@@ -459,7 +513,7 @@ export function SearchView() {
             <span className="hidden sm:inline">Filters</span>
             {hasActiveFilters && (
               <span className="ml-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-primary-foreground/20 text-3xs font-bold">
-                {(categoryFilter ? 1 : 0) + (stateFilter ? 1 : 0)}
+                {(categoryFilter ? 1 : 0) + (stateFilter ? 1 : 0) + activeProps.length}
               </span>
             )}
           </Button>
@@ -522,13 +576,31 @@ export function SearchView() {
                 <span className="text-2xs text-muted-foreground">Narrows files and parts.</span>
               )}
             </div>
+            {(metadataFields?.length ?? 0) > 0 && (
+              <div className="w-full space-y-1 border-t border-border pt-3">
+                <PropertyFilters
+                  fields={metadataFields ?? []}
+                  conditions={propFilters}
+                  onChange={handlePropsChange}
+                />
+                {activeProps.length > 0 && (
+                  <p className="text-2xs text-muted-foreground">
+                    Properties belong to files, so only files are searched while one is set.
+                  </p>
+                )}
+              </div>
+            )}
             {hasActiveFilters && (
               <Button
                 type="button"
                 variant="ghost"
                 size="sm"
                 className="h-7 text-xs text-muted-foreground"
-                onClick={() => handleFilterChange("", "")}
+                onClick={() => {
+                  setPropFilters([]);
+                  setFilesTotal(null);
+                  handleFilterChange("", "", []);
+                }}
               >
                 <X className="w-3 h-3 mr-1" />
                 Clear filters
@@ -766,6 +838,7 @@ export function SearchView() {
               {files.length > 0 ? (
                 <FileResults
                   files={sortedFiles}
+                  total={filesTotal}
                   query={query}
                   onNavigate={router.push}
                   onDownload={handleDownload}

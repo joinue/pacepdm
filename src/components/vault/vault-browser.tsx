@@ -48,6 +48,7 @@ export function VaultBrowser({
     userId: user.id,
     userFullName: user.fullName,
     initialBreadcrumbs,
+    metadataFields,
   });
   const { can } = usePermissions();
   const { clearRef } = useNotifications();

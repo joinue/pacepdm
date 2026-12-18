@@ -1,3 +1,4 @@
+import type { PropertyCondition } from "@/lib/metadata-filters";
 /**
  * What the search API returns, the saved-search shape, and the labels for the
  * category filter.
@@ -24,7 +25,13 @@ export type {
 export interface SavedSearch {
   id: string;
   name: string;
-  filters: { q?: string; type?: string; category?: string; state?: string };
+  filters: {
+    q?: string;
+    type?: string;
+    category?: string;
+    state?: string;
+    props?: PropertyCondition[];
+  };
   isShared: boolean;
   userId: string;
 }

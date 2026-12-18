@@ -1,4 +1,4 @@
-import { withTenant } from "@/lib/api-route";
+import { withTenant, badRequest } from "@/lib/api-route";
 import {
   getFolderAccessScope,
   filterViewable,
@@ -13,6 +13,9 @@ import { PERMISSIONS, hasPermission } from "@/lib/permissions";
 import { searchProjects, searchVendors } from "@/lib/search/record-search";
 import { enabledSections } from "@/lib/workspace-sections";
 import { releaseStanding, releasedVersionOf } from "@/lib/released-version";
+import { selectAllIn } from "@/lib/paged-query";
+import { parsePropertyConditions, type PropertyCondition } from "@/lib/metadata-filters";
+import { filesMatchingProperties, propertyLabels } from "@/lib/metadata-search";
 
 /**
  * Search across files, ECOs, parts, BOMs and folders. Three callers: the full
@@ -54,6 +57,11 @@ const SearchQuerySchema = z.object({
     .enum(["all", ...KINDS])
     .optional()
     .default("all"),
+  /**
+   * Custom-property conditions, as JSON (lib/metadata-filters.ts). With any,
+   * only files are searched: no other kind has these properties.
+   */
+  props: z.string().max(4000).optional(),
   /** Rows per bucket. The palette asks for what it shows; the page takes the default. */
   limit: z.coerce.number().int().min(1).max(50).optional().default(50),
 });
@@ -83,9 +91,34 @@ export const GET = withTenant(
   async ({ db, tenantUser, permissions, query: params }) => {
     const { q, category, state, type, limit } = params;
     const query = q.trim();
+    const parsedProps = parsePropertyConditions(params.props);
+    if (!parsedProps.ok) throw badRequest(parsedProps.error);
+    const conditions = parsedProps.conditions;
 
-    if (!query && !category && !state) {
+    if (!query && !category && !state && conditions.length === 0) {
       return { files: [], ecos: [], parts: [], boms: [] };
+    }
+
+    if (conditions.length > 0) {
+      const scope = await getFolderAccessScope(tenantUser);
+      const caller: Caller = {
+        db,
+        scope,
+        who: { route: "GET /api/search", tenantId: tenantUser.tenantId, userId: tenantUser.id },
+      };
+      const found = await propertySearch(caller, { query, category, state, limit }, conditions);
+      const files = await withReleasedVersions(caller, found.files as unknown as FileRow[]);
+      const labels = await propertyLabels(
+        db,
+        tenantUser,
+        hasPermission(permissions, PERMISSIONS.PROJECT_VIEW),
+        found.match,
+        files.map((f) => f.id)
+      );
+      return {
+        files: files.map((f) => ({ ...f, matchedProperties: labels.get(f.id) ?? [] })),
+        filesTotal: found.total,
+      };
     }
 
     const input: SearchInput = {
@@ -210,6 +243,47 @@ async function withReleasedVersions({ db, who }: Caller, files: FileRow[]) {
     releasedVersion: releasedVersionOf(f),
     releasedRevision: letters.get(f.id) ?? null,
   }));
+}
+
+/**
+ * Files by their custom properties, with the page's term, category and state
+ * narrowing them further. Newest first, since there is no term to rank by
+ * (and a term here only narrows). `total` is how many the caller can see, so
+ * the page can say when it shows only the first `limit`.
+ */
+async function propertySearch(
+  { db, scope }: Caller,
+  { query, category, state, limit }: Omit<SearchInput, "buckets">,
+  conditions: PropertyCondition[]
+) {
+  const match = await filesMatchingProperties(db, conditions);
+  const term = query ? ilikeContains(query) : null;
+  const rows = await selectAllIn<{ folderId: string; updatedAt: string; id: string }>(
+    [...match.fileIds],
+    (chunk, from, to) => {
+      let q = db
+        .from("files")
+        .select(
+          `
+          *,
+          folder:folders!files_folderId_fkey(path),
+          checkedOutBy:tenant_users!files_checkedOutById_fkey(fullName)
+        `
+        )
+        .in("id", chunk)
+        .is("deletedAt", null);
+      if (term) q = q.or(`name.ilike.${term},partNumber.ilike.${term},description.ilike.${term}`);
+      if (category) q = q.eq("category", category);
+      if (state) q = q.eq("lifecycleState", state);
+      return q.order("id").range(from, to);
+    }
+  );
+  // Silently dropped, as in every other search: a hidden folder's files are
+  // not confirmed to exist by matching a property.
+  const visible = filterViewable(scope, rows, (f) => f.folderId).sort((a, b) =>
+    b.updatedAt.localeCompare(a.updatedAt)
+  );
+  return { files: visible.slice(0, limit), total: visible.length, match };
 }
 
 /**

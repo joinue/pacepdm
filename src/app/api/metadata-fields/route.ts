@@ -15,6 +15,25 @@ const CreateFieldSchema = z.object({
 
 const DeleteFieldSchema = z.object({ fieldId: nonEmptyString });
 
+/** A workspace has a handful of fields; this bounds the read all the same. */
+const MAX_FIELDS = 500;
+
+/**
+ * GET /api/metadata-fields: the workspace's fields, in their order. Any
+ * member: the search page filters by them and the vault shows them as
+ * columns, and every file's Properties tab already lists them.
+ */
+export const GET = withTenant({}, async ({ db }) => {
+  const { data, error } = await db
+    .from("metadata_fields")
+    .select("id, name, fieldType, options, unit, sortOrder")
+    .order("sortOrder")
+    .order("id")
+    .limit(MAX_FIELDS);
+  if (error) throw serverError("Could not read the workspace's fields.", error);
+  return data ?? [];
+});
+
 /**
  * POST /api/metadata-fields: a new custom property for every file.
  *

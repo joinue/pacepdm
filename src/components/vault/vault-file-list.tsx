@@ -59,6 +59,8 @@ import { folderSummary, formatFileSize, shortFolderPath } from "./vault-types";
 import { FolderAccessDialog } from "./folder-access-dialog";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { VaultListSkeleton } from "./vault-list-skeleton";
+import type { MetadataFieldDef } from "@/lib/metadata-fields";
+import { formatPropertyValue } from "@/hooks/vault/use-property-columns";
 
 /*
  * Scanning the vault is reading names, so no name is ever cut short: names
@@ -71,6 +73,9 @@ import { VaultListSkeleton } from "./vault-list-skeleton";
 const COL = {
   partNumber: "hidden lg:table-cell",
   sizeAndDate: "hidden xl:table-cell",
+  // Chosen property columns take Size and Modified's place at xl; those two
+  // then always sit in the line under the name.
+  property: "hidden xl:table-cell",
 } as const;
 
 /**
@@ -78,10 +83,38 @@ const COL = {
  * wider than the visible columns makes the browser invent empty ones, which
  * squeezes every real column to the left. Same breakpoints as `COL`.
  */
-function useVisibleColumns(): number {
+function useVisibleColumns(propertyColumns: number): number {
   const lg = useMediaQuery("(min-width: 64rem)");
   const xl = useMediaQuery("(min-width: 80rem)");
-  return 6 + (lg ? 1 : 0) + (xl ? 2 : 0);
+  return 6 + (lg ? 1 : 0) + (xl ? (propertyColumns > 0 ? propertyColumns : 2) : 0);
+}
+
+/**
+ * The chosen properties in the line under a name: all of them on a phone,
+ * and on a desktop only below xl, where their columns are not shown.
+ */
+function PropertyMeta({
+  file,
+  fields,
+  className,
+}: {
+  file: FileItem;
+  fields: MetadataFieldDef[];
+  className?: string;
+}) {
+  return (
+    <>
+      {fields.map((field) => {
+        const value = formatPropertyValue(field, file.properties?.[field.id]);
+        if (!value) return null;
+        return (
+          <span key={field.id} className={className}>
+            {field.name}: <span className="text-foreground">{value}</span>
+          </span>
+        );
+      })}
+    </>
+  );
 }
 
 // Supabase's joined `folder:folders(...)` embed is typed loosely and may
@@ -576,7 +609,11 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
   const { filteredFiles, loading, loaded, selectedFile, selectedFiles, dragFileId, dropTargetId } =
     vault;
   const [accessFolder, setAccessFolder] = useState<{ id: string; name: string } | null>(null);
-  const columns = useVisibleColumns();
+  const propertyFields = vault.propertyColumns;
+  const hasProperties = propertyFields.length > 0;
+  const columns = useVisibleColumns(propertyFields.length);
+  // Size and Modified leave their columns while property columns are shown.
+  const sizeAndDateCol = hasProperties ? "hidden" : COL.sizeAndDate;
   // A file row drags onto a folder to move it, with a mouse. On a touch
   // screen there is nowhere to drop it, and a draggable row turns a long
   // press into iOS lifting a ghost of the row, so only a fine pointer drags.
@@ -743,6 +780,7 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
                                     {revisionAndVersionShort(file.revision, file.currentVersion)}
                                   </span>
                                   {file.partNumber && <span>{file.partNumber}</span>}
+                                  <PropertyMeta file={file} fields={propertyFields} />
                                   {latestVersion && (
                                     <span>{formatFileSize(latestVersion.fileSize)}</span>
                                   )}
@@ -798,12 +836,21 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
                       Rev · version
                     </TableHead>
                     <TableHead className="w-32">State</TableHead>
-                    <TableHead className={cn("w-24", COL.sizeAndDate)}>Size</TableHead>
+                    {propertyFields.map((field) => (
+                      <SortHead
+                        key={field.id}
+                        label={field.name}
+                        sortKey={`prop:${field.id}`}
+                        vault={vault}
+                        className={cn("w-28", COL.property)}
+                      />
+                    ))}
+                    <TableHead className={cn("w-24", sizeAndDateCol)}>Size</TableHead>
                     <SortHead
                       label="Modified"
                       sortKey="updatedAt"
                       vault={vault}
-                      className={cn("w-32", COL.sizeAndDate)}
+                      className={cn("w-32", sizeAndDateCol)}
                     />
                     <TableHead className="w-12">
                       <span className="sr-only">Actions</span>
@@ -887,8 +934,11 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
                           <TableCell className={COL.partNumber} />
                           <TableCell />
                           <TableCell />
-                          <TableCell className={COL.sizeAndDate} />
-                          <TableCell className={COL.sizeAndDate} />
+                          {propertyFields.map((field) => (
+                            <TableCell key={field.id} className={COL.property} />
+                          ))}
+                          <TableCell className={sizeAndDateCol} />
+                          <TableCell className={sizeAndDateCol} />
                           <TableCell>
                             <FolderContextMenu
                               folder={folder}
@@ -926,10 +976,15 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
                             <TableCell className="whitespace-normal">
                               <div className="font-medium break-words">{file.name}</div>
                               {/* Shown when the panel is too narrow for their columns. */}
-                              <MetaLine className="xl:hidden">
+                              <MetaLine className={hasProperties ? undefined : "xl:hidden"}>
                                 {file.partNumber && (
                                   <span className="lg:hidden">{file.partNumber}</span>
                                 )}
+                                <PropertyMeta
+                                  file={file}
+                                  fields={propertyFields}
+                                  className="xl:hidden"
+                                />
                                 {latestVersion && (
                                   <span>{formatFileSize(latestVersion.fileSize)}</span>
                                 )}
@@ -957,11 +1012,19 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
                                 <ApprovalBadges file={file} />
                               </div>
                             </TableCell>
-                            <TableCell className={COL.sizeAndDate}>
+                            {propertyFields.map((field) => (
+                              <TableCell
+                                key={field.id}
+                                className={cn("whitespace-normal break-words", COL.property)}
+                              >
+                                {formatPropertyValue(field, file.properties?.[field.id]) || "—"}
+                              </TableCell>
+                            ))}
+                            <TableCell className={sizeAndDateCol}>
                               {latestVersion ? formatFileSize(latestVersion.fileSize) : "—"}
                             </TableCell>
                             <TableCell
-                              className={cn("text-xs text-muted-foreground", COL.sizeAndDate)}
+                              className={cn("text-xs text-muted-foreground", sizeAndDateCol)}
                             >
                               <FormattedDate date={file.updatedAt} variant="date" />
                             </TableCell>

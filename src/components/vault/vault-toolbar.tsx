@@ -19,8 +19,17 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import {
   ArrowLeft,
   ChevronLeft,
+  Columns,
   Download,
   FolderDown,
   Package,
@@ -191,7 +200,11 @@ export function VaultToolbar({ vault }: VaultToolbarProps) {
             <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
             <Input
               type="search"
-              placeholder="Search name or part number"
+              placeholder={
+                vault.metadataFields.length > 0
+                  ? "Search name, part number or properties"
+                  : "Search name or part number"
+              }
               value={vault.searchQuery}
               onChange={(e) => vault.setSearchQuery(e.target.value)}
               className="pl-9 h-9"
@@ -217,6 +230,7 @@ export function VaultToolbar({ vault }: VaultToolbarProps) {
               </SelectContent>
             </Select>
           )}
+          {vault.metadataFields.length > 0 && <PropertyColumnsMenu vault={vault} />}
         </div>
       )}
       <AddToPackageDialog
@@ -227,6 +241,51 @@ export function VaultToolbar({ vault }: VaultToolbarProps) {
         defaultName={`${selected} file${selected === 1 ? "" : "s"} for a supplier`}
       />
     </div>
+  );
+}
+
+/**
+ * Which custom properties the file list shows as columns. Up to four; the
+ * rest of the list stays the same. Kept in this browser, per person.
+ */
+function PropertyColumnsMenu({ vault }: VaultToolbarProps) {
+  const shown = new Set(vault.propertyColumns.map((f) => f.id));
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="h-9 shrink-0"
+            aria-label="Choose property columns"
+          />
+        }
+      >
+        <Columns className="size-4" />
+        Columns
+        {shown.size > 0 && <span className="text-muted-foreground">{shown.size}</span>}
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-56">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>
+            {vault.propertyColumnsFull ? "Four at most. Untick one to swap." : "Show as columns"}
+          </DropdownMenuLabel>
+          {vault.metadataFields.map((field) => (
+            <DropdownMenuCheckboxItem
+              key={field.id}
+              checked={shown.has(field.id)}
+              disabled={!shown.has(field.id) && vault.propertyColumnsFull}
+              closeOnClick={false}
+              onCheckedChange={() => vault.togglePropertyColumn(field.id)}
+            >
+              {field.name}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

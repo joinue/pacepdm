@@ -293,6 +293,9 @@ export const workspaceAdmin: HelpCategory = {
         "units",
         "vendor",
         "project",
+        "filter",
+        "columns",
+        "find by property",
       ],
       body: [
         {
@@ -323,6 +326,15 @@ export const workspaceAdmin: HelpCategory = {
         {
           type: "p",
           text: 'Every field appears on each file in the vault, on the file panel\'s "Properties" tab under "Custom properties". Enter values and click "Save Properties". To clear a dropdown, vendor or project, choose "Not set" or "Clear". A value that does not fit its field, such as words in a number, is refused with a reason. Saving needs the "Edit files, BOMs, parts, and vendors" permission, and the values lock while the file is released or under review, or checked out by someone else.',
+        },
+        { type: "h2", text: "Find files by them" },
+        {
+          type: "p",
+          text: 'On the search page, click "Filters", then "Property", and choose a field. Text and link fields take words the value contains; numbers and dates take a range, either end of which can be left open; dropdowns and Yes/No take one or more choices; Vendor and Project take one record. Any field can also be filtered on "has a value". Every property filter must hold, they search the whole vault, and while one is set only files are searched. Each result lists the values it matched on. Up to 50 files are listed, most recently changed first, with how many matched in all. "Save search" keeps property filters with the rest.',
+        },
+        {
+          type: "p",
+          text: "In the vault, \"Columns\" beside the search box shows up to four properties as columns in the file list; click a column's heading to sort by it. On a narrower screen, and on a phone, the values show under each file's name instead. The choice is kept in your browser, so each person picks their own. The vault's search box finds a file in the open folder by any property value as well as by its name.",
         },
         { type: "h2", text: "Change or delete a field" },
         {

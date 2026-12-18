@@ -10,6 +10,8 @@ import { useBulkActions } from "@/hooks/vault/use-bulk-actions";
 import { useDragAndDrop } from "@/hooks/vault/use-drag-and-drop";
 import { useRealtimeEchoGuard } from "@/hooks/use-realtime-echo-guard";
 import type { BreadcrumbEntry } from "@/components/vault/vault-types";
+import type { MetadataFieldDef } from "@/lib/metadata-fields";
+import { usePropertyColumns } from "@/hooks/vault/use-property-columns";
 
 interface UseVaultBrowserOptions {
   rootFolderId: string;
@@ -18,7 +20,11 @@ interface UseVaultBrowserOptions {
   userFullName: string | null;
   /** The trail for the folder the URL opened on, when the page resolved it. */
   initialBreadcrumbs?: BreadcrumbEntry[] | null;
+  /** The workspace's custom fields, for the list's property columns. */
+  metadataFields?: MetadataFieldDef[];
 }
+
+const NO_FIELDS: MetadataFieldDef[] = [];
 
 /**
  * Composition root for the vault browser.
@@ -37,6 +43,7 @@ export function useVaultBrowser({
   userId,
   userFullName,
   initialBreadcrumbs,
+  metadataFields = NO_FIELDS,
 }: UseVaultBrowserOptions) {
   // Top-level dialog visibility — these belong to the page, not to any
   // single sub-hook, so they live here.
@@ -54,6 +61,9 @@ export function useVaultBrowser({
 
   // Search/filter, derived from contents
   const filter = useVaultFilter(contents.files);
+
+  // Which custom properties the list shows as columns: this person's choice.
+  const propertyColumns = usePropertyColumns(metadataFields);
 
   // Multi-select for bulk actions; selections that aren't visible are
   // pruned automatically (e.g., when the view changes or filters narrow).
@@ -175,6 +185,12 @@ export function useVaultBrowser({
     lifecycleStates: filter.lifecycleStates,
     sort: filter.sort,
     toggleSort: filter.toggleSort,
+
+    // Property columns
+    metadataFields,
+    propertyColumns: propertyColumns.columns,
+    togglePropertyColumn: propertyColumns.toggle,
+    propertyColumnsFull: propertyColumns.isFull,
 
     // Selection
     selectedFiles: selection.selectedFiles,

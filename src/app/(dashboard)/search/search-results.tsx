@@ -88,11 +88,14 @@ function ResultSection({
   icon,
   title,
   count,
+  note,
   children,
 }: {
   icon: React.ReactNode;
   title: string;
   count: number;
+  /** A line beside the count, such as how many more matched than are shown. */
+  note?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
@@ -103,6 +106,7 @@ function ResultSection({
         <Badge variant="secondary" className="text-3xs px-1.5 py-0">
           {count}
         </Badge>
+        {note && <span className="text-xs font-normal">{note}</span>}
       </div>
       <div className="rounded-card bg-card p-1.5 shadow-soft">{children}</div>
     </div>
@@ -113,17 +117,29 @@ function ResultSection({
 
 export function FileResults({
   files,
+  total,
   query,
   onNavigate,
   onDownload,
 }: {
   files: FileResult[];
+  /** Every file that matched property filters, when more matched than are shown. */
+  total?: number | null;
   query: string;
   onNavigate: (url: string) => void;
   onDownload: (fileId: string) => void;
 }) {
   return (
-    <ResultSection icon={<FileText className="w-4 h-4" />} title="Files" count={files.length}>
+    <ResultSection
+      icon={<FileText className="w-4 h-4" />}
+      title="Files"
+      count={total ?? files.length}
+      note={
+        total && total > files.length
+          ? `Showing the ${files.length} most recently changed. Add a filter to narrow them.`
+          : undefined
+      }
+    >
       {files.map((file) => (
         <div
           key={file.id}
@@ -178,6 +194,15 @@ export function FileResults({
             {file.description && (
               <p className="text-xs text-muted-foreground mt-1 line-clamp-1">
                 <HighlightText text={file.description} query={query} />
+              </p>
+            )}
+            {file.matchedProperties && file.matchedProperties.length > 0 && (
+              <p className="mt-1 flex flex-wrap gap-x-3 text-xs text-muted-foreground">
+                {file.matchedProperties.map((p) => (
+                  <span key={p.fieldId}>
+                    {p.name}: <span className="text-foreground">{p.value}</span>
+                  </span>
+                ))}
               </p>
             )}
           </div>
