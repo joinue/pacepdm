@@ -5,7 +5,6 @@ import { TimeZoneInput } from "@/components/timezone/time-zone-input";
 import { HelpArticleLink } from "@/components/help/help-article-link";
 import { useEffect, useState } from "react";
 import { fetchJson, errorMessage } from "@/lib/api-client";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Field } from "@/components/ui/field";
@@ -26,12 +25,12 @@ import {
   Hash,
   IssuesIcon,
   LayoutGrid,
-  Save,
   ShieldCheck,
   VendorsIcon,
 } from "@/components/icons";
 import { useRouter } from "next/navigation";
-import { useWarnBeforeUnload } from "@/hooks/use-warn-before-unload";
+import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
+import { UnsavedChangesBar } from "@/components/ui/unsaved-changes-bar";
 import { SECTION_IDS, WORKSPACE_SECTIONS, enabledSections } from "@/lib/workspace-sections";
 import { toast } from "sonner";
 import { MAX_UPLOAD_SIZE_MB_CEILING } from "@/lib/upload-limits";
@@ -123,10 +122,19 @@ export function SettingsClient({
     )
   );
   const [saving, setSaving] = useState(false);
-  // A save takes a moment. Leaving for another page is safe (the request
-  // carries on and its toast still shows); closing or reloading the tab
-  // cancels it, so that asks first.
-  useWarnBeforeUnload(saving);
+  // What was last saved (or loaded), to tell an edited form from an untouched
+  // one and to put it back on Discard. The page is long and Save used to sit
+  // only at its foot, so a change near the top was easy to walk away from.
+  const [saved, setSaved] = useState(() => ({ name, settings, severityText }));
+  const dirty =
+    name !== saved.name ||
+    severityText !== saved.severityText ||
+    (Object.keys(settings) as (keyof TenantSettings)[]).some(
+      (key) => JSON.stringify(settings[key]) !== JSON.stringify(saved.settings[key])
+    );
+  // Leaving with an unsaved change asks first. So does closing the tab while a
+  // save is out, which would cancel it; moving to another page would not.
+  useUnsavedChangesGuard(dirty || saving);
   const router = useRouter();
   const [sectionsAtLoad] = useState(() => enabledSections(initialSettings));
 
@@ -159,6 +167,7 @@ export function SettingsClient({
         method: "PUT",
         body: { name, settings: { ...settings, issueSeverities } },
       });
+      setSaved({ name, settings, severityText });
       toast.success("Settings saved.");
       // The sidebar and search read the section switches from the page's
       // server data, so a change to them shows after a reload of that data.
@@ -168,6 +177,12 @@ export function SettingsClient({
     } finally {
       setSaving(false);
     }
+  }
+
+  function discard() {
+    setName(saved.name);
+    setSettings(saved.settings);
+    setSeverityText(saved.severityText);
   }
 
   return (
@@ -563,10 +578,7 @@ export function SettingsClient({
           </CardContent>
         </Card>
 
-        <Button type="submit" disabled={saving} className="w-full sm:w-auto">
-          <Save className="w-4 h-4 mr-2" />
-          {saving ? "Saving..." : "Save All Settings"}
-        </Button>
+        <UnsavedChangesBar dirty={dirty} saving={saving} onDiscard={discard} />
       </form>
     </PageContainer>
   );

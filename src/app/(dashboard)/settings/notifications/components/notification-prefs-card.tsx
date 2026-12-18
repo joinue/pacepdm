@@ -1,12 +1,12 @@
 "use client";
 
-import { Fragment, useState } from "react";
+import { Fragment, useRef, useState } from "react";
 import { toast } from "sonner";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Separator } from "@/components/ui/separator";
 import { useFetch } from "@/hooks/use-fetch";
+import { useWarnBeforeUnload } from "@/hooks/use-warn-before-unload";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import {
   DEFAULT_EMAIL_PREFS,
@@ -32,12 +32,25 @@ const ROWS = NOTIFICATION_TYPES.map((key) => ({ key, ...NOTIFICATION_TYPE_INFO[k
  * badge in the app and whether it is also emailed.
  *
  * The two columns are stored apart (`preferences.mutedInApp` and
- * `emailPrefs`) and saved together. Turning a type off in the app does not
- * stop it being written: it arrives already read, so the email and the
- * history on the Notifications page still work.
+ * `emailPrefs`). Turning a type off in the app does not stop it being
+ * written: it arrives already read, so the email and the history on the
+ * Notifications page still work.
+ *
+ * Each tick saves as it is clicked; there is no Save button to miss. The tick
+ * shows at once, and a refused save puts back that one tick and says why.
+ * Saves go out one at a time, in click order: the in-app column is stored as
+ * a whole list, and both routes read before they write, so two in flight
+ * together could each undo the other.
  */
 export function NotificationPrefsCard() {
-  const [saving, setSaving] = useState(false);
+  const queue = useRef<Promise<void>>(Promise.resolve());
+  // The muted list as the clicks so far leave it, read when its save goes out
+  // so a queued save never sends a list older than the one on screen.
+  const latestMuted = useRef<NotificationType[] | null>(null);
+  const [pending, setPending] = useState(0);
+  const [savedOnce, setSavedOnce] = useState(false);
+  // Closing the tab mid-save would cancel it.
+  useWarnBeforeUnload(pending > 0);
   // A type from a section the workspace has switched off cannot arrive, so it
   // is not offered as something to mute.
   const sections = useWorkspaceSections();
@@ -56,32 +69,54 @@ export function NotificationPrefsCard() {
   const emailPrefs: EmailPrefs = { ...DEFAULT_EMAIL_PREFS, ...(email.data?.prefs ?? {}) };
   const muted = readPreferences(mine.data?.preferences).mutedInApp;
 
-  const setEmail = (type: NotificationType, on: boolean) =>
+  const showEmail = (type: NotificationType, on: boolean) =>
     email.setData((prev) => ({
       prefs: { ...DEFAULT_EMAIL_PREFS, ...(prev?.prefs ?? {}), [type]: on },
     }));
 
-  const setInApp = (type: NotificationType, on: boolean) =>
-    mine.setData((prev) => {
-      const current = readPreferences(prev?.preferences).mutedInApp;
-      const next = on ? current.filter((t) => t !== type) : [...current, type];
-      return { preferences: readPreferences({ ...prev?.preferences, mutedInApp: next }) };
-    });
+  const showInApp = (type: NotificationType, on: boolean) => {
+    const current = latestMuted.current ?? muted;
+    const next = on ? current.filter((t) => t !== type) : [...current, type];
+    latestMuted.current = next;
+    mine.setData((prev) => ({
+      preferences: readPreferences({ ...prev?.preferences, mutedInApp: next }),
+    }));
+  };
 
-  async function handleSave() {
-    setSaving(true);
-    try {
-      await Promise.all([
-        fetchJson(EMAIL_PREFS_URL, { method: "PATCH", body: emailPrefs }),
-        fetchJson(PREFERENCES_URL, { method: "PATCH", body: { mutedInApp: muted } }),
-      ]);
-      toast.success("Notification preferences saved");
-    } catch (err) {
-      toast.error(errorMessage(err));
-    } finally {
-      setSaving(false);
-    }
+  function save(send: () => Promise<unknown>, undo: () => void) {
+    setPending((n) => n + 1);
+    queue.current = queue.current
+      .then(send)
+      .then(
+        () => setSavedOnce(true),
+        (err) => {
+          undo();
+          toast.error(errorMessage(err));
+        }
+      )
+      .finally(() => setPending((n) => n - 1));
   }
+
+  const setEmail = (type: NotificationType, on: boolean) => {
+    showEmail(type, on);
+    // The route merges over what is stored, so only this one type is sent.
+    save(
+      () => fetchJson(EMAIL_PREFS_URL, { method: "PATCH", body: { [type]: on } }),
+      () => showEmail(type, !on)
+    );
+  };
+
+  const setInApp = (type: NotificationType, on: boolean) => {
+    showInApp(type, on);
+    save(
+      () =>
+        fetchJson(PREFERENCES_URL, {
+          method: "PATCH",
+          body: { mutedInApp: latestMuted.current ?? [] },
+        }),
+      () => showInApp(type, !on)
+    );
+  };
 
   return (
     <Card>
@@ -132,11 +167,13 @@ export function NotificationPrefsCard() {
                 </Fragment>
               ))}
             </div>
-            <div className="pt-2">
-              <Button onClick={handleSave} disabled={saving}>
-                {saving ? "Saving…" : "Save preferences"}
-              </Button>
-            </div>
+            <p className="pt-2 text-xs text-muted-foreground" aria-live="polite">
+              {pending > 0
+                ? "Saving…"
+                : savedOnce
+                  ? "Saved. Each tick saves as you click it."
+                  : "Each tick saves as you click it."}
+            </p>
           </>
         )}
       </CardContent>

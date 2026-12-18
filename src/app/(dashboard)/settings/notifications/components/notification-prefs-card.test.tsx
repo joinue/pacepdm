@@ -4,9 +4,10 @@ import userEvent from "@testing-library/user-event";
 import { NotificationPrefsCard } from "./notification-prefs-card";
 
 /**
- * Two columns stored in two places and saved together. The tests are about
- * the card showing each from its own source, saving each to its own route,
- * and being honest when the workspace has switched email off.
+ * Two columns stored in two places, each tick saved as it is clicked. The
+ * tests are about the card showing each from its own source, saving each to
+ * its own route in click order, putting back a tick the server refused, and
+ * being honest when the workspace has switched email off.
  */
 
 const fetchJson = vi.hoisted(() => vi.fn());
@@ -68,7 +69,7 @@ describe("NotificationPrefsCard", () => {
     expect(await box("System notices: email")).not.toBeChecked();
   });
 
-  it("saves the muted list and the email choices, each to its own route", async () => {
+  it("saves each tick as it is clicked, each to its own route, in click order", async () => {
     serve({ muted: ["changelog"] });
     render(<NotificationPrefsCard />);
     const user = userEvent.setup();
@@ -76,12 +77,34 @@ describe("NotificationPrefsCard", () => {
     await user.click(await box("Lead times: in app")); // mute
     await user.click(await box("Updates: in app")); // unmute
     await user.click(await box("Mentions: email")); // stop emailing
-    await user.click(screen.getByRole("button", { name: "Save preferences" }));
 
-    await waitFor(() => expect(toastCalls.success).toHaveBeenCalled());
-    const sent = Object.fromEntries(patches());
-    expect(sent[MINE]).toEqual({ mutedInApp: ["leadtime"] });
-    expect(sent[EMAIL]).toEqual(expect.objectContaining({ mention: false, approval: true }));
+    await waitFor(() => expect(patches()).toHaveLength(3));
+    expect(patches()).toEqual([
+      [MINE, { mutedInApp: ["changelog", "leadtime"] }],
+      [MINE, { mutedInApp: ["leadtime"] }],
+      // Only the type that changed: the route merges it over what is stored.
+      [EMAIL, { mention: false }],
+    ]);
+    expect(await screen.findByText(/^Saved\./)).toBeVisible();
+    expect(screen.queryByRole("button", { name: /save/i })).toBeNull();
+  });
+
+  it("sends saves one at a time, so a later list is never overtaken", async () => {
+    let release: () => void = () => undefined;
+    const first = new Promise<unknown>((resolve) => (release = () => resolve({})));
+    let calls = 0;
+    serve({ patch: () => (++calls === 1 ? first : Promise.resolve({})) });
+    render(<NotificationPrefsCard />);
+    const user = userEvent.setup();
+
+    await user.click(await box("Lead times: in app"));
+    await user.click(await box("Updates: in app"));
+    await waitFor(() => expect(patches()).toHaveLength(1));
+    expect(screen.getByText("Saving…")).toBeVisible();
+
+    release();
+    await waitFor(() => expect(patches()).toHaveLength(2));
+    expect(patches()[1]).toEqual([MINE, { mutedInApp: ["leadtime", "changelog"] }]);
   });
 
   it("says so when the workspace has turned email off, and locks that column", async () => {
@@ -94,17 +117,21 @@ describe("NotificationPrefsCard", () => {
     expect(await box("Approvals: in app")).not.toHaveAttribute("aria-disabled", "true");
   });
 
-  it("shows the server's reason when a save is refused", async () => {
+  it("puts back a refused tick and shows the server's reason", async () => {
     serve({ patch: () => Promise.reject(new Error("Could not save your preferences")) });
     render(<NotificationPrefsCard />);
     const user = userEvent.setup();
 
-    await user.click(await screen.findByRole("button", { name: "Save preferences" }));
+    const mentions = await box("Mentions: email");
+    expect(mentions).toBeChecked();
+    await user.click(mentions);
 
     await waitFor(() =>
       expect(toastCalls.error).toHaveBeenCalledWith("Could not save your preferences")
     );
-    expect(toastCalls.success).not.toHaveBeenCalled();
+    expect(await box("Mentions: email")).toBeChecked();
+    // The other tick is untouched by the rollback.
+    expect(await box("Approvals: email")).toBeChecked();
   });
 
   it("shows why the choices could not be loaded, instead of a form of defaults", async () => {
@@ -116,6 +143,6 @@ describe("NotificationPrefsCard", () => {
     render(<NotificationPrefsCard />);
 
     expect(await screen.findByText("Could not load your preferences")).toBeVisible();
-    expect(screen.queryByRole("button", { name: "Save preferences" })).toBeNull();
+    expect(screen.queryByRole("checkbox")).toBeNull();
   });
 });

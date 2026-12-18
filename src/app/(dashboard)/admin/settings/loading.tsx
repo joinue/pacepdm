@@ -8,7 +8,7 @@ const CARD_FIELDS = [2, 3, 2, 2, 3, 2];
 
 /**
  * Reading width and a bare "Settings" title, then the six titled cards of the
- * one settings form, with its Save button below them rather than inside.
+ * one settings form. Its Save bar only appears once something is changed.
  */
 export default function AdminSettingsLoading() {
   return (
@@ -34,7 +34,6 @@ export default function AdminSettingsLoading() {
             </CardContent>
           </Card>
         ))}
-        <Skeleton className="h-8 w-full rounded-control sm:w-32" />
       </div>
     </PageContainer>
   );

@@ -135,7 +135,7 @@ export const yourAccount: HelpCategory = {
       body: [
         {
           type: "p",
-          text: 'Click "Settings" at the bottom of the sidebar and pick the "Notifications" tab, or choose "Notifications" from your avatar menu. The "Notifications" card has a row for each kind of notification, with an "In app" and an "Email" tick box. Change the ticks and click "Save preferences".',
+          text: 'Click "Settings" at the bottom of the sidebar and pick the "Notifications" tab, or choose "Notifications" from your avatar menu. The "Notifications" card has a row for each kind of notification, with an "In app" and an "Email" tick box. Each tick saves as soon as you click it; there is no Save button. If a change cannot be saved, the tick goes back and a message says why.',
         },
         { type: "h2", text: "The kinds" },
         {

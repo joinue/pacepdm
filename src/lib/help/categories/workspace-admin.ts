@@ -356,7 +356,7 @@ export const workspaceAdmin: HelpCategory = {
       body: [
         {
           type: "p",
-          text: 'Open your avatar menu, choose "Admin", then "Settings". The page needs the "Manage workspace settings" permission. Make your changes and click "Save All Settings" at the bottom; the logo is the exception and saves as soon as you pick it.',
+          text: 'Open your avatar menu, choose "Admin", then "Settings". The page needs the "Manage workspace settings" permission. Once you change anything, a bar appears at the bottom of the screen and stays in view as you scroll: click "Save changes" to apply what you changed, or "Discard" to put everything back. Leaving the page with unsaved changes asks first. The logo is the exception and saves as soon as you pick it.',
         },
         { type: "h2", text: "Workspace" },
         {
