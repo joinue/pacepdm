@@ -24,6 +24,8 @@ export const APP_SECTIONS: readonly string[] = [
   "releases",
   "search",
   "settings",
+  // The share links you have sent. Not `share`, the public link viewer.
+  "shared",
   "updates",
   "vault",
   "vendors",

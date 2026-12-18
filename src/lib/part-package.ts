@@ -74,6 +74,11 @@ export interface PartPackageFile {
   isPreliminary: boolean;
   /** "Released" for a released version, whatever state the file is in now. */
   lifecycleState: string;
+  /**
+   * When the version handed over was released (`files.releasedAt`, migration
+   * 077). Null for a preliminary one, and when it is not recorded.
+   */
+  releasedAt: string | null;
 }
 
 export interface PartPackageBom {
@@ -171,7 +176,7 @@ export async function buildPartPackage(
       .from("part_files")
       .select(
         `id, role, isPrimary,
-       file:files!part_files_fileId_fkey(id, name, fileType, folderId, currentVersion, releasedVersion, revision, lifecycleState, tenantId, deletedAt)`
+       file:files!part_files_fileId_fkey(id, name, fileType, folderId, currentVersion, releasedVersion, releasedAt, revision, lifecycleState, tenantId, deletedAt)`
       )
       .eq("partId", partId)
       .order("id")
@@ -184,6 +189,7 @@ export async function buildPartPackage(
     fileType: string | null;
     currentVersion: number;
     releasedVersion?: number | null;
+    releasedAt?: string | null;
     revision: string | null;
     lifecycleState: string | null;
     tenantId: string;
@@ -235,6 +241,7 @@ export async function buildPartPackage(
       storageKey: version.storageKey as string,
       isPreliminary: picked.isPreliminary,
       lifecycleState: picked.isPreliminary ? (file.lifecycleState ?? "") : RELEASED_STATE,
+      releasedAt: picked.isPreliminary ? null : (file.releasedAt ?? null),
     });
   }
 

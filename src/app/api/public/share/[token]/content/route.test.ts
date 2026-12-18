@@ -156,6 +156,17 @@ vi.mock("@/lib/part-package", () => ({
   buildPartPackage: vi.fn(async () => packageResult.current),
 }));
 
+// When a part's change orders and a BOM revision were released. What these
+// read is tested in lib/share-link-standing.test.ts.
+const released = vi.hoisted(() => ({
+  parts: new Map<string, string>(),
+  boms: new Map<string, string>(),
+}));
+vi.mock("@/lib/share-link-standing", () => ({
+  partsRevisedAt: vi.fn(async () => released.parts),
+  bomsReleasedAt: vi.fn(async () => released.boms),
+}));
+
 import { GET } from "./route";
 import { unlockCookieName, unlockCookieValue, hashPassword } from "@/lib/share-tokens";
 import { buildPartPackage } from "@/lib/part-package";
@@ -238,6 +249,8 @@ beforeEach(() => {
   releaseBomLines.current = new Map();
   inserts.length = 0;
   rpcCalls.length = 0;
+  released.parts = new Map();
+  released.boms = new Map();
   process.env.SUPABASE_SERVICE_ROLE_KEY = "test-service-role-key";
   // One storage key per version, so a test can tell which version was signed.
   tableResults["file_versions"] = (filters) => ({
@@ -1128,5 +1141,151 @@ describe("failure handling", () => {
     expect(body.error).toContain(body.ref);
     expect(body.error).not.toContain("connection reset");
     err.mockRestore();
+  });
+});
+
+// ── Revised since last opened ───────────────────────────────────────────────
+
+/**
+ * Whoever opened a link before a new revision was released may have saved
+ * the old one. The page tells them, measured against the open before this
+ * one, which is what `lastAccessedAt` holds when the request arrives.
+ */
+describe("revised since this link was last opened", () => {
+  const OPENED = "2026-12-10T00:00:00.000+00:00";
+
+  describe("a file link", () => {
+    beforeEach(() => {
+      tableResults["file_versions"] = {
+        data: { storageKey: "tenant-1/vault/v3.pdf", revision: "R2" },
+        error: null,
+      };
+    });
+
+    it("says so when the version shown was released after the last open", async () => {
+      givenToken({ lastAccessedAt: OPENED, accessCount: 2 });
+      givenFile({ ...pdfFile, releasedAt: "2026-12-12T09:00:00" });
+      const body = await (await GET(makeRequest(), { params })).json();
+      expect(body.revisedSince).toBe(OPENED);
+    });
+
+    it("says nothing when it was released before, or the link was never opened", async () => {
+      givenToken({ lastAccessedAt: OPENED, accessCount: 2 });
+      givenFile({ ...pdfFile, releasedAt: "2026-12-01T09:00:00" });
+      expect((await (await GET(makeRequest(), { params })).json()).revisedSince).toBeUndefined();
+
+      givenToken({ lastAccessedAt: null });
+      givenFile({ ...pdfFile, releasedAt: "2026-12-12T09:00:00" });
+      expect((await (await GET(makeRequest(), { params })).json()).revisedSince).toBeUndefined();
+    });
+
+    /** A preliminary version carries its own label; it was never "released since". */
+    it("says nothing about a preliminary version", async () => {
+      givenToken({ includeWip: true, lastAccessedAt: OPENED });
+      givenFile({ ...pdfFile, currentVersion: 4, releasedAt: "2026-12-12T09:00:00" });
+      tableResults["file_versions"] = {
+        data: { storageKey: "tenant-1/vault/v4.pdf", revision: "R3" },
+        error: null,
+      };
+      const body = await (await GET(makeRequest(), { params })).json();
+      expect(body.isPreliminary).toBe(true);
+      expect(body.revisedSince).toBeUndefined();
+    });
+  });
+
+  describe("a part link", () => {
+    const doc = (fileId: string, releasedAt: string | null) => ({
+      fileId,
+      storageKey: `vault/${fileId}.pdf`,
+      fileName: `${fileId}.pdf`,
+      fileType: "pdf",
+      role: "drawing",
+      isPrimary: false,
+      revision: "C",
+      version: 1,
+      isPreliminary: false,
+      releasedAt,
+    });
+    const pkg = (files: ReturnType<typeof doc>[]) => ({
+      partId: "part-1",
+      partNumber: "PN-1042",
+      name: "Idler bracket",
+      description: null,
+      revision: "C",
+      lifecycleState: "Released",
+      category: null,
+      material: null,
+      unit: null,
+      weight: null,
+      weightUnit: null,
+      files,
+      boms: [],
+      preliminaryCount: 0,
+      filesWithheld: 0,
+    });
+
+    beforeEach(() => {
+      givenToken({ resourceType: "part", resourceId: "part-1", lastAccessedAt: OPENED });
+    });
+
+    it("marks each document released since, and the page", async () => {
+      packageResult.current = pkg([doc("new", "2026-12-12T00:00:00"), doc("old", "2026-12-01T00:00:00")]);
+      const body = await (await GET(makeRequest(), { params })).json();
+      expect(body.revisedSince).toBe(OPENED);
+      expect(body.files.map((f: { fileName: string; revisedSinceLastOpen?: boolean }) => [
+        f.fileName,
+        !!f.revisedSinceLastOpen,
+      ])).toEqual([
+        ["new.pdf", true],
+        ["old.pdf", false],
+      ]);
+    });
+
+    /** A change order that moved only the part's material still moves its revision. */
+    it("marks the page when a change order to the part was implemented since", async () => {
+      packageResult.current = pkg([doc("old", "2026-12-01T00:00:00")]);
+      released.parts = new Map([["part-1", "2026-12-11T00:00:00"]]);
+      const body = await (await GET(makeRequest(), { params })).json();
+      expect(body.revisedSince).toBe(OPENED);
+      expect(body.files[0].revisedSinceLastOpen).toBeUndefined();
+    });
+
+    it("says nothing when nothing was released since", async () => {
+      packageResult.current = pkg([doc("old", "2026-12-01T00:00:00")]);
+      released.parts = new Map([["part-1", "2026-12-02T00:00:00"]]);
+      expect((await (await GET(makeRequest(), { params })).json()).revisedSince).toBeUndefined();
+    });
+  });
+
+  describe("a BOM link", () => {
+    beforeEach(() => {
+      givenToken({ resourceType: "bom", resourceId: "bom-1", lastAccessedAt: OPENED });
+      tableResults["boms"] = (filters) =>
+        filters.tenantId === "tenant-1" && filters.id === "bom-1"
+          ? {
+              data: {
+                id: "bom-1",
+                name: "Gearbox",
+                revision: "B",
+                status: "RELEASED",
+                previousRevisionId: null,
+                supersededById: null,
+              },
+              error: null,
+            }
+          : { data: filters.previousRevisionId !== undefined ? [] : null, error: null };
+      tableResults["bom_items"] = { data: [], error: null };
+    });
+
+    it("says so when the revision shown was released since", async () => {
+      released.boms = new Map([["bom-1", "2026-12-12T00:00:00"]]);
+      const body = await (await GET(makeRequest(), { params })).json();
+      expect(body).toMatchObject({ revision: "B", revisedSince: OPENED });
+    });
+
+    it("says nothing when it was released before", async () => {
+      released.boms = new Map([["bom-1", "2026-11-12T00:00:00"]]);
+      expect((await (await GET(makeRequest(), { params })).json()).revisedSince).toBeUndefined();
+    });
   });
 });

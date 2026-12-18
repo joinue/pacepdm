@@ -2,12 +2,15 @@
 import { HelpButton } from "@/components/help/help-button";
 
 /**
- * Every share link in the workspace: what it points at, who made it, whether
- * anyone has opened it, and a way to revoke it.
+ * The share links you have sent outside the workspace: what each points at,
+ * whether it has been opened, which need a look, and a way to revoke them.
+ * Someone with "Manage settings" can switch to everyone's.
  *
  * A link could only be found from the record it was made for. Nobody could
- * answer "what have we got out there", or find the link a supplier was sent
- * without remembering which drawing it was.
+ * answer "what have I got out there", or find the link a supplier was sent
+ * without remembering which drawing it was. And nothing said which links
+ * now show a newer revision than whoever has them last saw
+ * (lib/share-link-attention.ts).
  */
 
 import { useState } from "react";
@@ -31,13 +34,20 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Copy, ExternalLink, Link2, Lock, Trash2 } from "@/components/icons";
+import { AlertTriangle, Copy, ExternalLink, Link2, Lock, Trash2 } from "@/components/icons";
 import {
   SHARE_LINK_STATUS_LABELS,
   SHARE_RESOURCE_LABELS,
   type ShareLinkStatus,
 } from "@/lib/share-link-status";
-import { shareLinksUrl, type ShareLinkState } from "./initial-requests";
+import { ATTENTION_LABELS, type AttentionReason } from "@/lib/share-link-attention";
+import {
+  sharedHref,
+  sharedLinksUrl,
+  type SharedLocation,
+  type SharedView as SharedViewName,
+  type SharedWho,
+} from "./initial-requests";
 
 interface ListedLink {
   id: string;
@@ -56,6 +66,8 @@ interface ListedLink {
   allowDownload: boolean;
   hasPassword: boolean;
   includeWip: boolean;
+  /** Only on links that still work. */
+  attention?: AttentionReason[];
 }
 
 interface Page {
@@ -63,18 +75,40 @@ interface Page {
   nextBefore: string | null;
 }
 
-export function ShareLinksView() {
-  const [state, setState] = useState<ShareLinkState>("active");
-  const { data, loading, error, setData } = useFetch<Page>(shareLinksUrl(state));
+const needsAttention = (link: ListedLink) => (link.attention?.length ?? 0) > 0;
+
+export function SharedView({
+  initial,
+  canSeeEveryone,
+}: {
+  initial: SharedLocation;
+  /** Holds "Manage settings", so may list the whole workspace's links. */
+  canSeeEveryone: boolean;
+}) {
+  const [location, setLocation] = useState<SharedLocation>(initial);
+  const { who, view } = location;
+  const state = view === "ended" ? "ended" : "active";
+  const { data, loading, error, setData } = useFetch<Page>(sharedLinksUrl(location));
   const [loadingMore, setLoadingMore] = useState(false);
   const [confirm, confirmDialog] = useConfirm();
-  const links = data?.links ?? [];
+  const all = data?.links ?? [];
+  const links = view === "attention" ? all.filter(needsAttention) : all;
+  // Counted from the working links, which come whole for your own; the
+  // workspace's come a page at a time, so they are not counted.
+  const attentionCount =
+    who === "mine" && view !== "ended" ? (data ? all.filter(needsAttention).length : null) : null;
+
+  /** Written with replaceState: the page does not need the server again. */
+  function go(next: SharedLocation) {
+    setLocation(next);
+    window.history.replaceState(null, "", sharedHref(next));
+  }
 
   async function loadMore() {
     if (!data?.nextBefore) return;
     setLoadingMore(true);
     try {
-      const next = await fetchJson<Page>(shareLinksUrl(state, data.nextBefore));
+      const next = await fetchJson<Page>(sharedLinksUrl(location, data.nextBefore));
       setData((prev) =>
         prev ? { links: [...prev.links, ...next.links], nextBefore: next.nextBefore } : next
       );
@@ -103,7 +137,8 @@ export function ShareLinksView() {
     });
     if (!ok) return;
     // Off the list at once; back in its place if the server refuses.
-    const index = links.findIndex((l) => l.id === link.id);
+    // Its place in everything fetched, not in what this view filters to.
+    const index = all.findIndex((l) => l.id === link.id);
     setData((prev) =>
       prev ? { ...prev, links: prev.links.filter((l) => l.id !== link.id) } : prev
     );
@@ -131,21 +166,54 @@ export function ShareLinksView() {
             label="How share links work"
           />
         }
-        title="Share links"
-        description="Every link that lets someone outside the workspace see a file, part, BOM or release."
+        title="Shared"
+        description={
+          who === "everyone"
+            ? "Every link that lets someone outside the workspace see a file, part, BOM or release."
+            : "The links you have sent outside the workspace, and which of them need a look."
+        }
       />
 
       <DataToolbar
         filters={
-          <FilterSegments
-            label="Which links"
-            value={state}
-            onChange={setState}
-            options={[
-              { value: "active", label: "Active" },
-              { value: "ended", label: "Expired or revoked" },
-            ]}
-          />
+          <>
+            {canSeeEveryone && (
+              <FilterSegments<SharedWho>
+                label="Whose links"
+                value={who}
+                onChange={(next) =>
+                  // The workspace's links come a page at a time, so they
+                  // cannot be filtered to the ones needing attention.
+                  go({
+                    who: next,
+                    view: next === "everyone" && view === "attention" ? "active" : view,
+                  })
+                }
+                options={[
+                  { value: "mine", label: "Mine" },
+                  { value: "everyone", label: "Everyone's" },
+                ]}
+              />
+            )}
+            <FilterSegments<SharedViewName>
+              label="Which links"
+              value={view}
+              onChange={(next) => go({ who, view: next })}
+              options={[
+                ...(who === "mine"
+                  ? [
+                      {
+                        value: "attention" as const,
+                        label: "Needs attention",
+                        count: attentionCount,
+                      },
+                    ]
+                  : []),
+                { value: "active", label: "Active" },
+                { value: "ended", label: "Expired or revoked" },
+              ]}
+            />
+          </>
         }
       />
 
@@ -160,11 +228,19 @@ export function ShareLinksView() {
       ) : links.length === 0 ? (
         <EmptyState
           icon={Link2}
-          title={state === "active" ? "No active share links" : "No expired or revoked links"}
+          title={
+            view === "attention"
+              ? "Nothing needs attention"
+              : state === "active"
+                ? "No active share links"
+                : "No expired or revoked links"
+          }
           description={
-            state === "active"
-              ? "A link is made from a file, part, BOM or release, with Share."
-              : "Links that have expired or been revoked are listed here."
+            view === "attention"
+              ? "A link is listed here when what it shows is revised after it was last opened, when it becomes obsolete, when nobody has opened it a week after it was made, and in its last week before it expires."
+              : state === "active"
+                ? "A link is made from a file, part, BOM or release, with Share."
+                : "Links that have expired or been revoked are listed here."
           }
         />
       ) : (
@@ -205,6 +281,15 @@ export function ShareLinksView() {
                     </div>
                     {link.label && (
                       <div className="truncate text-xs text-muted-foreground">{link.label}</div>
+                    )}
+                    {needsAttention(link) && (
+                      <div
+                        data-testid="share-link-attention"
+                        className="mt-0.5 flex items-start gap-1 text-xs font-medium text-warning"
+                      >
+                        <AlertTriangle className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+                        <span>{link.attention!.map((r) => ATTENTION_LABELS[r]).join(" · ")}</span>
+                      </div>
                     )}
                   </TableCell>
                   <TableCell className="text-xs">

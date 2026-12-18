@@ -285,7 +285,7 @@ describe("an ECO releasing something that has been shared outside", () => {
     vi
       .mocked(notify)
       .mock.calls.map(([n]) => n)
-      .filter((n) => n.link === "/vault?fileId=bracket");
+      .filter((n) => n.link === "/shared?view=attention");
 
   it("tells whoever shared it, and says whether the link had been opened", async () => {
     state.fake.tables.share_tokens = [link("l-1", { accessCount: 2 })];
@@ -318,7 +318,7 @@ describe("an ECO releasing something that has been shared outside", () => {
       vi
         .mocked(notify)
         .mock.calls.map(([n]) => n)
-        .filter((n) => String(n.link).startsWith("/vault"))
+        .filter((n) => n.link === "/shared?view=attention")
     ).toEqual([]);
   });
 });

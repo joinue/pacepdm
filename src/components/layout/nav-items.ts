@@ -138,6 +138,14 @@ export const navGroups: NavGroup[] = [
       { name: "ECOs", href: "/ecos", icon: EcosIcon, badge: "ecos" },
       { name: "Approvals", href: "/approvals", icon: ApprovalsIcon, badge: "approvals" },
       { name: "Releases", href: "/releases", icon: ReleasesIcon },
+      // What you have sent outside the workspace, and which links need a look.
+      // Same permission as making a link, the page and its route.
+      {
+        name: "Shared",
+        href: "/shared",
+        icon: ShareLinksIcon,
+        permission: PERMISSIONS.SHARE_CREATE,
+      },
     ],
   },
 ];
@@ -216,9 +224,10 @@ export const adminItems: AdminNavItem[] = [
     permission: PERMISSIONS.ADMIN_METADATA,
     description: "Define the custom properties files carry. Issue fields are in Settings.",
   },
+  // The Shared page, switched to everyone's links: the one list of them all.
   {
     name: "Share links",
-    href: "/admin/share-links",
+    href: "/shared?who=everyone",
     section: "Workspace",
     icon: ShareLinksIcon,
     permission: PERMISSIONS.ADMIN_SETTINGS,

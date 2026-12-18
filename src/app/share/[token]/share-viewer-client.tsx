@@ -11,6 +11,7 @@ import { FileContentView } from "./file-content-view";
 import { BomContentView } from "./bom-content-view";
 import { ReleaseContentView } from "./release-content-view";
 import { PartContentView } from "./part-content-view";
+import { RevisedNotice } from "./revised-notice";
 
 export function ShareViewerClient({ token }: { token: string }) {
   const [metadata, setMetadata] = useState<ResolvedMetadata | null>(null);
@@ -201,6 +202,9 @@ export function ShareViewerClient({ token }: { token: string }) {
     <div className="min-h-screen flex flex-col">
       {header}
       <main className="flex-1 max-w-5xl w-full mx-auto p-6">
+        {content && content.kind !== "release" && content.revisedSince && (
+          <RevisedNotice since={content.revisedSince} />
+        )}
         {content?.kind === "file" && <FileContentView content={content} />}
         {content?.kind === "bom" && <BomContentView content={content} />}
         {content?.kind === "release" && <ReleaseContentView content={content} token={token} />}

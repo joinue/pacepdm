@@ -4,6 +4,12 @@ import { selectAllIn } from "@/lib/paged-query";
 import type { ScopedDb } from "@/lib/tenant-db";
 import type { ShareResourceType, ShareTokenRow } from "@/lib/share-tokens";
 import { shareLinkStatus, type ShareLinkStatus } from "@/lib/share-link-status";
+import {
+  attentionReasons,
+  type AttentionReason,
+  type LinkStanding,
+} from "@/lib/share-link-attention";
+import { loadLinkStandings } from "@/lib/share-link-standing";
 
 /**
  * Share links as the people who manage them see them: who made each one,
@@ -43,6 +49,12 @@ export interface ListedShareLink {
   allowDownload: boolean;
   hasPassword: boolean;
   includeWip: boolean;
+  /**
+   * Why this link needs a look (lib/share-link-attention.ts): revised since it
+   * was last opened, now obsolete, not opened a week after it was made, or
+   * about to expire. Only when asked for, and empty for a link that has ended.
+   */
+  attention?: AttentionReason[];
 }
 
 /** id → full name, for the people who made these links. */
@@ -132,11 +144,20 @@ async function resourceNames(db: ScopedDb, rows: ShareTokenRow[]): Promise<Map<s
 export async function listShareLinks(
   db: ScopedDb,
   rows: ShareTokenRow[],
-  options: { base: string; withResources?: boolean; nowMs?: number }
+  options: { base: string; withResources?: boolean; withAttention?: boolean; nowMs?: number }
 ): Promise<ListedShareLink[]> {
-  const [creators, named] = await Promise.all([
+  const nowMs = options.nowMs ?? Date.now();
+  const [creators, named, standings] = await Promise.all([
     shareLinkCreators(db, rows),
     options.withResources ? resourceNames(db, rows) : Promise.resolve(new Map<string, Named>()),
+    options.withAttention
+      ? loadLinkStandings(
+          db.unscoped("loadLinkStandings takes a raw client and filters by the tenantId passed in"),
+          db.tenantId,
+          // Only a link that still works can need attention.
+          rows.filter((r) => shareLinkStatus(r, nowMs) === "active")
+        )
+      : Promise.resolve(new Map<string, LinkStanding>()),
   ]);
   return rows.map((row) => {
     const resource = named.get(`${row.resourceType}:${row.resourceId}`);
@@ -152,12 +173,21 @@ export async function listShareLinks(
       createdByName: row.createdById ? (creators.get(row.createdById) ?? null) : null,
       expiresAt: row.expiresAt,
       revokedAt: row.revokedAt,
-      status: shareLinkStatus(row, options.nowMs),
+      status: shareLinkStatus(row, nowMs),
       accessCount: row.accessCount,
       lastAccessedAt: row.lastAccessedAt,
       allowDownload: row.allowDownload,
       hasPassword: !!row.passwordHash,
       includeWip: row.includeWip,
+      ...(options.withAttention
+        ? {
+            attention: attentionReasons(
+              { ...row, status: shareLinkStatus(row, nowMs) },
+              standings.get(row.id),
+              nowMs
+            ),
+          }
+        : {}),
     };
   });
 }

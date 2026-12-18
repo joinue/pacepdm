@@ -1,14 +1,9 @@
-import { preloadFetches } from "@/lib/preload-fetches";
-import { ShareLinksView } from "./share-links-view";
-import { initialShareLinkRequests } from "./initial-requests";
+import { redirect } from "next/navigation";
 
 /**
- * /admin/share-links — every share link in the workspace.
- *
- * The layout gates it on "Manage settings". The first page of links is
- * requested from the document, before the view's bundle has loaded.
+ * /admin/share-links moved to the Shared page, switched to everyone's links
+ * (docs/plans/share-packages.md, Step 2). Kept so a bookmark still lands.
  */
-export default function ShareLinksPage() {
-  preloadFetches(initialShareLinkRequests());
-  return <ShareLinksView />;
+export default function ShareLinksMoved() {
+  redirect("/shared?who=everyone");
 }

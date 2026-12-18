@@ -204,7 +204,11 @@ export const releases: HelpCategory = {
         { type: "h2", text: "When something you shared is revised" },
         {
           type: "p",
-          text: "A link shows the new revision as soon as it is released. Anyone who saved a copy before that is still working from the old one, so when a change order releases a new revision of something you shared, or makes it obsolete, you get a notification. It names what changed, and says how many of your active links carry it and how many had already been opened.",
+          text: "A link shows the new revision as soon as it is released. Anyone who saved a copy before that is still working from the old one, so when a change order releases a new revision of something you shared, or makes it obsolete, you get a notification. It names what changed, says how many of your active links carry it and how many had already been opened, and opens the links that need attention on the Shared page.",
+        },
+        {
+          type: "p",
+          text: 'The recipient is told too. The next time they open the link, the page says "Revised since this link was last opened" with the date they last opened it, and on a part link each document released since then is marked "Revised". The page does not say why it changed.',
         },
         { type: "h2", text: "Restricted folders" },
         {
@@ -219,7 +223,24 @@ export const releases: HelpCategory = {
         { type: "h2", text: "Managing links" },
         {
           type: "p",
-          text: 'The dialog lists "Active share links" with their views, expiry and whether downloads are allowed. Click the view count to see each open, password attempt and download. "Revoke link" stops a link at once, and the recipient sees "Link revoked".',
+          text: '"Shared" in the sidebar lists every link you have made, with what it points at, when it was last opened, and buttons to copy, open or revoke it. "Expired or revoked" lists the ones that no longer work. If you can manage workspace settings, "Everyone\'s" lists every link in the workspace.',
+        },
+        {
+          type: "p",
+          text: '"Needs attention" lists your links that need a look, and gives the reason on each:',
+        },
+        {
+          type: "list",
+          items: [
+            '"Revised since last opened": something the link shows was released after it was last opened, so whoever has it may be working from an older copy.',
+            '"Now obsolete": the part, file or BOM has been made Obsolete.',
+            '"Not opened yet": nobody has opened it a week after it was made.',
+            '"Expires soon": it stops working within a week.',
+          ],
+        },
+        {
+          type: "p",
+          text: 'The share dialog lists a record\'s "Active share links" with their views, expiry and whether downloads are allowed. Click the view count to see each open, password attempt and download. "Revoke link" stops a link at once, and the recipient sees "Link revoked".',
         },
         {
           type: "note",

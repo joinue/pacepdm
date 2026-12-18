@@ -516,7 +516,8 @@ export const PAGE_KEYWORDS: Record<string, string[]> = {
     "severity",
   ],
   "/admin/metadata": ["fields", "properties", "attributes", "custom"],
-  "/admin/share-links": ["shared", "external", "supplier", "revoke", "public"],
+  "/shared": ["share links", "external", "supplier", "vendor", "revoke", "public", "sent"],
+  "/shared?who=everyone": ["shared", "external", "supplier", "revoke", "public"],
   "/admin/projects": ["columns", "stages", "types"],
   "/audit-log": ["history", "activity", "compliance", "trail"],
 };

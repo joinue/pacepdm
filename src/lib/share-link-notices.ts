@@ -34,9 +34,14 @@ export interface ShareLinkNotice {
   /** How many of their active links carry it, and how many had been opened. */
   links: number;
   opened: number;
-  /** Where the first of those links' records opens in the app. */
-  href: string;
 }
+
+/**
+ * Where the notice opens: the sender's links that need a look, this one among
+ * them. Not the record: what to do next is on the link (send it again, revoke
+ * it), and the Shared page lists every link it reaches.
+ */
+export const SHARED_ATTENTION_HREF = "/shared?view=attention";
 
 interface LinkRow {
   id: string;
@@ -129,14 +134,14 @@ export async function shareLinkCreatorsToTell(
   );
   for (const part of carriers) partName.set(part.id, `a document of ${part.partNumber}`);
 
-  const named: Record<string, { names: Map<string, string>; href: (id: string) => string }> = {
-    part: { names: partName, href: (id) => `/parts?partId=${id}` },
-    file: { names: fileName, href: (id) => `/vault?fileId=${id}` },
-    bom: { names: bomName, href: (id) => `/boms/${id}` },
+  const named: Record<string, Map<string, string>> = {
+    part: partName,
+    file: fileName,
+    bom: bomName,
   };
 
   const byCreator = new Map<string, ShareLinkNotice & { seen: Set<string> }>();
-  for (const [resourceType, { names, href }] of Object.entries(named)) {
+  for (const [resourceType, names] of Object.entries(named)) {
     const rows = await selectAllIn<LinkRow>([...names.keys()], (chunk, from, to) =>
       db
         .from("share_tokens")
@@ -154,7 +159,6 @@ export async function shareLinkCreatorsToTell(
         what: [],
         links: 0,
         opened: 0,
-        href: href(row.resourceId),
         seen: new Set<string>(),
       };
       entry.links += 1;
@@ -173,7 +177,6 @@ export async function shareLinkCreatorsToTell(
     what: entry.what,
     links: entry.links,
     opened: entry.opened,
-    href: entry.href,
   }));
 }
 

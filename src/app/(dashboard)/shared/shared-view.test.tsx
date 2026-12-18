@@ -3,10 +3,10 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 /**
- * The workspace's list of share links. What matters: a link names what it
- * points at and who made it, revoking asks first, then takes it off the list
- * at once and puts it back if the server refuses, and the view asks for exactly the URL the
- * page preloads.
+ * The Shared page. What matters: a link names what it points at and who made
+ * it, revoking asks first, then takes it off the list at once and puts it back
+ * if the server refuses, the view asks for exactly the URL the page preloads,
+ * and the links that need a look can be told apart and listed on their own.
  */
 
 const api = vi.hoisted(() => ({ fetchJson: vi.fn() }));
@@ -20,8 +20,8 @@ vi.mock("@/components/ui/formatted-date", () => ({
   FormattedDate: ({ date }: { date: string }) => <time>{date.slice(0, 10)}</time>,
 }));
 
-import { ShareLinksView } from "./share-links-view";
-import { initialShareLinkRequests } from "./initial-requests";
+import { SharedView } from "./shared-view";
+import { initialSharedRequests, type SharedLocation } from "./initial-requests";
 import { toast } from "sonner";
 
 const link = (over: Record<string, unknown>) => ({
@@ -45,6 +45,15 @@ const link = (over: Record<string, unknown>) => ({
 
 const rows = () => screen.queryAllByTestId("share-link-row");
 
+const MINE: SharedLocation = { who: "mine", view: "active" };
+const ShareLinksView = ({
+  initial = MINE,
+  canSeeEveryone = false,
+}: {
+  initial?: SharedLocation;
+  canSeeEveryone?: boolean;
+}) => <SharedView initial={initial} canSeeEveryone={canSeeEveryone} />;
+
 beforeEach(() => {
   vi.clearAllMocks();
 });
@@ -55,7 +64,7 @@ describe("ShareLinksView", () => {
     render(<ShareLinksView />);
     await screen.findByText("No active share links");
     expect(api.fetchJson.mock.calls.map(([url]) => String(url))).toEqual(
-      initialShareLinkRequests()
+      initialSharedRequests(MINE)
     );
   });
 
@@ -143,9 +152,50 @@ describe("ShareLinksView", () => {
     await user.click(screen.getByRole("tab", { name: "Expired or revoked" }));
     await waitFor(() => expect(rows()).toHaveLength(1));
     expect(api.fetchJson).toHaveBeenLastCalledWith(
-      "/api/share-tokens/all?state=ended",
+      "/api/share-tokens/mine?state=ended",
       expect.anything()
     );
     expect(within(rows()[0]).queryByRole("button", { name: "Copy link" })).not.toBeInTheDocument();
+  });
+
+  it("says why a link needs a look, and lists those on their own", async () => {
+    const user = userEvent.setup();
+    api.fetchJson.mockResolvedValue({
+      links: [
+        link({ id: "l-1", attention: ["revised", "expiring"] }),
+        link({ id: "l-2", resourceName: "frame.pdf", attention: [] }),
+      ],
+      nextBefore: null,
+    });
+    render(<ShareLinksView />);
+    await waitFor(() => expect(rows()).toHaveLength(2));
+    expect(within(rows()[0]).getByTestId("share-link-attention")).toHaveTextContent(
+      "Revised since last opened · Expires soon"
+    );
+    expect(within(rows()[1]).queryByTestId("share-link-attention")).not.toBeInTheDocument();
+
+    const tab = screen.getByRole("tab", { name: /Needs attention/ });
+    expect(tab).toHaveTextContent("1");
+    await user.click(tab);
+    expect(rows()).toHaveLength(1);
+    expect(within(rows()[0]).getByText("bracket.pdf")).toBeInTheDocument();
+    // The address says where you are, without asking the server again.
+    expect(window.location.search).toBe("?view=attention");
+    expect(api.fetchJson).toHaveBeenCalledTimes(1);
+  });
+
+  it("offers everyone's links only to someone who may see them", async () => {
+    api.fetchJson.mockResolvedValue({ links: [], nextBefore: null });
+    const { unmount } = render(<ShareLinksView />);
+    await screen.findByText("No active share links");
+    expect(screen.queryByRole("tab", { name: "Everyone's" })).not.toBeInTheDocument();
+    unmount();
+
+    const user = userEvent.setup();
+    render(<ShareLinksView canSeeEveryone />);
+    await user.click(await screen.findByRole("tab", { name: "Everyone's" }));
+    expect(api.fetchJson).toHaveBeenLastCalledWith("/api/share-tokens/all", expect.anything());
+    // The workspace's links come a page at a time: no attention filter there.
+    expect(screen.queryByRole("tab", { name: /Needs attention/ })).not.toBeInTheDocument();
   });
 });

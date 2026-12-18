@@ -76,6 +76,7 @@ describe("the sidebar with every optional section off", () => {
       "ECOs",
       "Approvals",
       "Releases",
+      "Shared",
     ]);
     expect(names(on)).toEqual(
       expect.arrayContaining(["Projects", "Updates", "Issues", "Lead Times"])

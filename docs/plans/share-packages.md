@@ -1,7 +1,8 @@
 # Supplier sharing: checks before sending, a Shared page, then packages
 
-**Started:** 2026-12-18 · **Last updated:** 2026-12-18 · **Status:** Step 1
-built. Steps 2 and 3 not started.
+**Started:** 2026-12-18 · **Last updated:** 2026-12-18 · **Status:** Steps 1
+and 2 built, but for the supplier on each link (needs a migration). Step 3
+not started.
 
 <!-- plan-metrics
 share-package-modules: 0
@@ -73,35 +74,48 @@ Learned while building it:
   for one part. A package of 200 parts must load its facts in bulk and call
   the pure `shareFindings`, not call `loadShareFindings` per item.
 
-## Step 2: a Shared page, and a supplier on each link
+## Step 2: a Shared page, and a supplier on each link — Shared page built
 
-The only list of links is `/admin/share-links`, behind "Manage settings",
-because each row carries the public URL and the list crosses every folder.
-Everyone else can only find a link from the record it was made for.
+Built (standing rules in `supplier-access.md`, "Finding a link again" and
+"Which links need a look"):
 
-- **A Shared page** for anyone with "Create share links": the links they
-  made, newest first. An admin gets an "Everyone's" filter, which is the
-  admin page's list; that page then goes. A list of your own links needs no
-  wider permission, since you made each of them from something you could see.
+- **The Shared page** (`/shared`, in the sidebar, "Create share links"): the
+  caller's links from `GET /api/share-tokens/mine`. Someone with "Manage
+  settings" gets "Everyone's" (`/api/share-tokens/all`). The admin page went;
+  `/admin/share-links` redirects to `/shared?who=everyone`, and the admin hub's
+  "Share links" card opens it.
+- **Needs attention**, a filter with a count on your own links, and the
+  reasons on every working row: revised since last opened, now obsolete, not
+  opened a week after it was made, expires within a week
+  (`src/lib/share-link-attention.ts`, dates from `src/lib/share-link-standing.ts`).
+  Part release dates come from implemented ECOs (`ecos.implementedAt`); a part
+  is only released through one. BOM release dates from `bom_snapshots`.
+- **The recipient's page** says "Revised since this link was last opened",
+  with the date, and marks each document of a part link released since.
+- The ECO release notice opens `/shared?view=attention`.
+
+Left, and why it is not done yet:
+
 - **Who it was for.** `share_tokens.vendorId`, optional, picked from the
   Vendors list in the share dialog; the free-text label stays. A vendor's
-  record then lists what they have been sent, and a part's share dialog
-  names the supplier on each link.
-- **Needs attention**, as a filter and a count:
-  - revised since last opened: something the link carries was released after
-    `lastAccessedAt`. Files have `releasedAt` (migration 077). Parts have no
-    released-at of their own; work out whether the release manifest or the
-    audit log is the source before building this.
-  - never opened, a week after it was made
-  - expiring within a week
-  - carries something now Obsolete
-- **The same reading on the recipient's page:** "Revised since you last
-  opened this link", per document. No ECO numbers, no reasons.
-- The ECO release notice links here instead of to the record.
+  record then lists what they have been sent, the Shared page names the
+  supplier on each row, and a part's share dialog names it on each link. Needs
+  a migration (a column, its foreign key to `vendors`, an index), so it lands
+  after the owner has pasted it: no code on a live path may touch the column
+  before then.
+- "Needs attention" is not offered on Everyone's: those links come a page at
+  a time, and filtering one page would hide the rest. The reasons still show
+  on each row.
 
-Measured against "last opened", not against when the link was made: the app
-does not know when a link was sent, and a "mark as re-sent" button is a step
-people forget.
+Learned while building it:
+
+- `lastAccessedAt` on the token row the content route reads is the open
+  _before_ this one: `bumpAccessCount` is void-called after the row is read.
+  That is what makes "since you last opened" work without a second column.
+- `files.releasedAt`, `ecos.implementedAt` and `bom_snapshots.snapshotAt` are
+  `timestamp` without a zone; `lastAccessedAt` has one. Compare through
+  `instantMs` (which uses `parseInstant`), never as strings or with
+  `Date.parse` on the raw value.
 
 ## Step 3: packages
 

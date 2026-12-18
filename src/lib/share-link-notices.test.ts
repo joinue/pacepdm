@@ -49,14 +49,12 @@ describe("shareLinkCreatorsToTell", () => {
         what: ["RVW-1001 at Rev C"],
         links: 2,
         opened: 1,
-        href: "/parts?partId=p1",
       },
       {
         creatorId: "u-bo",
         what: ["RVW-1001 at Rev C"],
         links: 1,
         opened: 0,
-        href: "/parts?partId=p1",
       },
     ]);
   });
@@ -85,7 +83,6 @@ describe("shareLinkCreatorsToTell", () => {
       NOW
     );
     expect(notice.what).toEqual(["a document of RVW-2000"]);
-    expect(notice.href).toBe("/parts?partId=p2");
   });
 
   it("names a file to the person who shared that file", async () => {
@@ -97,7 +94,7 @@ describe("shareLinkCreatorsToTell", () => {
       { ...none, files: [{ id: "f1", name: "bracket.pdf" }] },
       NOW
     );
-    expect(notice).toMatchObject({ what: ["bracket.pdf"], href: "/vault?fileId=f1" });
+    expect(notice).toMatchObject({ what: ["bracket.pdf"] });
   });
 
   /** A BOM link follows the BOM: one made for Rev A carries Rev C's release. */
@@ -115,7 +112,7 @@ describe("shareLinkCreatorsToTell", () => {
       { ...none, boms: [{ id: "b-c", name: "Frame" }] },
       NOW
     );
-    expect(notice).toMatchObject({ what: ["Frame"], links: 1, href: "/boms/b-a" });
+    expect(notice).toMatchObject({ what: ["Frame"], links: 1 });
   });
 
   it("names each thing once, however many links carry it", async () => {
@@ -132,7 +129,7 @@ describe("shareLinkCreatorsToTell", () => {
 });
 
 describe("the messages", () => {
-  const notice = { creatorId: "u", what: ["RVW-1001 at Rev C"], links: 1, opened: 0, href: "/x" };
+  const notice = { creatorId: "u", what: ["RVW-1001 at Rev C"], links: 1, opened: 0 };
 
   it("says a link nobody has opened is safe", () => {
     expect(shareLinkReleasedMessage(notice, "ECO-0011")).toBe(

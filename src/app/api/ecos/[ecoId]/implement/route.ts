@@ -21,6 +21,7 @@ import {
   describeReleased,
 } from "@/lib/eco-release-notices";
 import {
+  SHARED_ATTENTION_HREF,
   shareLinkCreatorsToTell,
   shareLinkObsoleteMessage,
   shareLinkReleasedMessage,
@@ -345,7 +346,7 @@ export const POST = withTenant(
                 : "Things you shared have a new revision",
             message: shareLinkReleasedMessage(notice, eco.ecoNumber as string),
             type: "eco",
-            link: notice.href,
+            link: SHARED_ATTENTION_HREF,
             refId: ecoId,
           });
         }
@@ -360,7 +361,7 @@ export const POST = withTenant(
                 : "Things you shared are now obsolete",
             message: shareLinkObsoleteMessage(notice, eco.ecoNumber as string),
             type: "eco",
-            link: notice.href,
+            link: SHARED_ATTENTION_HREF,
             refId: ecoId,
           });
         }

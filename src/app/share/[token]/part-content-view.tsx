@@ -139,6 +139,11 @@ export function PartContentView({ content, token }: { content: PartContent; toke
                           primary
                         </span>
                       )}
+                      {f.revisedSinceLastOpen && (
+                        <span className="mt-1 inline-block rounded bg-muted px-1.5 py-0.5 text-2xs font-medium text-foreground whitespace-nowrap sm:mt-0 sm:ml-2">
+                          Revised
+                        </span>
+                      )}
                       {f.isPreliminary && (
                         <span className="mt-1 inline-block rounded bg-destructive/15 px-1.5 py-0.5 text-2xs font-medium text-destructive whitespace-nowrap sm:mt-0 sm:ml-2">
                           PRELIMINARY: NOT FOR PRODUCTION

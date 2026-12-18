@@ -45,6 +45,8 @@ export interface FileContent {
   releasedAt?: string | null;
   /** The parts this file is a document of. */
   partNumbers?: string[];
+  /** When the link was last opened, if what it shows was released since. */
+  revisedSince?: string;
 }
 
 // Mirrors /api/public/share/[token]/content GET response (BOM branch).
@@ -72,6 +74,8 @@ export interface BomContent {
   notReleased?: boolean;
   /** The BOM was made Obsolete with nothing replacing it: nothing to show. */
   withdrawn?: boolean;
+  /** When the link was last opened, if the revision shown was released since. */
+  revisedSince?: string;
 }
 
 // Mirrors /api/public/share/[token]/content GET response (release branch).
@@ -156,6 +160,8 @@ export interface PartContent {
     viewUrl?: string;
     /** The file route's path for saving it. Only when downloads are allowed. */
     downloadUrl?: string;
+    /** Released since this link was last opened. */
+    revisedSinceLastOpen?: boolean;
   }>;
   boms: Array<{
     bomId: string;
@@ -165,6 +171,8 @@ export interface PartContent {
   }>;
   containsPreliminary: boolean;
   allowDownload: boolean;
+  /** When the link was last opened, if the part or a document was released since. */
+  revisedSince?: string;
 }
 
 export type Content = FileContent | BomContent | ReleaseContent | PartContent;

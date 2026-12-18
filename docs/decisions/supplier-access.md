@@ -296,10 +296,40 @@ count at zero, so a sender waiting for a supplier to look was told nobody had.
 
 The share dialog lists a record's links with who made each and when, and
 lists expired ones apart from those that still work (`shareLinkStatus` in
-[`share-link-status.ts`](../../src/lib/share-link-status.ts)). Admin → Share
-links lists every link in the workspace, with what it points at, who made it,
-how often it was opened, and Revoke. That page takes "Manage settings", not
-"Create share links": each row carries the public URL, across every folder.
+[`share-link-status.ts`](../../src/lib/share-link-status.ts)).
+
+The Shared page (`/shared`, in the sidebar) lists the links the caller made
+(`GET /api/share-tokens/mine`, "Create share links"). Someone with "Manage
+settings" can switch it to everyone's (`GET /api/share-tokens/all`): each row
+carries the public URL, across every folder, so the whole list stays behind
+the wider permission. Admin → Share links opens that view; the old
+`/admin/share-links` redirects to it.
+
+## Which links need a look
+
+A working link is flagged ([`share-link-attention.ts`](../../src/lib/share-link-attention.ts))
+when what it shows was released after it was **last opened**, when it carries
+something Obsolete, when nobody has opened it a week after it was made, and in
+its last week before it expires. "Last opened", not "when it was made": the
+app cannot know when a link was sent, and a "mark as re-sent" button is a step
+people forget.
+
+When something was released ([`share-link-standing.ts`](../../src/lib/share-link-standing.ts)):
+a file's `releasedAt`; for a part, the latest implemented change order that
+carries it (a part's revision moves only through one) and the release of any
+document of it the link's creator can open; for a BOM, the release snapshot of
+the revision the link shows. Columns without a zone are UTC (`parseInstant`).
+
+The same reading is on the recipient's page: "Revised since this link was
+last opened", with the date, and "Revised" on each document of a part link
+released since. It is worked out from the token row read before the request
+counts as an open, so `lastAccessedAt` there is the open before this one. A
+preliminary version is never "revised since": it carries its own label. The
+page says what to do, never why: no change order numbers, no reasons.
+
+Your own active links come whole rather than a page at a time, so "Needs
+attention" can be counted and filtered. Everyone's come a page at a time and
+show the reasons on each row, without the filter.
 
 ## "View only" is not copy protection
 
@@ -368,8 +398,9 @@ it obsolete, the link's creator is told
 ([`share-link-notices.ts`](../../src/lib/share-link-notices.ts)): what
 changed, how many of their links carry it, and how many had already been
 opened. A file reached through a part link is named by the part, never by the
-file, because the creator may not be able to open the file's folder. A file
-or part released by hand, outside an ECO, does not send this notice yet
+file, because the creator may not be able to open the file's folder. It opens
+the Shared page on "Needs attention". A file released by hand, outside an
+ECO, does not send this notice yet (a part is only released through one)
 (see [`../plans/share-packages.md`](../plans/share-packages.md)).
 
 ## Consequences for anything you build next

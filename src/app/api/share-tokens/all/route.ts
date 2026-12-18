@@ -53,6 +53,7 @@ export const GET = withTenant(
       links: await listShareLinks(db, page, {
         base: shareLinkBase(request),
         withResources: true,
+        withAttention: query.state === "active",
       }),
       nextBefore: rows.length > PAGE ? page[page.length - 1].createdAt : null,
     };

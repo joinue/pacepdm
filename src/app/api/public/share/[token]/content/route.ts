@@ -21,6 +21,8 @@ import {
 } from "@/lib/releases";
 import { shareFolderFilter } from "@/lib/share-scope";
 import { buildPartPackage, type PartPackageBom } from "@/lib/part-package";
+import { revisedSinceOpened } from "@/lib/share-link-attention";
+import { bomsReleasedAt, partsRevisedAt } from "@/lib/share-link-standing";
 import {
   sharedDocumentPath,
   sharedDocumentView,
@@ -78,6 +80,11 @@ interface FileContent {
   releasedAt?: string | null;
   /** The parts this file is a document of, so the guest can tell what it is for. */
   partNumbers?: string[];
+  /**
+   * When this link was last opened, set only when what it shows has been
+   * released since then: whoever saved a copy that time has an older one.
+   */
+  revisedSince?: string;
 }
 
 interface BomContent {
@@ -93,6 +100,8 @@ interface BomContent {
   notReleased?: boolean;
   /** The BOM was made Obsolete and nothing replaced it. Nothing is shown. */
   withdrawn?: boolean;
+  /** When the link was last opened, if the revision shown was released since. */
+  revisedSince?: string;
 }
 
 interface PartContent {
@@ -124,8 +133,15 @@ interface PartContent {
     viewUrl?: string;
     /** The file route's path for saving it. Only when downloads are allowed. */
     downloadUrl?: string;
+    /** Released since this link was last opened. */
+    revisedSinceLastOpen?: boolean;
   }>;
   boms: PartPackageBom[];
+  /**
+   * When the link was last opened, if the part or any document shown has been
+   * released since.
+   */
+  revisedSince?: string;
   /** Drives the viewer's package-level warning banner. */
   containsPreliminary: boolean;
   allowDownload: boolean;
@@ -260,6 +276,15 @@ async function fileContent(
     releasedAt: picked.isPreliminary ? null : ((file.releasedAt as string | null) ?? null),
     partNumbers: await linkedPartNumbers(db, row.tenantId, file.id as string),
   };
+  // `row` was read before this request counted as an open, so its
+  // `lastAccessedAt` is the open before this one.
+  if (
+    !picked.isPreliminary &&
+    row.lastAccessedAt &&
+    revisedSinceOpened(file.releasedAt as string | null, row.lastAccessedAt)
+  ) {
+    payload.revisedSince = row.lastAccessedAt;
+  }
 
   const previewType = previewKindFor(ext);
   if (isSolidWorks(ext)) {
@@ -439,6 +464,12 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
     // it is opened or saved, so a page read for an hour still works and the
     // activity log says which document was taken.
     const pictures = await solidWorksPictures(db, row.tenantId, pkg.files);
+    // Released since the open before this one (`row` was read before this
+    // request counted): the part through a change order, or a document.
+    const lastOpened = row.lastAccessedAt;
+    const partRevisedAt = lastOpened
+      ? ((await partsRevisedAt(db, row.tenantId, [pkg.partId])).get(pkg.partId) ?? null)
+      : null;
     const files = pkg.files.map((f) => {
       return {
         fileId: f.fileId,
@@ -455,8 +486,11 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
         ...(row.allowDownload
           ? { downloadUrl: sharedDocumentPath(row.token, { fileId: f.fileId, download: true }) }
           : {}),
+        ...(revisedSinceOpened(f.releasedAt, lastOpened) ? { revisedSinceLastOpen: true } : {}),
       };
     });
+    const partRevised =
+      revisedSinceOpened(partRevisedAt, lastOpened) || files.some((f) => f.revisedSinceLastOpen);
 
     // `filesWithheld` is deliberately not forwarded — a supplier has no
     // business learning that unreleased drawings exist. It is reported
@@ -477,6 +511,7 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
       boms: pkg.boms,
       containsPreliminary: pkg.preliminaryCount > 0,
       allowDownload: row.allowDownload,
+      ...(partRevised && lastOpened ? { revisedSince: lastOpened } : {}),
     };
     void bumpAccessCount(row.id);
     logShareAccess({
@@ -535,6 +570,12 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
     allowDownload: row.allowDownload,
     isPreliminary: pick.isPreliminary,
   };
+  // Released since the open before this one. A preliminary revision is never
+  // "released since"; it carries its own label.
+  if (!pick.isPreliminary && row.lastAccessedAt) {
+    const releasedAt = (await bomsReleasedAt(db, row.tenantId, [pick.bom.id])).get(pick.bom.id);
+    if (revisedSinceOpened(releasedAt, row.lastAccessedAt)) payload.revisedSince = row.lastAccessedAt;
+  }
   void bumpAccessCount(row.id);
   logBom();
   return NextResponse.json(payload, { headers: NO_INDEX });
