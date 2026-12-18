@@ -394,11 +394,21 @@ export function BomItemsTable({
                       <div className="min-w-0">
                         <span className="inline-flex items-center gap-1.5">
                           {/* A sub-assembly opens its own BOM from here, which
-                            is how you walk down a product without the list. */}
+                            is how you walk down a product without the list.
+                            A part line opens the part: the name is where
+                            people click, not the small Rev in Source. */}
                           {item.linkedBomId ? (
                             <button
                               type="button"
                               onClick={() => router.push(`/boms/${item.linkedBomId}`)}
+                              className="text-left hover:underline"
+                            >
+                              {display.name}
+                            </button>
+                          ) : item.partId ? (
+                            <button
+                              type="button"
+                              onClick={() => router.push(`/parts?partId=${item.partId}`)}
                               className="text-left hover:underline"
                             >
                               {display.name}
@@ -427,11 +437,23 @@ export function BomItemsTable({
                             </span>
                           )}
                         </span>
-                        {display.partNumber && display.partNumber !== display.name && (
-                          <div className="font-mono text-xs font-normal text-muted-foreground">
-                            {display.partNumber}
-                          </div>
-                        )}
+                        {display.partNumber &&
+                          display.partNumber !== display.name &&
+                          (item.linkedBomId && item.partId ? (
+                            // The name opens the sub-assembly's BOM, so its
+                            // part number is the way to the part itself.
+                            <button
+                              type="button"
+                              onClick={() => router.push(`/parts?partId=${item.partId}`)}
+                              className="block text-left font-mono text-xs font-normal text-muted-foreground hover:text-foreground hover:underline"
+                            >
+                              {display.partNumber}
+                            </button>
+                          ) : (
+                            <div className="font-mono text-xs font-normal text-muted-foreground">
+                              {display.partNumber}
+                            </div>
+                          ))}
                       </div>
                     )}
                   </TableCell>
