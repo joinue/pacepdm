@@ -7,6 +7,7 @@ import { useTenantUser } from "@/components/providers/tenant-provider";
 import { anchoredBox, type AnchoredBox } from "@/lib/search/anchored-box";
 import { isTypingTarget } from "@/lib/is-typing-target";
 import { useIsMac } from "@/hooks/use-is-mac";
+import { cn } from "@/lib/utils";
 
 /**
  * The header's search affordance and the ⌘K palette behind it.
@@ -20,13 +21,14 @@ import { useIsMac } from "@/hooks/use-is-mac";
 const loadPalette = () => import("./search-palette");
 const SearchPalette = dynamic(() => loadPalette().then((m) => m.SearchPalette), { ssr: false });
 
-/** A pill with no box (hidden below `sm`) cannot be grown from. */
+/** The palette grows out of the pill; an icon-only button is too small to grow from. */
 function measure(el: HTMLElement | null): AnchoredBox | null {
-  if (!el || el.getClientRects().length === 0) return null;
+  const label = el?.querySelector("[data-search-label]");
+  if (!el || !label || label.getClientRects().length === 0) return null;
   return anchoredBox(el.getBoundingClientRect(), document.documentElement.clientWidth);
 }
 
-export function GlobalSearch() {
+export function GlobalSearch({ className }: { className?: string }) {
   const user = useTenantUser();
   const [open, setOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
@@ -91,37 +93,36 @@ export function GlobalSearch() {
 
   return (
     <>
-      <button
-        ref={pillRef}
-        type="button"
-        onClick={openPalette}
-        onPointerEnter={warm}
-        onFocus={warm}
-        aria-label="Search"
-        aria-keyshortcuts="Meta+K Control+K /"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        // Reads as a field: the main way of getting around, not a small chip.
-        className="hidden sm:flex items-center gap-2 h-8 w-64 lg:w-96 xl:w-120 pl-3 pr-1.5 rounded-full bg-fill text-muted-foreground text-sm hover:bg-fill-hover hover:text-foreground transition-colors duration-160 cursor-pointer"
-      >
-        <Search className="size-3.5 shrink-0" aria-hidden />
-        <span className="min-w-0 flex-1 truncate text-left">Search…</span>
-        <kbd className="pointer-events-none inline-flex h-5 shrink-0 items-center rounded-md bg-card/80 px-1.5 font-sans text-2xs font-medium text-muted-foreground">
-          {isMac ? "⌘K" : "Ctrl K"}
-        </kbd>
-      </button>
-
-      <button
-        type="button"
-        onClick={openPalette}
-        onPointerEnter={warm}
-        aria-label="Search"
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        className="sm:hidden flex items-center justify-center h-7 w-7 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted transition-colors cursor-pointer"
-      >
-        <Search className="w-3.5 h-3.5" aria-hidden />
-      </button>
+      {/* One button that is a pill while its slot is wide enough to read as a
+          field, and an icon once the slot falls under 16rem: the caller's
+          layout decides the slot, so a long breadcrumb takes width from the
+          search rather than being truncated by it. */}
+      <div className={cn("@container/search flex min-w-8 justify-end", className)}>
+        <button
+          ref={pillRef}
+          type="button"
+          onClick={openPalette}
+          onPointerEnter={warm}
+          onFocus={warm}
+          aria-label="Search"
+          aria-keyshortcuts="Meta+K Control+K /"
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          // Reads as a field: the main way of getting around, not a small chip.
+          className="flex items-center gap-2 h-8 w-full pl-3 pr-1.5 rounded-full bg-fill text-muted-foreground text-sm hover:bg-fill-hover hover:text-foreground transition-colors duration-160 cursor-pointer @max-3xs/search:size-8 @max-3xs/search:justify-center @max-3xs/search:p-0 @max-3xs/search:bg-transparent @max-3xs/search:hover:bg-fill"
+        >
+          <Search className="size-3.5 shrink-0" aria-hidden />
+          <span
+            data-search-label
+            className="min-w-0 flex-1 truncate text-left @max-3xs/search:hidden"
+          >
+            Search…
+          </span>
+          <kbd className="pointer-events-none inline-flex h-5 shrink-0 items-center rounded-md bg-card/80 px-1.5 font-sans text-2xs font-medium text-muted-foreground @max-3xs/search:hidden">
+            {isMac ? "⌘K" : "Ctrl K"}
+          </kbd>
+        </button>
+      </div>
 
       {mounted ? (
         <SearchPalette open={open} onOpenChange={setOpen} box={box} identity={user.id} />

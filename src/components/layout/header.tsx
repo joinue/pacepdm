@@ -247,11 +247,13 @@ export function Header({
   }
 
   return (
-    // From sm up, two equal sides around the search, so it sits centered in
-    // the bar on every page (as on joinue); a long trail truncates rather than
-    // pushing it aside. On a phone search is an icon beside the bell.
-    <header className="h-12 shrink-0 flex items-center gap-0.5 px-3 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:gap-3 sm:px-4">
-      <div className="flex flex-1 items-center gap-1.5 min-w-0">
+    // Once the bar is 42rem wide, two equal sides around the search, so it
+    // sits centered (as on joinue). Each side is at least as wide as what it
+    // holds: the trail is never truncated to make room, the search narrows
+    // instead and turns into an icon when it gets too narrow to read as a
+    // field. Below that width, and on a phone, search is an icon beside the bell.
+    <header className="@container/header h-12 shrink-0 flex items-center gap-0.5 px-3 sm:gap-3 sm:px-4">
+      <div className="flex flex-auto items-center gap-1.5 min-w-0 @2xl/header:basis-0 @2xl/header:min-w-max">
         {/* Mobile menu button */}
         <Button
           variant="ghost"
@@ -314,8 +316,11 @@ export function Header({
             >
               <ChevronRight className="w-3 h-3 opacity-50 shrink-0" />
               {i === crumbs.length - 1 ? (
+                // Capped against the bar's width only so a record name longer
+                // than any screen can still give way rather than push the
+                // bell off it.
                 <span
-                  className="truncate text-foreground font-semibold tracking-tight"
+                  className="truncate text-foreground font-semibold tracking-tight @2xl/header:max-w-[calc(100cqw-20rem)]"
                   title={crumb.label}
                 >
                   {crumb.label}
@@ -329,8 +334,8 @@ export function Header({
           ))}
         </nav>
       </div>
-      <GlobalSearch />
-      <div className="flex shrink-0 items-center justify-self-end gap-0.5 sm:gap-1.5">
+      <GlobalSearch className="w-8 shrink-0 @2xl/header:w-auto @2xl/header:shrink @2xl/header:basis-120" />
+      <div className="flex shrink-0 items-center justify-end gap-0.5 sm:gap-1.5 @2xl/header:flex-1 @2xl/header:basis-0 @2xl/header:min-w-max">
         {/* Notifications Popover */}
         <Popover open={notifOpen} onOpenChange={setNotifOpen}>
           <PopoverTrigger
