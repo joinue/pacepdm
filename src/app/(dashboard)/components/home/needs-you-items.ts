@@ -1,3 +1,4 @@
+import { openSeatsFor } from "@/lib/approval-inbox";
 import type { ScopedDb } from "@/lib/tenant-db";
 import { selectAllIn } from "@/lib/paged-query";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
@@ -122,13 +123,14 @@ async function approvals(db: ScopedDb, caller: NeedsYouCaller): Promise<Loaded> 
   type Row = {
     id: string;
     createdAt: string;
+    stepId: string | null;
     request: (SubjectRef & { id: string; title: string; status: string }) | null;
   };
   const rows = await selectAllIn<Row>(groupIds, (chunk, from, to) =>
     db
       .from("approval_decisions")
       .select(
-        "id, createdAt, request:approval_requests!approval_decisions_requestId_fkey(id, entityType, entityId, title, status)"
+        "id, createdAt, stepId, request:approval_requests!approval_decisions_requestId_fkey(id, entityType, entityId, title, status)"
       )
       .in("groupId", chunk)
       .eq("status", "PENDING")
@@ -137,13 +139,9 @@ async function approvals(db: ScopedDb, caller: NeedsYouCaller): Promise<Loaded> 
       .range(from, to)
   );
 
-  // One row per request: someone in two of its groups decides it once.
-  const byRequest = new Map<string, Row & { request: NonNullable<Row["request"]> }>();
-  for (const row of rows) {
-    if (row.request?.status !== "PENDING") continue;
-    if (!byRequest.has(row.request.id)) byRequest.set(row.request.id, row as never);
-  }
-  const open = [...byRequest.values()];
+  // One row per request the caller can still act on, the same rule as the
+  // inbox and its badge (lib/approval-inbox.ts).
+  const open = await openSeatsFor(db, caller.id, rows);
   // Name only what is shown; the rest are counted.
   const oldest = open.slice(0, KIND_FETCH_LIMIT);
   const subjects = await loadApprovalSubjects(

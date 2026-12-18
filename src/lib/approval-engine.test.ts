@@ -975,6 +975,71 @@ describe("startWorkflow — seats per approval mode", () => {
     expect(result.success).toBe(false);
     expect(result.error).toContain("no members");
   });
+
+  /**
+   * With self-approval blocked, the requester's vote is refused, so a seat
+   * held for them could never be filled: an ALL step sat PENDING for good.
+   */
+  describe("when the workspace blocks self-approval", () => {
+    const blockSelfApproval = (on: boolean) => {
+      tableResults["tenants"] = { data: { settings: { blockSelfApproval: on } }, error: null };
+    };
+
+    it("gives the requester no seat on an ALL step", async () => {
+      blockSelfApproval(true);
+      stepsWithMode("ALL");
+      tableResults["approval_group_members"] = {
+        data: [{ userId: baseParams.userId }, { userId: "u2" }, { userId: "u3" }],
+        error: null,
+      };
+
+      const result = await startWorkflow(baseParams);
+
+      expect(result.success).toBe(true);
+      expect(insertCalls.filter((c) => c.table === "approval_decisions")).toHaveLength(2);
+    });
+
+    it("gives the requester no seat on a MAJORITY step either", async () => {
+      blockSelfApproval(true);
+      stepsWithMode("MAJORITY");
+      tableResults["approval_group_members"] = {
+        data: [{ userId: baseParams.userId }, { userId: "u2" }, { userId: "u3" }],
+        error: null,
+      };
+
+      await startWorkflow(baseParams);
+
+      expect(insertCalls.filter((c) => c.table === "approval_decisions")).toHaveLength(2);
+    });
+
+    it("still seats the requester when self-approval is allowed", async () => {
+      blockSelfApproval(false);
+      stepsWithMode("ALL");
+      tableResults["approval_group_members"] = {
+        data: [{ userId: baseParams.userId }, { userId: "u2" }],
+        error: null,
+      };
+
+      await startWorkflow(baseParams);
+
+      expect(insertCalls.filter((c) => c.table === "approval_decisions")).toHaveLength(2);
+    });
+
+    it("refuses, saying why, when the requester is the group's only member", async () => {
+      blockSelfApproval(true);
+      stepsWithMode("ALL");
+      tableResults["approval_group_members"] = {
+        data: [{ userId: baseParams.userId }],
+        error: null,
+      };
+
+      const result = await startWorkflow(baseParams);
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain("someone other than you");
+      expect(insertCalls.filter((c) => c.table === "approval_requests")).toHaveLength(0);
+    });
+  });
 });
 
 // ── processDecision ────────────────────────────────────────────────────────

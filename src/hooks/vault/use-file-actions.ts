@@ -126,8 +126,21 @@ export function useFileActions({
     setRenameTarget(null);
 
     try {
-      await fetchJson(url, { method: "PUT", body: { name: trimmed } });
-      toast.success(`${isFile ? "File" : "Folder"} renamed`);
+      const result = await fetchJson<{ stalePaths?: number }>(url, {
+        method: "PUT",
+        body: { name: trimmed },
+      });
+      if (result?.stalePaths) {
+        // The rename landed; some subfolders' stored paths did not follow.
+        // Search and the trash show the old path for those until the next
+        // rename above them rebuilds it.
+        toast.warning(
+          `Folder renamed, but ${result.stalePaths} subfolder${result.stalePaths === 1 ? "" : "s"} ` +
+            `may show the old path in search. Renaming the folder again will fix it.`
+        );
+      } else {
+        toast.success(`${isFile ? "File" : "Folder"} renamed`);
+      }
       refresh();
     } catch (err) {
       rollback();

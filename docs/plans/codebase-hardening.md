@@ -185,8 +185,8 @@ The domain gained `loadFolder` (below), two SQL helpers in migration 070 that
 replace a two-queries-per-folder count and a one-query-per-level ancestor
 walk, and route tests for every handler. 070 turned out to be live already
 (item 6); the routes would fall back to the old queries, with a warning, on a
-database without it. One thing learned on the way: the tree helpers had to walk `parentId`, because `folders.path` is stale
-for every descendant of a renamed folder — see
+database without it. One thing learned on the way: the tree helpers had to walk `parentId`, because `folders.path` was stale
+for every descendant of a renamed folder (fixed 2026-12-17) — see
 [Product gaps](#product-gaps-found-along-the-way).
 
 **`boms` is done (2026-12-16)**: the items, rollup, export and compare
@@ -508,15 +508,12 @@ Not refactors — real missing behaviour, worth their own tickets.
 
 The decision is on the selected file's extension only, not on whether a sibling export already exists: the dialog takes one file at a time and holds no folder listing. So uploading the STEP second shows the notice on the first file. That is the right way round to be wrong — a redundant nudge is ignorable, a missing one leaves a file nobody can open.
 
-**Folder rename leaves descendant paths stale.** `PUT /api/folders/[folderId]`
-rewrites the renamed folder's own `path` and nothing below it, so every folder
-under a renamed parent carries the old name in its `path` — and that column is
-what search, global search, the trash, and the flat-view "in Projects/Gearbox"
-label display. Nothing that _walks_ the tree relies on it any more (the counts
-and breadcrumb helpers in migration 070 use `parentId`, which is also why they
-could not use it). Two ways out: rewrite descendants in the rename route plus a
-one-off backfill, or stop storing `path` and derive it at read time. Decide
-before the tree is deep enough for either to hurt.
+**~~Folder rename leaves descendant paths stale.~~ Fixed 2026-12-17.**
+`PUT /api/folders/[folderId]` now rebuilds the path of every folder below the
+renamed one from names and parent links (`src/lib/folder-paths.ts`). No
+backfill was run: a path left stale by a rename before the fix is repaired the
+next time a folder above it is renamed. Storing `path` at all is still the
+open question; deriving it at read time would retire this class of bug.
 
 ---
 

@@ -649,11 +649,17 @@ roughly this order within an area.
 
 - `ECO_APPROVE` is not required on the engine path, and "self" means
   `requestedById` there but `createdById` on the direct path.
-- ALL steps count the requester as a seat, so with `blockSelfApproval` on they
-  can never complete. One rejection vetoes a MAJORITY step.
-- Inbox and badge count seats rather than requests (five cards for an ALL group
-  of five). Reminders ignore request status, notify the whole group once per
-  seat, and are not reset on resubmit.
+- ~~ALL steps count the requester as a seat, so with `blockSelfApproval` on they
+  can never complete.~~ Fixed 2026-12-17: with the setting on, the requester
+  gets no seat on ALL or MAJORITY steps, and is refused at submit when they are
+  the group's only member. A request already out when the setting is turned on
+  keeps its seats. One rejection vetoes a MAJORITY step.
+- ~~Inbox and badge count seats rather than requests (five cards for an ALL group
+  of five).~~ Fixed 2026-12-17 (`src/lib/approval-inbox.ts`): the inbox, its
+  badge and the home page show one entry per request, and drop a step the
+  caller has already voted on. The badge now reads two ids per open seat
+  instead of a head count. Reminders ignore request status, notify the whole
+  group once per seat, and are not reset on resubmit.
 - ~~`implement_eco` (migration 049) bumps part revisions with `chr(ascii+1)`,
   onto reserved letters, and audits a skipped checked-out file as
   transitioned.~~ Fixed 2026-09-15 with CHG-3 (migration 056), below.
@@ -703,8 +709,13 @@ roughly this order within an area.
   bulk transitions refuse with a 409 naming the fix, and
   `findWorkflowForTrigger` throws on a read error instead of reading it as
   "no workflow".
-- Folder rename does not rewrite descendants' `path`, so a zip of the renamed
-  folder omits its subfolders and the old paths block new folders.
+- ~~Folder rename does not rewrite descendants' `path`, so a zip of the renamed
+  folder omits its subfolders and the old paths block new folders.~~ Fixed
+  2026-12-17: a rename rebuilds every descendant's path from names and parent
+  links (`src/lib/folder-paths.ts`), which also repairs paths stale from
+  earlier renames under it. Not transactional: a path write that fails is
+  logged and reported in the toast, and the next rename above it repairs it.
+  Paths stale under folders nobody renames again stay stale; no backfill.
 - Lifecycle states are matched by name: the state-delete check always counts 0,
   renaming a state strands its files, and upload hard-codes `WIP`.
 - Folder zip and `GET /api/files` read versions unpaged — _plausible_ silent

@@ -1,6 +1,7 @@
 import { withTenant } from "@/lib/api-route";
 import { selectAllIn } from "@/lib/paged-query";
 import { loadApprovalSubjects, withSubject, type SubjectRef } from "@/lib/approval-subject";
+import { openSeatsFor } from "@/lib/approval-inbox";
 
 /**
  * Pending approvals assigned to the current user.
@@ -51,11 +52,14 @@ export const GET = withTenant({}, async ({ db, tenantUser }) => {
       .range(from, to)
   );
 
-  // Only surface decisions whose parent request is still open.
-  type Inbox = Record<string, unknown> & { request: SubjectRef & { status?: string } };
-  const open = (
-    decisions as Array<Record<string, unknown> & { request?: Inbox["request"] }>
-  ).filter((d): d is Inbox => d.request?.status === "PENDING");
+  // One card per open request the caller can still act on: an ALL or
+  // MAJORITY step holds a seat per group member, and a step the caller has
+  // already voted on keeps its other seats open (lib/approval-inbox.ts).
+  type Inbox = Record<string, unknown> & {
+    stepId?: string | null;
+    request: SubjectRef & { id: string; status?: string };
+  };
+  const open = await openSeatsFor(db, tenantUser.id, decisions as Inbox[]);
 
   const subjects = await loadApprovalSubjects(
     db,

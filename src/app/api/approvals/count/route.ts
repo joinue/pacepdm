@@ -1,5 +1,7 @@
 import { withTenant } from "@/lib/api-route";
 import { countEcosAwaitingDirectDecision } from "@/lib/eco-sign-off";
+import { openSeatsFor } from "@/lib/approval-inbox";
+import { selectAllIn } from "@/lib/paged-query";
 
 /**
  * How many approvals are waiting on the current user.
@@ -41,17 +43,27 @@ export const GET = withTenant({}, async ({ db, tenantUser, permissions }) => {
   // lint-conventions-allow: child-table-direct-query — `groupIds` comes from the
   // membership query above, never from the request, so it cannot name a group
   // outside the caller's tenant.
-  const { count, error } = await db
-    .from("approval_decisions")
-    .select("id, request:approval_requests!approval_decisions_requestId_fkey!inner(status)", {
-      count: "exact",
-      head: true,
-    })
-    .in("groupId", groupIds)
-    .eq("status", "PENDING")
-    .eq("request.status", "PENDING");
+  //
+  // Not a head count any more: seats are collapsed to requests, and steps the
+  // caller already voted on are dropped, the same way as the inbox list
+  // (lib/approval-inbox.ts), or the badge says 5 for one request. The rows
+  // are two ids each, and only seats still PENDING on open requests.
+  const seats = await selectAllIn<{
+    stepId: string | null;
+    request: { id: string; status: string };
+  }>(groupIds, (chunk, from, to) =>
+    db
+      .from("approval_decisions")
+      .select(
+        "stepId, request:approval_requests!approval_decisions_requestId_fkey!inner(id, status)"
+      )
+      .in("groupId", chunk)
+      .eq("status", "PENDING")
+      .eq("request.status", "PENDING")
+      .order("id")
+      .range(from, to)
+  );
+  const count = (await openSeatsFor(db, tenantUser.id, seats)).length;
 
-  if (error) throw new Error(error.message);
-
-  return { count: (count ?? 0) + ecosAwaiting };
+  return { count: count + ecosAwaiting };
 });

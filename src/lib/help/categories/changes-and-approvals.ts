@@ -266,7 +266,7 @@ export const changesAndApprovals: HelpCategory = {
       body: [
         {
           type: "p",
-          text: 'Open Approvals from the sidebar. "Needs My Review" lists what is waiting for you, and the sidebar badge counts it. "My Requests" lists what you have submitted.',
+          text: 'Open Approvals from the sidebar. "Needs My Review" lists what is waiting for you, one entry per request, and the sidebar badge counts it. Once you have decided a step, it leaves your list, even while others in your group still have to. "My Requests" lists what you have submitted.',
         },
         { type: "h2", text: "Deciding a request" },
         {
@@ -343,7 +343,7 @@ export const changesAndApprovals: HelpCategory = {
         },
         {
           type: "p",
-          text: "With it on, the author of a request is refused when they try to approve or reject it, and the message names the setting. That applies on the ECO page, where the author is whoever created the ECO, and on the Approvals page, where it is whoever submitted the request. It also stops an author sending their own request back for rework.",
+          text: 'With it on, the author of a request is refused when they try to approve or reject it, and the message names the setting. That applies on the ECO page, where the author is whoever created the ECO, and on the Approvals page, where it is whoever submitted the request. It also stops an author sending their own request back for rework. On an "All members" or "Majority" step the author is not counted at all, so the step needs everyone else in its group, or a majority of them. If the author is the only member of a step\'s group, the request is refused when it is submitted, saying so.',
         },
         {
           type: "p",
@@ -355,7 +355,7 @@ export const changesAndApprovals: HelpCategory = {
           items: [
             'Deciding an ECO on the ECO itself needs the "Approve ECOs" permission.',
             "Deciding a step in a workflow needs membership of that step's approval group.",
-            'Each person gets one decision per step. On an "All members" or "Majority" step, the author fills one seat at most, so other people still have to approve.',
+            'Each person gets one decision per step. On an "All members" or "Majority" step with self-approval allowed, the author fills one seat at most, so other people still have to approve.',
           ],
         },
         {

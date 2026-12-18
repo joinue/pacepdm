@@ -19,11 +19,19 @@ const harness = vi.hoisted(() => {
     head: boolean;
     updated?: Record<string, unknown>;
     deleted: boolean;
+    range?: [number, number];
   };
 
   const tableResults: Record<string, { data: unknown; error: unknown }> = {};
   const counts = { liveFiles: 0, allFiles: 0, children: 0 };
   const writeResult = { error: null as { code?: string; message?: string } | null };
+  // Rows a `.maybeSingle()` filtered by this id returns, ahead of
+  // `tableResults`: the parent a rename builds its path from.
+  const byId: Record<string, unknown> = {};
+  // The tenant's folders, as the paged read after a rename sees them.
+  const folderList: unknown[] = [];
+  // Path writes to fail, by folder id.
+  const failPathWrite = new Set<string>();
   const queries: Query[] = [];
   const rpc = {
     calls: [] as Array<{ fn: string; args: Record<string, unknown> }>,
@@ -35,6 +43,11 @@ const harness = vi.hoisted(() => {
     queries.push(q);
     const chain: Record<string, (...args: unknown[]) => unknown> = {};
 
+    chain.order = () => chain;
+    chain.range = (from: unknown, to: unknown) => {
+      q.range = [from as number, to as number];
+      return chain;
+    };
     for (const m of ["select", "eq", "is", "update", "delete"] as const) {
       chain[m] = (...args: unknown[]) => {
         if (m === "select" && (args[1] as { head?: boolean } | undefined)?.head) q.head = true;
@@ -46,7 +59,11 @@ const harness = vi.hoisted(() => {
       };
     }
 
-    chain.maybeSingle = () => Promise.resolve(tableResults[table] ?? { data: null, error: null });
+    chain.maybeSingle = () => {
+      const id = q.filters.id as string | undefined;
+      if (id && id in byId) return Promise.resolve({ data: byId[id], error: null });
+      return Promise.resolve(tableResults[table] ?? { data: null, error: null });
+    };
     chain.then = ((resolve: (v: unknown) => void) => {
       if (q.head) {
         // The three emptiness counts DELETE runs, told apart by their filters.
@@ -57,6 +74,10 @@ const harness = vi.hoisted(() => {
               ? counts.liveFiles
               : counts.allFiles;
         resolve({ data: null, error: null, count });
+      } else if (q.range) {
+        resolve({ data: q.range[0] === 0 ? folderList : [], error: null });
+      } else if (q.updated && failPathWrite.has(q.filters.id as string)) {
+        resolve({ data: null, error: { message: "duplicate key value" } });
       } else if (q.updated || q.deleted) {
         resolve({ data: null, error: writeResult.error });
       } else {
@@ -69,6 +90,9 @@ const harness = vi.hoisted(() => {
 
   return {
     tableResults,
+    byId,
+    folderList,
+    failPathWrite,
     counts,
     writeResult,
     queries,
@@ -105,6 +129,8 @@ vi.mock("@/lib/auth", () => ({
 
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn().mockResolvedValue(undefined) }));
 
+vi.mock("@/lib/log", () => ({ log: { warn: vi.fn(), error: vi.fn() } }));
+
 // The per-level walk the route falls back to while migration 070 is missing.
 // Its own tests cover the walk; here it only has to be the thing called.
 vi.mock("@/lib/folder-ancestors", () => ({
@@ -136,6 +162,7 @@ vi.mock("@/lib/folder-access", async () => {
 
 import { GET, PUT, DELETE } from "./route";
 import { logAudit } from "@/lib/audit";
+import { log } from "@/lib/log";
 import { getFolderAncestors } from "@/lib/folder-ancestors";
 
 const FOLDER_ID = "33333333-3333-4333-8333-333333333333";
@@ -186,6 +213,10 @@ beforeEach(() => {
   mockScope.visible = null;
   mockScope.editable = null;
   for (const key of Object.keys(harness.tableResults)) delete harness.tableResults[key];
+  for (const key of Object.keys(harness.byId)) delete harness.byId[key];
+  harness.byId["parent-1"] = { path: "/Projects" };
+  harness.folderList.length = 0;
+  harness.failPathWrite.clear();
   harness.counts.liveFiles = 0;
   harness.counts.allFiles = 0;
   harness.counts.children = 0;
@@ -321,6 +352,54 @@ describe("PUT /api/folders/[folderId]", () => {
         details: { oldName: "Gearbox", newName: "Drivetrain" },
       })
     );
+  });
+
+  it("builds the new path from the parent's, not from the folder's own stale path", async () => {
+    harness.tableResults.folders = { data: { ...gearbox, path: "/Old/Gearbox" }, error: null };
+
+    await rename("Drivetrain");
+    const update = harness.queries.find((q) => q.updated && q.filters.id === FOLDER_ID);
+    expect(update?.updated).toMatchObject({ path: "/Projects/Drivetrain" });
+  });
+
+  it("rewrites every subfolder's path, and only theirs", async () => {
+    harness.tableResults.folders = { data: gearbox, error: null };
+    harness.folderList.push(
+      { id: "parent-1", parentId: "root-1", name: "Projects", path: "/Projects" },
+      { id: FOLDER_ID, parentId: "parent-1", name: "Drivetrain", path: "/Projects/Drivetrain" },
+      { id: "cad", parentId: FOLDER_ID, name: "CAD", path: "/Projects/Gearbox/CAD" },
+      { id: "old", parentId: "cad", name: "Old", path: "/Projects/Gearbox/CAD/Old" },
+      { id: "sibling", parentId: "parent-1", name: "Other", path: "/Projects/Other" }
+    );
+
+    const res = await rename("Drivetrain");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true });
+    const pathWrites = harness.queries
+      .filter((q) => q.updated && q.filters.id !== FOLDER_ID)
+      .map((q) => ({ id: q.filters.id, path: q.updated?.path, tenantId: q.filters.tenantId }));
+    expect(pathWrites).toEqual([
+      { id: "cad", path: "/Projects/Drivetrain/CAD", tenantId: "tenant-1" },
+      { id: "old", path: "/Projects/Drivetrain/CAD/Old", tenantId: "tenant-1" },
+    ]);
+  });
+
+  it("keeps the rename when a subfolder's path cannot be written, and says so", async () => {
+    harness.tableResults.folders = { data: gearbox, error: null };
+    harness.folderList.push(
+      { id: FOLDER_ID, parentId: "parent-1", name: "Drivetrain", path: "/Projects/Drivetrain" },
+      { id: "cad", parentId: FOLDER_ID, name: "CAD", path: "/Projects/Gearbox/CAD" }
+    );
+    harness.failPathWrite.add("cad");
+
+    const res = await rename("Drivetrain");
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ success: true, stalePaths: 1 });
+    expect(vi.mocked(log.warn)).toHaveBeenCalledWith(
+      expect.stringContaining("path was not rewritten"),
+      expect.objectContaining({ folderId: "cad", tenantId: "tenant-1" })
+    );
+    expect(vi.mocked(logAudit)).toHaveBeenCalled();
   });
 
   it("returns 409 when a sibling already has that name", async () => {

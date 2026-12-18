@@ -9,6 +9,10 @@ import { NextRequest } from "next/server";
  *
  * The mock records the filters applied rather than returning a fixed number,
  * so a route that forgot one of them fails here.
+ *
+ * It counts requests, not seats: an ALL or MAJORITY step holds one seat per
+ * group member, and a step the caller has voted on keeps its other seats
+ * open (lib/approval-inbox.ts).
  */
 const { tableResults, selectCalls, filterCalls, mockFrom } = vi.hoisted(() => {
   type QueryResult = { data?: unknown; count?: number | null; error: unknown };
@@ -21,11 +25,21 @@ const { tableResults, selectCalls, filterCalls, mockFrom } = vi.hoisted(() => {
   function makeChain(table: string) {
     const filters: Record<string, unknown> = {};
     const chain: Record<string, (...args: unknown[]) => unknown> = {};
+    let rangeFrom = 0;
 
     const resolvable = (): QueryResult => {
       const handler = tableResults[table];
-      if (typeof handler === "function") return handler(filters);
-      return handler ?? { data: null, count: null, error: null };
+      const result =
+        typeof handler === "function"
+          ? handler(filters)
+          : (handler ?? { data: null, count: null, error: null });
+      // Paged reads stop on an empty page.
+      return rangeFrom > 0 ? { ...result, data: [] } : result;
+    };
+
+    chain.range = (from: unknown) => {
+      rangeFrom = from as number;
+      return chain;
     };
 
     chain.select = (...args: unknown[]) => {
@@ -90,6 +104,24 @@ function makeRequest(): NextRequest {
 
 const ctx = { params: Promise.resolve({}) };
 
+/** An open seat on step `stepId` of request `requestId`. */
+const seat = (requestId: string, stepId: string) => ({
+  stepId,
+  request: { id: requestId, status: "PENDING" },
+});
+
+/**
+ * The open seats in the caller's groups, and the steps (request, step) the
+ * caller has already voted on. The route reads `approval_decisions` twice,
+ * told apart here by the filter each applies.
+ */
+function givenSeats(seats: unknown[], decided: Array<[string, string]> = []) {
+  tableResults["approval_decisions"] = (filters) =>
+    "deciderId" in filters
+      ? { data: decided.map(([requestId, stepId]) => ({ requestId, stepId })), error: null }
+      : { data: seats, error: null };
+}
+
 beforeEach(() => {
   vi.clearAllMocks();
   selectCalls.length = 0;
@@ -123,31 +155,47 @@ describe("GET /api/approvals/count", () => {
       data: [{ groupId: "g1" }, { groupId: "g2" }],
       error: null,
     };
-    tableResults["approval_decisions"] = { count: 3, error: null };
+    givenSeats([seat("r1", "s1"), seat("r2", "s1"), seat("r3", "s1")]);
 
     const res = await GET(makeRequest(), ctx);
 
     await expect(res.json()).resolves.toEqual({ count: 3 });
 
     const groupFilter = filterCalls.find(
-      (c) => c.table === "approval_decisions" && c.method === "in"
+      (c) => c.table === "approval_decisions" && c.method === "in" && c.args[0] === "groupId"
     );
     expect(groupFilter?.args).toEqual(["groupId", ["g1", "g2"]]);
   });
 
-  it("asks for a head-only exact count rather than rows", async () => {
+  it("counts one request once, however many seats its step holds", async () => {
     tableResults["approval_group_members"] = { data: [{ groupId: "g1" }], error: null };
-    tableResults["approval_decisions"] = { count: 1, error: null };
+    givenSeats([seat("r1", "s1"), seat("r1", "s1"), seat("r1", "s1"), seat("r2", "s1")]);
 
-    await GET(makeRequest(), ctx);
+    await expect((await GET(makeRequest(), ctx)).json()).resolves.toEqual({ count: 2 });
+  });
 
-    const call = selectCalls.find((c) => c.table === "approval_decisions");
-    expect(call?.options).toEqual({ count: "exact", head: true });
+  it("does not count a step the caller has already voted on", async () => {
+    tableResults["approval_group_members"] = { data: [{ groupId: "g1" }], error: null };
+    // r1's step has two seats left open after the caller approved the third.
+    givenSeats([seat("r1", "s1"), seat("r1", "s1"), seat("r2", "s1")], [["r1", "s1"]]);
+
+    await expect((await GET(makeRequest(), ctx)).json()).resolves.toEqual({ count: 1 });
+    const decided = filterCalls.find(
+      (c) => c.table === "approval_decisions" && c.method === "eq" && c.args[0] === "deciderId"
+    );
+    expect(decided?.args).toEqual(["deciderId", "user-1"]);
+  });
+
+  it("still counts a later step for someone who voted on an earlier one", async () => {
+    tableResults["approval_group_members"] = { data: [{ groupId: "g1" }], error: null };
+    givenSeats([seat("r1", "s2")], [["r1", "s1"]]);
+
+    await expect((await GET(makeRequest(), ctx)).json()).resolves.toEqual({ count: 1 });
   });
 
   it("excludes decisions whose parent request is no longer pending", async () => {
     tableResults["approval_group_members"] = { data: [{ groupId: "g1" }], error: null };
-    tableResults["approval_decisions"] = { count: 0, error: null };
+    givenSeats([]);
 
     await GET(makeRequest(), ctx);
 
@@ -164,18 +212,9 @@ describe("GET /api/approvals/count", () => {
     expect(call?.columns).toContain("!inner");
   });
 
-  it("treats a null count as zero", async () => {
-    tableResults["approval_group_members"] = { data: [{ groupId: "g1" }], error: null };
-    tableResults["approval_decisions"] = { count: null, error: null };
-
-    const res = await GET(makeRequest(), ctx);
-
-    await expect(res.json()).resolves.toEqual({ count: 0 });
-  });
-
   it("surfaces a database error rather than reporting zero", async () => {
     tableResults["approval_group_members"] = { data: [{ groupId: "g1" }], error: null };
-    tableResults["approval_decisions"] = { count: null, error: { message: "boom" } };
+    tableResults["approval_decisions"] = { data: null, error: { message: "boom" } };
 
     const res = await GET(makeRequest(), ctx);
 
@@ -193,7 +232,7 @@ describe("GET /api/approvals/count — ECOs decided directly", () => {
   it("adds the ECOs waiting on someone who can approve them", async () => {
     mockTenantUser.current = approver;
     tableResults["approval_group_members"] = { data: [{ groupId: "g1" }], error: null };
-    tableResults["approval_decisions"] = { count: 1, error: null };
+    givenSeats([seat("r1", "s1")]);
     tableResults["ecos"] = { count: 2, error: null };
 
     const res = await GET(makeRequest(), ctx);
@@ -222,7 +261,7 @@ describe("GET /api/approvals/count — ECOs decided directly", () => {
     mockTenantUser.current = approver;
     engine.findEcoApprovalWorkflow.mockResolvedValue({ id: "wf-1", name: "Standard ECO Approval" });
     tableResults["approval_group_members"] = { data: [{ groupId: "g1" }], error: null };
-    tableResults["approval_decisions"] = { count: 1, error: null };
+    givenSeats([seat("r1", "s1")]);
     tableResults["ecos"] = { count: 2, error: null };
     await expect((await GET(makeRequest(), ctx)).json()).resolves.toEqual({ count: 1 });
   });

@@ -10,6 +10,7 @@ import { getServiceClient } from "@/lib/db";
 import { logAudit } from "@/lib/audit";
 import { notifyApprovalGroupMembers } from "@/lib/notifications";
 import { log } from "@/lib/log";
+import { blocksSelfApproval } from "@/lib/self-approval";
 import { v4 as uuid } from "uuid";
 import { closeOpenSeats, countActive, discardRequest, applied, addHistory } from "./shared";
 
@@ -135,6 +136,17 @@ export async function startWorkflow(params: StartWorkflowParams) {
   // The entity guard above then handed that husk back to every later
   // attempt as "already started", and the ECO route refuses direct status
   // changes while a request is pending — so the entity was locked.
+  //
+  // The requester gets no seat while the workspace blocks self-approval.
+  // `processDecision` refuses their vote then, so a seat held for them could
+  // never be filled: an ALL step with the requester in its group sat PENDING
+  // forever, and a MAJORITY step counted them in the total they could not
+  // help reach. The setting is read once, here; a request already out when
+  // an admin turns it on keeps the seats it started with.
+  const multiSeat = (steps as WorkflowStep[]).some(
+    (s) => s.approvalMode === "ALL" || s.approvalMode === "MAJORITY"
+  );
+  const requesterSeated = !(multiSeat && (await blocksSelfApproval(db, params.tenantId)));
   const seatsByStep = new Map<string, number>();
   for (const step of steps as WorkflowStep[]) {
     let seats = 1;
@@ -143,14 +155,25 @@ export async function startWorkflow(params: StartWorkflowParams) {
         .from("approval_group_members")
         .select("userId")
         .eq("groupId", step.groupId);
+      const memberIds = (members ?? []).map((m) => m.userId);
       // Only members who can still sign. A deactivated member kept a seat,
       // and in ALL mode that seat could never be filled — the request sat
       // PENDING with one approval it could not get.
       seats = await countActive(
         db,
         params.tenantId,
-        (members ?? []).map((m) => m.userId)
+        requesterSeated ? memberIds : memberIds.filter((id) => id !== params.userId)
       );
+
+      if (seats === 0 && !requesterSeated && memberIds.includes(params.userId)) {
+        return {
+          success: false,
+          error:
+            `Approval step ${step.stepOrder} ("${step.signatureLabel || "Approved"}") needs ` +
+            `someone other than you, and you are the only member of its group. Add another ` +
+            `member in Admin → Approval Groups.`,
+        };
+      }
 
       // An empty group cannot satisfy either mode. Failing here beats
       // creating a request that can never complete — and the file or ECO
