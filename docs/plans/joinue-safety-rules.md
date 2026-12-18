@@ -3,7 +3,7 @@
 **Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** paused 2026-12-16 — items 1 and 2 done; items 3 and 8 started; 4–7 not started. Read [Where this stopped](#where-this-stopped) first.
 
 <!-- plan-metrics
-paged-read-files: 67
+paged-read-files: 70
 raw-500-passthrough: 0
 gate-tests: 1
 agents-md-bytes: 18563
@@ -76,9 +76,8 @@ needs a paste.
   run the whole suite, not the folder.
 - **A plain `throw new Error("…")` meant for a person now shows the generic
   sentence.** Use `badRequest`, `conflict` or `serverError`.
-- **The 18 routes the BOM work is converting** still answer through
-  `errorResponse` until each is moved onto `withTenant`; that conversion was
-  in progress in another session when this paused.
+- **Every route is on `withTenant` or `withPublicRoute` (2026-12-17)**, so
+  none answers through `errorResponse` in its own catch block any more.
 
 ---
 

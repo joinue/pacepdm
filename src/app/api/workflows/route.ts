@@ -1,73 +1,51 @@
-import { errorResponse } from "@/lib/api-route";
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
+import { conflict, withTenant } from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/permissions";
 import { v4 as uuid } from "uuid";
 import { logAudit } from "@/lib/audit";
-import { z, parseBody, nonEmptyString, optionalString } from "@/lib/validation";
+import { z, nonEmptyString, optionalString } from "@/lib/validation";
 
 const CreateWorkflowSchema = z.object({
   name: nonEmptyString,
   description: optionalString,
 });
 
-export async function GET() {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+/**
+ * GET /api/workflows: the tenant's approval workflows, each with its steps (in
+ * step order, with the group's name) and its assignments.
+ *
+ * Read is gated the same as write. The workflow builder is the only consumer,
+ * and it already requires ADMIN_SETTINGS to change anything; leaving the read
+ * open let any authenticated user enumerate the tenant's approval structure —
+ * who signs what, at which step.
+ */
+export const GET = withTenant({ permission: PERMISSIONS.ADMIN_SETTINGS }, async ({ db }) => {
+  // Workflows, their steps and their assignments are tenant configuration,
+  // bounded by construction (docs/decisions/postgrest-row-cap.md).
+  const { data: workflows, error } = await db
+    .from("approval_workflows")
+    .select(
+      "*, steps:approval_workflow_steps(*, group:approval_groups!approval_workflow_steps_groupId_fkey(id, name)), assignments:approval_workflow_assignments(*)"
+    )
+    .order("name");
+  if (error) throw error;
 
-    // Read is gated the same as write. The workflow builder is the only
-    // consumer, and it already requires ADMIN_SETTINGS to change anything;
-    // leaving the read open let any authenticated user enumerate the
-    // tenant's approval structure — who signs what, at which step.
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.ADMIN_SETTINGS)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+  return ((workflows ?? []) as Array<{ steps?: { stepOrder: number }[] | null }>).map((w) => ({
+    ...w,
+    steps: [...(w.steps ?? [])].sort((a, b) => a.stepOrder - b.stepOrder),
+  }));
+});
 
-    const db = getServiceClient();
-
-    const { data: workflows } = await db
-      .from("approval_workflows")
-      .select(
-        "*, steps:approval_workflow_steps(*, group:approval_groups!approval_workflow_steps_groupId_fkey(id, name)), assignments:approval_workflow_assignments(*)"
-      )
-      .eq("tenantId", tenantUser.tenantId)
-      .order("name");
-
-    // Sort steps by stepOrder
-    const sorted = (workflows || []).map((w) => ({
-      ...w,
-      steps: ((w.steps || []) as { stepOrder: number }[]).sort((a, b) => a.stepOrder - b.stepOrder),
-    }));
-
-    return NextResponse.json(sorted);
-  } catch (err) {
-    return errorResponse(err, "Failed to fetch workflows");
-  }
-}
-
-export async function POST(request: NextRequest) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.ADMIN_SETTINGS)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-
-    const parsed = await parseBody(request, CreateWorkflowSchema);
-    if (!parsed.ok) return parsed.response;
-    const { name, description } = parsed.data;
-
-    const db = getServiceClient();
+/** POST /api/workflows: create an empty, active workflow. */
+export const POST = withTenant(
+  { permission: PERMISSIONS.ADMIN_SETTINGS, body: CreateWorkflowSchema },
+  async ({ db, tenantUser, body }) => {
+    const { name, description } = body;
     const now = new Date().toISOString();
 
     const { data: workflow, error } = await db
       .from("approval_workflows")
       .insert({
         id: uuid(),
-        tenantId: tenantUser.tenantId,
         name,
         description: description ?? null,
         isActive: true,
@@ -78,11 +56,7 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (error) {
-      if (error.code === "23505")
-        return NextResponse.json(
-          { error: "A workflow with this name already exists" },
-          { status: 409 }
-        );
+      if (error.code === "23505") throw conflict("A workflow with this name already exists");
       throw error;
     }
 
@@ -95,8 +69,6 @@ export async function POST(request: NextRequest) {
       details: { name },
     });
 
-    return NextResponse.json(workflow);
-  } catch (err) {
-    return errorResponse(err, "Failed to create workflow");
+    return workflow;
   }
-}
+);

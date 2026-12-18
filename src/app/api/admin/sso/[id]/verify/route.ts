@@ -1,8 +1,8 @@
-import { errorResponse } from "@/lib/api-route";
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
+import { NextResponse } from "next/server";
+import { badRequest, conflict, notFound, serverError, withTenant } from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
+import { z, uuid } from "@/lib/validation";
 import { verifyDomainOwnership } from "@/lib/sso-admin";
 
 /**
@@ -12,36 +12,26 @@ import { verifyDomainOwnership } from "@/lib/sso-admin";
  * IdP metadata via the /activate endpoint before `signInWithSSO`
  * requests for this domain succeed.
  */
-export async function POST(_request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.ADMIN_SETTINGS)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-
-    const { id } = await params;
-    const db = getServiceClient();
-    const { data: row } = await db
+export const POST = withTenant(
+  { permission: PERMISSIONS.ADMIN_SETTINGS, params: z.object({ id: uuid }) },
+  async ({ db, tenantUser, params: { id } }) => {
+    const { data: row, error: readError } = await db
       .from("tenant_sso_domains")
       .select("id, domain, verificationToken, status")
       .eq("id", id)
-      .eq("tenantId", tenantUser.tenantId)
       .maybeSingle();
-
-    if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (readError) throw readError;
+    if (!row) throw notFound();
     if (!row.verificationToken) {
-      return NextResponse.json(
-        { error: "This domain has no verification token — delete and re-add it" },
-        { status: 400 }
-      );
+      throw badRequest("This domain has no verification token — delete and re-add it");
     }
 
     const result = await verifyDomainOwnership(row.domain, row.verificationToken);
     if (!result.ok) {
+      // `error` carries the reason so the admin's toast says what DNS showed;
+      // `reason` and `found` stay for anything reading them directly.
       return NextResponse.json(
-        { ok: false, reason: result.reason, found: result.found },
+        { error: result.reason, ok: false, reason: result.reason, found: result.found },
         { status: 400 }
       );
     }
@@ -49,6 +39,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
     // A pending row proves nothing, so several workspaces may hold one for the
     // same domain (migration 085). The first to prove it with DNS holds it.
     const { data: heldElsewhere, error: heldError } = await db
+      .unscoped("a proved SSO domain claim is exclusive across every workspace (migration 085)")
       .from("tenant_sso_domains")
       .select("id")
       .eq("domain", row.domain)
@@ -58,10 +49,7 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
       .maybeSingle();
     if (heldError) throw heldError;
     if (heldElsewhere) {
-      return NextResponse.json(
-        { error: `"${row.domain}" is already verified by another workspace.` },
-        { status: 409 }
-      );
+      throw conflict(`"${row.domain}" is already verified by another workspace.`);
     }
 
     const now = new Date().toISOString();
@@ -72,21 +60,15 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
         verifiedAt: now,
         updatedAt: now,
       })
-      .eq("id", id)
-      .eq("tenantId", tenantUser.tenantId);
+      .eq("id", id);
     if (verifyError) {
       // Migration 085's index: another workspace verified it in between.
       if (verifyError.code === "23505") {
-        return NextResponse.json(
-          { error: `"${row.domain}" is already verified by another workspace.` },
-          { status: 409 }
-        );
+        throw conflict(`"${row.domain}" is already verified by another workspace.`);
       }
-      return NextResponse.json(
-        {
-          error: `The domain checked out, but could not be marked verified: ${verifyError.message}`,
-        },
-        { status: 500 }
+      throw serverError(
+        "The domain checked out, but could not be marked verified. Try verifying again.",
+        verifyError
       );
     }
 
@@ -99,8 +81,6 @@ export async function POST(_request: NextRequest, { params }: { params: Promise<
       details: { domain: row.domain },
     });
 
-    return NextResponse.json({ ok: true, status: "verified", verifiedAt: now });
-  } catch (err) {
-    return errorResponse(err, "Failed to verify domain");
+    return { ok: true, status: "verified", verifiedAt: now };
   }
-}
+);

@@ -2,29 +2,6 @@
   "src/app/(dashboard)/parts/components/part-form-dialog.tsx": {
     "raw-fetch": 2
   },
-  "src/app/api/admin/sso/[id]/activate/route.ts": {
-    "raw-console": 1,
-    "unwrapped-route": 4
-  },
-  "src/app/api/admin/sso/[id]/route.ts": {
-    "raw-console": 1,
-    "unwrapped-route": 4
-  },
-  "src/app/api/admin/sso/[id]/verify/route.ts": {
-    "unwrapped-route": 4
-  },
-  "src/app/api/admin/sso/route.ts": {
-    "unwrapped-route": 6
-  },
-  "src/app/api/approval-groups/[groupId]/members/route.ts": {
-    "unwrapped-route": 6
-  },
-  "src/app/api/approval-groups/[groupId]/route.ts": {
-    "unwrapped-route": 6
-  },
-  "src/app/api/approval-groups/route.ts": {
-    "unwrapped-route": 6
-  },
   "src/app/api/auth/register/route.ts": {
     "raw-console": 1
   },
@@ -51,33 +28,6 @@
   },
   "src/app/api/lead-times/[leadTimeId]/route.ts": {
     "raw-console": 2
-  },
-  "src/app/api/lifecycle/[lifecycleId]/route.ts": {
-    "unwrapped-route": 6
-  },
-  "src/app/api/lifecycle/[lifecycleId]/states/route.ts": {
-    "unwrapped-route": 8
-  },
-  "src/app/api/lifecycle/[lifecycleId]/transitions/route.ts": {
-    "unwrapped-route": 6
-  },
-  "src/app/api/lifecycle/route.ts": {
-    "unwrapped-route": 6
-  },
-  "src/app/api/users/[userId]/route.ts": {
-    "unwrapped-route": 7
-  },
-  "src/app/api/workflows/[workflowId]/route.ts": {
-    "unwrapped-route": 6
-  },
-  "src/app/api/workflows/[workflowId]/steps/route.ts": {
-    "unwrapped-route": 6
-  },
-  "src/app/api/workflows/assignments/route.ts": {
-    "unwrapped-route": 6
-  },
-  "src/app/api/workflows/route.ts": {
-    "unwrapped-route": 6
   },
   "src/components/layout/app-shell.tsx": {
     "swallowed-error": 1

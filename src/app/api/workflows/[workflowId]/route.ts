@@ -1,10 +1,10 @@
-import { errorResponse } from "@/lib/api-route";
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
+import { badRequest, conflict, notFound, serverError, withTenant } from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { fieldChanges } from "@/lib/audit-changes";
-import { z, parseBody, optionalString } from "@/lib/validation";
+import { z, optionalString, uuid } from "@/lib/validation";
+
+const Params = z.object({ workflowId: uuid });
 
 const UpdateWorkflowSchema = z
   .object({
@@ -16,32 +16,20 @@ const UpdateWorkflowSchema = z
     message: "At least one field is required",
   });
 
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: Promise<{ workflowId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.ADMIN_SETTINGS)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-
-    const parsed = await parseBody(request, UpdateWorkflowSchema);
-    if (!parsed.ok) return parsed.response;
-    const body = parsed.data;
-
-    const { workflowId } = await params;
-    const db = getServiceClient();
-
-    // What it was, for the audit row's before and after.
-    const { data: before } = await db
+/** PUT /api/workflows/[workflowId]: rename, describe, or switch a workflow on or off. */
+export const PUT = withTenant(
+  { permission: PERMISSIONS.ADMIN_SETTINGS, params: Params, body: UpdateWorkflowSchema },
+  async ({ db, tenantUser, params: { workflowId }, body }) => {
+    // What it was, for the audit row's before and after, and the 404: an
+    // update that matches no row would otherwise surface as `.single()`'s
+    // "expected 1 row" error, a 500.
+    const { data: before, error: readError } = await db
       .from("approval_workflows")
       .select("name, description, isActive")
       .eq("id", workflowId)
-      .eq("tenantId", tenantUser.tenantId)
       .maybeSingle();
+    if (readError) throw readError;
+    if (!before) throw notFound("Workflow not found");
 
     const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() };
     if (body.name !== undefined) updates.name = body.name;
@@ -52,16 +40,14 @@ export async function PUT(
       .from("approval_workflows")
       .update(updates)
       .eq("id", workflowId)
-      .eq("tenantId", tenantUser.tenantId)
       .select()
-      .single();
+      .maybeSingle();
 
     if (error) {
-      if (error.code === "23505")
-        return NextResponse.json({ error: "Name already exists" }, { status: 409 });
+      if (error.code === "23505") throw conflict("Name already exists");
       throw error;
     }
-    if (!data) return NextResponse.json({ error: "Workflow not found" }, { status: 404 });
+    if (!data) throw notFound("Workflow not found");
 
     await logAudit({
       tenantId: tenantUser.tenantId,
@@ -71,54 +57,44 @@ export async function PUT(
       entityId: workflowId,
       details: {
         name: data.name,
-        changes: fieldChanges(before ?? {}, updates, ["name", "description", "isActive"]),
+        changes: fieldChanges(before, updates, ["name", "description", "isActive"]),
       },
     });
 
-    return NextResponse.json(data);
-  } catch (err) {
-    return errorResponse(err, "Failed to update workflow");
+    return data;
   }
-}
+);
 
-export async function DELETE(
-  _request: NextRequest,
-  { params }: { params: Promise<{ workflowId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.ADMIN_SETTINGS)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-
-    const { workflowId } = await params;
-    const db = getServiceClient();
-
-    const { data: workflow } = await db
+/**
+ * DELETE /api/workflows/[workflowId]: remove a workflow that was never used,
+ * or archive one that was.
+ *
+ * Pending requests are a hard block. Historical requests are kept resolvable:
+ * a workflow with any is deactivated and unassigned instead of deleted.
+ */
+export const DELETE = withTenant(
+  { permission: PERMISSIONS.ADMIN_SETTINGS, params: Params },
+  async ({ db, tenantUser, params: { workflowId } }) => {
+    const { data: workflow, error: readError } = await db
       .from("approval_workflows")
-      .select("id, tenantId, name")
+      .select("id, name")
       .eq("id", workflowId)
-      .single();
-    if (!workflow || workflow.tenantId !== tenantUser.tenantId) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
-    }
+      .maybeSingle();
+    if (readError) throw readError;
+    if (!workflow) throw notFound("Not found");
 
     // Pending requests are a hard block — there's a real user waiting
     // on this workflow to resolve right now.
-    const { count: pendingCount } = await db
+    const { count: pendingCount, error: pendingError } = await db
       .from("approval_requests")
       .select("*", { count: "exact", head: true })
       .eq("workflowId", workflowId)
       .eq("status", "PENDING");
+    if (pendingError) throw pendingError;
 
     if (pendingCount && pendingCount > 0) {
-      return NextResponse.json(
-        {
-          error: `${pendingCount} pending approval request(s) use this workflow, so it cannot be deleted.`,
-        },
-        { status: 400 }
+      throw badRequest(
+        `${pendingCount} pending approval request(s) use this workflow, so it cannot be deleted.`
       );
     }
 
@@ -126,10 +102,11 @@ export async function DELETE(
     // any exist we soft-delete (deactivate) so the request → workflow
     // linkage stays resolvable forever. Only never-used workflows are
     // removed outright.
-    const { count: historyCount } = await db
+    const { count: historyCount, error: historyError } = await db
       .from("approval_requests")
       .select("*", { count: "exact", head: true })
       .eq("workflowId", workflowId);
+    if (historyError) throw historyError;
 
     if (historyCount && historyCount > 0) {
       // Checked for the same reason the assignment delete below is: an
@@ -140,10 +117,7 @@ export async function DELETE(
         .update({ isActive: false, updatedAt: new Date().toISOString() })
         .eq("id", workflowId);
       if (archiveError) {
-        return NextResponse.json(
-          { error: `Could not archive the workflow: ${archiveError.message}` },
-          { status: 409 }
-        );
+        throw serverError("Could not archive the workflow. Nothing was changed.", archiveError);
       }
 
       // Drop the assignments so it's no longer wired to any transition
@@ -155,9 +129,9 @@ export async function DELETE(
         .delete()
         .eq("workflowId", workflowId);
       if (assignmentsError) {
-        return NextResponse.json(
-          { error: `Could not clear workflow assignments: ${assignmentsError.message}` },
-          { status: 409 }
+        throw serverError(
+          "The workflow was archived, but its assignments could not be cleared. Delete it again to finish.",
+          assignmentsError
         );
       }
 
@@ -170,23 +144,24 @@ export async function DELETE(
         details: { name: workflow.name, historyCount },
       });
 
-      return NextResponse.json({
+      return {
         success: true,
         archived: true,
         message: `Workflow archived — preserves ${historyCount} historical approval request(s).`,
-      });
+      };
     }
 
     const { error: deleteError } = await db
       .from("approval_workflows")
       .delete()
-      .eq("id", workflowId)
-      .eq("tenantId", tenantUser.tenantId);
+      .eq("id", workflowId);
     if (deleteError) {
-      return NextResponse.json(
-        { error: `Could not delete workflow: ${deleteError.message}` },
-        { status: 409 }
-      );
+      if (deleteError.code === "23503") {
+        throw conflict(
+          "The workflow is still referenced by another record, so it was not deleted."
+        );
+      }
+      throw serverError("Could not delete the workflow. Nothing was deleted.", deleteError);
     }
 
     await logAudit({
@@ -198,8 +173,6 @@ export async function DELETE(
       details: { name: workflow.name },
     });
 
-    return NextResponse.json({ success: true, archived: false });
-  } catch (err) {
-    return errorResponse(err, "Failed to delete workflow");
+    return { success: true, archived: false };
   }
-}
+);

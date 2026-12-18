@@ -1,63 +1,84 @@
-import { errorResponse } from "@/lib/api-route";
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
+import { NextResponse } from "next/server";
 import { v4 as uuid } from "uuid";
+import { conflict, serverError, withTenant } from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
-import { z, parseBody, nonEmptyString } from "@/lib/validation";
+import { selectAll, selectAllIn } from "@/lib/paged-query";
+import { z, nonEmptyString } from "@/lib/validation";
 
 const CreateLifecycleSchema = z.object({
   name: nonEmptyString,
   isDefault: z.boolean().optional(),
 });
 
-export async function GET() {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const db = getServiceClient();
+type Lifecycle = { id: string } & Record<string, unknown>;
+type ChildRow = { lifecycleId: string } & Record<string, unknown>;
 
-    const { data: lifecycles } = await db
-      .from("lifecycles")
-      .select("*")
-      .eq("tenantId", tenantUser.tenantId)
-      .order("name");
+/**
+ * GET /api/lifecycle: every lifecycle in the tenant, by name, each with its
+ * states (by sort order) and its transitions (with from/to state names).
+ * Any signed-in user may read it: the vault, upload dialog and search all
+ * need the state names.
+ */
+export const GET = withTenant({}, async ({ db }) => {
+  const lifecycles = (await selectAll((from, to) =>
+    db.from("lifecycles").select("*").order("name").order("id").range(from, to)
+  )) as Lifecycle[];
+  if (lifecycles.length === 0) return [];
 
-    const enriched = await Promise.all(
-      (lifecycles || []).map(async (lc) => {
-        const [{ data: states }, { data: transitions }] = await Promise.all([
-          db.from("lifecycle_states").select("*").eq("lifecycleId", lc.id).order("sortOrder"),
-          db
-            .from("lifecycle_transitions")
-            .select(
-              "*, fromState:lifecycle_states!lifecycle_transitions_fromStateId_fkey(id, name), toState:lifecycle_states!lifecycle_transitions_toStateId_fkey(id, name)"
-            )
-            .eq("lifecycleId", lc.id),
-        ]);
-        return { ...lc, states: states || [], transitions: transitions || [] };
-      })
-    );
+  const ids = lifecycles.map((lc) => lc.id);
+  const [states, transitions] = await Promise.all([
+    selectAllIn(ids, (chunk, from, to) =>
+      // lint-conventions-allow: child-table-direct-query — keyed on lifecycle
+      // ids just read through the scoped client.
+      db
+        .from("lifecycle_states")
+        .select("*")
+        .in("lifecycleId", chunk)
+        .order("sortOrder")
+        .order("id")
+        .range(from, to)
+    ) as Promise<ChildRow[]>,
+    selectAllIn(ids, (chunk, from, to) =>
+      // lint-conventions-allow: child-table-direct-query — keyed on lifecycle
+      // ids just read through the scoped client.
+      db
+        .from("lifecycle_transitions")
+        .select(
+          "*, fromState:lifecycle_states!lifecycle_transitions_fromStateId_fkey(id, name), toState:lifecycle_states!lifecycle_transitions_toStateId_fkey(id, name)"
+        )
+        .in("lifecycleId", chunk)
+        .order("id")
+        .range(from, to)
+    ) as Promise<ChildRow[]>,
+  ]);
 
-    return NextResponse.json(enriched);
-  } catch (err) {
-    return errorResponse(err, "Failed to fetch lifecycles");
-  }
-}
-
-export async function POST(request: NextRequest) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.ADMIN_LIFECYCLE)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  const byLifecycle = (rows: ChildRow[]) => {
+    const map = new Map<string, ChildRow[]>();
+    for (const row of rows) {
+      const list = map.get(row.lifecycleId);
+      if (list) list.push(row);
+      else map.set(row.lifecycleId, [row]);
     }
+    return map;
+  };
+  const statesBy = byLifecycle(states);
+  const transitionsBy = byLifecycle(transitions);
 
-    const parsed = await parseBody(request, CreateLifecycleSchema);
-    if (!parsed.ok) return parsed.response;
-    const { name, isDefault } = parsed.data;
+  // Chunked reads arrive grouped by chunk, but each chunk holds whole
+  // lifecycles, so a lifecycle's states keep their sort order.
+  return lifecycles.map((lc) => ({
+    ...lc,
+    states: statesBy.get(lc.id) ?? [],
+    transitions: transitionsBy.get(lc.id) ?? [],
+  }));
+});
 
-    const db = getServiceClient();
+/** POST /api/lifecycle: create a lifecycle, optionally as the tenant's default. */
+export const POST = withTenant(
+  { permission: PERMISSIONS.ADMIN_LIFECYCLE, body: CreateLifecycleSchema },
+  async ({ db, tenantUser, body }) => {
+    const { name, isDefault } = body;
     const now = new Date().toISOString();
 
     // If marking as default, unset other defaults first — only one default
@@ -69,12 +90,11 @@ export async function POST(request: NextRequest) {
       const { error: clearError } = await db
         .from("lifecycles")
         .update({ isDefault: false, updatedAt: now })
-        .eq("tenantId", tenantUser.tenantId)
         .eq("isDefault", true);
       if (clearError) {
-        return NextResponse.json(
-          { error: `Could not clear the existing default lifecycle: ${clearError.message}` },
-          { status: 500 }
+        throw serverError(
+          "Could not clear the existing default lifecycle. Nothing was created.",
+          clearError
         );
       }
     }
@@ -83,7 +103,6 @@ export async function POST(request: NextRequest) {
       .from("lifecycles")
       .insert({
         id: uuid(),
-        tenantId: tenantUser.tenantId,
         name,
         isDefault: !!isDefault,
         createdAt: now,
@@ -93,8 +112,7 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (error) {
-      if (error.code === "23505")
-        return NextResponse.json({ error: "Lifecycle name already exists" }, { status: 409 });
+      if (error.code === "23505") throw conflict("Lifecycle name already exists");
       throw error;
     }
 
@@ -108,7 +126,5 @@ export async function POST(request: NextRequest) {
     });
 
     return NextResponse.json(lifecycle);
-  } catch (err) {
-    return errorResponse(err, "Failed to create lifecycle");
   }
-}
+);

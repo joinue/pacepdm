@@ -1,9 +1,15 @@
-import { errorResponse } from "@/lib/api-route";
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
+import {
+  badRequest,
+  conflict,
+  notFound,
+  serverError,
+  withTenant,
+  ApiFailure,
+} from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
-import { z, parseBody } from "@/lib/validation";
+import { log } from "@/lib/log";
+import { z, uuid } from "@/lib/validation";
 import { createSupabaseSamlProvider } from "@/lib/sso-admin";
 
 const ActivateSchema = z
@@ -22,55 +28,39 @@ const ActivateSchema = z
  * users. The Supabase-side provider is bound to this single domain,
  * so two tenants cannot share a provider even if their IdPs overlap.
  */
-export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.ADMIN_SETTINGS)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-
-    const parsed = await parseBody(request, ActivateSchema);
-    if (!parsed.ok) return parsed.response;
-
-    const { id } = await params;
-    const db = getServiceClient();
-    const { data: row } = await db
+export const POST = withTenant(
+  {
+    permission: PERMISSIONS.ADMIN_SETTINGS,
+    body: ActivateSchema,
+    params: z.object({ id: uuid }),
+  },
+  async ({ db, tenantUser, body, params: { id } }) => {
+    const { data: row, error: readError } = await db
       .from("tenant_sso_domains")
       .select("id, domain, status, providerId")
       .eq("id", id)
-      .eq("tenantId", tenantUser.tenantId)
       .maybeSingle();
-
-    if (!row) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    if (readError) throw readError;
+    if (!row) throw notFound();
     if (row.status !== "verified" && row.status !== "error") {
-      return NextResponse.json(
-        { error: `Domain must be verified first (current status: ${row.status})` },
-        { status: 400 }
-      );
+      throw badRequest(`Domain must be verified first (current status: ${row.status})`);
     }
     if (row.providerId) {
       // Already has a provider. For MVP we refuse to double-create;
       // admin can delete and re-add to change metadata.
-      return NextResponse.json(
-        {
-          error:
-            "This domain already has a registered provider. Remove and re-add it to change the metadata.",
-        },
-        { status: 409 }
+      throw conflict(
+        "This domain already has a registered provider. Remove and re-add it to change the metadata."
       );
     }
 
     let provider;
     try {
       provider = await createSupabaseSamlProvider({
-        metadataXml: parsed.data.metadataXml,
-        metadataUrl: parsed.data.metadataUrl,
+        metadataXml: body.metadataXml,
+        metadataUrl: body.metadataUrl,
         domains: [row.domain],
       });
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
       // Park the row in `error` so the admin can see what went wrong
       // instead of the UI silently rolling back.
       const { error: parkError } = await db
@@ -84,9 +74,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       // record of it — but a parking failure means the row keeps its old
       // status and the admin sees no sign anything went wrong.
       if (parkError) {
-        console.error(`[sso] could not park domain ${id} in error state:`, parkError.message);
+        log.error("[sso] could not park domain in error state", parkError, {
+          tenantId: tenantUser.tenantId,
+          userId: tenantUser.id,
+          route: "POST /api/admin/sso/[id]/activate",
+          ssoDomainId: id,
+        });
       }
-      return NextResponse.json({ error: message }, { status: 400 });
+      if (err instanceof ApiFailure) throw err;
+      // Supabase's answer about the IdP metadata (unparseable XML, an
+      // unreachable metadata URL) is what the admin needs to fix it.
+      throw badRequest(err instanceof Error ? err.message : String(err));
     }
 
     const now = new Date().toISOString();
@@ -98,19 +96,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       .update({
         status: "active",
         providerId: provider.id,
-        metadataUrl: parsed.data.metadataUrl || null,
+        metadataUrl: body.metadataUrl || null,
         updatedAt: now,
       })
-      .eq("id", id)
-      .eq("tenantId", tenantUser.tenantId);
+      .eq("id", id);
     if (activateError) {
-      return NextResponse.json(
-        {
-          error:
-            `The SSO provider was created (${provider.id}) but this domain could not be ` +
-            `marked active: ${activateError.message}. Do not retry — remove the provider first.`,
-        },
-        { status: 500 }
+      throw serverError(
+        `The SSO provider was created (${provider.id}) but this domain could not be ` +
+          `marked active. Do not retry — remove the provider first.`,
+        activateError
       );
     }
 
@@ -123,12 +117,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       details: { domain: row.domain, providerId: provider.id },
     });
 
-    return NextResponse.json({
+    return {
       ok: true,
       status: "active",
       providerId: provider.id,
-    });
-  } catch (err) {
-    return errorResponse(err, "Failed to activate SSO");
+    };
   }
-}
+);

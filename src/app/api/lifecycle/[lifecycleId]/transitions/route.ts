@@ -1,74 +1,67 @@
-import { errorResponse } from "@/lib/api-route";
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
-import { v4 as uuid } from "uuid";
+import { NextResponse } from "next/server";
+import { v4 as newId } from "uuid";
+import { badRequest, conflict, notFound, serverError, withTenant } from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
-import { z, parseBody, nonEmptyString } from "@/lib/validation";
+import type { ScopedDb } from "@/lib/tenant-db";
+import { z, nonEmptyString, uuid } from "@/lib/validation";
+
+const Params = z.object({ lifecycleId: uuid });
 
 const CreateTransitionSchema = z.object({
-  fromStateId: nonEmptyString,
-  toStateId: nonEmptyString,
+  fromStateId: uuid,
+  toStateId: uuid,
   name: nonEmptyString,
   requiresApproval: z.boolean().optional(),
 });
 
-const DeleteTransitionSchema = z.object({ transitionId: nonEmptyString });
+const DeleteTransitionSchema = z.object({ transitionId: uuid });
 
 // The read that used to live here (`GET ?fromState=`) is gone: its one caller,
 // the vault's Change State dialog, now asks about the file instead
 // (`GET /api/files/[fileId]/transitions`), which also says which moves need
 // approval and from whom.
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ lifecycleId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.ADMIN_LIFECYCLE)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+/**
+ * The lifecycle, through the scoped client: the tenant check both handlers
+ * make before they touch `lifecycle_transitions`, which has no tenantId.
+ */
+async function loadLifecycle(db: ScopedDb, lifecycleId: string) {
+  const { data } = await db.from("lifecycles").select("id").eq("id", lifecycleId).maybeSingle();
+  if (!data) throw notFound("Lifecycle not found");
+  return data as { id: string };
+}
 
-    const parsed = await parseBody(request, CreateTransitionSchema);
-    if (!parsed.ok) return parsed.response;
-    const { fromStateId, toStateId, name, requiresApproval } = parsed.data;
+/** POST /api/lifecycle/[lifecycleId]/transitions: add a move between two of its states. */
+export const POST = withTenant(
+  { permission: PERMISSIONS.ADMIN_LIFECYCLE, body: CreateTransitionSchema, params: Params },
+  async ({ db, tenantUser, body, params }) => {
+    const { fromStateId, toStateId, name, requiresApproval } = body;
+    const { id: lifecycleId } = await loadLifecycle(db, params.lifecycleId);
 
-    const { lifecycleId } = await params;
-    const db = getServiceClient();
-
-    // Verify lifecycle belongs to tenant
-    const { data: lifecycle } = await db
-      .from("lifecycles")
-      .select("id")
-      .eq("id", lifecycleId)
-      .eq("tenantId", tenantUser.tenantId)
-      .single();
-
-    if (!lifecycle) {
-      return NextResponse.json({ error: "Lifecycle not found" }, { status: 404 });
-    }
-
-    // Verify both states belong to this lifecycle
-    const { data: states } = await db
+    // Both states must belong to this lifecycle, or a transition could point
+    // at another lifecycle's (or another tenant's) state.
+    // lint-conventions-allow: child-table-direct-query — filtered on a
+    // lifecycle loaded through the scoped client.
+    const { data: states, error: statesError } = await db
       .from("lifecycle_states")
       .select("id")
       .eq("lifecycleId", lifecycleId)
-      .in("id", [fromStateId, toStateId]);
+      .in("id", [fromStateId, toStateId])
+      .limit(2);
+    if (statesError) throw statesError;
 
     if (!states || states.length < 2) {
-      return NextResponse.json(
-        { error: "One or both states not found in this lifecycle" },
-        { status: 400 }
-      );
+      throw badRequest("One or both states not found in this lifecycle");
     }
 
+    // lint-conventions-allow: child-table-direct-query — the row is written
+    // under a lifecycle loaded through the scoped client, between states
+    // checked above to be its own.
     const { data: transition, error } = await db
       .from("lifecycle_transitions")
       .insert({
-        id: uuid(),
+        id: newId(),
         lifecycleId,
         fromStateId,
         toStateId,
@@ -91,53 +84,38 @@ export async function POST(
     });
 
     return NextResponse.json(transition);
-  } catch (err) {
-    return errorResponse(err, "Failed to create transition");
   }
-}
+);
 
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ lifecycleId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.ADMIN_LIFECYCLE)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+/** DELETE /api/lifecycle/[lifecycleId]/transitions: remove one of its transitions. */
+export const DELETE = withTenant(
+  { permission: PERMISSIONS.ADMIN_LIFECYCLE, body: DeleteTransitionSchema, params: Params },
+  async ({ db, tenantUser, body, params }) => {
+    const { transitionId } = body;
+    const { id: lifecycleId } = await loadLifecycle(db, params.lifecycleId);
 
-    const parsed = await parseBody(request, DeleteTransitionSchema);
-    if (!parsed.ok) return parsed.response;
-    const { transitionId } = parsed.data;
-
-    const { lifecycleId } = await params;
-    const db = getServiceClient();
-
-    // Verify lifecycle belongs to tenant
-    const { data: lifecycle } = await db
-      .from("lifecycles")
+    // lint-conventions-allow: child-table-direct-query — filtered on a
+    // lifecycle loaded through the scoped client.
+    const { data: existing } = await db
+      .from("lifecycle_transitions")
       .select("id")
-      .eq("id", lifecycleId)
-      .eq("tenantId", tenantUser.tenantId)
-      .single();
+      .eq("id", transitionId)
+      .eq("lifecycleId", lifecycleId)
+      .maybeSingle();
+    if (!existing) throw notFound("Transition not found");
 
-    if (!lifecycle) {
-      return NextResponse.json({ error: "Lifecycle not found" }, { status: 404 });
-    }
-
-    // An approval workflow assignment keyed on this transition pins it.
+    // lint-conventions-allow: child-table-direct-query — filtered on a
+    // lifecycle loaded through the scoped client.
     const { error: deleteError } = await db
       .from("lifecycle_transitions")
       .delete()
       .eq("id", transitionId)
       .eq("lifecycleId", lifecycleId);
     if (deleteError) {
-      return NextResponse.json(
-        { error: `Could not delete transition: ${deleteError.message}` },
-        { status: 409 }
-      );
+      if (deleteError.code === "23503") {
+        throw conflict("Cannot delete: something still refers to this transition.");
+      }
+      throw serverError("Could not delete the transition.", deleteError);
     }
 
     await logAudit({
@@ -150,7 +128,5 @@ export async function DELETE(
     });
 
     return NextResponse.json({ success: true });
-  } catch (err) {
-    return errorResponse(err, "Failed to delete transition");
   }
-}
+);

@@ -1,11 +1,13 @@
-import { errorResponse } from "@/lib/api-route";
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
-import { v4 as uuid } from "uuid";
+import { NextResponse } from "next/server";
+import { v4 as newId } from "uuid";
+import { conflict, notFound, serverError, withTenant } from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { fieldChanges } from "@/lib/audit-changes";
-import { z, parseBody, nonEmptyString } from "@/lib/validation";
+import type { ScopedDb } from "@/lib/tenant-db";
+import { z, nonEmptyString, uuid } from "@/lib/validation";
+
+const Params = z.object({ lifecycleId: uuid });
 
 const CreateStateSchema = z.object({
   name: nonEmptyString,
@@ -16,59 +18,70 @@ const CreateStateSchema = z.object({
 });
 
 const UpdateStateSchema = z.object({
-  stateId: nonEmptyString,
+  stateId: uuid,
   name: z.string().trim().min(1).optional(),
   color: z.string().optional(),
   isInitial: z.boolean().optional(),
   isFinal: z.boolean().optional(),
 });
 
-const DeleteStateSchema = z.object({ stateId: nonEmptyString });
+const DeleteStateSchema = z.object({ stateId: uuid });
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ lifecycleId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.ADMIN_LIFECYCLE)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+const DUPLICATE_STATE = "A state with that name already exists in this lifecycle";
 
-    const parsed = await parseBody(request, CreateStateSchema);
-    if (!parsed.ok) return parsed.response;
-    const { name, color, isInitial, isFinal, sortOrder } = parsed.data;
+/**
+ * The lifecycle, through the scoped client: the tenant check every handler
+ * here makes before it touches `lifecycle_states`, which has no tenantId.
+ */
+async function loadLifecycle(db: ScopedDb, lifecycleId: string) {
+  const { data } = await db.from("lifecycles").select("id").eq("id", lifecycleId).maybeSingle();
+  if (!data) throw notFound("Lifecycle not found");
+  return data as { id: string };
+}
 
-    const { lifecycleId } = await params;
-    const db = getServiceClient();
+/** One state of a lifecycle already loaded through the scoped client. */
+async function loadState(db: ScopedDb, lifecycleId: string, stateId: string) {
+  // lint-conventions-allow: child-table-direct-query — filtered on a lifecycle
+  // loaded through the scoped client, so a state of another tenant's
+  // lifecycle is not found.
+  const { data } = await db
+    .from("lifecycle_states")
+    .select("id, name, color, isInitial, isFinal")
+    .eq("id", stateId)
+    .eq("lifecycleId", lifecycleId)
+    .maybeSingle();
+  if (!data) throw notFound("State not found");
+  return data as {
+    id: string;
+    name: string;
+    color: string;
+    isInitial: boolean;
+    isFinal: boolean;
+  };
+}
 
-    // Verify lifecycle belongs to tenant
-    const { data: lifecycle } = await db
-      .from("lifecycles")
-      .select("id")
-      .eq("id", lifecycleId)
-      .eq("tenantId", tenantUser.tenantId)
-      .single();
-
-    if (!lifecycle) {
-      return NextResponse.json({ error: "Lifecycle not found" }, { status: 404 });
-    }
+/** POST /api/lifecycle/[lifecycleId]/states: add a state to the lifecycle. */
+export const POST = withTenant(
+  { permission: PERMISSIONS.ADMIN_LIFECYCLE, body: CreateStateSchema, params: Params },
+  async ({ db, tenantUser, body, params }) => {
+    const { name, color, isInitial, isFinal, sortOrder } = body;
+    const { id: lifecycleId } = await loadLifecycle(db, params.lifecycleId);
 
     // If marking as initial, unset other initial states
     if (isInitial) {
       // Two initial states means a new file's starting state depends on row
       // order. Refuse rather than leave that to chance.
+      // lint-conventions-allow: child-table-direct-query — keyed on a
+      // lifecycle loaded through the scoped client.
       const { error: clearError } = await db
         .from("lifecycle_states")
         .update({ isInitial: false })
         .eq("lifecycleId", lifecycleId)
         .eq("isInitial", true);
       if (clearError) {
-        return NextResponse.json(
-          { error: `Could not clear the existing initial state: ${clearError.message}` },
-          { status: 500 }
+        throw serverError(
+          "Could not clear the existing initial state. Nothing was created.",
+          clearError
         );
       }
     }
@@ -76,20 +89,24 @@ export async function POST(
     // Get next sort order if not provided
     let order = sortOrder;
     if (order === undefined || order === null) {
+      // lint-conventions-allow: child-table-direct-query — keyed on a
+      // lifecycle loaded through the scoped client.
       const { data: maxState } = await db
         .from("lifecycle_states")
         .select("sortOrder")
         .eq("lifecycleId", lifecycleId)
         .order("sortOrder", { ascending: false })
         .limit(1)
-        .single();
-      order = (maxState?.sortOrder ?? 0) + 1;
+        .maybeSingle();
+      order = ((maxState as { sortOrder?: number } | null)?.sortOrder ?? 0) + 1;
     }
 
+    // lint-conventions-allow: child-table-direct-query — the row is written
+    // under a lifecycle loaded through the scoped client.
     const { data: state, error } = await db
       .from("lifecycle_states")
       .insert({
-        id: uuid(),
+        id: newId(),
         lifecycleId,
         name,
         color: color || "#6b7280",
@@ -100,7 +117,10 @@ export async function POST(
       .select()
       .single();
 
-    if (error) throw error;
+    if (error) {
+      if (error.code === "23505") throw conflict(DUPLICATE_STATE);
+      throw error;
+    }
 
     await logAudit({
       tenantId: tenantUser.tenantId,
@@ -112,45 +132,24 @@ export async function POST(
     });
 
     return NextResponse.json(state);
-  } catch (err) {
-    return errorResponse(err, "Failed to create state");
   }
-}
+);
 
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: Promise<{ lifecycleId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.ADMIN_LIFECYCLE)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-
-    const parsed = await parseBody(request, UpdateStateSchema);
-    if (!parsed.ok) return parsed.response;
-    const { stateId, name, color, isInitial, isFinal } = parsed.data;
-
-    const { lifecycleId } = await params;
-    const db = getServiceClient();
-
-    // Verify lifecycle belongs to tenant
-    const { data: lifecycle } = await db
-      .from("lifecycles")
-      .select("id")
-      .eq("id", lifecycleId)
-      .eq("tenantId", tenantUser.tenantId)
-      .single();
-
-    if (!lifecycle) {
-      return NextResponse.json({ error: "Lifecycle not found" }, { status: 404 });
-    }
+/** PUT /api/lifecycle/[lifecycleId]/states: change one state. */
+export const PUT = withTenant(
+  { permission: PERMISSIONS.ADMIN_LIFECYCLE, body: UpdateStateSchema, params: Params },
+  async ({ db, tenantUser, body, params }) => {
+    const { stateId, name, color, isInitial, isFinal } = body;
+    const { id: lifecycleId } = await loadLifecycle(db, params.lifecycleId);
+    // What it was, for the audit row's before and after; and a state of some
+    // other lifecycle is not found here before anything is written.
+    const before = await loadState(db, lifecycleId, stateId);
 
     // If marking as initial, unset other initial states
     if (isInitial) {
       // Same invariant as the POST above.
+      // lint-conventions-allow: child-table-direct-query — keyed on a
+      // lifecycle loaded through the scoped client.
       const { error: clearError } = await db
         .from("lifecycle_states")
         .update({ isInitial: false })
@@ -158,20 +157,12 @@ export async function PUT(
         .eq("isInitial", true)
         .neq("id", stateId);
       if (clearError) {
-        return NextResponse.json(
-          { error: `Could not clear the existing initial state: ${clearError.message}` },
-          { status: 500 }
+        throw serverError(
+          "Could not clear the existing initial state. Nothing was changed.",
+          clearError
         );
       }
     }
-
-    // What it was, for the audit row's before and after.
-    const { data: before } = await db
-      .from("lifecycle_states")
-      .select("name, color, isInitial, isFinal")
-      .eq("id", stateId)
-      .eq("lifecycleId", lifecycleId)
-      .maybeSingle();
 
     const updates: Record<string, unknown> = {};
     if (name !== undefined) updates.name = name;
@@ -179,6 +170,8 @@ export async function PUT(
     if (isInitial !== undefined) updates.isInitial = isInitial;
     if (isFinal !== undefined) updates.isFinal = isFinal;
 
+    // lint-conventions-allow: child-table-direct-query — filtered on a
+    // lifecycle loaded through the scoped client.
     const { data: state, error } = await db
       .from("lifecycle_states")
       .update(updates)
@@ -187,7 +180,10 @@ export async function PUT(
       .select()
       .single();
 
-    if (error) throw error;
+    if (error) {
+      if (error.code === "23505") throw conflict(DUPLICATE_STATE);
+      throw error;
+    }
 
     await logAudit({
       tenantId: tenantUser.tenantId,
@@ -198,86 +194,79 @@ export async function PUT(
       details: {
         name: state?.name,
         lifecycleId,
-        changes: fieldChanges(before ?? {}, updates, ["name", "color", "isInitial", "isFinal"]),
+        changes: fieldChanges(before, updates, ["name", "color", "isInitial", "isFinal"]),
       },
     });
 
     return NextResponse.json(state);
-  } catch (err) {
-    return errorResponse(err, "Failed to update state");
   }
-}
+);
 
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ lifecycleId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.ADMIN_LIFECYCLE)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-
-    const parsed = await parseBody(request, DeleteStateSchema);
-    if (!parsed.ok) return parsed.response;
-    const { stateId } = parsed.data;
-
-    const { lifecycleId } = await params;
-    const db = getServiceClient();
-
-    // Verify lifecycle belongs to tenant
-    const { data: lifecycle } = await db
-      .from("lifecycles")
-      .select("id")
-      .eq("id", lifecycleId)
-      .eq("tenantId", tenantUser.tenantId)
-      .single();
-
-    if (!lifecycle) {
-      return NextResponse.json({ error: "Lifecycle not found" }, { status: 404 });
-    }
+/**
+ * DELETE /api/lifecycle/[lifecycleId]/states: remove one state. Refused while
+ * a transition names it or a live file of this lifecycle is in it.
+ */
+export const DELETE = withTenant(
+  { permission: PERMISSIONS.ADMIN_LIFECYCLE, body: DeleteStateSchema, params: Params },
+  async ({ db, tenantUser, body, params }) => {
+    const { stateId } = body;
+    const { id: lifecycleId } = await loadLifecycle(db, params.lifecycleId);
+    const target = await loadState(db, lifecycleId, stateId);
 
     // Check if any transitions reference this state
-    const { count: transitionCount } = await db
+    // lint-conventions-allow: child-table-direct-query — keyed on a lifecycle
+    // loaded through the scoped client.
+    const { count: transitionCount, error: transitionCountError } = await db
       .from("lifecycle_transitions")
       .select("id", { count: "exact", head: true })
       .eq("lifecycleId", lifecycleId)
       .or(`fromStateId.eq.${stateId},toStateId.eq.${stateId}`);
-
+    if (transitionCountError) {
+      throw serverError(
+        "Could not check which transitions use this state. Nothing was deleted.",
+        transitionCountError
+      );
+    }
     if (transitionCount && transitionCount > 0) {
-      return NextResponse.json(
-        {
-          error:
-            "Cannot delete: state is referenced by transitions. Remove those transitions first.",
-        },
-        { status: 409 }
+      throw conflict(
+        "Cannot delete: state is referenced by transitions. Remove those transitions first."
       );
     }
 
-    // Check if any files are in this state
-    const { count: fileCount } = await db
+    // A file records its state by name, not id (lib/file-transition.ts writes
+    // the target state's name), so that is what to count on.
+    const { count: fileCount, error: fileCountError } = await db
       .from("files")
       .select("id", { count: "exact", head: true })
-      .eq("lifecycleState", stateId)
+      .eq("lifecycleId", lifecycleId)
+      .eq("lifecycleState", target.name)
       .is("deletedAt", null);
-
-    if (fileCount && fileCount > 0) {
-      return NextResponse.json(
-        { error: `Cannot delete: ${fileCount} file(s) are in this state` },
-        { status: 409 }
+    if (fileCountError) {
+      throw serverError(
+        "Could not check which files are in this state. Nothing was deleted.",
+        fileCountError
       );
     }
+    if (fileCount && fileCount > 0) {
+      throw conflict(`Cannot delete: ${fileCount} file(s) are in this state`);
+    }
 
-    // A transition referencing this state pins it. The file check above does
-    // not cover that, so the error is the only thing that would catch it.
-    const { error: deleteError } = await db.from("lifecycle_states").delete().eq("id", stateId);
+    // A transition referencing this state pins it. The checks above cover
+    // that, so the error is the backstop for one added in between.
+    // lint-conventions-allow: child-table-direct-query — filtered on a
+    // lifecycle loaded through the scoped client.
+    const { error: deleteError } = await db
+      .from("lifecycle_states")
+      .delete()
+      .eq("id", stateId)
+      .eq("lifecycleId", lifecycleId);
     if (deleteError) {
-      return NextResponse.json(
-        { error: `Could not delete state: ${deleteError.message}` },
-        { status: 409 }
-      );
+      if (deleteError.code === "23503") {
+        throw conflict(
+          "Cannot delete: state is referenced by transitions. Remove those transitions first."
+        );
+      }
+      throw serverError("Could not delete the state.", deleteError);
     }
 
     await logAudit({
@@ -290,7 +279,5 @@ export async function DELETE(
     });
 
     return NextResponse.json({ success: true });
-  } catch (err) {
-    return errorResponse(err, "Failed to delete state");
   }
-}
+);

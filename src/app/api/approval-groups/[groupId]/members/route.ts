@@ -1,59 +1,58 @@
-import { errorResponse } from "@/lib/api-route";
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
-import { v4 as uuid } from "uuid";
+import { v4 as uuidv4 } from "uuid";
+import { withTenant, conflict, notFound, serverError } from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
-import { z, parseBody, nonEmptyString } from "@/lib/validation";
+import type { ScopedDb } from "@/lib/tenant-db";
+import { z, uuid } from "@/lib/validation";
 
-const MemberSchema = z.object({ userId: nonEmptyString });
+const Params = z.object({ groupId: uuid });
+const MemberSchema = z.object({ userId: uuid });
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ groupId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.ADMIN_SETTINGS)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+/**
+ * approval_group_members has no tenantId column, so the scoped client passes
+ * it through unfiltered and the FK alone won't catch cross-tenant injection.
+ * Every handler here loads the group through the scoped client first.
+ */
+async function loadGroup(db: ScopedDb, groupId: string) {
+  const { data: group, error } = await db
+    .from("approval_groups")
+    .select("id")
+    .eq("id", groupId)
+    .maybeSingle();
+  if (error) throw error;
+  if (!group) throw notFound("Group not found");
+  return group as { id: string };
+}
 
-    const parsed = await parseBody(request, MemberSchema);
-    if (!parsed.ok) return parsed.response;
-    const { userId } = parsed.data;
+export const POST = withTenant(
+  { permission: PERMISSIONS.ADMIN_SETTINGS, params: Params, body: MemberSchema },
+  async ({ db, tenantUser, params, body }) => {
+    const { groupId } = params;
+    const { userId } = body;
 
-    const { groupId } = await params;
-    const db = getServiceClient();
-
-    // Tenant scoping: approval_group_members has no tenantId column, so
-    // the FK alone won't catch cross-tenant injection. Verify both the
-    // group and the target user belong to the caller's tenant before
-    // wiring them together — otherwise an admin in tenant A could add
+    // Verify both the group and the target user belong to the caller's tenant
+    // before wiring them together — otherwise an admin in tenant A could add
     // tenant-B users into tenant A's approver pools (or the reverse).
-    const [{ data: group }, { data: targetUser }] = await Promise.all([
-      db.from("approval_groups").select("id, tenantId").eq("id", groupId).single(),
-      db.from("tenant_users").select("id, tenantId").eq("id", userId).single(),
-    ]);
-    if (!group || group.tenantId !== tenantUser.tenantId) {
-      return NextResponse.json({ error: "Group not found" }, { status: 404 });
-    }
-    if (!targetUser || targetUser.tenantId !== tenantUser.tenantId) {
-      return NextResponse.json({ error: "User not found" }, { status: 404 });
-    }
+    await loadGroup(db, groupId);
+    const { data: targetUser, error: userError } = await db
+      .from("tenant_users")
+      .select("id")
+      .eq("id", userId)
+      .maybeSingle();
+    if (userError) throw userError;
+    if (!targetUser) throw notFound("User not found");
 
+    // lint-conventions-allow: child-table-direct-query — the group and the
+    // user were both just loaded through the scoped client.
     const { error } = await db.from("approval_group_members").insert({
-      id: uuid(),
+      id: uuidv4(),
       groupId,
       userId,
       createdAt: new Date().toISOString(),
     });
 
     if (error) {
-      if (error.code === "23505") {
-        return NextResponse.json({ error: "User already in group" }, { status: 409 });
-      }
+      if (error.code === "23505") throw conflict("User already in group");
       throw error;
     }
 
@@ -66,53 +65,30 @@ export async function POST(
       details: { memberId: userId },
     });
 
-    return NextResponse.json({ success: true });
-  } catch (err) {
-    return errorResponse(err, "Failed to add member");
+    return { success: true };
   }
-}
+);
 
-export async function DELETE(
-  request: NextRequest,
-  { params }: { params: Promise<{ groupId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.ADMIN_SETTINGS)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+export const DELETE = withTenant(
+  { permission: PERMISSIONS.ADMIN_SETTINGS, params: Params, body: MemberSchema },
+  async ({ db, tenantUser, params, body }) => {
+    const { groupId } = params;
+    const { userId } = body;
 
-    const parsed = await parseBody(request, MemberSchema);
-    if (!parsed.ok) return parsed.response;
-    const { userId } = parsed.data;
+    // Verify the group belongs to the caller's tenant before deleting any
+    // membership rows — otherwise an admin could remove members from another
+    // tenant's groups.
+    await loadGroup(db, groupId);
 
-    const { groupId } = await params;
-    const db = getServiceClient();
-
-    // Tenant scoping: see POST. Verify the group belongs to the caller's
-    // tenant before deleting any membership rows — otherwise an admin
-    // could remove members from another tenant's groups.
-    const { data: group } = await db
-      .from("approval_groups")
-      .select("id, tenantId")
-      .eq("id", groupId)
-      .single();
-    if (!group || group.tenantId !== tenantUser.tenantId) {
-      return NextResponse.json({ error: "Group not found" }, { status: 404 });
-    }
-
+    // lint-conventions-allow: child-table-direct-query — the group was just
+    // loaded through the scoped client.
     const { error: removeError } = await db
       .from("approval_group_members")
       .delete()
       .eq("groupId", groupId)
       .eq("userId", userId);
     if (removeError) {
-      return NextResponse.json(
-        { error: `Could not remove member: ${removeError.message}` },
-        { status: 409 }
-      );
+      throw serverError("Could not remove the member. They are still in the group.", removeError);
     }
 
     await logAudit({
@@ -124,8 +100,6 @@ export async function DELETE(
       details: { memberId: userId },
     });
 
-    return NextResponse.json({ success: true });
-  } catch (err) {
-    return errorResponse(err, "Failed to remove member");
+    return { success: true };
   }
-}
+);

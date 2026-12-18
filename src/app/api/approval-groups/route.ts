@@ -1,93 +1,103 @@
-import { errorResponse } from "@/lib/api-route";
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
-import { v4 as uuid } from "uuid";
+import { v4 as uuidv4 } from "uuid";
+import { withTenant, conflict } from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
-import { z, parseBody, nonEmptyString, optionalString } from "@/lib/validation";
+import { selectAllIn } from "@/lib/paged-query";
+import { z, nonEmptyString, optionalString } from "@/lib/validation";
 
 const CreateGroupSchema = z.object({
   name: nonEmptyString,
   description: optionalString,
 });
 
-export async function GET(request: NextRequest) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+const ListQuerySchema = z.object({
+  activeOnly: z.string().optional(),
+});
 
-    // Read is gated the same as write (POST below). Both consumers — the
-    // approval-groups admin page and the workflow editor's group picker —
-    // already require ADMIN_SETTINGS, and the response carries every
-    // group's membership, which is a roster of who approves what.
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.ADMIN_SETTINGS)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+type GroupRow = { id: string } & Record<string, unknown>;
+type MemberRow = { groupId: string } & Record<string, unknown>;
+
+/**
+ * Every approval group in the tenant, each with its members and how many
+ * workflow steps use it.
+ *
+ * Read is gated the same as write (POST below). Both consumers — the
+ * approval-groups admin page and the workflow editor's group picker — already
+ * require ADMIN_SETTINGS, and the response carries every group's membership,
+ * which is a roster of who approves what.
+ */
+export const GET = withTenant(
+  { permission: PERMISSIONS.ADMIN_SETTINGS, query: ListQuerySchema },
+  async ({ db, query }) => {
+    // The workflow editor's group picker passes activeOnly=true so archived
+    // groups can't be wired into new workflow steps. The approval-groups admin
+    // page omits the flag to show everything.
+    const activeOnly = query.activeOnly === "true";
+
+    let groupsQuery = db.from("approval_groups").select("*").order("name").limit(200);
+    if (activeOnly) groupsQuery = groupsQuery.eq("isActive", true);
+
+    const { data, error } = await groupsQuery;
+    if (error) throw error;
+    const groups = (data ?? []) as GroupRow[];
+    if (groups.length === 0) return [];
+
+    const groupIds = groups.map((g) => g.id);
+
+    // Members and usage (the number of workflow steps that reference the
+    // group), read for every group at once rather than two queries per group.
+    // The admin UI uses usageCount to tell archive (referenced) from delete
+    // (pristine) before the user clicks.
+    const [members, steps] = await Promise.all([
+      selectAllIn<MemberRow>(groupIds, (chunk, from, to) =>
+        // lint-conventions-allow: child-table-direct-query — keyed on group
+        // ids just read through the scoped client.
+        db
+          .from("approval_group_members")
+          .select("*, user:tenant_users!approval_group_members_userId_fkey(id, fullName, email)")
+          .in("groupId", chunk)
+          .order("id")
+          .range(from, to)
+      ),
+      selectAllIn<{ groupId: string }>(groupIds, (chunk, from, to) =>
+        // lint-conventions-allow: child-table-direct-query — keyed on group
+        // ids just read through the scoped client.
+        db
+          .from("approval_workflow_steps")
+          .select("id, groupId")
+          .in("groupId", chunk)
+          .order("id")
+          .range(from, to)
+      ),
+    ]);
+
+    const membersByGroup = new Map<string, MemberRow[]>();
+    for (const m of members) {
+      const list = membersByGroup.get(m.groupId) ?? [];
+      list.push(m);
+      membersByGroup.set(m.groupId, list);
     }
+    const usageByGroup = new Map<string, number>();
+    for (const s of steps) usageByGroup.set(s.groupId, (usageByGroup.get(s.groupId) ?? 0) + 1);
 
-    const db = getServiceClient();
-
-    // The workflow editor's group picker passes activeOnly=true so
-    // archived groups can't be wired into new workflow steps. The
-    // approval-groups admin page omits the flag to show everything.
-    const activeOnly = request.nextUrl.searchParams.get("activeOnly") === "true";
-
-    let query = db
-      .from("approval_groups")
-      .select("*")
-      .eq("tenantId", tenantUser.tenantId)
-      .order("name")
-      .limit(200);
-    if (activeOnly) query = query.eq("isActive", true);
-
-    const { data: groups } = await query;
-
-    // Enrich with members + usage count (number of workflow steps that
-    // reference the group). The admin UI uses usageCount to disambiguate
-    // archive (referenced) from delete (pristine) before the user clicks.
-    const enriched = await Promise.all(
-      (groups || []).map(async (group) => {
-        const [{ data: members }, { count: usageCount }] = await Promise.all([
-          db
-            .from("approval_group_members")
-            .select("*, user:tenant_users!approval_group_members_userId_fkey(id, fullName, email)")
-            .eq("groupId", group.id),
-          db
-            .from("approval_workflow_steps")
-            .select("*", { count: "exact", head: true })
-            .eq("groupId", group.id),
-        ]);
-        return { ...group, members: members || [], usageCount: usageCount ?? 0 };
-      })
-    );
-
-    return NextResponse.json(enriched);
-  } catch (err) {
-    return errorResponse(err, "Failed to fetch groups");
+    return groups.map((group) => ({
+      ...group,
+      members: membersByGroup.get(group.id) ?? [],
+      usageCount: usageByGroup.get(group.id) ?? 0,
+    }));
   }
-}
+);
 
-export async function POST(request: NextRequest) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.ADMIN_SETTINGS)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-
-    const parsed = await parseBody(request, CreateGroupSchema);
-    if (!parsed.ok) return parsed.response;
-    const { name, description } = parsed.data;
-
-    const db = getServiceClient();
+export const POST = withTenant(
+  { permission: PERMISSIONS.ADMIN_SETTINGS, body: CreateGroupSchema },
+  async ({ db, tenantUser, body }) => {
+    const { name, description } = body;
     const now = new Date().toISOString();
 
     const { data: group, error } = await db
       .from("approval_groups")
       .insert({
-        id: uuid(),
-        tenantId: tenantUser.tenantId,
+        id: uuidv4(),
         name,
         description: description ?? null,
         createdAt: now,
@@ -97,12 +107,7 @@ export async function POST(request: NextRequest) {
       .single();
 
     if (error) {
-      if (error.code === "23505") {
-        return NextResponse.json(
-          { error: "A group with this name already exists" },
-          { status: 409 }
-        );
-      }
+      if (error.code === "23505") throw conflict("A group with this name already exists");
       throw error;
     }
 
@@ -115,8 +120,6 @@ export async function POST(request: NextRequest) {
       details: { name },
     });
 
-    return NextResponse.json({ ...group, members: [] });
-  } catch (err) {
-    return errorResponse(err, "Failed to create group");
+    return { ...group, members: [] };
   }
-}
+);

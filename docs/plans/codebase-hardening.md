@@ -1,11 +1,11 @@
 # Codebase hardening — continuation plan
 
-**Started:** 2026-08-04 · **Last updated:** 2026-08-06 · **Status:** in progress
+**Started:** 2026-08-04 · **Last updated:** 2026-12-17 · **Status:** in progress
 
 <!-- plan-metrics
 routes-total: 196
-routes-wrapped: 179
-unwrapped-route: 93
+routes-wrapped: 195
+unwrapped-route: 0
 raw-fetch: 15
 generic-error-toast: 2
 swallowed-error: 5
@@ -23,7 +23,7 @@ tenant** — the BOM of record and change-control system for our equipment line,
 with SolidWorks upstream and NetSuite downstream. That was not the assumption
 this plan was written under, and it reorders the priorities below.
 
-- **Item 1 (finish the route wrapper) is no longer the highest-value work.** Its
+- **Item 1 (finish the route wrapper) is done (2026-12-17).** Before that it was no longer the highest-value work. Its
   value is tenant-isolation correctness by construction, and with one tenant a
   missing `tenantId` filter cannot leak to anyone. Still worth doing — it is
   what makes the routes readable and testable — but it is hygiene now, not
@@ -156,7 +156,7 @@ lacks them (it logs a warning naming 070), but production does not need it.
 
 ## The work queue
 
-### 1. Finish the route wrapper — 52 routes
+### ~~1. Finish the route wrapper~~ Done 2026-12-17
 
 > 70 → 66 → 68 of 110. The count went _up_ because the supplier-access work
 > added three new routes (`GET /api/releases`, `/api/parts/[partId]/zip`,
@@ -177,7 +177,7 @@ Makes tenant isolation correct by construction rather than by review. Note the r
 node scripts/lint-conventions.mjs --list unwrapped-route
 ```
 
-Remaining (2026-12-16): 17 route files, listed below. Run the `--list` command above rather than trusting this line; it drifts.
+None remain (2026-12-17). The `unwrapped-route` rule has no baselined entries left, so a new hand-rolled route fails the build.
 
 **`folders` is done (2026-12-15)** — all five files, converted while fixing the
 listing's contents counts (a folder organised into subfolders read "0 files").
@@ -198,25 +198,48 @@ items route's idempotency key and cleared the cost copies. One thing learned:
 the converted routes validate `bomId` as a UUID, so a test fixture with an id
 like `"bom-1"` now gets a 400 before the route runs. Give fixtures real UUIDs.
 
-**The last 17 (2026-12-16), ready to convert.** `approvals/[decisionId]`,
-`approvals/requests`, `auth/sso/resolve` (now `withPublicRoute`) and
-`lifecycle/transitions` are converted, and `tenants/route.ts` is on `withPublicRoute` with `getSession()` (2026-12-17). These are left:
+**The last 16 are done (2026-12-17)**: `admin/sso` (4 files),
+`approval-groups` (3), `lifecycle` (4), `users/[userId]` and `workflows` (4),
+each with route tests it never had. `users/[userId]` keeps its
+`permissionsExceedingActor` ceiling, now tested for both the role assigned
+and the person changed. The only deliberately cross-tenant reads left in them
+go through `db.unscoped(reason)`: the proved-SSO-domain claim and the
+"active in another workspace" check on reactivation. Found on the way:
 
-- `admin/sso/route.ts`, `admin/sso/[id]/route.ts`, `admin/sso/[id]/activate`, `admin/sso/[id]/verify`
-- `approval-groups/route.ts`, `approval-groups/[groupId]/route.ts`, `approval-groups/[groupId]/members`
-- `lifecycle/route.ts`, `lifecycle/[lifecycleId]/route.ts`, `lifecycle/[lifecycleId]/states`, `lifecycle/[lifecycleId]/transitions`
-- `users/[userId]/route.ts` (assigns roles, so it must keep its `permissionsExceedingActor` check)
-- `workflows/route.ts`, `workflows/[workflowId]/route.ts`, `workflows/[workflowId]/steps`, `workflows/assignments`
+- **Deleting a lifecycle state was a cross-tenant delete.** The route checked
+  that the lifecycle was the caller's, then deleted `lifecycle_states` by
+  `stateId` alone, so an admin of any tenant who knew another tenant's state
+  id could delete it. It now loads the state by id and `lifecycleId` first.
+- **The "files are in this state" guard never fired.** It compared
+  `files.lifecycleState` with the state's id, but files store the state's
+  _name_. A state with files in it could be deleted. It now counts live files
+  in this lifecycle by name.
+- **Updating a state with a wrong `stateId` and `isInitial: true` cleared the
+  lifecycle's real initial state** before failing. It now 404s first.
+- **Failed counts read as zero** before three deletes: a workflow with pending
+  requests (whose `workflowId` the database would then null), an approval
+  group still used by steps or decisions, and a state or lifecycle with files.
+  Each now refuses.
+- **A trigger could be assigned a second workflow.** `findWorkflowForTrigger`
+  reads one assignment, so which governed was arbitrary. A second assignment
+  for the same transition or ECO trigger is now a 409, and an assignment must
+  name exactly one trigger (a transition, or `SUBMITTED`/`IN_REVIEW`). The
+  engine is unchanged.
+- **A failed SSO domain verification never said why.** The 400 had `reason`
+  but no `error`, so the admin saw "Bad Request". It now carries both.
+- **Removing something that did not exist reported success and wrote an audit
+  row**: workflow steps, assignments and lifecycle transitions. Each is a 404
+  now; editing a missing workflow or group, a 500 before, is too.
+- **Database text reached people** in a dozen "Could not …: ${message}"
+  sentences across these routes. All are `serverError` sentences now.
+- `GET /api/lifecycle` and `GET /api/approval-groups` made two queries per
+  row; each is now two queries in total, paged.
 
-They waited on one change, now in (722e57b): the wrapper's error handling
-(a 500 shows a fixed sentence and a reference, a Postgres error a request
-can cause maps to 409 or 400, and `serverError` keeps a sentence a person
-needs). These 17 use the wrapper's handler through `errorResponse` in their
-own catch blocks for now; each block disappears as its route moves onto
-`withTenant`, which answers errors the same way. Watch for
-`throw new Error("…")` with a sentence meant for a person: under the new
-handler it reads as the generic message, so make it `badRequest`,
-`conflict` or `serverError`.
+Left open, each a product decision: **renaming a lifecycle state orphans the
+files in it** (files hold the name), **a workflow step can be removed while a
+request is on it** (the decision's `stepId` is `ON DELETE SET NULL`), two
+simultaneous SSO activations can each create an upstream provider, and a
+lifecycle delete is three statements, not one.
 
 **`files` is done (2026-12-16)**: the last eleven file routes (download,
 metadata, move, parts, preview, rename, restore, both thumbnail routes,

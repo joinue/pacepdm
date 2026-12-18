@@ -1,37 +1,22 @@
-import { errorResponse } from "@/lib/api-route";
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
+import { notFound, withTenant } from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
+import { log } from "@/lib/log";
+import { z, uuid } from "@/lib/validation";
 import { deleteSupabaseSamlProvider } from "@/lib/sso-admin";
 
-export async function DELETE(
-  _request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.ADMIN_SETTINGS)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
-
-    const { id } = await params;
-    const db = getServiceClient();
-
-    // Scope the delete to the current tenant so one admin can't remove
-    // another tenant's SSO mapping by guessing an id.
-    const { data: existing } = await db
+export const DELETE = withTenant(
+  { permission: PERMISSIONS.ADMIN_SETTINGS, params: z.object({ id: uuid }) },
+  async ({ db, tenantUser, params: { id } }) => {
+    // The scoped client keeps the read and the delete to the caller's tenant,
+    // so one admin can't remove another tenant's SSO mapping by guessing an id.
+    const { data: existing, error: readError } = await db
       .from("tenant_sso_domains")
       .select("domain, providerId")
       .eq("id", id)
-      .eq("tenantId", tenantUser.tenantId)
       .maybeSingle();
-
-    if (!existing) {
-      return NextResponse.json({ error: "Not found" }, { status: 404 });
-    }
+    if (readError) throw readError;
+    if (!existing) throw notFound();
 
     // If this row ever made it to `active`, there's a Supabase-side
     // SAML provider bound to the domain. Delete it before dropping
@@ -43,15 +28,19 @@ export async function DELETE(
       try {
         await deleteSupabaseSamlProvider(existing.providerId);
       } catch (err) {
-        console.error(`[sso.delete] Supabase provider ${existing.providerId} cleanup failed:`, err);
+        // An error, not a warning: the provider may still hold the domain
+        // upstream, and someone has to remove it by hand.
+        log.error("[sso.delete] Supabase provider cleanup failed", err, {
+          tenantId: tenantUser.tenantId,
+          userId: tenantUser.id,
+          route: "DELETE /api/admin/sso/[id]",
+          ssoDomainId: id,
+          providerId: existing.providerId,
+        });
       }
     }
 
-    const { error } = await db
-      .from("tenant_sso_domains")
-      .delete()
-      .eq("id", id)
-      .eq("tenantId", tenantUser.tenantId);
+    const { error } = await db.from("tenant_sso_domains").delete().eq("id", id);
     if (error) throw error;
 
     await logAudit({
@@ -63,8 +52,6 @@ export async function DELETE(
       details: { domain: existing.domain, providerId: existing.providerId },
     });
 
-    return NextResponse.json({ success: true });
-  } catch (err) {
-    return errorResponse(err, "Failed to remove SSO domain");
+    return { success: true };
   }
-}
+);

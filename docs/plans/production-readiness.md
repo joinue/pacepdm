@@ -8,7 +8,7 @@ preloading-pages: 19
 router-replace-files: 0
 not-found-wired: 1
 instrumentation: 1
-raw-console: 40
+raw-console: 38
 db-types-generated: 0
 -->
 
@@ -61,7 +61,7 @@ These came up in the audit but already live in other plans:
 | Audit finding                                                                   | Where it is tracked                                         |
 | ------------------------------------------------------------------------------- | ----------------------------------------------------------- |
 | Backups have never been restored to test them (**highest-stakes item overall**) | hardening, "Do these first" item 5. A Supabase console task |
-| 55 of 129 routes not on `withTenant`                                            | hardening item 1                                            |
+| ~~55 of 129 routes not on `withTenant`~~                                        | Done 2026-12-17, hardening item 1                           |
 | Raw `fetch` in client components                                                | hardening item 2                                            |
 | ~~`src/features/` move not started~~                                            | Cancelled 2026-12-15; see item 7 below                      |
 | Component test gaps                                                             | hardening item 4                                            |

@@ -1,10 +1,11 @@
-import { errorResponse } from "@/lib/api-route";
-import { NextRequest, NextResponse } from "next/server";
-import { getServiceClient } from "@/lib/db";
-import { getApiTenantUser, hasPermission, PERMISSIONS } from "@/lib/auth";
+import { NextResponse } from "next/server";
+import { conflict, notFound, serverError, withTenant } from "@/lib/api-route";
+import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { fieldChanges } from "@/lib/audit-changes";
-import { z, parseBody } from "@/lib/validation";
+import { z, uuid } from "@/lib/validation";
+
+const Params = z.object({ lifecycleId: uuid });
 
 const UpdateLifecycleSchema = z
   .object({
@@ -15,37 +16,29 @@ const UpdateLifecycleSchema = z
     message: "At least one field is required",
   });
 
-export async function PUT(
-  request: NextRequest,
-  { params }: { params: Promise<{ lifecycleId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.ADMIN_LIFECYCLE)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+/**
+ * A step of the teardown that failed. Something still pointing at the row
+ * (23503) is a conflict the person can resolve; anything else is ours, and
+ * its cause goes to the log rather than into the sentence.
+ */
+function teardownFailure(sentence: string, cause: { code?: string }) {
+  return cause.code === "23503" ? conflict(sentence) : serverError(sentence, cause);
+}
 
-    const parsed = await parseBody(request, UpdateLifecycleSchema);
-    if (!parsed.ok) return parsed.response;
-    const { name, isDefault } = parsed.data;
-
-    const { lifecycleId } = await params;
-    const db = getServiceClient();
+/** PUT /api/lifecycle/[lifecycleId]: rename it, or make it (or stop it being) the default. */
+export const PUT = withTenant(
+  { permission: PERMISSIONS.ADMIN_LIFECYCLE, body: UpdateLifecycleSchema, params: Params },
+  async ({ db, tenantUser, body, params }) => {
+    const { name, isDefault } = body;
+    const { lifecycleId } = params;
     const now = new Date().toISOString();
 
-    // Verify lifecycle belongs to tenant
     const { data: existing } = await db
       .from("lifecycles")
       .select("id, name, isDefault")
       .eq("id", lifecycleId)
-      .eq("tenantId", tenantUser.tenantId)
-      .single();
-
-    if (!existing) {
-      return NextResponse.json({ error: "Lifecycle not found" }, { status: 404 });
-    }
+      .maybeSingle();
+    if (!existing) throw notFound("Lifecycle not found");
 
     // If marking as default, unset other defaults first
     if (isDefault) {
@@ -55,13 +48,12 @@ export async function PUT(
       const { error: clearError } = await db
         .from("lifecycles")
         .update({ isDefault: false, updatedAt: now })
-        .eq("tenantId", tenantUser.tenantId)
         .eq("isDefault", true)
         .neq("id", lifecycleId);
       if (clearError) {
-        return NextResponse.json(
-          { error: `Could not clear the existing default lifecycle: ${clearError.message}` },
-          { status: 500 }
+        throw serverError(
+          "Could not clear the existing default lifecycle. Nothing was changed.",
+          clearError
         );
       }
     }
@@ -78,8 +70,7 @@ export async function PUT(
       .single();
 
     if (error) {
-      if (error.code === "23505")
-        return NextResponse.json({ error: "Lifecycle name already exists" }, { status: 409 });
+      if (error.code === "23505") throw conflict("Lifecycle name already exists");
       throw error;
     }
 
@@ -96,84 +87,76 @@ export async function PUT(
     });
 
     return NextResponse.json(lifecycle);
-  } catch (err) {
-    return errorResponse(err, "Failed to update lifecycle");
   }
-}
+);
 
-export async function DELETE(
-  _request: NextRequest,
-  { params }: { params: Promise<{ lifecycleId: string }> }
-) {
-  try {
-    const tenantUser = await getApiTenantUser();
-    if (!tenantUser) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    const permissions = tenantUser.role.permissions as string[];
-    if (!hasPermission(permissions, PERMISSIONS.ADMIN_LIFECYCLE)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
-    }
+/**
+ * DELETE /api/lifecycle/[lifecycleId]: refused while any live file uses it.
+ * Takes its transitions and states with it.
+ */
+export const DELETE = withTenant(
+  { permission: PERMISSIONS.ADMIN_LIFECYCLE, params: Params },
+  async ({ db, tenantUser, params }) => {
+    const { lifecycleId } = params;
 
-    const { lifecycleId } = await params;
-    const db = getServiceClient();
-
-    // Verify lifecycle belongs to tenant
     const { data: existing } = await db
       .from("lifecycles")
       .select("id")
       .eq("id", lifecycleId)
-      .eq("tenantId", tenantUser.tenantId)
-      .single();
+      .maybeSingle();
+    if (!existing) throw notFound("Lifecycle not found");
 
-    if (!existing) {
-      return NextResponse.json({ error: "Lifecycle not found" }, { status: 404 });
-    }
-
-    // Check if any files use this lifecycle
-    const { count } = await db
+    const { count, error: countError } = await db
       .from("files")
       .select("id", { count: "exact", head: true })
       .eq("lifecycleId", lifecycleId)
       .is("deletedAt", null);
-
-    if (count && count > 0) {
-      return NextResponse.json(
-        { error: `Cannot delete: ${count} file(s) use this lifecycle` },
-        { status: 409 }
+    if (countError) {
+      throw serverError(
+        "Could not check which files use this lifecycle. Nothing was deleted.",
+        countError
       );
+    }
+    if (count && count > 0) {
+      throw conflict(`Cannot delete: ${count} file(s) use this lifecycle`);
     }
 
     // Delete transitions, states, then lifecycle — children first, because
-    // both are RESTRICT against the parent. Each step is checked and bails on
-    // failure: a partial teardown that reported success would leave a
-    // lifecycle with no states, which renders as an empty state dropdown
-    // rather than as an error anyone could act on.
+    // states are RESTRICT against the transitions that name them. Each step is
+    // checked and bails on failure: a partial teardown that reported success
+    // would leave a lifecycle with no states, which renders as an empty state
+    // dropdown rather than as an error anyone could act on.
+    // lint-conventions-allow: child-table-direct-query — keyed on a
+    // lifecycle just loaded through the scoped client.
     const { error: transitionsError } = await db
       .from("lifecycle_transitions")
       .delete()
       .eq("lifecycleId", lifecycleId);
     if (transitionsError) {
-      return NextResponse.json(
-        { error: `Could not delete transitions: ${transitionsError.message}` },
-        { status: 409 }
+      throw teardownFailure(
+        "Could not delete this lifecycle's transitions. Nothing was deleted.",
+        transitionsError
       );
     }
 
+    // lint-conventions-allow: child-table-direct-query — keyed on a
+    // lifecycle just loaded through the scoped client.
     const { error: statesError } = await db
       .from("lifecycle_states")
       .delete()
       .eq("lifecycleId", lifecycleId);
     if (statesError) {
-      return NextResponse.json(
-        { error: `Could not delete states: ${statesError.message}` },
-        { status: 409 }
+      throw teardownFailure(
+        "Could not delete this lifecycle's states. Its transitions were removed; the lifecycle and its states remain.",
+        statesError
       );
     }
 
     const { error: lifecycleError } = await db.from("lifecycles").delete().eq("id", lifecycleId);
     if (lifecycleError) {
-      return NextResponse.json(
-        { error: `Could not delete lifecycle: ${lifecycleError.message}` },
-        { status: 409 }
+      throw teardownFailure(
+        "Could not delete the lifecycle. Its states and transitions were removed; the lifecycle itself remains.",
+        lifecycleError
       );
     }
 
@@ -186,7 +169,5 @@ export async function DELETE(
     });
 
     return NextResponse.json({ success: true });
-  } catch (err) {
-    return errorResponse(err, "Failed to delete lifecycle");
   }
-}
+);
