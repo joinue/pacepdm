@@ -21,13 +21,16 @@ vi.mock("./document-window", () => ({
     fileName,
     url,
     notice,
+    actions,
   }: {
     fileName: string;
     url: string;
     notice?: React.ReactNode;
+    actions?: React.ReactNode;
   }) => (
     <div role="dialog" aria-label={fileName} data-url={url}>
       {notice}
+      {actions}
     </div>
   ),
 }));
@@ -213,6 +216,123 @@ describe("FileViewButton", () => {
         expect(toast.info).toHaveBeenCalledWith(
           "No preview: no picture is saved in this file, and no exported copy was found."
         )
+      );
+    });
+  });
+
+  describe("a SOLIDWORKS part", () => {
+    const stepCopy = {
+      id: "step1",
+      name: "BRK-100.STEP",
+      previewType: "cad",
+      revision: "C",
+      folderPath: "/Exports",
+      place: "workspace",
+      stale: false,
+    };
+    const picture = {
+      canPreview: true,
+      previewType: "image",
+      fileType: "sldprt",
+      url: "https://storage/picture",
+    };
+    const stepPreview = {
+      canPreview: true,
+      previewType: "cad",
+      fileType: "step",
+      url: "https://storage/step",
+    };
+
+    function serve(routes: Record<string, unknown>) {
+      fetchJson.mockImplementation(async (url: string) => {
+        if (!(url in routes)) throw new Error(`unexpected ${url}`);
+        return routes[url];
+      });
+    }
+
+    it("opens its picture, with Open 3D model loading the STEP only when pressed", async () => {
+      serve({
+        "/api/files/p1/preview": picture,
+        "/api/files/p1/copies": { copies: [stepCopy], showFirst: false },
+        "/api/files/step1/preview": stepPreview,
+      });
+      render(<FileViewButton fileId="p1" fileName="BRK-100.SLDPRT" />);
+
+      fireEvent.click(screen.getByRole("button", { name: "View BRK-100.SLDPRT" }));
+      await screen.findByRole("dialog", { name: "BRK-100.SLDPRT" });
+      expect(fetchJson).not.toHaveBeenCalledWith("/api/files/step1/preview");
+
+      fireEvent.click(screen.getByRole("button", { name: "Open 3D model" }));
+
+      const window = await screen.findByRole("dialog", { name: "BRK-100.STEP" });
+      expect(window).toHaveAttribute("data-url", "https://storage/step");
+      expect(window).toHaveTextContent(
+        "The exported copy of BRK-100.SLDPRT, rev C, from /Exports."
+      );
+    });
+
+    it("warns when the STEP is older than the model's latest change", async () => {
+      serve({
+        "/api/files/p1/preview": picture,
+        "/api/files/p1/copies": { copies: [{ ...stepCopy, stale: true }], showFirst: false },
+        "/api/files/step1/preview": stepPreview,
+      });
+      render(<FileViewButton fileId="p1" fileName="BRK-100.SLDPRT" />);
+
+      fireEvent.click(screen.getByRole("button", { name: "View BRK-100.SLDPRT" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Open 3D model" }));
+
+      expect(await screen.findByRole("dialog", { name: "BRK-100.STEP" })).toHaveTextContent(
+        "This copy was checked in before the latest change to the model."
+      );
+    });
+
+    it("names each copy when there are several", async () => {
+      serve({
+        "/api/files/p1/preview": picture,
+        "/api/files/p1/copies": {
+          copies: [stepCopy, { ...stepCopy, id: "step2", name: "BRK-100.STL" }],
+          showFirst: false,
+        },
+      });
+      render(<FileViewButton fileId="p1" fileName="BRK-100.SLDPRT" />);
+
+      fireEvent.click(screen.getByRole("button", { name: "View BRK-100.SLDPRT" }));
+
+      expect(await screen.findByRole("button", { name: "3D: BRK-100.STEP" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "3D: BRK-100.STL" })).toBeInTheDocument();
+    });
+
+    it("offers no 3D model beside an older version", async () => {
+      serve({
+        "/api/files/p1/preview?version=1": {
+          canPreview: false,
+          fileType: "sldprt",
+          reason: "thumbnail-is-current-version",
+        },
+        "/api/files/p1/copies": { copies: [stepCopy], showFirst: false },
+      });
+      render(<FileViewButton fileId="p1" fileName="BRK-100.SLDPRT" version={1} />);
+
+      fireEvent.click(screen.getByRole("button", { name: "View BRK-100.SLDPRT" }));
+
+      await waitFor(() => expect(toast.info).toHaveBeenCalled());
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(fetchJson).not.toHaveBeenCalledWith("/api/files/step1/preview");
+    });
+
+    it("opens its one copy when no picture is saved in it", async () => {
+      serve({
+        "/api/files/p1/preview": { canPreview: false, fileType: "sldprt" },
+        "/api/files/p1/copies": { copies: [stepCopy], showFirst: false },
+        "/api/files/step1/preview": stepPreview,
+      });
+      render(<FileViewButton fileId="p1" fileName="BRK-100.SLDPRT" />);
+
+      fireEvent.click(screen.getByRole("button", { name: "View BRK-100.SLDPRT" }));
+
+      expect(await screen.findByRole("dialog", { name: "BRK-100.STEP" })).toHaveTextContent(
+        "The exported copy of BRK-100.SLDPRT"
       );
     });
   });

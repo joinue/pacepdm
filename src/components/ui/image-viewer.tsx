@@ -62,6 +62,7 @@ export function ImageViewer({
   activeId,
   onActiveChange,
   enlargeFrom = 960,
+  actions,
 }: {
   images: readonly ViewerImage[];
   /** The picture that is open, or null when the viewer is closed. */
@@ -74,6 +75,8 @@ export function ImageViewer({
    * for are laid out the same and nothing moves when one replaces the other.
    */
   enlargeFrom?: number;
+  /** Buttons in the header beside Download, for what the page can do next. */
+  actions?: React.ReactNode;
 }) {
   // The picture stays through the closing fade, after `activeId` has gone.
   const [last, setLast] = React.useState(activeId);
@@ -138,6 +141,7 @@ export function ImageViewer({
                     </p>
                   )}
                 </div>
+                {actions}
                 {image.downloadHref && (
                   <a
                     href={image.downloadHref}

@@ -31,9 +31,11 @@ export interface DocumentWindowProps {
   allowDownload?: boolean;
   /**
    * A line under the title about what is shown: which exported copy stands in
-   * for a SOLIDWORKS drawing. PDF and text windows only.
+   * for a SOLIDWORKS file. PDF, 3D and text windows.
    */
   notice?: React.ReactNode;
+  /** Picture window only: buttons in its header, e.g. "Open 3D model". */
+  actions?: React.ReactNode;
   onClose: () => void;
 }
 
@@ -45,6 +47,7 @@ export function DocumentWindow({
   isPreliminary = false,
   allowDownload = true,
   notice,
+  actions,
   onClose,
 }: DocumentWindowProps) {
   const [pdfFailed, setPdfFailed] = useState(false);
@@ -71,6 +74,7 @@ export function DocumentWindow({
         fileName={fileName}
         isPreliminary={isPreliminary}
         preliminaryLabel={PRELIMINARY_LABEL}
+        notice={notice}
         onClose={onClose}
       />
     );
@@ -92,6 +96,7 @@ export function DocumentWindow({
           },
         ]}
         activeId="document"
+        actions={actions}
         onActiveChange={(id) => {
           if (id === null) onClose();
         }}

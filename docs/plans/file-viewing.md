@@ -73,8 +73,12 @@ and it passed. Pick up here:
    older SOLIDWORKS version says it has no picture instead of showing
    today's. A SOLIDWORKS drawing there opens its exported PDF when the
    vault panel would (one PDF of that name in its folder), with a line naming
-   the copy and a warning when it is out of date; only for the drawing's
-   current version, since copies are matched to that one.
+   the copy and a warning when it is out of date. A part or assembly opens
+   its saved picture with **Open 3D model** in the header when it has a
+   STEP, IGES or STL copy (each named when there are several); the 3D viewer
+   loads only when that is pressed, since a large STEP freezes the page
+   (item 3). With no picture and one copy, View opens the copy. Copies only
+   for the current version, since they are matched to that one.
 
 Smaller loose ends:
 

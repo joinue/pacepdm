@@ -21,6 +21,7 @@ export function CadWindowFrame({
   preliminaryLabel,
   onClose,
   bodyRef,
+  notice,
   children,
 }: {
   fileName: string;
@@ -29,6 +30,8 @@ export function CadWindowFrame({
   preliminaryLabel?: string;
   onClose: () => void;
   bodyRef?: Ref<HTMLDivElement>;
+  /** A line under the title about what is shown, e.g. which exported copy. */
+  notice?: ReactNode;
   children?: ReactNode;
 }) {
   useEffect(() => {
@@ -68,6 +71,7 @@ export function CadWindowFrame({
           {preliminaryLabel}
         </div>
       )}
+      {notice && <div className="shrink-0 bg-card px-3 py-1.5 text-xs">{notice}</div>}
       <div ref={bodyRef} className="relative min-h-0 flex-1">
         {children}
       </div>

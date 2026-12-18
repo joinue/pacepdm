@@ -874,6 +874,7 @@ export function CadWindow({
   fileName,
   isPreliminary = false,
   preliminaryLabel,
+  notice,
   onClose,
   ...viewer
 }: Omit<CadViewerProps, "mode" | "onExpand" | "className"> & {
@@ -881,6 +882,8 @@ export function CadWindow({
   isPreliminary?: boolean;
   /** The label stamped on a preliminary document (file-viewer's PRELIMINARY_LABEL). */
   preliminaryLabel?: string;
+  /** A line under the title about what is shown, e.g. which exported copy. */
+  notice?: React.ReactNode;
   onClose: () => void;
 }) {
   return (
@@ -888,6 +891,7 @@ export function CadWindow({
       fileName={fileName}
       isPreliminary={isPreliminary}
       preliminaryLabel={preliminaryLabel}
+      notice={notice}
       onClose={onClose}
     >
       <CadViewer {...viewer} mode="window" className="absolute inset-0" />
