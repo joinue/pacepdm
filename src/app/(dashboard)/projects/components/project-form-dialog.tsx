@@ -162,7 +162,7 @@ export function ProjectFormDialog({
   }
 
   /** Sends only what changed, so the card's history records only what changed. */
-  async function edit(card: BoardProject): Promise<BoardProject> {
+  async function edit(card: BoardProject): Promise<{ saved: BoardProject; changed: boolean }> {
     const body: Record<string, unknown> = {};
     if (name.trim() !== card.name) body.name = name.trim();
     if (description.trim() !== (card.description ?? "")) body.description = description.trim();
@@ -194,11 +194,12 @@ export function ProjectFormDialog({
         method: "PUT",
         body: { memberIds: wanted },
       });
-      saved = { ...saved, memberIds: result.memberIds };
-    } else {
-      saved = { ...saved, memberIds: current };
+      return { saved: { ...saved, memberIds: result.memberIds }, changed: true };
     }
-    return saved;
+    return {
+      saved: { ...saved, memberIds: current },
+      changed: Object.keys(body).length > 0,
+    };
   }
 
   async function submit(event: React.FormEvent) {
@@ -206,9 +207,16 @@ export function ProjectFormDialog({
     if (!ready) return;
     setSaving(true);
     try {
-      const saved = project ? await edit(project) : await create();
-      toast.success(project ? `${saved.name} saved` : `${saved.name} created`);
-      onSaved(saved);
+      if (project) {
+        const { saved, changed } = await edit(project);
+        // Saving with nothing changed is just closing the dialog.
+        if (changed) toast.success(`${saved.name} saved`);
+        onSaved(saved);
+      } else {
+        const saved = await create();
+        toast.success(`${saved.name} created`);
+        onSaved(saved);
+      }
     } catch (err) {
       toast.error(errorMessage(err));
     } finally {
