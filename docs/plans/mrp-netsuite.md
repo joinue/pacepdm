@@ -1,7 +1,7 @@
 # MRP — planning against released BOMs, with NetSuite as the first data source
 
 **Started:** 2026-12-18 · **Last updated:** 2026-12-18 · **Status:** Proposal.
-Nothing built. Effort figures are rough, from the pace of the last eight months.
+The ownership setting is decided; nothing built. Effort figures are rough, from the pace of the last eight months.
 
 <!-- plan-metrics
 erp-external-id: 1
@@ -53,13 +53,15 @@ order multiple, safety stock, scrap), and any NetSuite API connection.
 ## 2. The rules this plan follows
 
 From [`erp-ownership.md`](../decisions/erp-ownership.md), plus one new rule
-that a decision has to settle before Stage 3:
+that the ownership decision now records:
 
 1. **One owner per fact.** Stock, open orders and demand have exactly one
-   owner per workspace. **New:** a workspace setting says which:
+   owner per workspace, set by one workspace setting, `operationsSource`:
    `ERP` (PACE reads them and never edits them) or `PACE` (PACE holds them,
-   for a workspace with no ERP or one leaving it). This setting goes into the
-   ownership decision doc when it is agreed, not before.
+   for a workspace with no ERP or one leaving it). One setting covers stock,
+   open orders, demand and the planning settings together; see
+   [`erp-ownership.md`](../decisions/erp-ownership.md). The column is added
+   in Stage 3.
 2. **Join on `externalId`.** Every row read from NetSuite matches a part by
    NetSuite's internal ID. A part without one is not planned against ERP
    data, and the planning view says so.
@@ -116,6 +118,9 @@ auth for NetSuite workspaces. Once it lands, the CSV hand-offs in that plan
 can become API calls over the same neutral records.
 
 ### Stage 3 — Reading the planning inputs (2–3 weeks)
+
+The same migration adds `operationsSource` to `tenants`, default `PACE`.
+Syncing is offered only to a workspace set to `ERP`.
 
 Read-only snapshot tables, tenant-scoped, RLS on with no policies, each row
 stamped with the time it was read:
@@ -186,17 +191,14 @@ orders (made parts) in NetSuite, unreleased, for someone there to approve.
 
 ## 4. Open questions
 
-1. **The ownership setting.** Is "who owns stock and orders" one setting, or
-   separate ones for stock, purchasing and production? One is simpler, and a
-   partial owner is the split the ownership decision warns about.
-2. **Use-up effectivity.** The ownership decision rules out computing "is
+1. **Use-up effectivity.** The ownership decision rules out computing "is
    this in effect?" for use-up, because the stock level is in the ERP. With a
    stock snapshot PACE can _project_ when old stock runs out. That is a
    forecast with a date on it, not a claim about what is being built, and it
    should be labelled as one. Settle that wording before Stage 4 ships it.
-3. **Where demand comes from** for a workspace that does not keep sales
+2. **Where demand comes from** for a workspace that does not keep sales
    orders in NetSuite: a forecast entered in PACE, or a CSV upload?
-4. **Routings.** `erp-export.md` rules out modelling routings in PACE. The
+3. **Routings.** `erp-export.md` rules out modelling routings in PACE. The
    engine uses a single planning lead time for made parts. Is that enough
    for the first customers?
 

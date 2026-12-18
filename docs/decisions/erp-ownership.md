@@ -2,7 +2,8 @@
 
 **Status:** active
 **Decided:** 2026-08-06
-**Applies to:** `parts`, `boms`, `bom_items`, `/api/parts/import`, `/api/boms/import`, any future ERP sync
+**Applies to:** `parts`, `boms`, `bom_items`, `/api/parts/import`, `/api/boms/import`, any future ERP sync, MRP
+**Amended:** 2026-12-18, adding who owns stock and orders
 
 > **Two things live in this file and they are not the same.** The **product
 > rules** below are invariants — true for every tenant, and code depends on
@@ -32,18 +33,43 @@ decision; the rest follow from it.
 
 ### What the product leaves to the tenant
 
-| Question                | Knob             | Values                                                  |
-| ----------------------- | ---------------- | ------------------------------------------------------- |
-| Who issues part numbers | `partNumberMode` | `AUTO` (PACE mints) / `MANUAL` (entered from elsewhere) |
-| Who owns cost           | `costSource`     | `OPEN` (PACE) / `LOCKED` (an external system)           |
+| Question                  | Knob               | Values                                                  |
+| ------------------------- | ------------------ | ------------------------------------------------------- |
+| Who issues part numbers   | `partNumberMode`   | `AUTO` (PACE mints) / `MANUAL` (entered from elsewhere) |
+| Who owns cost             | `costSource`       | `OPEN` (PACE) / `LOCKED` (an external system)           |
+| Who owns stock and orders | `operationsSource` | `PACE` / `ERP`                                          |
 
-A tenant with no ERP runs `AUTO` and `OPEN` and never thinks about any of this.
-Both fields already exist and are per-tenant; nothing below changes that.
+A tenant with no ERP runs `AUTO`, `OPEN` and `PACE` and never thinks about any
+of this. The first two fields already exist and are per-tenant.
+`operationsSource` does not exist yet; it arrives with MRP
+([`../plans/mrp-netsuite.md`](../plans/mrp-netsuite.md), Stage 3).
+
+### Stock and orders: one setting, not one per kind
+
+`operationsSource` covers everything MRP plans from: stock on hand, open
+purchase orders, open work orders, demand (sales orders and forecasts), and
+the planning settings on a part (make or buy, minimum order, order multiple,
+safety stock, scrap).
+
+- **`ERP`:** PACE reads all of them from the ERP into dated snapshots, plans
+  against them, and never edits them. What PACE writes back is draft orders
+  a person releases in the ERP.
+- **`PACE`** (the default): PACE holds them. Until PACE keeps its own stock
+  and orders, a workspace on `PACE` has nothing to plan against beyond its
+  BOMs.
+
+**One setting, decided 2026-12-18.** Separate owners for stock, purchasing
+and production were considered and rejected for the same reason as the
+part-number split above: a stock count owned by one system and the orders
+that move it owned by another means every receipt is entered twice, and the
+two drift on the first one that is not. A tenant moving off its ERP switches
+the whole set at once.
 
 ## PACE Technologies' configuration
 
 **NetSuite owns part numbers and cost.** SolidWorks is upstream for geometry;
 NetSuite is downstream for items, purchasing, inventory, work orders and sales.
+So PACE runs `operationsSource: ERP` once MRP exists.
 
 The earlier recommendation was a split — PACE issuing numbers for engineered
 parts, NetSuite for purchased ones. Rejected: a split means two minting
