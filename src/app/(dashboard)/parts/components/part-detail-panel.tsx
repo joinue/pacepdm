@@ -30,9 +30,11 @@ import {
   Trash2,
   VendorsIcon,
   X,
+  Package,
 } from "@/components/icons";
 import { ThumbnailPicker } from "@/components/ui/entity-thumbnail";
 import { ShareDialog } from "@/components/share/share-dialog";
+import { AddToPackageDialog } from "@/components/share/add-to-package-dialog";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/lib/permissions";
 import { isReleasedState } from "@/lib/lifecycle-states";
@@ -83,6 +85,7 @@ export function PartDetailPanel({
 }: PartDetailPanelProps) {
   const router = useRouter();
   const [shareOpen, setShareOpen] = useState(false);
+  const [packageOpen, setPackageOpen] = useState(false);
   const { can } = usePermissions();
   // Hides a button the user cannot use. The server is the boundary — the
   // share route declares SHARE_CREATE itself.
@@ -161,6 +164,12 @@ export function PartDetailPanel({
                   {canShare && (
                     <DropdownMenuItem onClick={() => setShareOpen(true)}>
                       <Link className="w-3.5 h-3.5 mr-2" /> Share with supplier
+                    </DropdownMenuItem>
+                  )}
+                  {/* Several parts to one supplier: one link to a package. */}
+                  {canShare && (
+                    <DropdownMenuItem onClick={() => setPackageOpen(true)}>
+                      <Package className="w-3.5 h-3.5 mr-2" /> Add to package…
                     </DropdownMenuItem>
                   )}
                   {canShare && (
@@ -323,6 +332,13 @@ export function PartDetailPanel({
         resourceType="part"
         resourceId={detail.id}
         resourceName={`${detail.partNumber} rev ${detail.revision}: ${detail.name}`}
+      />
+      <AddToPackageDialog
+        open={packageOpen}
+        onOpenChange={setPackageOpen}
+        items={[{ itemType: "part", itemId: detail.id }]}
+        what={detail.partNumber}
+        defaultName={`${detail.partNumber} package`}
       />
     </div>
   );

@@ -100,7 +100,7 @@ async function resourceNames(db: ScopedDb, rows: ShareTokenRow[]): Promise<Map<s
   ];
   const named = new Map<string, Named>();
 
-  const [files, boms, parts, releases] = await Promise.all([
+  const [files, boms, parts, releases, packages] = await Promise.all([
     selectAllIn<{ id: string; name: string; deletedAt: string | null }>(
       idsOf("file"),
       (chunk, from, to) =>
@@ -129,6 +129,16 @@ async function resourceNames(db: ScopedDb, rows: ShareTokenRow[]): Promise<Map<s
     selectAllIn<{ id: string; name: string }>(idsOf("release"), (chunk, from, to) =>
       db.from("releases").select("id, name").in("id", chunk).order("id").range(from, to)
     ),
+    selectAllIn<{ id: string; name: string; deletedAt: string | null }>(
+      idsOf("package"),
+      (chunk, from, to) =>
+        db
+          .from("share_packages")
+          .select("id, name, deletedAt")
+          .in("id", chunk)
+          .order("id")
+          .range(from, to)
+    ),
   ]);
 
   // A deleted record keeps its name in the list and loses its link.
@@ -148,6 +158,13 @@ async function resourceNames(db: ScopedDb, rows: ShareTokenRow[]): Promise<Map<s
     named.set(`part:${p.id}`, {
       name: `${p.partNumber} ${p.name}`.trim(),
       href: p.deletedAt ? null : `/parts?partId=${p.id}`,
+    });
+  }
+  // A package lives on the Shared page.
+  for (const p of packages) {
+    named.set(`package:${p.id}`, {
+      name: p.name,
+      href: p.deletedAt ? null : `/shared?package=${p.id}`,
     });
   }
   for (const r of releases) {

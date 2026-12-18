@@ -27,9 +27,13 @@ export const SHARE_LINK_STATUS_LABELS: Record<ShareLinkStatus, string> = {
 };
 
 /** What a link points at, as a person reads it. */
-export const SHARE_RESOURCE_LABELS: Record<"file" | "bom" | "release" | "part", string> = {
+export const SHARE_RESOURCE_LABELS: Record<
+  "file" | "bom" | "release" | "part" | "package",
+  string
+> = {
   file: "File",
   bom: "BOM",
   release: "Release",
   part: "Part",
+  package: "Package",
 };

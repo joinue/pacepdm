@@ -63,7 +63,7 @@ const eco = (id: string, status: string, tenantId = T) => ({
 });
 
 const check = (
-  resourceType: "file" | "part" | "bom" | "release",
+  resourceType: "file" | "part" | "bom" | "release" | "package",
   resourceId: string,
   includeWip = false
 ) =>
@@ -286,5 +286,59 @@ describe("loadShareFindings: a BOM and a release", () => {
 
   it("reads nothing for a release", async () => {
     expect(await check("release", "r1")).toEqual([]);
+  });
+});
+
+describe("loadShareFindings: a package", () => {
+  const PKG = "pkg-1";
+  beforeEach(() => {
+    state.fake.tables.share_packages = [
+      { id: PKG, tenantId: T, name: "RFQ", note: null, deletedAt: null },
+    ];
+    state.fake.tables.share_package_items = [
+      { id: "i1", tenantId: T, packageId: PKG, itemType: "file", itemId: "new", position: 0 },
+      { id: "i2", tenantId: T, packageId: PKG, itemType: "file", itemId: "closed", position: 1 },
+    ];
+    state.fake.tables.files = [
+      file("new", "spec.pdf", { releasedVersion: null, lifecycleState: "WIP" }),
+      file("closed", "secret.pdf", { folderId: "folder-2" }),
+    ];
+  });
+
+  it("names the item in each warning, with a key of its own", async () => {
+    const findings = await check("package", PKG);
+    expect(findings).toEqual([
+      expect.objectContaining({
+        key: "file:new:nothing-to-show",
+        code: "nothing-to-show",
+        message: expect.stringMatching(/^spec\.pdf: This file has never been released/),
+      }),
+    ]);
+  });
+
+  /** As the link leaves it out: the sender is not warned about what they cannot send. */
+  it("leaves out an item the sender cannot open", async () => {
+    state.closed = new Set(["folder-2"]);
+    const findings = await check("package", PKG);
+    expect(findings.some((f) => f.message.includes("secret"))).toBe(false);
+  });
+
+  it("warns that an empty package, or one the sender can share none of, shows nothing", async () => {
+    state.fake.tables.share_package_items = [];
+    expect((await check("package", PKG)).map((f) => f.message)).toEqual([
+      "This package is empty. The recipient would see nothing.",
+    ]);
+    state.fake.tables.share_package_items = [
+      { id: "i2", tenantId: T, packageId: PKG, itemType: "file", itemId: "closed", position: 0 },
+    ];
+    state.closed = new Set(["folder-2"]);
+    expect((await check("package", PKG))[0].message).toMatch(
+      /Nothing in this package can be shared by you/
+    );
+  });
+
+  it("is not found for a deleted package", async () => {
+    state.fake.tables.share_packages[0].deletedAt = "2026-12-01T00:00:00Z";
+    await expect(check("package", PKG)).rejects.toMatchObject({ status: 404 });
   });
 });

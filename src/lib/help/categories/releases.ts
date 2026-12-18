@@ -137,7 +137,7 @@ export const releases: HelpCategory = {
       slug: "share-outside-your-workspace",
       title: "Share outside your workspace",
       summary:
-        "Send a supplier a link to a part, file, BOM or release, choose what it shows, and see who opened it.",
+        "Send a supplier a link to a part, file, BOM, release or a package of several, choose what it shows, and see who opened it.",
       keywords: [
         "share link",
         "supplier",
@@ -149,6 +149,9 @@ export const releases: HelpCategory = {
         "revoke",
         "warning",
         "out of date",
+        "package",
+        "RFQ",
+        "several parts",
         "preliminary",
         "work in progress",
         "quote",
@@ -172,6 +175,19 @@ export const releases: HelpCategory = {
         {
           type: "p",
           text: 'On a part or release link, "View" on a document opens it over the page: a PDF, a picture, a 3D model or a text file. A SolidWorks document shows the preview picture saved in it, and only while the link shows its latest version. "View" works on view-only links too.',
+        },
+        { type: "h2", text: "Several parts in one link" },
+        {
+          type: "p",
+          text: 'A package is a saved list of parts, files and BOMs that one link can carry, for a request for quote that covers many parts. Make one with "Add to package…" in the "…" menu on a part\'s panel, or by selecting files in the vault and clicking "Share". Add more to it the same way, choosing it instead of "New package".',
+        },
+        {
+          type: "p",
+          text: '"Packages" on the Shared page lists every package in the workspace. Open one to rename it, add a note the recipient sees, take items out, "Make a link", or "Delete package", which revokes its links. Make one link per supplier, so each has its own password, expiry and record of who opened it.',
+        },
+        {
+          type: "p",
+          text: 'The recipient sees each item as its own link would show it: a part with its released documents, a file at its released version, a BOM at the released revision. "Download all" gives one ZIP with a folder per part and a PACKAGE-CONTENTS.txt listing every part, revision and version. Anything you add to a package reaches every link to it at once, so if it already has links out, the warnings for what you add must be ticked first.',
         },
         { type: "h2", text: "Create a link" },
         {

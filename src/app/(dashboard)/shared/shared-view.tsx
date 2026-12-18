@@ -41,7 +41,10 @@ import {
   type ShareLinkStatus,
 } from "@/lib/share-link-status";
 import { ATTENTION_LABELS, type AttentionReason } from "@/lib/share-link-attention";
+import { PackageSheet } from "./package-sheet";
+import { PackagesList, type PackageSummary } from "./packages-list";
 import {
+  PACKAGES_URL,
   sharedHref,
   sharedLinksUrl,
   type SharedLocation,
@@ -52,7 +55,7 @@ import {
 interface ListedLink {
   id: string;
   url: string;
-  resourceType: "file" | "bom" | "release" | "part";
+  resourceType: "file" | "bom" | "release" | "part" | "package";
   resourceName: string | null;
   resourceHref: string | null;
   label: string | null;
@@ -91,7 +94,11 @@ export function SharedView({
   const [location, setLocation] = useState<SharedLocation>(initial);
   const { who, view, vendor } = location;
   const state = view === "ended" ? "ended" : "active";
-  const { data, loading, error, setData } = useFetch<Page>(sharedLinksUrl(location));
+  const showingPackages = view === "packages";
+  const { data, loading, error, setData } = useFetch<Page>(
+    showingPackages ? null : sharedLinksUrl(location)
+  );
+  const packagesFetch = useFetch<PackageSummary[]>(showingPackages ? PACKAGES_URL : null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [confirm, confirmDialog] = useConfirm();
   const all = data?.links ?? [];
@@ -171,16 +178,18 @@ export function SharedView({
         }
         title="Shared"
         description={
-          who === "everyone"
-            ? "Every link that lets someone outside the workspace see a file, part, BOM or release."
-            : "The links you have sent outside the workspace, and which of them need a look."
+          showingPackages
+            ? "Packages: one link to several parts, files and BOMs. Anyone who can share can send one."
+            : who === "everyone"
+              ? "Every link that lets someone outside the workspace see a file, part, BOM or release."
+              : "The links you have sent outside the workspace, and which of them need a look."
         }
       />
 
       <DataToolbar
         filters={
           <>
-            {canSeeEveryone && (
+            {canSeeEveryone && !showingPackages && (
               <FilterSegments<SharedWho>
                 label="Whose links"
                 value={who}
@@ -202,7 +211,7 @@ export function SharedView({
             <FilterSegments<SharedViewName>
               label="Which links"
               value={view}
-              onChange={(next) => go({ who, view: next, vendor })}
+              onChange={(next) => go({ who, view: next, vendor, package: null })}
               options={[
                 ...(who === "mine"
                   ? [
@@ -215,13 +224,14 @@ export function SharedView({
                   : []),
                 { value: "active", label: "Active" },
                 { value: "ended", label: "Expired or revoked" },
+                { value: "packages", label: "Packages" },
               ]}
             />
           </>
         }
       />
 
-      {vendor && (
+      {vendor && !showingPackages && (
         <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
           <span>
             Sent to{" "}
@@ -235,7 +245,21 @@ export function SharedView({
         </div>
       )}
 
-      {error ? (
+      {showingPackages ? (
+        <>
+          <PackagesList
+            packages={packagesFetch.data}
+            loading={packagesFetch.loading}
+            error={packagesFetch.error}
+            onOpen={(id) => go({ who, view, vendor, package: id })}
+          />
+          <PackageSheet
+            packageId={location.package ?? null}
+            onClose={() => go({ who, view, vendor, package: null })}
+            onChanged={() => void packagesFetch.refetch()}
+          />
+        </>
+      ) : error ? (
         <p className="py-6 text-sm text-destructive">{errorMessage(error)}</p>
       ) : loading && !data ? (
         <div className="space-y-2">

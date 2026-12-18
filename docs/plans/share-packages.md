@@ -1,15 +1,14 @@
 # Supplier sharing: checks before sending, a Shared page, then packages
 
 **Started:** 2026-12-18 · **Last updated:** 2026-12-18 · **Status:** Steps 1
-and 2 built. Step 3 (packages) not started.
+to 3 built. What is left is optional and waits on sourcing.
 
 <!-- plan-metrics
-share-package-modules: 0
--->
+share-package-modules: 2-->
 
 > Verified by `npm run lint:plans`. `share-package-modules` counts
-> `src/lib/share-package*.ts` (tests excluded) and stays 0 until Step 3
-> starts.
+> `src/lib/share-package*.ts` (tests excluded): the resolver and the server
+> helpers.
 
 Sourcing asked for one share link that gives a supplier several parts and
 drawings at once, and for confidence that what goes out is the most
@@ -119,40 +118,42 @@ Learned while building it:
   `instantMs` (which uses `parseInstant`), never as strings or with
   `Date.parse` on the raw value.
 
-## Step 3: packages
+## Step 3: packages — built
 
-A package is a saved list of parts, files and BOMs, and a link points at a
-package. Sourcing builds "Bracket assembly RFQ" once and makes **one link per
-supplier** from it, each with its own password, expiry, access log and
-revoke.
+Built (migration 096; standing rules in `supplier-access.md`, "Consequences"):
 
-- **It is a live view, like a part share**, not a third model: each item
-  resolves by the rule its own link would (`buildPartPackage`,
-  `pickSharedFileVersion`, `shared-bom.ts`) under the link creator's folder
-  access. `supplier-access.md` says a set of N files must be one of the two
-  models; this is the live one. A frozen set is still a release.
-- **Tables:** `share_packages` (id, tenantId, name, note, createdById) and
-  `share_package_items` (packageId, itemType, itemId, position). RLS on with
-  no policies in the same migration, and both added to `npm run probe:rls`.
-- **A new share resource type needs four things** (`supplier-access.md`,
-  "Consequences"): the `ShareResourceType` union, branches in the public
-  resolve and content routes, and a widened CHECK on both
-  `share_tokens.resourceType` and `share_token_access.resourceType`. Add a
-  `package` branch to `resolveSharedDocument` too, so the file route serves
-  only documents on the package.
-- **The check runs over every item** and names the item in each finding. One
-  tick covers the package's warnings, by key, as it does for one record.
-- **What the link showed when it was made** (each item's revision and
-  version) goes in the `share.create` audit row. No separate send log.
-- **Screens:** "Share selected" from the parts list and the vault, and
-  "Add to package" on a part or file. The package and its links live on the
-  Shared page. The recipient sees a list of items, each opening the existing
-  part, file or BOM view, and "Download all".
-- **The zip** gets a `PACKAGE-CONTENTS.txt` listing every part, revision,
-  file and version; each part keeps its own `manifest.json` and
-  `READ-ME-FIRST.txt`.
-- Cap of 200 items. Editing a package with active links changes what each
-  supplier sees, so each edit is checked and audited like a new link.
+- `share_packages` and `share_package_items`, RLS on with no policies, both
+  in the tenant registry and the RLS probe. The `package` link type, with the
+  two resourceType CHECKs widened.
+- Each item resolves by its own link's rule (`src/lib/share-package.ts`),
+  under the link creator's folder access. The file route serves only the
+  package's documents. "Download all" is one zip: a folder per part, loose
+  files at the top, `PACKAGE-CONTENTS.txt`, and `READ-ME-FIRST.txt` with
+  `PRELIMINARY-` names when anything is preliminary.
+- The pre-send check runs each item's own and names it; the `share.create`
+  audit row records what each item showed.
+- Adding to a package with working links needs the added items' warnings
+  ticked (409 with the findings otherwise). Deleting a package revokes its
+  links.
+- Needs attention and the ECO release notice reach package links: a package
+  is as revised as its latest item.
+- Screens: "Add to package…" on a part's panel, "Share (n)" for a selection in
+  the vault, and Shared → Packages, with a sheet per package (rename, note,
+  take out, make a link, delete). The recipient's page lists every item, each
+  as its own link shows it.
+
+Not done, on purpose:
+
+- **No multi-select in the parts list.** Parts are added one at a time from
+  their panel. Add selection there if sourcing builds big packages often.
+- **BOM lines are not expanded into the package.** Adding a BOM shows its
+  table; its parts' drawings are not added for you. Completeness (below)
+  would do it.
+- **A BOM inside a package still renders its own `h1`** on the recipient's
+  page. Cosmetic.
+- **Each item runs its own check**, so the pre-send check and the page do one
+  set of reads per item. Fine at RFQ sizes; the 200-item cap bounds it. Load
+  facts in bulk if packages grow.
 
 ## Left out until someone asks
 

@@ -27,8 +27,15 @@ const link = (id: string, over: Record<string, unknown> = {}) => ({
 });
 
 const setup = (tables: Record<string, Record<string, unknown>[]>) =>
-  createFakeSupabase({ share_tokens: [], part_files: [], parts: [], boms: [], ...tables })
-    .client as unknown as ScopedDb;
+  createFakeSupabase({
+    share_tokens: [],
+    part_files: [],
+    parts: [],
+    boms: [],
+    share_packages: [],
+    share_package_items: [],
+    ...tables,
+  }).client as unknown as ScopedDb;
 
 const part = { id: "p1", partNumber: "RVW-1001", toRevision: "C" };
 const none = { parts: [], files: [], boms: [] };
@@ -113,6 +120,30 @@ describe("shareLinkCreatorsToTell", () => {
       NOW
     );
     expect(notice).toMatchObject({ what: ["Frame"], links: 1 });
+  });
+
+  /** A package carries the part: its links are told too. */
+  it("reaches a link to a package that carries what changed", async () => {
+    const db = setup({
+      share_tokens: [link("l1", { resourceType: "package", resourceId: "pk", accessCount: 1 })],
+      share_packages: [{ id: "pk", tenantId: "t1", deletedAt: null }],
+      share_package_items: [
+        { id: "i1", tenantId: "t1", packageId: "pk", itemType: "part", itemId: "p1" },
+      ],
+    });
+    const [notice] = await shareLinkCreatorsToTell(db, { ...none, parts: [part] }, NOW);
+    expect(notice).toMatchObject({ what: ["RVW-1001 at Rev C"], links: 1, opened: 1 });
+  });
+
+  it("does not reach a link to a deleted package", async () => {
+    const db = setup({
+      share_tokens: [link("l1", { resourceType: "package", resourceId: "pk" })],
+      share_packages: [{ id: "pk", tenantId: "t1", deletedAt: "2026-12-01T00:00:00Z" }],
+      share_package_items: [
+        { id: "i1", tenantId: "t1", packageId: "pk", itemType: "part", itemId: "p1" },
+      ],
+    });
+    expect(await shareLinkCreatorsToTell(db, { ...none, parts: [part] }, NOW)).toEqual([]);
   });
 
   it("names each thing once, however many links carry it", async () => {

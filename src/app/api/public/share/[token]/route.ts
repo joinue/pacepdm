@@ -107,6 +107,15 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
       .is("deletedAt", null)
       .single();
     resourceName = data ? `${data.partNumber} rev ${data.revision}` : null;
+  } else if (row.resourceType === "package") {
+    const { data } = await db
+      .from("share_packages")
+      .select("name")
+      .eq("id", row.resourceId)
+      .eq("tenantId", row.tenantId)
+      .is("deletedAt", null)
+      .single();
+    resourceName = (data?.name as string | undefined) ?? null;
   } else {
     // release
     const { data } = await db

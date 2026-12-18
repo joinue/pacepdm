@@ -10,7 +10,7 @@
  * the link (`POST /api/share-tokens`) call `loadShareFindings`, so the list a
  * person ticks is the list the server holds them to.
  */
-import { notFound } from "@/lib/api-route";
+import { ApiFailure, notFound } from "@/lib/api-route";
 import { extensionOf, neutralCopyExtensions } from "@/lib/file-preview";
 import {
   folderFilter,
@@ -34,6 +34,7 @@ import {
 } from "@/lib/share-check";
 import type { ShareResourceType } from "@/lib/share-tokens";
 import { loadSharedBomLineage, pickSharedBom } from "@/lib/shared-bom";
+import { loadSharePackage, type SharePackageItemRow } from "@/lib/share-package";
 import { ECO_STATUSES_NOT_YET_RELEASED } from "@/lib/status-flows";
 import type { ScopedDb } from "@/lib/tenant-db";
 import { ilikeExact } from "@/lib/validation";
@@ -373,6 +374,7 @@ export async function loadShareFindings(
 ): Promise<ShareFinding[]> {
   // A release is history, and nothing about it can be out of date.
   if (target.resourceType === "release") return [];
+  if (target.resourceType === "package") return packageFindings(db, tenantUser, target);
   const facts =
     target.resourceType === "file"
       ? await fileFacts(db, tenantUser, target)
@@ -380,4 +382,109 @@ export async function loadShareFindings(
         ? await partFacts(db, tenantUser, target)
         : await bomFacts(db, tenantUser, target);
   return shareFindings(facts);
+}
+
+/** What each item of a package is called, for the sentence that names it. */
+async function itemNames(
+  db: ScopedDb,
+  items: readonly Pick<SharePackageItemRow, "itemType" | "itemId">[]
+): Promise<Map<string, string>> {
+  const ids = (type: string) => items.filter((i) => i.itemType === type).map((i) => i.itemId);
+  const [parts, files, boms] = await Promise.all([
+    selectAllIn<{ id: string; partNumber: string }>(ids("part"), (chunk, from, to) =>
+      db.from("parts").select("id, partNumber").in("id", chunk).order("id").range(from, to)
+    ),
+    selectAllIn<{ id: string; name: string }>(ids("file"), (chunk, from, to) =>
+      db.from("files").select("id, name").in("id", chunk).order("id").range(from, to)
+    ),
+    selectAllIn<{ id: string; name: string }>(ids("bom"), (chunk, from, to) =>
+      db.from("boms").select("id, name").in("id", chunk).order("id").range(from, to)
+    ),
+  ]);
+  return new Map([
+    ...parts.map((p) => [`part:${p.id}`, p.partNumber] as const),
+    ...files.map((f) => [`file:${f.id}`, f.name] as const),
+    ...boms.map((b) => [`bom:${b.id}`, `BOM ${b.name}`] as const),
+  ]);
+}
+
+/**
+ * The findings for some items of a package: each item's own, named, with keys
+ * of their own so one tick covers exactly the warnings the sender read. An
+ * item the sender cannot see (gone, or in a folder they cannot open) is left
+ * out, as the link leaves it out, and not counted in `shown`.
+ *
+ * One check per item: fine for a request for quote, and the reason packages
+ * are capped (`MAX_PACKAGE_ITEMS`).
+ */
+export async function packageItemFindings(
+  db: ScopedDb,
+  tenantUser: TenantUserForAccess,
+  items: readonly Pick<SharePackageItemRow, "itemType" | "itemId">[],
+  includeWip: boolean
+): Promise<{ findings: ShareFinding[]; shown: number }> {
+  const names = await itemNames(db, items);
+  const findings: ShareFinding[] = [];
+  let shown = 0;
+  for (const item of items) {
+    let own: ShareFinding[];
+    try {
+      own = await loadShareFindings(db, tenantUser, {
+        resourceType: item.itemType,
+        resourceId: item.itemId,
+        includeWip,
+      });
+    } catch (err) {
+      if (err instanceof ApiFailure && err.status === 404) continue;
+      throw err;
+    }
+    shown++;
+    const name = names.get(`${item.itemType}:${item.itemId}`) ?? "An item";
+    for (const f of own) {
+      findings.push({
+        ...f,
+        key: `${item.itemType}:${item.itemId}:${f.key}`,
+        message: `${name}: ${f.message}`,
+      });
+    }
+  }
+  return {
+    findings: [
+      ...findings.filter((f) => f.level === "confirm"),
+      ...findings.filter((f) => f.level === "note"),
+    ],
+    shown,
+  };
+}
+
+/** A package's findings; one that would open on nothing says so. */
+async function packageFindings(
+  db: ScopedDb,
+  tenantUser: TenantUserForAccess,
+  target: ShareCheckTarget
+): Promise<ShareFinding[]> {
+  const loaded = await loadSharePackage(
+    db.unscoped("loadSharePackage takes a raw client and filters by the tenantId passed in"),
+    tenantUser.tenantId,
+    target.resourceId
+  );
+  if (!loaded) throw notFound("Package not found");
+  const { findings, shown } = await packageItemFindings(
+    db,
+    tenantUser,
+    loaded.items,
+    target.includeWip
+  );
+  if (shown === 0) {
+    findings.unshift({
+      key: "nothing-to-show",
+      code: "nothing-to-show",
+      level: "confirm",
+      message:
+        loaded.items.length === 0
+          ? "This package is empty. The recipient would see nothing."
+          : "Nothing in this package can be shared by you. The recipient would see nothing.",
+    });
+  }
+  return findings;
 }

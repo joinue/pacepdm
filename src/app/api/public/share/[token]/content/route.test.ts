@@ -162,6 +162,12 @@ const released = vi.hoisted(() => ({
   parts: new Map<string, string>(),
   boms: new Map<string, string>(),
 }));
+const sharePackage = vi.hoisted(() => ({ loaded: null as unknown, items: [] as unknown[] }));
+vi.mock("@/lib/share-package", () => ({
+  loadSharePackage: vi.fn(async () => sharePackage.loaded),
+  resolveSharePackageItems: vi.fn(async () => sharePackage.items),
+}));
+
 vi.mock("@/lib/share-link-standing", () => ({
   partsRevisedAt: vi.fn(async () => released.parts),
   bomsReleasedAt: vi.fn(async () => released.boms),
@@ -1287,5 +1293,114 @@ describe("revised since this link was last opened", () => {
       released.boms = new Map([["bom-1", "2026-11-12T00:00:00"]]);
       expect((await (await GET(makeRequest(), { params })).json()).revisedSince).toBeUndefined();
     });
+  });
+});
+
+// ── Package shares ──────────────────────────────────────────────────────────
+
+describe("package shares", () => {
+  beforeEach(() => {
+    givenToken({ resourceType: "package", resourceId: "pkg-1", lastAccessedAt: "2026-12-10T00:00:00.000+00:00" });
+    sharePackage.loaded = { pkg: { id: "pkg-1", name: "Bracket RFQ", note: "Quote by Friday" }, items: [] };
+    sharePackage.items = [];
+  });
+
+  it("404s a package that is gone", async () => {
+    sharePackage.loaded = null;
+    expect((await GET(makeRequest(), { params })).status).toBe(404);
+  });
+
+  it("lists each item as its own link would show it, and signs nothing up front", async () => {
+    sharePackage.items = [
+      {
+        itemType: "part",
+        itemId: "part-1",
+        part: {
+          partId: "part-1",
+          partNumber: "PN-1042",
+          name: "Idler",
+          description: null,
+          revision: "C",
+          lifecycleState: "Released",
+          category: null,
+          material: null,
+          unit: null,
+          weight: null,
+          weightUnit: null,
+          files: [
+            {
+              fileId: "file-a",
+              storageKey: "vault/a.pdf",
+              fileName: "a.pdf",
+              fileType: "pdf",
+              role: "drawing",
+              isPrimary: true,
+              revision: "C",
+              version: 4,
+              isPreliminary: false,
+              releasedAt: "2026-12-01T00:00:00",
+            },
+          ],
+          boms: [],
+          preliminaryCount: 0,
+          filesWithheld: 2,
+        },
+      },
+      {
+        itemType: "file",
+        itemId: "file-b",
+        file: {
+          fileId: "file-b",
+          fileName: "spec.pdf",
+          fileType: "pdf",
+          storageKey: "vault/spec.pdf",
+          version: 2,
+          revision: "B",
+          isPreliminary: false,
+          releasedAt: "2026-12-12T00:00:00",
+        },
+      },
+      {
+        itemType: "file",
+        itemId: "file-c",
+        file: { fileId: "file-c", fileName: "draft.pdf", fileType: "pdf", isPreliminary: false, releasedAt: null, notReleased: true },
+      },
+    ];
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(body).toMatchObject({
+      kind: "package",
+      name: "Bracket RFQ",
+      note: "Quote by Friday",
+      containsPreliminary: false,
+      revisedSince: "2026-12-10T00:00:00.000+00:00",
+    });
+    expect(body.items.map((i: { kind: string }) => i.kind)).toEqual(["part", "file", "file"]);
+    expect(body.items[0].files[0]).toMatchObject({ viewUrl: `${FILE_ROUTE}?id=file-a` });
+    // A supplier is never told that withheld drawings exist.
+    expect(JSON.stringify(body)).not.toContain("filesWithheld");
+    expect(body.items[1]).toMatchObject({
+      fileName: "spec.pdf",
+      viewUrl: `${FILE_ROUTE}?id=file-b`,
+      downloadUrl: `${FILE_ROUTE}?id=file-b&download=1`,
+      revisedSinceLastOpen: true,
+    });
+    expect(body.items[2]).toMatchObject({ notReleased: true });
+    expect(body.items[2].viewUrl).toBeUndefined();
+    expect(body.items[2].downloadUrl).toBeUndefined();
+    expect(signedUrls.calls).toEqual([]);
+    expect(await logged()).toEqual(["view-content"]);
+  });
+
+  it("says when anything in it is preliminary", async () => {
+    sharePackage.items = [
+      {
+        itemType: "file",
+        itemId: "file-b",
+        file: { fileId: "file-b", fileName: "spec.pdf", fileType: "pdf", storageKey: "k", version: 3, revision: "C", isPreliminary: true, releasedAt: null },
+      },
+    ];
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(body.containsPreliminary).toBe(true);
+    expect(body.revisedSince).toBeUndefined();
   });
 });

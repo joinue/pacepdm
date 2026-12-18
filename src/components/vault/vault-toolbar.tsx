@@ -23,6 +23,7 @@ import {
   ChevronLeft,
   Download,
   FolderDown,
+  Package,
   FolderOpen,
   FolderPlus,
   Search,
@@ -34,6 +35,7 @@ import type { VaultBrowserState } from "@/hooks/use-vault-browser";
 import { useHoverIntent } from "@/hooks/use-hover-intent";
 import { usePermissions } from "@/hooks/use-permissions";
 import { PERMISSIONS } from "@/lib/permissions";
+import { AddToPackageDialog } from "@/components/share/add-to-package-dialog";
 import { cn } from "@/lib/utils";
 import { VAULT_ROOT_NAME, vaultHref } from "./vault-location";
 import type { BreadcrumbEntry } from "./vault-types";
@@ -66,6 +68,8 @@ export function VaultToolbar({ vault }: VaultToolbarProps) {
   const canUpload = can(PERMISSIONS.FILE_UPLOAD);
   const canCreateFolder = can(PERMISSIONS.FOLDER_CREATE);
   const canDelete = can(PERMISSIONS.FILE_DELETE);
+  const canShare = can(PERMISSIONS.SHARE_CREATE);
+  const [packageOpen, setPackageOpen] = React.useState(false);
   const flatMeta = vault.viewMode !== "folder" ? FLAT_VIEW_META[vault.viewMode] : null;
   const isFlat = flatMeta !== null;
   const selected = vault.selectedFiles.size;
@@ -121,6 +125,14 @@ export function VaultToolbar({ vault }: VaultToolbarProps) {
                   onClick={vault.handleBulkDownload}
                   disabled={vault.bulkDownloading}
                 />
+                {/* Several files to one supplier: one link to a package. */}
+                {canShare && (
+                  <ToolbarAction
+                    label={`Share (${selected})`}
+                    icon={Package}
+                    onClick={() => setPackageOpen(true)}
+                  />
+                )}
                 {canDelete && (
                   <ToolbarAction
                     label={`Delete (${selected})`}
@@ -207,6 +219,13 @@ export function VaultToolbar({ vault }: VaultToolbarProps) {
           )}
         </div>
       )}
+      <AddToPackageDialog
+        open={packageOpen}
+        onOpenChange={setPackageOpen}
+        items={[...vault.selectedFiles].map((itemId) => ({ itemType: "file" as const, itemId }))}
+        what={`${selected} file${selected === 1 ? "" : "s"}`}
+        defaultName={`${selected} file${selected === 1 ? "" : "s"} for a supplier`}
+      />
     </div>
   );
 }

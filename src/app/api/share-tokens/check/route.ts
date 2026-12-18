@@ -17,7 +17,7 @@ import { loadShareFindings } from "@/lib/share-check-server";
  */
 
 const QuerySchema = z.object({
-  resourceType: z.enum(["file", "bom", "release", "part"]),
+  resourceType: z.enum(["file", "bom", "release", "part", "package"]),
   resourceId: z.string().min(1),
   // `z.coerce.boolean()` treats the string "false" as true.
   includeWip: z

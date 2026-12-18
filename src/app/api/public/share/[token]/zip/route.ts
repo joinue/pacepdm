@@ -17,6 +17,12 @@ import {
 } from "@/lib/releases";
 import { shareFolderFilter } from "@/lib/share-scope";
 import { buildPartPackage, buildPartZipStream, partZipFilename } from "@/lib/part-package";
+import {
+  buildPackageZipStream,
+  loadSharePackage,
+  packageZipFilename,
+  resolveSharePackageItems,
+} from "@/lib/share-package";
 
 /**
  * GET /api/public/share/[token]/zip
@@ -46,9 +52,13 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
     return NextResponse.json({ error: result.reason }, { status: 404, headers: NO_INDEX });
   }
   const row = result.token;
-  if (row.resourceType !== "release" && row.resourceType !== "part") {
+  if (
+    row.resourceType !== "release" &&
+    row.resourceType !== "part" &&
+    row.resourceType !== "package"
+  ) {
     return NextResponse.json(
-      { error: "Zip download is only available for release and part share links" },
+      { error: "Zip download is only available for release, part and package share links" },
       { status: 400, headers: NO_INDEX }
     );
   }
@@ -70,7 +80,18 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
   let stream: ReadableStream<Uint8Array>;
   let filename: string;
 
-  if (row.resourceType === "part") {
+  if (row.resourceType === "package") {
+    const loaded = await loadSharePackage(db, row.tenantId, row.resourceId);
+    if (!loaded) {
+      return NextResponse.json({ error: "Package not found" }, { status: 404, headers: NO_INDEX });
+    }
+    const items = await resolveSharePackageItems(db, row.tenantId, loaded.items, {
+      includeWip: row.includeWip,
+      canView: await shareFolderFilter(db, row),
+    });
+    stream = buildPackageZipStream(loaded.pkg.name, items, db);
+    filename = packageZipFilename(loaded.pkg.name);
+  } else if (row.resourceType === "part") {
     const pkg = await buildPartPackage(db, row.tenantId, row.resourceId, {
       includeWip: row.includeWip,
       canView: await shareFolderFilter(db, row),

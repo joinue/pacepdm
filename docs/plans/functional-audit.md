@@ -6,7 +6,7 @@
 unchecked-delete: 0
 unchecked-insert: 0
 unchecked-update: 0
-released-version-readers: 15
+released-version-readers: 16
 part-package-released-version: 1
 history-routes: 5-->
 

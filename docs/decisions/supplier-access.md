@@ -426,6 +426,16 @@ ECO, does not send this notice yet (a part is only released through one)
   first deciding which of the two models above it follows. A frozen set of
   files is a release; a live view of a container is a part share. There is no
   third thing.
+- **A package is the live model** (migration 096, `src/lib/share-package.ts`):
+  a saved list of parts, files and BOMs, each resolved on every request by
+  the rule its own link follows, under the link creator's folder access.
+  `resolveSharedDocument` serves only `packageDocuments` of it. Its pre-send
+  check is each item's own, keyed `<type>:<id>:<key>` and named. Adding to a
+  package with working links is checked the same way (`PATCH
+/api/share-packages/[id]` answers 409 with the findings), because every link
+  shows what is in it now. Deleting a package revokes its links. The
+  `share.create` audit row records what each item showed at that moment
+  (`packageSnapshot`): there is no separate send log.
 - **The zip is the same package as the page.** `/api/parts/[partId]/zip`
   (internal, authenticated) and `/api/public/share/[token]/zip` (guest, token)
   both call `buildPartZipStream` over the same `buildPartPackage` result, so

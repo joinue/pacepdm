@@ -51,6 +51,8 @@ beforeEach(() => {
     ecos: [],
     boms: [],
     bom_snapshots: [],
+    share_packages: [],
+    share_package_items: [],
   });
 });
 
@@ -151,6 +153,27 @@ describe("loadLinkStandings", () => {
     ];
     const standings = await load([link("l1", "bom", "A")]);
     expect(standings.get("l1")).toEqual({ revisedAt: "2026-12-07T00:00:00", obsolete: false });
+  });
+
+  it("dates a package link by its latest item, and knows when any item is obsolete", async () => {
+    state.fake.tables.share_packages = [{ id: "pk", tenantId: T, deletedAt: null }];
+    state.fake.tables.share_package_items = [
+      { id: "i1", tenantId: T, packageId: "pk", itemType: "file", itemId: "f1" },
+      { id: "i2", tenantId: T, packageId: "pk", itemType: "file", itemId: "f2" },
+    ];
+    state.fake.tables.files = [
+      file("f1", { releasedAt: "2026-12-01T00:00:00" }),
+      file("f2", { releasedAt: "2026-12-09T00:00:00", lifecycleState: "Obsolete" }),
+    ];
+    const standings = await load([link("l1", "package", "pk")]);
+    expect(standings.get("l1")).toEqual({ revisedAt: "2026-12-09T00:00:00", obsolete: true });
+  });
+
+  it("has nothing for a deleted package", async () => {
+    state.fake.tables.share_packages = [
+      { id: "pk", tenantId: T, deletedAt: "2026-12-01T00:00:00Z" },
+    ];
+    expect((await load([link("l1", "package", "pk")])).size).toBe(0);
   });
 
   it("never dates a release link", async () => {

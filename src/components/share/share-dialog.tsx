@@ -62,7 +62,7 @@ interface ShareLink {
 interface ShareDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  resourceType: "file" | "bom" | "release" | "part";
+  resourceType: "file" | "bom" | "release" | "part" | "package";
   resourceId: string;
   resourceName: string;
 }
@@ -72,6 +72,7 @@ const RESOURCE_LABELS: Record<ShareDialogProps["resourceType"], string> = {
   bom: "BOM",
   release: "release",
   part: "part",
+  package: "package",
 };
 
 /** Summary of what a part share would actually contain. */
@@ -395,6 +396,16 @@ export function ShareDialog({
                   {!includeWip &&
                     " A document under revision stays in the package at its last released version."}
                 </p>
+              ) : resourceType === "package" ? (
+                <p className="text-muted-foreground">
+                  Recipients see everything in this package, each part, file and BOM as its own link
+                  would show it:{" "}
+                  <strong className="font-medium text-foreground">
+                    {includeWip ? "current" : "released"}
+                  </strong>{" "}
+                  versions, following future revisions. What you add to the package later reaches
+                  every link to it.
+                </p>
               ) : resourceType === "bom" ? (
                 <p className="text-muted-foreground">
                   Recipients see the{" "}
@@ -567,7 +578,7 @@ export function ShareDialog({
                       ? "the file"
                       : resourceType === "bom"
                         ? "the BOM as a CSV"
-                        : resourceType === "part"
+                        : resourceType === "part" || resourceType === "package"
                           ? "the documents as a ZIP"
                           : "the release as a ZIP"}
                   </Label>
@@ -575,13 +586,16 @@ export function ShareDialog({
                 {/* "View only" removes the button. It cannot stop a browser
                   saving what it was sent to display, and a sender who
                   believes otherwise may share something they shouldn't. */}
-                {!allowDownload && (resourceType === "file" || resourceType === "part") && (
-                  <p className="pl-6 text-xs text-muted-foreground">
-                    View only hides the download button. A viewer can still save a PDF, image or 3D
-                    model their browser displays, so don&apos;t rely on it to keep a file from being
-                    copied.
-                  </p>
-                )}
+                {!allowDownload &&
+                  (resourceType === "file" ||
+                    resourceType === "part" ||
+                    resourceType === "package") && (
+                    <p className="pl-6 text-xs text-muted-foreground">
+                      View only hides the download button. A viewer can still save a PDF, image or
+                      3D model their browser displays, so don&apos;t rely on it to keep a file from
+                      being copied.
+                    </p>
+                  )}
               </div>
             </div>
 

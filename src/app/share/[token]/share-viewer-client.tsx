@@ -12,6 +12,7 @@ import { BomContentView } from "./bom-content-view";
 import { ReleaseContentView } from "./release-content-view";
 import { PartContentView } from "./part-content-view";
 import { RevisedNotice } from "./revised-notice";
+import { PackageContentView } from "./package-content-view";
 import { WorkspaceLogo } from "@/components/ui/workspace-logo";
 
 export function ShareViewerClient({ token }: { token: string }) {
@@ -219,6 +220,7 @@ export function ShareViewerClient({ token }: { token: string }) {
         {content?.kind === "bom" && <BomContentView content={content} />}
         {content?.kind === "release" && <ReleaseContentView content={content} token={token} />}
         {content?.kind === "part" && <PartContentView content={content} token={token} />}
+        {content?.kind === "package" && <PackageContentView content={content} token={token} />}
       </main>
       <footer className="text-center py-3 text-2xs text-muted-foreground">
         Powered by <span className="font-semibold">PACE PDM</span>

@@ -107,6 +107,22 @@ vi.mock("@/lib/part-package", () => ({
   partZipFilename: vi.fn(() => "PN-1042_revC.zip"),
 }));
 
+const sharePackage = vi.hoisted(() => ({ loaded: null as unknown }));
+vi.mock("@/lib/share-package", () => ({
+  loadSharePackage: vi.fn(async () => sharePackage.loaded),
+  resolveSharePackageItems: vi.fn(async () => []),
+  buildPackageZipStream: vi.fn(
+    () =>
+      new ReadableStream<Uint8Array>({
+        start(c) {
+          c.enqueue(new Uint8Array([0x50, 0x4b]));
+          c.close();
+        },
+      })
+  ),
+  packageZipFilename: vi.fn(() => "Bracket_RFQ.zip"),
+}));
+
 import { GET } from "./route";
 import { unlockCookieName, unlockCookieValue, hashPassword } from "@/lib/share-tokens";
 import { buildPartZipStream } from "@/lib/part-package";
@@ -191,7 +207,7 @@ describe("GET /api/public/share/[token]/zip", () => {
     givenToken({ resourceType });
     const res = await GET(makeRequest(), { params });
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toMatch(/only available for release and part/i);
+    expect((await res.json()).error).toMatch(/only available for release, part and package/i);
   });
 
   /**
@@ -255,6 +271,16 @@ describe("GET /api/public/share/[token]/zip", () => {
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Disposition")).toBe('attachment; filename="PN-1042_revC.zip"');
     expect(buildPartZipStream).toHaveBeenCalled();
+  });
+
+  it("streams a package zip for a package share, and 404s a deleted package", async () => {
+    givenToken({ resourceType: "package", resourceId: "pkg-1" });
+    sharePackage.loaded = { pkg: { id: "pkg-1", name: "Bracket RFQ" }, items: [] };
+    const res = await GET(makeRequest(), { params });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-disposition")).toContain("Bracket_RFQ.zip");
+    sharePackage.loaded = null;
+    expect((await GET(makeRequest(), { params })).status).toBe(404);
   });
 
   it("passes the link's includeWip setting to the package builder", async () => {

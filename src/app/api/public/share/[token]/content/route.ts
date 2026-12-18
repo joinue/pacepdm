@@ -20,7 +20,8 @@ import {
   type PublicReleaseManifest,
 } from "@/lib/releases";
 import { shareFolderFilter } from "@/lib/share-scope";
-import { buildPartPackage, type PartPackageBom } from "@/lib/part-package";
+import { buildPartPackage, type PartPackage, type PartPackageBom } from "@/lib/part-package";
+import { loadSharePackage, resolveSharePackageItems } from "@/lib/share-package";
 import { revisedSinceOpened } from "@/lib/share-link-attention";
 import { bomsReleasedAt, partsRevisedAt } from "@/lib/share-link-standing";
 import {
@@ -368,6 +369,181 @@ async function linkedPartNumbers(
   return [...new Set(numbers)];
 }
 
+/**
+ * A part as a recipient sees it, on a part link or inside a package. No
+ * signed links: each document is signed by the file route when it is opened
+ * or saved, so a page read for an hour still works and the activity log says
+ * which document was taken.
+ *
+ * `filesWithheld` is deliberately not forwarded: a supplier has no business
+ * learning that unreleased drawings exist. The share dialog tells the sender.
+ */
+async function partContent(
+  db: SupabaseClient,
+  row: ShareTokenRow,
+  pkg: PartPackage
+): Promise<PartContent> {
+  const pictures = await solidWorksPictures(db, row.tenantId, pkg.files);
+  // Released since the open before this one (`row` was read before this
+  // request counted): the part through a change order, or a document.
+  const lastOpened = row.lastAccessedAt;
+  const partRevisedAt = lastOpened
+    ? ((await partsRevisedAt(db, row.tenantId, [pkg.partId])).get(pkg.partId) ?? null)
+    : null;
+  const files = pkg.files.map((f) => ({
+    fileId: f.fileId,
+    fileName: f.fileName,
+    fileType: f.fileType,
+    role: f.role,
+    isPrimary: f.isPrimary,
+    revision: f.revision,
+    version: f.version,
+    // The guest is told a document is preliminary. They are not told which
+    // internal lifecycle state it sits in.
+    isPreliminary: f.isPreliminary,
+    ...sharedDocumentView(row.token, f, pictures),
+    ...(row.allowDownload
+      ? { downloadUrl: sharedDocumentPath(row.token, { fileId: f.fileId, download: true }) }
+      : {}),
+    ...(revisedSinceOpened(f.releasedAt, lastOpened) ? { revisedSinceLastOpen: true } : {}),
+  }));
+  const partRevised =
+    revisedSinceOpened(partRevisedAt, lastOpened) || files.some((f) => f.revisedSinceLastOpen);
+  return {
+    kind: "part",
+    partNumber: pkg.partNumber,
+    name: pkg.name,
+    description: pkg.description,
+    revision: pkg.revision,
+    lifecycleState: pkg.lifecycleState,
+    category: pkg.category,
+    material: pkg.material,
+    unit: pkg.unit,
+    weight: pkg.weight,
+    weightUnit: pkg.weightUnit,
+    files,
+    boms: pkg.boms,
+    containsPreliminary: pkg.preliminaryCount > 0,
+    allowDownload: row.allowDownload,
+    ...(partRevised && lastOpened ? { revisedSince: lastOpened } : {}),
+  };
+}
+
+/** A file inside a package: one document row, signed when it is clicked. */
+interface PackageFileContent {
+  kind: "file";
+  fileId: string;
+  fileName: string;
+  fileType: string;
+  revision: string | null;
+  version: number | null;
+  isPreliminary: boolean;
+  releasedAt: string | null;
+  previewType?: PreviewKind;
+  viewUrl?: string;
+  downloadUrl?: string;
+  notReleased?: boolean;
+  withdrawn?: boolean;
+  revisedSinceLastOpen?: boolean;
+}
+
+interface PackageContent {
+  kind: "package";
+  name: string;
+  note: string | null;
+  items: Array<PartContent | PackageFileContent | BomContent>;
+  /** Anything in it preliminary: the page says so above everything. */
+  containsPreliminary: boolean;
+  allowDownload: boolean;
+  /** When the link was last opened, if anything in it was released since. */
+  revisedSince?: string;
+}
+
+/**
+ * A package link: every item resolved now, by the rule its own link would
+ * follow (lib/share-package.ts), under the link creator's folder access.
+ */
+async function packageContent(db: SupabaseClient, row: ShareTokenRow): Promise<PackageContent | null> {
+  const loaded = await loadSharePackage(db, row.tenantId, row.resourceId);
+  if (!loaded) return null;
+  const resolved = await resolveSharePackageItems(db, row.tenantId, loaded.items, {
+    includeWip: row.includeWip,
+    canView: await shareFolderFilter(db, row),
+  });
+  const lastOpened = row.lastAccessedAt;
+  const bomIds = resolved.flatMap((i) =>
+    i.itemType === "bom" && i.bom.revision && !i.bom.isPreliminary ? [i.bom.revision.id] : []
+  );
+  const bomReleased = lastOpened && bomIds.length > 0 ? await bomsReleasedAt(db, row.tenantId, bomIds) : new Map<string, string>();
+  const filePictures = await solidWorksPictures(
+    db,
+    row.tenantId,
+    resolved.flatMap((i) =>
+      i.itemType === "file" && i.file.version !== undefined
+        ? [{ fileId: i.file.fileId, fileType: i.file.fileType, fileName: i.file.fileName, version: i.file.version }]
+        : []
+    )
+  );
+
+  const items: PackageContent["items"] = [];
+  for (const item of resolved) {
+    if (item.itemType === "part") {
+      items.push(await partContent(db, row, item.part));
+    } else if (item.itemType === "file") {
+      const f = item.file;
+      const shown = f.version !== undefined;
+      items.push({
+        kind: "file",
+        fileId: f.fileId,
+        fileName: f.fileName,
+        fileType: f.fileType,
+        revision: f.revision ?? null,
+        version: f.version ?? null,
+        isPreliminary: f.isPreliminary,
+        releasedAt: f.releasedAt,
+        ...(f.notReleased ? { notReleased: true } : {}),
+        ...(f.withdrawn ? { withdrawn: true } : {}),
+        ...(shown ? sharedDocumentView(row.token, f, filePictures) : {}),
+        ...(shown && row.allowDownload
+          ? { downloadUrl: sharedDocumentPath(row.token, { fileId: f.fileId, download: true }) }
+          : {}),
+        ...(!f.isPreliminary && revisedSinceOpened(f.releasedAt, lastOpened)
+          ? { revisedSinceLastOpen: true }
+          : {}),
+      });
+    } else {
+      const b = item.bom;
+      const releasedAt = b.revision ? bomReleased.get(b.revision.id) : undefined;
+      items.push({
+        kind: "bom",
+        bomName: b.name,
+        revision: b.revision?.revision ?? null,
+        items: b.lines,
+        allowDownload: row.allowDownload,
+        isPreliminary: b.isPreliminary,
+        ...(b.notReleased ? { notReleased: true } : {}),
+        ...(b.withdrawn ? { withdrawn: true } : {}),
+        ...(lastOpened && revisedSinceOpened(releasedAt, lastOpened) ? { revisedSince: lastOpened } : {}),
+      });
+    }
+  }
+
+  const revised = items.some((i) =>
+    i.kind === "file" ? i.revisedSinceLastOpen : !!i.revisedSince
+  );
+  return {
+    kind: "package",
+    name: loaded.pkg.name,
+    note: loaded.pkg.note,
+    items,
+    containsPreliminary: items.some((i) =>
+      i.kind === "part" ? i.containsPreliminary : !!i.isPreliminary
+    ),
+    allowDownload: row.allowDownload,
+    ...(revised && lastOpened ? { revisedSince: lastOpened } : {}),
+  };
+}
+
 export const GET = withPublicRoute({}, async ({ request, params, db }) => {
   const limited = enforceRateLimit(request, "share-content");
   if (limited) return limited;
@@ -448,6 +624,24 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
     return NextResponse.json(payload, { headers: NO_INDEX });
   }
 
+  if (row.resourceType === "package") {
+    const payload = await packageContent(db, row);
+    if (!payload) {
+      return NextResponse.json({ error: "not_found" }, { status: 404, headers: NO_INDEX });
+    }
+    void bumpAccessCount(row.id);
+    logShareAccess({
+      tenantId: row.tenantId,
+      tokenId: row.id,
+      resourceType: row.resourceType,
+      resourceId: row.resourceId,
+      action: "view-content",
+      ipAddress,
+      userAgent,
+    });
+    return NextResponse.json(payload, { headers: NO_INDEX });
+  }
+
   if (row.resourceType === "part") {
     // Part branch: the package is resolved now, not when the link was
     // minted, so a supplier returning after an ECO ships sees the
@@ -460,59 +654,7 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
       return NextResponse.json({ error: "not_found" }, { status: 404, headers: NO_INDEX });
     }
 
-    // No signed links here: each document is signed by the file route when
-    // it is opened or saved, so a page read for an hour still works and the
-    // activity log says which document was taken.
-    const pictures = await solidWorksPictures(db, row.tenantId, pkg.files);
-    // Released since the open before this one (`row` was read before this
-    // request counted): the part through a change order, or a document.
-    const lastOpened = row.lastAccessedAt;
-    const partRevisedAt = lastOpened
-      ? ((await partsRevisedAt(db, row.tenantId, [pkg.partId])).get(pkg.partId) ?? null)
-      : null;
-    const files = pkg.files.map((f) => {
-      return {
-        fileId: f.fileId,
-        fileName: f.fileName,
-        fileType: f.fileType,
-        role: f.role,
-        isPrimary: f.isPrimary,
-        revision: f.revision,
-        version: f.version,
-        // The guest is told a document is preliminary. They are not told
-        // which internal lifecycle state it sits in.
-        isPreliminary: f.isPreliminary,
-        ...sharedDocumentView(row.token, f, pictures),
-        ...(row.allowDownload
-          ? { downloadUrl: sharedDocumentPath(row.token, { fileId: f.fileId, download: true }) }
-          : {}),
-        ...(revisedSinceOpened(f.releasedAt, lastOpened) ? { revisedSinceLastOpen: true } : {}),
-      };
-    });
-    const partRevised =
-      revisedSinceOpened(partRevisedAt, lastOpened) || files.some((f) => f.revisedSinceLastOpen);
-
-    // `filesWithheld` is deliberately not forwarded — a supplier has no
-    // business learning that unreleased drawings exist. It is reported
-    // to the internal user in the share dialog instead.
-    const payload: PartContent = {
-      kind: "part",
-      partNumber: pkg.partNumber,
-      name: pkg.name,
-      description: pkg.description,
-      revision: pkg.revision,
-      lifecycleState: pkg.lifecycleState,
-      category: pkg.category,
-      material: pkg.material,
-      unit: pkg.unit,
-      weight: pkg.weight,
-      weightUnit: pkg.weightUnit,
-      files,
-      boms: pkg.boms,
-      containsPreliminary: pkg.preliminaryCount > 0,
-      allowDownload: row.allowDownload,
-      ...(partRevised && lastOpened ? { revisedSince: lastOpened } : {}),
-    };
+    const payload = await partContent(db, row, pkg);
     void bumpAccessCount(row.id);
     logShareAccess({
       tenantId: row.tenantId,

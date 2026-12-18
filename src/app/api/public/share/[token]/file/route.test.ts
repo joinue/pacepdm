@@ -105,6 +105,22 @@ vi.mock("@/lib/part-package", () => ({
   buildPartPackage: vi.fn(async () => packageResult.current),
 }));
 
+// A package's contents, as lib/share-package.ts would resolve them; that module
+// is tested on its own. `packageDocuments` runs for real: it decides what the
+// file route may serve.
+const sharePackage = vi.hoisted(() => ({
+  loaded: null as unknown,
+  items: [] as unknown[],
+}));
+vi.mock("@/lib/share-package", async (original) => {
+  const actual = await original<typeof import("@/lib/share-package")>();
+  return {
+    ...actual,
+    loadSharePackage: vi.fn(async () => sharePackage.loaded),
+    resolveSharePackageItems: vi.fn(async () => sharePackage.items),
+  };
+});
+
 import { GET } from "./route";
 import { unlockCookieName, unlockCookieValue, hashPassword } from "@/lib/share-tokens";
 
@@ -465,5 +481,51 @@ describe("a BOM link", () => {
     const res = await GET(request("?download=1"), { params });
     expect(res.status).toBe(400);
     expect(signed.calls).toEqual([]);
+  });
+});
+
+describe("a package link", () => {
+  beforeEach(() => {
+    givenToken({ resourceType: "package", resourceId: "pkg-1" });
+    sharePackage.loaded = { pkg: { id: "pkg-1", name: "RFQ" }, items: [] };
+    sharePackage.items = [
+      {
+        itemType: "file",
+        itemId: "file-b",
+        file: {
+          fileId: "file-b",
+          fileName: "b.pdf",
+          fileType: "pdf",
+          storageKey: "vault/b.pdf",
+          version: 3,
+          revision: "C",
+          isPreliminary: false,
+          releasedAt: null,
+        },
+      },
+      {
+        itemType: "file",
+        itemId: "file-new",
+        file: { fileId: "file-new", fileName: "new.pdf", fileType: "pdf", isPreliminary: false, releasedAt: null, notReleased: true },
+      },
+    ];
+  });
+
+  it("serves a document that is in the package", async () => {
+    const res = await GET(request("?id=file-b&download=1"), { params });
+    expect(res.status).toBe(302);
+    expect(signed.calls[0]).toMatchObject({ key: "vault/b.pdf" });
+  });
+
+  /** In the list, but nothing released: there is nothing to hand over. */
+  it("refuses a document that is not in it, or has nothing to hand over", async () => {
+    expect((await GET(request("?id=file-x"), { params })).status).toBe(404);
+    expect((await GET(request("?id=file-new"), { params })).status).toBe(404);
+    expect(signed.calls).toEqual([]);
+  });
+
+  it("refuses everything once the package is deleted", async () => {
+    sharePackage.loaded = null;
+    expect((await GET(request("?id=file-b"), { params })).status).toBe(404);
   });
 });

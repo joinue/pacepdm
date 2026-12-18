@@ -24,7 +24,8 @@ const scrypt = promisify(scryptCb) as (
 
 // ─── Types ────────────────────────────────────────────────────────────────
 
-export type ShareResourceType = "file" | "bom" | "release" | "part";
+/** `package` needs migration 096: a link to a saved list of parts, files and BOMs. */
+export type ShareResourceType = "file" | "bom" | "release" | "part" | "package";
 
 export interface ShareTokenRow {
   id: string;

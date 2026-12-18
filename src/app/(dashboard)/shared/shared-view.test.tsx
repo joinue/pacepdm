@@ -217,4 +217,53 @@ describe("ShareLinksView", () => {
     await user.click(await screen.findByRole("button", { name: "Show every supplier" }));
     expect(window.location.search).toBe("");
   });
+
+  it("lists the packages, and opens one to see what is in it", async () => {
+    const user = userEvent.setup();
+    api.fetchJson.mockImplementation(async (url: string) => {
+      if (url === "/api/share-packages") {
+        return [
+          {
+            id: "pk1",
+            name: "Bracket RFQ",
+            note: null,
+            createdAt: "2026-12-01T00:00:00.000Z",
+            createdByName: "Grace Hopper",
+            itemCount: 2,
+            activeLinkCount: 1,
+          },
+        ];
+      }
+      if (url === "/api/share-packages/pk1") {
+        return {
+          id: "pk1",
+          name: "Bracket RFQ",
+          note: null,
+          items: [
+            {
+              id: "i1",
+              itemType: "part",
+              itemId: "p1",
+              name: "RVW-1001 Bracket",
+              revision: "C",
+              href: "/parts?partId=p1",
+            },
+          ],
+          hiddenCount: 1,
+        };
+      }
+      return { links: [], nextBefore: null };
+    });
+    render(<ShareLinksView />);
+    await screen.findByText("No active share links");
+    await user.click(screen.getByRole("tab", { name: "Packages" }));
+    expect(await screen.findByTestId("package-row")).toHaveTextContent("Bracket RFQ");
+    expect(window.location.search).toBe("?view=packages");
+
+    await user.click(screen.getByRole("button", { name: "Bracket RFQ" }));
+    expect(window.location.search).toBe("?package=pk1");
+    expect(await screen.findByTestId("package-item")).toHaveTextContent("RVW-1001 Bracket");
+    // A file the reader cannot open is counted, never named.
+    expect(screen.getByText(/And 1 file in folders you cannot open/)).toBeInTheDocument();
+  });
 });

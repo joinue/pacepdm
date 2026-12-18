@@ -141,6 +141,28 @@ export async function shareLinkCreatorsToTell(
   };
 
   const byCreator = new Map<string, ShareLinkNotice & { seen: Set<string> }>();
+  const count = (row: LinkRow, what: string[]) => {
+    if (!row.createdById || shareLinkStatus(row, nowMs) !== "active") return;
+    const entry = byCreator.get(row.createdById) ?? {
+      creatorId: row.createdById,
+      what: [],
+      links: 0,
+      opened: 0,
+      seen: new Set<string>(),
+    };
+    entry.links += 1;
+    if (row.accessCount > 0) entry.opened += 1;
+    for (const name of what) {
+      if (entry.seen.has(name)) continue;
+      entry.seen.add(name);
+      entry.what.push(name);
+    }
+    byCreator.set(row.createdById, entry);
+  };
+
+  // A package carries what changed when one of its items is the record
+  // itself, or (for a file) a part the file is a document of.
+  const packagesCarrying = new Map<string, string[]>();
   for (const [resourceType, names] of Object.entries(named)) {
     const rows = await selectAllIn<LinkRow>([...names.keys()], (chunk, from, to) =>
       db
@@ -152,24 +174,50 @@ export async function shareLinkCreatorsToTell(
         .order("id")
         .range(from, to)
     );
-    for (const row of rows) {
-      if (!row.createdById || shareLinkStatus(row, nowMs) !== "active") continue;
-      const entry = byCreator.get(row.createdById) ?? {
-        creatorId: row.createdById,
-        what: [],
-        links: 0,
-        opened: 0,
-        seen: new Set<string>(),
-      };
-      entry.links += 1;
-      if (row.accessCount > 0) entry.opened += 1;
-      const name = names.get(row.resourceId)!;
-      if (!entry.seen.has(name)) {
-        entry.seen.add(name);
-        entry.what.push(name);
-      }
-      byCreator.set(row.createdById, entry);
+    for (const row of rows) count(row, [names.get(row.resourceId)!]);
+
+    const items = await selectAllIn<{ packageId: string; itemId: string }>(
+      [...names.keys()],
+      (chunk, from, to) =>
+        db
+          .from("share_package_items")
+          .select("id, packageId, itemId")
+          .eq("itemType", resourceType)
+          .in("itemId", chunk)
+          .order("id")
+          .range(from, to)
+    );
+    for (const item of items) {
+      const list = packagesCarrying.get(item.packageId) ?? [];
+      list.push(names.get(item.itemId)!);
+      packagesCarrying.set(item.packageId, list);
     }
+  }
+  if (packagesCarrying.size > 0) {
+    const live = await selectAllIn<{ id: string }>(
+      [...packagesCarrying.keys()],
+      (chunk, from, to) =>
+        db
+          .from("share_packages")
+          .select("id")
+          .in("id", chunk)
+          .is("deletedAt", null)
+          .order("id")
+          .range(from, to)
+    );
+    const rows = await selectAllIn<LinkRow>(
+      live.map((p) => p.id),
+      (chunk, from, to) =>
+        db
+          .from("share_tokens")
+          .select("id, resourceType, resourceId, createdById, expiresAt, revokedAt, accessCount")
+          .eq("resourceType", "package")
+          .in("resourceId", chunk)
+          .is("revokedAt", null)
+          .order("id")
+          .range(from, to)
+    );
+    for (const row of rows) count(row, packagesCarrying.get(row.resourceId) ?? []);
   }
 
   return [...byCreator.values()].map((entry) => ({

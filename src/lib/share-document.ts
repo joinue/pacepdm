@@ -3,6 +3,7 @@ import { isSolidWorks, previewKindFor, type PreviewKind } from "@/lib/file-previ
 import { isObsoleteState } from "@/lib/lifecycle-states";
 import { selectAllIn } from "@/lib/paged-query";
 import { buildPartPackage } from "@/lib/part-package";
+import { loadSharePackage, packageDocuments, resolveSharePackageItems } from "@/lib/share-package";
 import { pickSharedFileVersion } from "@/lib/released-version";
 import { getReleaseById, hideReleaseFiles } from "@/lib/releases";
 import { shareFolderFilter } from "@/lib/share-scope";
@@ -146,6 +147,19 @@ export async function resolveSharedDocument(
         isPreliminary: false,
       },
     };
+  }
+
+  if (row.resourceType === "package") {
+    if (!fileId) return { ok: false, reason: "not_found" };
+    const loaded = await loadSharePackage(db, row.tenantId, row.resourceId);
+    if (!loaded) return { ok: false, reason: "not_found" };
+    const items = await resolveSharePackageItems(db, row.tenantId, loaded.items, {
+      includeWip: row.includeWip,
+      canView: await shareFolderFilter(db, row),
+    });
+    const found = packageDocuments(items).find((d) => d.fileId === fileId);
+    if (!found) return { ok: false, reason: "not_found" };
+    return { ok: true, document: found };
   }
 
   return { ok: false, reason: "no_documents" };

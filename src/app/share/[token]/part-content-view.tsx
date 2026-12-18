@@ -22,7 +22,21 @@ import { DocumentViewButton } from "./document-view-button";
 // says so, because a recipient who thinks they are looking at a frozen
 // document will not come back to re-check it.
 
-export function PartContentView({ content, token }: { content: PartContent; token: string }) {
+export function PartContentView({
+  content,
+  token,
+  embedded = false,
+}: {
+  content: PartContent;
+  token: string;
+  /**
+   * Inside a package: the package's own heading and "Download all" stand
+   * above it, so this one's heading is a level down and has no zip of its own
+   * (the link's zip is the package's).
+   */
+  embedded?: boolean;
+}) {
+  const Heading = embedded ? "h2" : "h1";
   const specs: Array<[string, string]> = [
     ["Revision", content.revision],
     ...(content.material ? ([["Material", content.material]] as Array<[string, string]>) : []),
@@ -48,9 +62,11 @@ export function PartContentView({ content, token }: { content: PartContent; toke
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0 space-y-1">
           <div className="text-xs font-semibold text-muted-foreground">Part</div>
-          <h1 className="text-2xl font-semibold tracking-tight truncate font-mono">
+          <Heading
+            className={`${embedded ? "text-xl" : "text-2xl"} font-semibold tracking-tight truncate font-mono`}
+          >
             {content.partNumber}
-          </h1>
+          </Heading>
           <div className="text-sm text-muted-foreground">
             {content.name}
             {" · "}rev {content.revision}
@@ -58,7 +74,7 @@ export function PartContentView({ content, token }: { content: PartContent; toke
             {content.lifecycleState}
           </div>
         </div>
-        {content.allowDownload && content.files.length > 0 && (
+        {!embedded && content.allowDownload && content.files.length > 0 && (
           <a
             href={`/api/public/share/${token}/zip`}
             className={buttonVariants({ variant: "outline", size: "sm" })}

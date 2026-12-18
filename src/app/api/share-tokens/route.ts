@@ -10,6 +10,8 @@ import {
 } from "@/lib/share-tokens";
 import { loadFile } from "@/lib/folder-access-guards";
 import { listShareLinks, shareLinkBase } from "@/lib/share-links";
+import { folderFilter, getFolderAccessScope } from "@/lib/folder-access";
+import { loadSharePackage, packageSnapshot, resolveSharePackageItems } from "@/lib/share-package";
 import { unacknowledged } from "@/lib/share-check";
 import { loadShareFindings } from "@/lib/share-check-server";
 
@@ -24,7 +26,7 @@ import { loadShareFindings } from "@/lib/share-check-server";
  * rather than going stale. See src/lib/part-package.ts.
  */
 
-const RESOURCE_TYPES = ["file", "bom", "release", "part"] as const;
+const RESOURCE_TYPES = ["file", "bom", "release", "part", "package"] as const;
 
 // The password field is optional and only ever travels over HTTPS; it is
 // hashed server-side before the row is written.
@@ -113,6 +115,15 @@ export const POST = withTenant(
         .maybeSingle();
       if (!part) throw notFound("Part not found");
       resourceName = part.partNumber as string;
+    } else if (body.resourceType === "package") {
+      const { data: pkg } = await db
+        .from("share_packages")
+        .select("id, name")
+        .eq("id", body.resourceId)
+        .is("deletedAt", null)
+        .maybeSingle();
+      if (!pkg) throw notFound("Package not found");
+      resourceName = pkg.name as string;
     } else {
       const { data: release } = await db
         .from("releases")
@@ -151,6 +162,22 @@ export const POST = withTenant(
       vendorName = vendor.name as string;
     }
 
+    // What a package link shows as it is made, for the audit row: the answer
+    // to "what exactly did this supplier receive that day".
+    let packageItems: ReturnType<typeof packageSnapshot> | null = null;
+    if (body.resourceType === "package") {
+      const raw = db.unscoped("share-package reads take a raw client and filter by tenantId");
+      const loaded = await loadSharePackage(raw, tenantUser.tenantId, body.resourceId);
+      if (loaded) {
+        packageItems = packageSnapshot(
+          await resolveSharePackageItems(raw, tenantUser.tenantId, loaded.items, {
+            includeWip: body.includeWip,
+            canView: folderFilter(await getFolderAccessScope(tenantUser)),
+          })
+        );
+      }
+    }
+
     const created = await createShareToken({
       tenantId: tenantUser.tenantId,
       createdById: tenantUser.id,
@@ -180,6 +207,7 @@ export const POST = withTenant(
         // decided that" is answerable from the audit log months later.
         includeWip: created.includeWip,
         ...(vendorName ? { vendorId: body.vendorId, vendorName } : {}),
+        ...(packageItems ? { items: packageItems } : {}),
         // What the sender was warned of and sent anyway, in the words they
         // read. Left out when there was nothing to warn of.
         ...(warnings.length > 0

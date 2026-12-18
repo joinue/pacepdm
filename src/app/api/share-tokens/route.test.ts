@@ -117,6 +117,39 @@ describe("POST /api/share-tokens", () => {
     expect(res.status).toBe(403);
   });
 
+  describe("a package link", () => {
+    const PKG = "66666666-6666-4666-8666-666666666666";
+    beforeEach(() => {
+      state.fake.tables.share_packages = [
+        { id: PKG, tenantId: T, name: "Bracket RFQ", note: null, deletedAt: null },
+      ];
+      state.fake.tables.share_package_items = [];
+    });
+
+    it("makes a link to a package, and records what it holds", async () => {
+      const res = await create({ resourceType: "package", resourceId: PKG });
+      expect(res.status).toBe(200);
+      expect(logAudit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          entityType: "package",
+          details: expect.objectContaining({ name: "Bracket RFQ", items: [] }),
+        })
+      );
+    });
+
+    it("404s a package that is deleted or another workspace's", async () => {
+      state.fake.tables.share_packages[0].deletedAt = "2026-12-01T00:00:00Z";
+      expect((await create({ resourceType: "package", resourceId: PKG })).status).toBe(404);
+      state.fake.tables.share_packages[0] = {
+        id: PKG,
+        tenantId: "tenant-2",
+        name: "x",
+        deletedAt: null,
+      };
+      expect((await create({ resourceType: "package", resourceId: PKG })).status).toBe(404);
+    });
+  });
+
   describe("the supplier it is for", () => {
     it("stores the supplier, names it in the reply, and audits it", async () => {
       const res = await create({ resourceType: "file", resourceId: FILE, vendorId: VENDOR });

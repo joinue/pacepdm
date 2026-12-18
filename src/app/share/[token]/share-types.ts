@@ -10,7 +10,7 @@ import type { PreviewKind } from "@/lib/file-preview";
 // Mirrors /api/public/share/[token] GET response.
 export interface ResolvedMetadata {
   status: "ok" | "revoked" | "expired" | "not_found";
-  resourceType?: "file" | "bom" | "release" | "part";
+  resourceType?: "file" | "bom" | "release" | "part" | "package";
   resourceName?: string;
   requiresPassword?: boolean;
   allowDownload?: boolean;
@@ -176,4 +176,35 @@ export interface PartContent {
   revisedSince?: string;
 }
 
-export type Content = FileContent | BomContent | ReleaseContent | PartContent;
+// Mirrors /api/public/share/[token]/content GET response (package branch):
+// a file inside a package, as one document row.
+export interface PackageFileContent {
+  kind: "file";
+  fileId: string;
+  fileName: string;
+  fileType: string;
+  revision: string | null;
+  version: number | null;
+  isPreliminary: boolean;
+  releasedAt: string | null;
+  previewType?: PreviewKind;
+  viewUrl?: string;
+  downloadUrl?: string;
+  notReleased?: boolean;
+  withdrawn?: boolean;
+  revisedSinceLastOpen?: boolean;
+}
+
+// Mirrors /api/public/share/[token]/content GET response (package branch).
+// Every item resolved on each request, as its own link would show it.
+export interface PackageContent {
+  kind: "package";
+  name: string;
+  note: string | null;
+  items: Array<PartContent | PackageFileContent | BomContent>;
+  containsPreliminary: boolean;
+  allowDownload: boolean;
+  revisedSince?: string;
+}
+
+export type Content = FileContent | BomContent | ReleaseContent | PartContent | PackageContent;

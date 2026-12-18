@@ -243,5 +243,59 @@ export async function loadLinkStandings(
   // ── Releases ── never move.
   for (const link of of("release")) standings.set(link.id, { revisedAt: null, obsolete: false });
 
+  // ── Packages ── each item stands as it would on a link of its own, made by
+  // the same person with the same options; the package is as revised as its
+  // latest item and obsolete if any item is.
+  const packageLinks = of("package");
+  if (packageLinks.length > 0) {
+    const packages = await selectAllIn<{ id: string; deletedAt: string | null }>(
+      packageLinks.map((l) => l.resourceId),
+      (chunk, from, to) =>
+        db
+          .from("share_packages")
+          .select("id, deletedAt")
+          .eq("tenantId", tenantId)
+          .in("id", chunk)
+          .order("id")
+          .range(from, to)
+    );
+    const live = packages.filter((p) => !p.deletedAt).map((p) => p.id);
+    const items = await selectAllIn<{ packageId: string; itemType: string; itemId: string }>(
+      live,
+      (chunk, from, to) =>
+        db
+          .from("share_package_items")
+          .select("id, packageId, itemType, itemId")
+          .eq("tenantId", tenantId)
+          .in("packageId", chunk)
+          .order("id")
+          .range(from, to)
+    );
+    const pseudo: LinkRow[] = [];
+    const owner = new Map<string, string>();
+    for (const link of packageLinks) {
+      if (!live.includes(link.resourceId)) continue;
+      standings.set(link.id, { revisedAt: null, obsolete: false });
+      for (const item of items.filter((i) => i.packageId === link.resourceId)) {
+        const id = `${link.id}:${item.itemType}:${item.itemId}`;
+        owner.set(id, link.id);
+        pseudo.push({
+          ...link,
+          id,
+          resourceType: item.itemType as LinkRow["resourceType"],
+          resourceId: item.itemId,
+        });
+      }
+    }
+    for (const [id, standing] of await loadLinkStandings(db, tenantId, pseudo)) {
+      const linkId = owner.get(id)!;
+      const current = standings.get(linkId)!;
+      standings.set(linkId, {
+        revisedAt: later(current.revisedAt, standing.revisedAt),
+        obsolete: current.obsolete || standing.obsolete,
+      });
+    }
+  }
+
   return standings;
 }

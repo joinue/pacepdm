@@ -1,5 +1,10 @@
 import { describe, it, expect } from "vitest";
-import { readSharedLocation, sharedHref, sharedLinksUrl } from "./initial-requests";
+import {
+  initialSharedRequests,
+  readSharedLocation,
+  sharedHref,
+  sharedLinksUrl,
+} from "./initial-requests";
 
 /** The Shared page's address, and the request each view makes. */
 
@@ -7,11 +12,12 @@ const read = (qs: string) => readSharedLocation(new URLSearchParams(qs));
 
 describe("the Shared page's address", () => {
   it("defaults to your own working links", () => {
-    expect(read("")).toEqual({ who: "mine", view: "active", vendor: null });
+    expect(read("")).toEqual({ who: "mine", view: "active", vendor: null, package: null });
     expect(read("who=nobody&view=everything&vendor=x")).toEqual({
       who: "mine",
       view: "active",
       vendor: null,
+      package: null,
     });
   });
 
@@ -60,5 +66,18 @@ describe("one supplier's links", () => {
     expect(sharedLinksUrl({ who: "mine", view: "active", vendor: V })).toBe(
       `/api/share-tokens/mine?vendorId=${V}`
     );
+  });
+});
+
+describe("packages", () => {
+  const P = "55555555-5555-4555-8555-555555555555";
+  it("opens the Packages view on a package's address, and preloads both", () => {
+    expect(read(`package=${P}`)).toMatchObject({ view: "packages", package: P });
+    expect(sharedHref(read(`package=${P}`))).toBe(`/shared?package=${P}`);
+    expect(initialSharedRequests(read(`package=${P}`))).toEqual([
+      "/api/share-packages",
+      `/api/share-packages/${P}`,
+    ]);
+    expect(initialSharedRequests(read("view=packages"))).toEqual(["/api/share-packages"]);
   });
 });
