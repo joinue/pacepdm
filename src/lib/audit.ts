@@ -59,3 +59,52 @@ export async function logAudit({
     });
   }
 }
+
+export interface AuditEntry {
+  tenantId: string;
+  userId?: string;
+  action: string;
+  entityType: string;
+  entityId: string;
+  details?: Record<string, AuditValue>;
+}
+
+/** Rows per insert: well under PostgREST's request size for typical details. */
+const AUDIT_BATCH = 500;
+
+/**
+ * Many audit rows at once, for a bulk operation that changes many records:
+ * an import that touches 6,000 parts writes one row per part, so each part's
+ * own history shows it (AUD-003 AUD-3), in a dozen inserts rather than 6,000.
+ * Failures are logged, not thrown, for the same reason as `logAudit`.
+ */
+export async function logAuditMany(entries: readonly AuditEntry[]) {
+  if (entries.length === 0) return;
+  const db = getServiceClient();
+  const createdAt = new Date().toISOString();
+  for (let i = 0; i < entries.length; i += AUDIT_BATCH) {
+    const batch = entries.slice(i, i + AUDIT_BATCH);
+    const { error } = await db.from("audit_logs").insert(
+      batch.map((e) => ({
+        id: uuid(),
+        tenantId: e.tenantId,
+        userId: e.userId ?? null,
+        action: e.action,
+        entityType: e.entityType,
+        entityId: e.entityId,
+        details: e.details ?? null,
+        ipAddress: null,
+        createdAt,
+      }))
+    );
+    if (error) {
+      const first = batch[0];
+      log.error(`[audit] failed to record ${batch.length} ${first.action} rows`, error, {
+        tenantId: first.tenantId,
+        userId: first.userId,
+        action: first.action,
+        entityType: first.entityType,
+      });
+    }
+  }
+}

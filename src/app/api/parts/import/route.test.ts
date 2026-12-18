@@ -190,11 +190,14 @@ vi.mock("@/lib/auth", async () => {
   const actual = await vi.importActual<typeof import("@/lib/auth")>("@/lib/auth");
   return { ...actual, getApiTenantUser: () => Promise.resolve(mockTenantUser.current) };
 });
-vi.mock("@/lib/audit", () => ({ logAudit: vi.fn().mockResolvedValue(undefined) }));
+vi.mock("@/lib/audit", () => ({
+  logAudit: vi.fn().mockResolvedValue(undefined),
+  logAuditMany: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock("uuid", () => ({ v4: () => "mock-uuid" }));
 
 import { POST } from "./route";
-import { logAudit } from "@/lib/audit";
+import { logAudit, logAuditMany } from "@/lib/audit";
 
 const engineer = {
   id: "user-1",
@@ -703,6 +706,65 @@ describe("POST /api/parts/import — finding existing parts", () => {
  * the file is the whole catalogue — services, sales tax items, inactive rows,
  * every machine — and the filtering has to happen here.
  */
+/**
+ * An import changes many parts at once, and each part's own history has to
+ * show it (AUD-003 AUD-3). It used to write one workspace row with counts.
+ */
+describe("POST /api/parts/import — each part's history", () => {
+  const partRows = () => vi.mocked(logAuditMany).mock.calls.flatMap(([entries]) => entries);
+
+  it("records a new part as created, with its revision and state", async () => {
+    await POST(csv(`${HEADER}\nPN-1,Bracket,B`));
+    expect(partRows()).toEqual([
+      expect.objectContaining({
+        action: "part.create",
+        entityType: "part",
+        entityId: "mock-uuid",
+        details: expect.objectContaining({ partNumber: "PN-1", revision: "B", source: "import" }),
+      }),
+    ]);
+  });
+
+  it("records what an update changed, from what to what", async () => {
+    tableResults.parts = {
+      data: [
+        { id: "part-1", partNumber: "PN-1", name: "Bracket", description: "Old", deletedAt: null },
+      ],
+      error: null,
+    };
+    await POST(csv("Part Number,Name,Description\nPN-1,Bracket,New"));
+    expect(partRows()).toEqual([
+      expect.objectContaining({
+        action: "part.update",
+        entityId: "part-1",
+        details: {
+          partNumber: "PN-1",
+          changes: { description: { from: "Old", to: "New" } },
+          source: "import",
+        },
+      }),
+    ]);
+  });
+
+  it("writes nothing for a part the sheet left as it was", async () => {
+    tableResults.parts = {
+      data: [{ id: "part-1", partNumber: "PN-1", name: "Bracket", deletedAt: null }],
+      error: null,
+    };
+    await POST(csv("Part Number,Name\nPN-1,Bracket"));
+    expect(partRows()).toEqual([]);
+  });
+
+  it("says when an import brought a deleted part back", async () => {
+    tableResults.parts = {
+      data: [{ id: "part-1", partNumber: "PN-1", name: "Bracket", deletedAt: "2026-12-01" }],
+      error: null,
+    };
+    await POST(csv("Part Number,Name\nPN-1,Bracket"));
+    expect(partRows()[0].details).toMatchObject({ restored: true });
+  });
+});
+
 describe("POST /api/parts/import — QuickBooks export", () => {
   const QB_HEADER =
     `,"Active Status","Type","Item","Description","Sales Tax Code","Account","COGS Account",` +
@@ -763,6 +825,27 @@ describe("POST /api/parts/import — QuickBooks export", () => {
     expect(update.unitCost).toBe(332.13);
     // The ERP's identifier for this exact revision — the join key.
     expect(update.externalId).toBe("N1S-M-001-R2");
+  });
+
+  it("records each part's changes in its own history", async () => {
+    await POST(
+      csv(`${QB_HEADER}\n${qbRow("A:B:N1S-M-001-R2", "Base Casting", "332.13", "Kunshan")}`)
+    );
+    const rows = vi.mocked(logAuditMany).mock.calls.flatMap(([entries]) => entries);
+    expect(rows).toEqual([
+      expect.objectContaining({
+        action: "part.update",
+        entityId: "p1",
+        details: expect.objectContaining({
+          partNumber: "N1S-M-001",
+          source: "quickbooks import",
+          changes: expect.objectContaining({
+            unitCost: { from: null, to: 332.13 },
+            externalId: { from: null, to: "N1S-M-001-R2" },
+          }),
+        }),
+      }),
+    ]);
   });
 
   it("says which entries it passed over", async () => {

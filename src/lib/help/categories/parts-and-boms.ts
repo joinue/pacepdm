@@ -344,7 +344,7 @@ export const partsAndBoms: HelpCategory = {
         },
         {
           type: "p",
-          text: 'A new part takes its "Revision" and "Lifecycle State" from the sheet, which is how a library already released in another system comes in. The state must be WIP, Released or Obsolete, in any capitalisation; a row with anything else is not imported, and a blank cell means WIP. A part already in the library keeps its revision and state, which change only by implementing an ECO. The audit log records how many new parts came in at each state other than WIP.',
+          text: 'A new part takes its "Revision" and "Lifecycle State" from the sheet, which is how a library already released in another system comes in. The state must be WIP, Released or Obsolete, in any capitalisation; a row with anything else is not imported, and a blank cell means WIP. A part already in the library keeps its revision and state, which change only by implementing an ECO. The audit log records how many new parts came in at each state other than WIP, and each part\'s history shows the import: a new part as created, and an existing one with what changed, from what to what.',
         },
       ],
       related: [

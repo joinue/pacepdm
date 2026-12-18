@@ -4,7 +4,8 @@ import { withTenant, serverError, failureFromPostgres, type TenantUser } from "@
 import { log } from "@/lib/log";
 import type { ScopedDb } from "@/lib/tenant-db";
 import { PERMISSIONS } from "@/lib/permissions";
-import { logAudit } from "@/lib/audit";
+import { logAudit, logAuditMany, type AuditEntry } from "@/lib/audit";
+import { fieldChanges } from "@/lib/audit-changes";
 import { getCostSource } from "@/lib/cost-source";
 import { advanceSequencePastNumbers, readPartNumberSettings } from "@/lib/parts";
 import { sideEffect } from "@/lib/notifications";
@@ -175,13 +176,22 @@ async function importFromQuickBooks(
   // overlap and skip parts, which would then be reported as notInLibrary.
   const existing = new Map<
     string,
-    { id: string; partNumber: string; revision: string | null; name: string }
+    {
+      id: string;
+      partNumber: string;
+      revision: string | null;
+      name: string;
+      description: string | null;
+      unitCost: number | null;
+      weight: number | null;
+      externalId: string | null;
+    }
   >();
   const PAGE = 1000;
   for (let offset = 0; ; offset += PAGE) {
     const { data, error } = await db
       .from("parts")
-      .select("id, partNumber, revision, name")
+      .select("id, partNumber, revision, name, description, unitCost, weight, externalId")
       .eq("tenantId", tenantUser.tenantId)
       .is("deletedAt", null)
       .order("id")
@@ -194,6 +204,8 @@ async function importFromQuickBooks(
   const now = new Date().toISOString();
   const vendors = createVendorResolver(db);
   const results: RowResult[] = [];
+  // One row per part changed, so each part's own history shows the import.
+  const partAudits: AuditEntry[] = [];
   let updated = 0;
   let failed = 0;
   let warned = 0;
@@ -257,6 +269,23 @@ async function importFromQuickBooks(
       failed++;
       continue;
     }
+    const changes = fieldChanges(part, updates, [
+      "name",
+      "description",
+      "unitCost",
+      "weight",
+      "externalId",
+    ]);
+    if (Object.keys(changes).length > 0) {
+      partAudits.push({
+        tenantId: tenantUser.tenantId,
+        userId: tenantUser.id,
+        action: "part.update",
+        entityType: "part",
+        entityId: part.id,
+        details: { partNumber, changes, source: "quickbooks import" },
+      });
+    }
 
     if (row.vendor) {
       const note = await linkPreferredVendor(db, vendors, part.id, row.vendor, row.unitCost, now);
@@ -269,6 +298,7 @@ async function importFromQuickBooks(
     updated++;
   }
 
+  await logAuditMany(partAudits);
   await logAudit({
     tenantId: tenantUser.tenantId,
     userId: tenantUser.id,
@@ -424,7 +454,8 @@ export const POST = withTenant(
       )
     );
 
-    const existingById = new Map<string, { id: string }>();
+    // Each existing part as it stood, to record what the import changed on it.
+    const existingById = new Map<string, Record<string, unknown> & { id: string }>();
     // In chunks, and a failed lookup fails the import. This was one `.in()`
     // over every part number with its error discarded. PostgREST caps a
     // response at 1,000 rows, so re-importing a larger sheet sent every
@@ -443,7 +474,7 @@ export const POST = withTenant(
       // LOOKUP_CHUNK (100) part numbers, each unique in the tenant, so at most 100 rows.
       const { data: existing, error } = await db
         .from("parts")
-        .select("id, partNumber")
+        .select(`id, partNumber, name, deletedAt, ${UPDATABLE_FIELDS.join(", ")}`)
         .eq("tenantId", tenantUser.tenantId)
         .in("partNumber", incomingPartNumbers.slice(i, i + LOOKUP_CHUNK));
       if (error) {
@@ -452,8 +483,11 @@ export const POST = withTenant(
           error
         );
       }
-      for (const row of existing ?? []) {
-        existingById.set(row.partNumber, { id: row.id });
+      for (const row of (existing ?? []) as unknown as (Record<string, unknown> & {
+        id: string;
+        partNumber: string;
+      })[]) {
+        existingById.set(row.partNumber, row);
       }
     }
 
@@ -468,6 +502,9 @@ export const POST = withTenant(
 
     const now = new Date().toISOString();
     const results: RowResult[] = [];
+    // One row per part created or changed, so each part's own history shows
+    // the import rather than only a count on the workspace log (AUD-3).
+    const partAudits: AuditEntry[] = [];
     let inserted = 0;
     let updated = 0;
     let failed = 0;
@@ -536,6 +573,24 @@ export const POST = withTenant(
           }
           const { error } = await db.from("parts").update(changes).eq("id", existing.id);
           if (error) throw error;
+          const diff = fieldChanges(existing, changes, ["name", ...UPDATABLE_FIELDS]);
+          const restored = existing.deletedAt != null;
+          if (restored || Object.keys(diff).length > 0) {
+            partAudits.push({
+              tenantId: tenantUser.tenantId,
+              userId: tenantUser.id,
+              action: "part.update",
+              entityType: "part",
+              entityId: existing.id,
+              details: {
+                partNumber: parsed.partNumber,
+                changes: diff,
+                source: "import",
+                ...(restored ? { restored: true } : {}),
+              },
+            });
+          }
+          Object.assign(existing, changes);
           results.push({
             row: rowNumber,
             partNumber: parsed.partNumber,
@@ -546,7 +601,7 @@ export const POST = withTenant(
           if (costWithheld) costsNotImported++;
         } else {
           const id = uuid();
-          const { error } = await db.from("parts").insert({
+          const fresh = {
             id,
             tenantId: tenantUser.tenantId,
             partNumber: parsed.partNumber,
@@ -565,11 +620,27 @@ export const POST = withTenant(
             createdById: tenantUser.id,
             createdAt: now,
             updatedAt: now,
-          });
+          };
+          const { error } = await db.from("parts").insert(fresh);
           if (error) throw error;
           // The same part number further down the file is now an update to
           // this row, not a second insert that fails on the unique index.
-          existingById.set(parsed.partNumber, { id });
+          existingById.set(parsed.partNumber, { ...fresh, deletedAt: null });
+          partAudits.push({
+            tenantId: tenantUser.tenantId,
+            userId: tenantUser.id,
+            action: "part.create",
+            entityType: "part",
+            entityId: id,
+            details: {
+              partNumber: parsed.partNumber,
+              name: parsed.name,
+              category: fresh.category,
+              revision: fresh.revision,
+              lifecycleState: fresh.lifecycleState,
+              source: "import",
+            },
+          });
           insertedNumbers.push(parsed.partNumber);
           if (state && state !== WORK_IN_PROGRESS_STATE) {
             importedStates[state] = (importedStates[state] ?? 0) + 1;
@@ -617,6 +688,7 @@ export const POST = withTenant(
       );
     }
 
+    await logAuditMany(partAudits);
     await logAudit({
       tenantId: tenantUser.tenantId,
       userId: tenantUser.id,

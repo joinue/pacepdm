@@ -13,7 +13,7 @@ vi.mock("@/lib/db", () => {
 
 vi.mock("uuid", () => ({ v4: () => "test-uuid-1234" }));
 
-import { logAudit } from "./audit";
+import { logAudit, logAuditMany } from "./audit";
 import * as dbModule from "@/lib/db";
 
 const mockFrom = (dbModule as unknown as { __mockFrom: ReturnType<typeof vi.fn> }).__mockFrom;
@@ -93,5 +93,42 @@ describe("logAudit", () => {
     // Should be a valid ISO date string
     expect(() => new Date(inserted.createdAt)).not.toThrow();
     expect(new Date(inserted.createdAt).toISOString()).toBe(inserted.createdAt);
+  });
+});
+
+describe("logAuditMany", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  const entry = (i: number) => ({
+    tenantId: "tenant-1",
+    userId: "user-1",
+    action: "part.update",
+    entityType: "part",
+    entityId: `part-${i}`,
+  });
+
+  it("writes nothing for no entries", async () => {
+    await logAuditMany([]);
+    expect(mockInsert).not.toHaveBeenCalled();
+  });
+
+  it("inserts in batches of 500, one row per entry", async () => {
+    await logAuditMany(Array.from({ length: 1201 }, (_, i) => entry(i)));
+    expect(mockInsert.mock.calls.map(([rows]) => rows.length)).toEqual([500, 500, 201]);
+    expect(mockInsert.mock.calls[2][0][200]).toMatchObject({
+      entityId: "part-1200",
+      details: null,
+      userId: "user-1",
+    });
+  });
+
+  it("logs a failed batch and carries on with the rest", async () => {
+    mockInsert.mockResolvedValueOnce({ data: null, error: { message: "boom" } });
+    await expect(logAuditMany(Array.from({ length: 501 }, (_, i) => entry(i)))).resolves.toBe(
+      undefined
+    );
+    expect(mockInsert).toHaveBeenCalledTimes(2);
   });
 });
