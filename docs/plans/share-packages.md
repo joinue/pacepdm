@@ -99,10 +99,14 @@ Left, and why it is not done yet:
 - **Who it was for.** `share_tokens.vendorId`, optional, picked from the
   Vendors list in the share dialog; the free-text label stays. A vendor's
   record then lists what they have been sent, the Shared page names the
-  supplier on each row, and a part's share dialog names it on each link. Needs
-  a migration (a column, its foreign key to `vendors`, an index), so it lands
-  after the owner has pasted it: no code on a live path may touch the column
-  before then.
+  supplier on each row, and a part's share dialog names it on each link.
+  `supabase/migrations/migration-094-share-link-vendor.sql` adds the column,
+  its foreign key to `vendors` (ON DELETE SET NULL) and an index; it was run
+  twice on a local PostgreSQL 15 cluster. The code waits until it is pasted
+  and confirmed live (PostgREST OpenAPI lists `share_tokens.vendorId`): no
+  code on a live path may touch the column before then. The route that writes
+  it must check the vendor through the scoped client, since the foreign key
+  accepts another workspace's vendor id.
 - "Needs attention" is not offered on Everyone's: those links come a page at
   a time, and filtering one page would hide the rest. The reasons still show
   on each row.
