@@ -58,7 +58,7 @@ function TabsList({
       <TabsPrimitive.Indicator
         data-slot="tabs-indicator"
         renderBeforeHydration={!mountedAfterHydration}
-        className="absolute top-(--active-tab-top) left-(--active-tab-left) -z-10 h-(--active-tab-height) w-(--active-tab-width) rounded-sm bg-thumb shadow-thumb transition-[top,left,width,height] duration-420 ease-ios motion-reduce:transition-none"
+        className="absolute top-(--active-tab-top) left-(--active-tab-left) -z-10 h-(--active-tab-height) w-(--active-tab-width) rounded-sm bg-thumb shadow-thumb transition-[top,left,width,height] duration-300 ease-ios motion-reduce:transition-none"
       />
     </TabsPrimitive.List>
   );
@@ -81,7 +81,7 @@ function TabsContent({ className, ...props }: TabsPrimitive.Panel.Props) {
   return (
     <TabsPrimitive.Panel
       data-slot="tabs-content"
-      className={cn("flex-1 text-sm outline-none animate-ios-fade-up", className)}
+      className={cn("flex-1 text-sm outline-none animate-ios-fade-in", className)}
       {...props}
     />
   );

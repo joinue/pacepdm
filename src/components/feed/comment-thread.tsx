@@ -6,6 +6,7 @@ import { UserAvatar } from "@/components/ui/user-avatar";
 import { Button } from "@/components/ui/button";
 import { MentionInput } from "@/components/ui/mention-input";
 import { Textarea } from "@/components/ui/textarea";
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
 import { Loader2, Pencil, Trash2 } from "@/components/icons";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { COMMENT_MAX_LENGTH, THREAD_PREVIEW } from "@/lib/change-log";
@@ -96,8 +97,11 @@ export function CommentThread<C extends ThreadComment>({
   // One more than the preview is shown whole: a button saying "1 earlier
   // reply" takes the room the reply would have.
   const collapsible = comments.length > THREAD_PREVIEW + 1;
-  const hidden = collapsible && !expanded ? comments.length - THREAD_PREVIEW : 0;
-  const shown = hidden > 0 ? comments.slice(-THREAD_PREVIEW) : comments;
+  const hidden = collapsible ? comments.length - THREAD_PREVIEW : 0;
+  // The earlier replies sit in a fold above the latest, so showing them
+  // unrolls the thread upward from the button instead of replacing it.
+  const earlier = comments.slice(0, hidden);
+  const latest = comments.slice(hidden);
 
   async function reply(e?: React.FormEvent) {
     e?.preventDefault();
@@ -155,104 +159,100 @@ export function CommentThread<C extends ThreadComment>({
     }
   }
 
+  function renderComment(comment: C) {
+    const name = personName(comment.author) ?? "Someone";
+    const own = comment.authorId === currentUserId;
+    const isEditing = editing?.id === comment.id;
+    return (
+      <li key={comment.id} className="group/reply flex gap-2.5">
+        <UserAvatar
+          userId={comment.authorId}
+          name={name}
+          size="sm"
+          className="mt-0.5"
+          fallbackClassName="text-2xs"
+        />
+        <div className="min-w-0 flex-1 space-y-0.5">
+          <div className="flex min-h-6 flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span className="text-sm font-semibold tracking-tight">{name}</span>
+            <PostTime iso={comment.createdAt} now={now} dated />
+            {comment.editedAt && <span className="text-xs text-muted-foreground">· edited</span>}
+            {(own || isAdmin) && !isEditing && (
+              // Always there for touch and the keyboard; on a pointer
+              // they wait for the row, so a thread is not a column of
+              // pencils and bins.
+              <span className="ml-auto flex items-center gap-0.5 transition-opacity group-focus-within/reply:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover/reply:opacity-100">
+                {own && (
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label="Edit this reply"
+                    disabled={busyId === comment.id}
+                    onClick={() => setEditing({ id: comment.id, body: comment.body })}
+                  >
+                    <Pencil />
+                  </Button>
+                )}
+                <Button
+                  variant="ghost"
+                  size="icon-xs"
+                  aria-label="Withdraw this reply"
+                  disabled={busyId === comment.id}
+                  onClick={() => void withdraw(comment)}
+                >
+                  <Trash2 />
+                </Button>
+              </span>
+            )}
+          </div>
+          {isEditing ? (
+            <div className="space-y-2">
+              <Textarea
+                value={editing.body}
+                rows={3}
+                aria-label="Edit reply"
+                onChange={(e) => setEditing({ id: comment.id, body: e.target.value })}
+              />
+              <div className="flex gap-2">
+                <Button
+                  size="sm"
+                  onClick={() => void saveEdit()}
+                  disabled={busyId === comment.id || !editing.body.trim()}
+                >
+                  Save
+                </Button>
+                <Button size="sm" variant="outline" onClick={() => setEditing(null)}>
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <ClampedText text={comment.body} lines={4} />
+          )}
+        </div>
+      </li>
+    );
+  }
+
   const showReplyBox = !closed && (comments.length > 0 || replyOpen);
   if (!showReplyBox && comments.length === 0) return null;
 
   return (
     <div className="space-y-3 rounded-control bg-fill/60 p-3">
       {collapsible && (
-        <button
-          type="button"
-          onClick={() => setExpanded((was) => !was)}
-          aria-expanded={expanded}
-          className="cursor-pointer text-xs font-medium text-primary hover:underline"
-        >
-          {expanded
-            ? "Show only the latest replies"
-            : `Show ${hidden} earlier ${hidden === 1 ? "reply" : "replies"}`}
-        </button>
+        <Collapsible open={expanded} onOpenChange={setExpanded}>
+          <CollapsibleTrigger className="cursor-pointer text-xs font-medium text-primary hover:underline">
+            {expanded
+              ? "Show only the latest replies"
+              : `Show ${hidden} earlier ${hidden === 1 ? "reply" : "replies"}`}
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <ul className="space-y-3 pt-3">{earlier.map(renderComment)}</ul>
+          </CollapsibleContent>
+        </Collapsible>
       )}
 
-      {shown.length > 0 && (
-        <ul className="space-y-3">
-          {shown.map((comment) => {
-            const name = personName(comment.author) ?? "Someone";
-            const own = comment.authorId === currentUserId;
-            const isEditing = editing?.id === comment.id;
-            return (
-              <li key={comment.id} className="group/reply flex gap-2.5">
-                <UserAvatar
-                  userId={comment.authorId}
-                  name={name}
-                  size="sm"
-                  className="mt-0.5"
-                  fallbackClassName="text-2xs"
-                />
-                <div className="min-w-0 flex-1 space-y-0.5">
-                  <div className="flex min-h-6 flex-wrap items-center gap-x-1.5 gap-y-0.5">
-                    <span className="text-sm font-semibold tracking-tight">{name}</span>
-                    <PostTime iso={comment.createdAt} now={now} dated />
-                    {comment.editedAt && (
-                      <span className="text-xs text-muted-foreground">· edited</span>
-                    )}
-                    {(own || isAdmin) && !isEditing && (
-                      // Always there for touch and the keyboard; on a pointer
-                      // they wait for the row, so a thread is not a column of
-                      // pencils and bins.
-                      <span className="ml-auto flex items-center gap-0.5 transition-opacity group-focus-within/reply:opacity-100 pointer-fine:opacity-0 pointer-fine:group-hover/reply:opacity-100">
-                        {own && (
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            aria-label="Edit this reply"
-                            disabled={busyId === comment.id}
-                            onClick={() => setEditing({ id: comment.id, body: comment.body })}
-                          >
-                            <Pencil />
-                          </Button>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="icon-xs"
-                          aria-label="Withdraw this reply"
-                          disabled={busyId === comment.id}
-                          onClick={() => void withdraw(comment)}
-                        >
-                          <Trash2 />
-                        </Button>
-                      </span>
-                    )}
-                  </div>
-                  {isEditing ? (
-                    <div className="space-y-2">
-                      <Textarea
-                        value={editing.body}
-                        rows={3}
-                        aria-label="Edit reply"
-                        onChange={(e) => setEditing({ id: comment.id, body: e.target.value })}
-                      />
-                      <div className="flex gap-2">
-                        <Button
-                          size="sm"
-                          onClick={() => void saveEdit()}
-                          disabled={busyId === comment.id || !editing.body.trim()}
-                        >
-                          Save
-                        </Button>
-                        <Button size="sm" variant="outline" onClick={() => setEditing(null)}>
-                          Cancel
-                        </Button>
-                      </div>
-                    </div>
-                  ) : (
-                    <ClampedText text={comment.body} lines={4} />
-                  )}
-                </div>
-              </li>
-            );
-          })}
-        </ul>
-      )}
+      {latest.length > 0 && <ul className="space-y-3">{latest.map(renderComment)}</ul>}
 
       {showReplyBox && (
         <form

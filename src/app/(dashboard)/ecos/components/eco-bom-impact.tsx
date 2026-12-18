@@ -2,7 +2,13 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Badge } from "@/components/ui/badge";
-import { ChevronDown, ChevronRight, Layers, Loader2 } from "@/components/icons";
+import { Layers, Loader2 } from "@/components/icons";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  DisclosureChevron,
+} from "@/components/ui/collapsible";
 import { fetchJson } from "@/lib/api-client";
 import Link from "next/link";
 
@@ -103,16 +109,14 @@ export function EcoBomImpact({ ecoId }: { ecoId: string }) {
       {data.affectedBoms.map((bom) => {
         const isExpanded = expandedBoms.has(bom.bomId);
         return (
-          <div key={bom.bomId} className="rounded-lg">
-            <button
-              onClick={() => toggleBom(bom.bomId)}
-              className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-accent transition-colors"
-            >
-              {isExpanded ? (
-                <ChevronDown className="w-3 h-3 text-muted-foreground shrink-0" />
-              ) : (
-                <ChevronRight className="w-3 h-3 text-muted-foreground shrink-0" />
-              )}
+          <Collapsible
+            key={bom.bomId}
+            open={isExpanded}
+            onOpenChange={() => toggleBom(bom.bomId)}
+            className="rounded-lg"
+          >
+            <CollapsibleTrigger className="w-full flex items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-accent transition-colors">
+              <DisclosureChevron className="w-3 h-3 text-muted-foreground" />
               <Link
                 href={`/boms/${bom.bomId}`}
                 onClick={(e) => e.stopPropagation()}
@@ -128,39 +132,37 @@ export function EcoBomImpact({ ecoId }: { ecoId: string }) {
               <span className="text-3xs text-muted-foreground ml-auto shrink-0">
                 {bom.affectedItems.length} of {bom.totalItems} items
               </span>
-            </button>
+            </CollapsibleTrigger>
 
-            {isExpanded && (
-              <div className="px-3 pb-2.5">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="text-3xs uppercase tracking-wider text-muted-foreground">
-                      <th className="text-left py-1 pr-2 font-medium">Item</th>
-                      <th className="text-left py-1 pr-2 font-medium">Part #</th>
-                      <th className="text-left py-1 pr-2 font-medium">Name</th>
-                      <th className="text-right py-1 pr-2 font-medium">Qty</th>
-                      <th className="text-left py-1 font-medium">Rev change</th>
+            <CollapsibleContent className="px-3 pb-2.5">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="text-3xs uppercase tracking-wider text-muted-foreground">
+                    <th className="text-left py-1 pr-2 font-medium">Item</th>
+                    <th className="text-left py-1 pr-2 font-medium">Part #</th>
+                    <th className="text-left py-1 pr-2 font-medium">Name</th>
+                    <th className="text-right py-1 pr-2 font-medium">Qty</th>
+                    <th className="text-left py-1 font-medium">Rev change</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {bom.affectedItems.map((item, i) => (
+                    <tr key={i} className="border-t border-border/40">
+                      <td className="py-1.5 pr-2 font-mono">{item.itemNumber}</td>
+                      <td className="py-1.5 pr-2 font-mono">{item.partNumber}</td>
+                      <td className="py-1.5 pr-2 truncate max-w-32">{item.partName}</td>
+                      <td className="py-1.5 pr-2 text-right">{item.quantity}</td>
+                      <td className="py-1.5">
+                        <span className="text-muted-foreground">{item.currentRevision}</span>
+                        <span className="text-muted-foreground mx-1">&rarr;</span>
+                        <span className="font-medium text-foreground">{item.toRevision}</span>
+                      </td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {bom.affectedItems.map((item, i) => (
-                      <tr key={i} className="border-t border-border/40">
-                        <td className="py-1.5 pr-2 font-mono">{item.itemNumber}</td>
-                        <td className="py-1.5 pr-2 font-mono">{item.partNumber}</td>
-                        <td className="py-1.5 pr-2 truncate max-w-32">{item.partName}</td>
-                        <td className="py-1.5 pr-2 text-right">{item.quantity}</td>
-                        <td className="py-1.5">
-                          <span className="text-muted-foreground">{item.currentRevision}</span>
-                          <span className="text-muted-foreground mx-1">&rarr;</span>
-                          <span className="font-medium text-foreground">{item.toRevision}</span>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </div>
+                  ))}
+                </tbody>
+              </table>
+            </CollapsibleContent>
+          </Collapsible>
         );
       })}
     </div>

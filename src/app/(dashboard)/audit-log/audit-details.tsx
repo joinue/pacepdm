@@ -2,7 +2,12 @@
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { ChevronDown, ChevronRight } from "@/components/icons";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  DisclosureChevron,
+} from "@/components/ui/collapsible";
 
 /**
  * What happened, as a sentence, with the row as stored one click away.
@@ -25,29 +30,33 @@ export function AuditDetails({
   const hasStored = !!details && Object.keys(details).length > 0;
 
   return (
-    <div>
+    <Collapsible open={expanded} onOpenChange={setExpanded}>
       <div className="flex items-start gap-1">
         <span className="min-w-0">
           {summary || <span className="text-muted-foreground/40">--</span>}
           {detail && <span className="block text-xs italic">&ldquo;{detail}&rdquo;</span>}
         </span>
         {hasStored && (
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={expanded ? "Hide the stored entry" : "Show the stored entry"}
-            aria-expanded={expanded}
-            onClick={() => setExpanded(!expanded)}
+          <CollapsibleTrigger
+            render={
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                aria-label={expanded ? "Hide the stored entry" : "Show the stored entry"}
+              />
+            }
           >
-            {expanded ? <ChevronDown className="w-3 h-3" /> : <ChevronRight className="w-3 h-3" />}
-          </Button>
+            <DisclosureChevron className="w-3 h-3" />
+          </CollapsibleTrigger>
         )}
       </div>
-      {expanded && (
-        <pre className="mt-1.5 p-2 rounded-md bg-muted text-xs font-mono overflow-x-auto max-w-sm">
-          {JSON.stringify(details, null, 2)}
-        </pre>
+      {hasStored && (
+        <CollapsibleContent>
+          <pre className="mt-1.5 p-2 rounded-md bg-muted text-xs font-mono overflow-x-auto max-w-sm">
+            {JSON.stringify(details, null, 2)}
+          </pre>
+        </CollapsibleContent>
       )}
-    </div>
+    </Collapsible>
   );
 }

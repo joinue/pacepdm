@@ -13,22 +13,29 @@
    Colours are variables only; the values live in globals.css. */
 
 @theme {
-  --animate-ios-fade-up: ios-page-in 260ms var(--ease-ios) backwards;
+  /* A tab's panel: a plain cross-fade. Content the person has already seen
+     should not travel to get there. */
+  --animate-ios-fade-in: ios-fade-in 200ms var(--ease-ios) backwards;
+  /* A tree row revealed by expanding its parent drops in from under it. */
+  --animate-disclosure-in: disclosure-in 220ms var(--ease-ios) backwards;
 
-  @keyframes ios-page-in {
+  @keyframes ios-fade-in {
     from {
       opacity: 0;
-      transform: translate3d(0, 10px, 0);
-    }
-    to {
-      opacity: 1;
-      transform: none;
     }
   }
+  @keyframes disclosure-in {
+    from {
+      opacity: 0;
+      transform: translate3d(0, -4px, 0);
+    }
+  }
+  /* Short travel and no scale: a page arrives dozens of times a day, and
+     the motion has to stay out of the way by the fiftieth. */
   @keyframes ios-rise {
     from {
       opacity: 0;
-      transform: translate3d(0, 14px, 0) scale(0.985);
+      transform: translate3d(0, 8px, 0);
     }
     to {
       opacity: 1;
@@ -412,29 +419,28 @@ select:not([multiple], [size]) {
    faded in from opacity 0 again, so the page visibly loaded two or three
    times. Only the real cards rise now, once, when they arrive. */
 [data-routing] [data-slot="card"]:not(:has([data-slot="skeleton"])) {
-  animation: ios-rise 520ms var(--ease-ios) backwards;
+  animation: ios-rise 340ms var(--ease-ios) backwards;
 }
 /* An empty state stands where the page's cards would have, so it arrives the
    same way. Without this it replaced a skeleton in one frame, and a page
    with nothing in it looked like it had broken rather than loaded. One
    inside a card already rises with the card. */
 [data-routing] [data-slot="empty-state"]:not([data-slot="card"] *) {
-  animation: ios-rise 520ms var(--ease-ios) backwards;
+  animation: ios-rise 340ms var(--ease-ios) backwards;
 }
+/* The stagger stops at the fifth card, so the last one is settled 460ms
+   after the data lands. */
 [data-routing] [data-slot="card"]:nth-child(2) {
-  animation-delay: 40ms;
+  animation-delay: 30ms;
 }
 [data-routing] [data-slot="card"]:nth-child(3) {
-  animation-delay: 80ms;
+  animation-delay: 60ms;
 }
 [data-routing] [data-slot="card"]:nth-child(4) {
+  animation-delay: 90ms;
+}
+[data-routing] [data-slot="card"]:nth-child(n + 5) {
   animation-delay: 120ms;
-}
-[data-routing] [data-slot="card"]:nth-child(5) {
-  animation-delay: 160ms;
-}
-[data-routing] [data-slot="card"]:nth-child(n + 6) {
-  animation-delay: 200ms;
 }
 
 /* Clickable cards lift a little on hover: a desktop pointer's cue in place of

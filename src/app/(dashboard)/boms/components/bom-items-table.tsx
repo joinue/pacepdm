@@ -20,8 +20,6 @@ import {
 import {
   ArrowUpCircle,
   Check,
-  ChevronDown,
-  ChevronRight,
   FileText,
   Link2,
   Package,
@@ -31,9 +29,11 @@ import {
   X,
 } from "@/components/icons";
 import { fetchJson, errorMessage } from "@/lib/api-client";
+import { cn } from "@/lib/utils";
 import { COST_BASIS_DESCRIPTIONS, COST_BASIS_LABELS } from "@/lib/bom-cost-basis";
 import { EntityThumbnail, type ThumbnailKind } from "@/components/ui/entity-thumbnail";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { DisclosureChevron } from "@/components/ui/collapsible";
 import { buildTree } from "../utils";
 import { PartPicker } from "./part-picker";
 import type { BOMItem } from "../types";
@@ -136,13 +136,26 @@ export function BomItemsTable({
   const showMaterial = editingItemId !== null || items.some((i) => displayOf(i).material);
   const showVendor = editingItemId !== null || items.some((i) => displayOf(i).vendor);
 
+  // The line whose children were last revealed. Those rows drop in when they
+  // mount; rows already on screen, and every row at first load, stay still.
+  const [revealedBy, setRevealedBy] = useState<string | null>(null);
+
   function toggleCollapse(itemId: string) {
+    const opening = collapsed.has(itemId);
     setCollapsed((prev) => {
       const next = new Set(prev);
       if (next.has(itemId)) next.delete(itemId);
       else next.add(itemId);
       return next;
     });
+    setRevealedBy(opening ? itemId : null);
+  }
+
+  function descendsFrom(item: BOMItem, ancestorId: string): boolean {
+    if (!item.parentItemId) return false;
+    if (item.parentItemId === ancestorId) return true;
+    const parent = treeItems.find((i) => i.id === item.parentItemId);
+    return parent ? descendsFrom(parent, ancestorId) : false;
   }
 
   // An item is visible if every ancestor folder is expanded.
@@ -319,7 +332,13 @@ export function BomItemsTable({
               const extCost = display.unitCost != null ? display.unitCost * item.quantity : null;
 
               return (
-                <TableRow key={item.id} className={item.level > 0 ? "bg-muted/20" : ""}>
+                <TableRow
+                  key={item.id}
+                  className={cn(
+                    item.level > 0 && "bg-muted/20",
+                    revealedBy && descendsFrom(item, revealedBy) && "animate-disclosure-in"
+                  )}
+                >
                   {showImages && (
                     <TableCell>
                       <EntityThumbnail
@@ -341,13 +360,10 @@ export function BomItemsTable({
                           type="button"
                           onClick={() => toggleCollapse(item.id)}
                           aria-label={isCollapsed ? "Expand" : "Collapse"}
+                          aria-expanded={!isCollapsed}
                           className="mr-1 p-0.5 hover:bg-muted rounded"
                         >
-                          {isCollapsed ? (
-                            <ChevronRight className="w-3 h-3" />
-                          ) : (
-                            <ChevronDown className="w-3 h-3" />
-                          )}
+                          <DisclosureChevron open={!isCollapsed} className="w-3 h-3" />
                         </button>
                       ) : item.level > 0 ? (
                         <span className="w-4 mr-1 inline-block text-center text-muted-foreground">

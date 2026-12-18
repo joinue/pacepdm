@@ -162,6 +162,32 @@ export function visibleRows(nodes: BomTreeNode[], expanded: Set<string>): BomTre
 }
 
 /**
+ * The visible rows that expanding `bomId` brought onto the screen: everything
+ * shown beneath any row of that BOM. A BOM used in two assemblies appears
+ * twice, and expanding it opens both, so both sets of children count.
+ *
+ * The list uses this to let those rows drop in as they mount, so the eye can
+ * follow what opened. Rows that were already there stay still.
+ */
+export function rowsRevealedBy(
+  nodes: BomTreeNode[],
+  expanded: Set<string>,
+  bomId: string
+): Set<BomTreeNode> {
+  const out = new Set<BomTreeNode>();
+  const walk = (list: BomTreeNode[], inside: boolean) => {
+    for (const node of list) {
+      if (inside) out.add(node);
+      if (node.children.length > 0 && expanded.has(node.bom.id)) {
+        walk(node.children, inside || node.bom.id === bomId);
+      }
+    }
+  };
+  walk(nodes, false);
+  return out;
+}
+
+/**
  * A row's name, split where it repeats the parent's name.
  *
  * An import names every group after its machine — "NANO-1000S Casting-

@@ -16,16 +16,14 @@ import {
 } from "@/components/ui/select";
 import { Separator } from "@/components/ui/separator";
 import { FormattedDate } from "@/components/ui/formatted-date";
-import { toast } from "sonner";
 import {
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  ExternalLink,
-  Link,
-  Lock,
-  Trash2,
-} from "@/components/icons";
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+  DisclosureChevron,
+} from "@/components/ui/collapsible";
+import { toast } from "sonner";
+import { Copy, ExternalLink, Link, Lock, Trash2 } from "@/components/icons";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { useFetch } from "@/hooks/use-fetch";
 import { shareLinkStatus } from "@/lib/share-link-status";
@@ -233,7 +231,13 @@ export function ShareDialog({
   function renderLink(link: ShareLink, active: boolean) {
     const isExpanded = expandedId === link.id;
     return (
-      <li key={link.id} className="rounded-lg bg-fill">
+      <Collapsible
+        key={link.id}
+        render={<li />}
+        open={isExpanded}
+        onOpenChange={(open) => setExpandedId(open ? link.id : null)}
+        className="rounded-lg bg-fill"
+      >
         <div className="flex items-center gap-2 px-3 py-2">
           <div className="flex-1 min-w-0 overflow-hidden">
             <div className="flex items-center gap-2">
@@ -246,19 +250,13 @@ export function ShareDialog({
             </div>
             <div className="text-2xs text-muted-foreground flex flex-wrap gap-x-3 mt-0.5">
               {link.label && <span className="truncate max-w-45">{link.label}</span>}
-              <button
-                type="button"
-                onClick={() => setExpandedId(isExpanded ? null : link.id)}
+              <CollapsibleTrigger
                 className="inline-flex items-center gap-0.5 hover:text-foreground transition-colors"
                 title="View access activity"
               >
-                {isExpanded ? (
-                  <ChevronDown className="w-3 h-3" />
-                ) : (
-                  <ChevronRight className="w-3 h-3" />
-                )}
+                <DisclosureChevron className="w-3 h-3" />
                 {link.accessCount} view{link.accessCount === 1 ? "" : "s"}
-              </button>
+              </CollapsibleTrigger>
               <span>
                 {link.expiresAt ? (
                   <>
@@ -310,12 +308,10 @@ export function ShareDialog({
             <Trash2 className="w-4 h-4" />
           </Button>
         </div>
-        {isExpanded && (
-          <div className="px-3 pb-2">
-            <ShareActivityPanel tokenId={link.id} />
-          </div>
-        )}
-      </li>
+        <CollapsibleContent className="px-3 pb-2">
+          <ShareActivityPanel tokenId={link.id} />
+        </CollapsibleContent>
+      </Collapsible>
     );
   }
 

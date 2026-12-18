@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildBomTree, splitParentPrefix, visibleRows } from "./bom-hierarchy";
+import { buildBomTree, rowsRevealedBy, splitParentPrefix, visibleRows } from "./bom-hierarchy";
 import type { BOM } from "./types";
 
 /**
@@ -266,5 +266,38 @@ describe("splitParentPrefix", () => {
     const [root] = tree.roots;
     expect(root.parentName).toBeNull();
     expect(root.children[0].parentName).toBe("NANO-1000S");
+  });
+});
+
+describe("rowsRevealedBy", () => {
+  const tree = buildBomTree([
+    bom("NANO-1000S"),
+    bom("Assemblies", ["NANO-1000S"]),
+    bom("N1S-A-SA", ["Assemblies"]),
+    bom("Electrical", ["NANO-1000S"]),
+  ]);
+
+  it("is what opened beneath the row, not the row itself", () => {
+    const revealed = rowsRevealedBy(tree.roots, new Set(["id-NANO-1000S"]), "id-NANO-1000S");
+    expect(names([...revealed])).toEqual(["Assemblies", "Electrical"]);
+  });
+
+  it("carries through grandchildren that were already expanded", () => {
+    // Reopening the product brings back the assembly that was left open.
+    const revealed = rowsRevealedBy(
+      tree.roots,
+      new Set(["id-NANO-1000S", "id-Assemblies"]),
+      "id-NANO-1000S"
+    );
+    expect(names([...revealed])).toEqual(["Assemblies", "N1S-A-SA", "Electrical"]);
+  });
+
+  it("leaves rows outside the opened branch alone", () => {
+    const revealed = rowsRevealedBy(
+      tree.roots,
+      new Set(["id-NANO-1000S", "id-Assemblies"]),
+      "id-Assemblies"
+    );
+    expect(names([...revealed])).toEqual(["N1S-A-SA"]);
   });
 });

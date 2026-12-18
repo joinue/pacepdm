@@ -40,6 +40,8 @@ import {
   Upload,
   X,
 } from "@/components/icons";
+import { DisclosureChevron } from "@/components/ui/collapsible";
+import { cn } from "@/lib/utils";
 import { ShareDialog } from "@/components/share/share-dialog";
 import { toast } from "sonner";
 import { BOM_STATUS_FLOW, BOM_STATUS_LABELS } from "@/lib/status-flows";
@@ -74,7 +76,13 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { buildBomTree, splitParentPrefix, visibleRows, type BomTreeNode } from "./bom-hierarchy";
+import {
+  buildBomTree,
+  rowsRevealedBy,
+  splitParentPrefix,
+  visibleRows,
+  type BomTreeNode,
+} from "./bom-hierarchy";
 import {
   parseBomLinesCsv,
   describeSkippedRows,
@@ -171,6 +179,12 @@ export function BomsView() {
   // Collapsed by default: one machine brings 25 sub-assemblies, and the
   // point of the tree is that you only open the branch you care about.
   const [expandedBoms, setExpandedBoms] = useState<Set<string>>(new Set());
+  // The BOM whose children were last revealed; those rows drop in.
+  const [revealedBy, setRevealedBy] = useState<string | null>(null);
+  const revealed = useMemo(
+    () => (revealedBy ? rowsRevealedBy(tree.roots, expandedBoms, revealedBy) : null),
+    [tree, expandedBoms, revealedBy]
+  );
   const [deleteTarget, setDeleteTarget] = useState<BOM | null>(null);
   // A CSV read and waiting for a yes before any of it is written.
   const [pendingImport, setPendingImport] = useState<{
@@ -346,17 +360,22 @@ export function BomsView() {
     [loadBoms, selectBom]
   );
 
-  const toggleExpanded = useCallback((bomId: string) => {
-    setExpandedBoms((prev) => {
-      const next = new Set(prev);
-      if (next.has(bomId)) next.delete(bomId);
-      else next.add(bomId);
-      return next;
-    });
-  }, []);
+  const toggleExpanded = useCallback(
+    (bomId: string) => {
+      setRevealedBy(expandedBoms.has(bomId) ? null : bomId);
+      setExpandedBoms((prev) => {
+        const next = new Set(prev);
+        if (next.has(bomId)) next.delete(bomId);
+        else next.add(bomId);
+        return next;
+      });
+    },
+    [expandedBoms]
+  );
 
   /** Open every branch, or shut them all. One control, two states. */
   const toggleExpandAll = useCallback(() => {
+    setRevealedBy(null);
     setExpandedBoms((prev) => (prev.size > 0 ? new Set() : new Set(boms.map((b) => b.id))));
   }, [boms]);
 
@@ -736,6 +755,7 @@ export function BomsView() {
                 <BomTreeRow
                   key={`${node.bom.id}@${node.depth}`}
                   node={node}
+                  revealed={revealed?.has(node) ?? false}
                   compact={!!selectedBomId}
                   gutter={tree.subAssemblyCount > 0}
                   expanded={expandedBoms.has(node.bom.id)}
@@ -1429,6 +1449,7 @@ function BomTreeRow({
   compact,
   gutter,
   expanded,
+  revealed,
   onToggle,
   selectedBomId,
   unread,
@@ -1446,6 +1467,8 @@ function BomTreeRow({
    *  empty chevron column, so rows line up with the section label. */
   gutter: boolean;
   expanded: boolean;
+  /** Brought on screen by the expand just made: drops in as it mounts. */
+  revealed: boolean;
   onToggle: () => void;
   selectedBomId: string | null;
   unread: number;
@@ -1466,7 +1489,10 @@ function BomTreeRow({
   const indent = depth * (compact ? 10 : 20);
 
   return (
-    <div className="flex items-stretch gap-1" style={{ paddingLeft: `${indent}px` }}>
+    <div
+      className={cn("flex items-stretch gap-1", revealed && "animate-disclosure-in")}
+      style={{ paddingLeft: `${indent}px` }}
+    >
       {hasChildren ? (
         <button
           type="button"
@@ -1475,11 +1501,7 @@ function BomTreeRow({
           aria-label={`${expanded ? "Collapse" : "Expand"} ${bom.name}`}
           className="w-6 shrink-0 flex items-center justify-center rounded hover:bg-foreground/5 text-muted-foreground"
         >
-          {expanded ? (
-            <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-          ) : (
-            <ChevronRight className="w-3.5 h-3.5" aria-hidden="true" />
-          )}
+          <DisclosureChevron open={expanded} className="w-3.5 h-3.5" />
         </button>
       ) : gutter ? (
         <span className="w-6 shrink-0" aria-hidden="true" />
