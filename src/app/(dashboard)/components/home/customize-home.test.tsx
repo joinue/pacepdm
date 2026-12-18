@@ -77,6 +77,16 @@ describe("CustomizeHome", () => {
     expect(screen.queryByRole("button", { name: "Move Start something up" })).toBeNull();
   });
 
+  it("keeps keyboard focus on the row when its arrow turns itself off", () => {
+    open();
+    const down = screen.getByRole("button", { name: "Move What's new down" });
+    down.focus();
+    fireEvent.click(down);
+    // What's new is now last: its down arrow is off, so focus is on its up arrow.
+    expect(screen.getByRole("button", { name: "Move What's new down" })).toBeDisabled();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Move What's new up" }));
+  });
+
   it("puts Home back as it came", async () => {
     open();
     fireEvent.click(screen.getByRole("button", { name: "Reset to default" }));

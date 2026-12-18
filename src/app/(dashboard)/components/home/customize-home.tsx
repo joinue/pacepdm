@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowDown, ArrowUp } from "@/components/icons";
@@ -61,7 +61,23 @@ export function CustomizeHome({
     setOpen(true);
   };
 
-  const move = (id: HomeSectionId, by: -1 | 1) =>
+  // An arrow pressed from the keyboard that takes its section to the top or
+  // bottom turns itself off, and a disabled button drops focus to the page.
+  // After the move, focus goes to that row's other arrow instead.
+  const listRef = useRef<HTMLUListElement>(null);
+  const movedRef = useRef<{ id: HomeSectionId; by: -1 | 1 } | null>(null);
+  useEffect(() => {
+    const moved = movedRef.current;
+    movedRef.current = null;
+    if (!moved) return;
+    const row = listRef.current?.querySelector(`[data-section="${moved.id}"]`);
+    const pressed = row?.querySelector<HTMLButtonElement>(`[data-move="${moved.by}"]`);
+    const other = row?.querySelector<HTMLButtonElement>(`[data-move="${-moved.by}"]`);
+    if (pressed?.disabled && document.activeElement !== other) other?.focus();
+  }, [order]);
+
+  const move = (id: HomeSectionId, by: -1 | 1) => {
+    movedRef.current = { id, by };
     setOrder((list) => {
       const i = list.indexOf(id);
       const j = i + by;
@@ -70,6 +86,7 @@ export function CustomizeHome({
       [next[i], next[j]] = [next[j], next[i]];
       return next;
     });
+  };
 
   const save = async (
     body: { homeOrder: HomeSectionId[]; homeHidden: HomeSectionId[] },
@@ -109,7 +126,7 @@ export function CustomizeHome({
               out of the way either way.
             </DialogDescription>
           </DialogHeader>
-          <ul className="divide-y">
+          <ul ref={listRef} className="divide-y">
             <li className="flex items-center gap-3 py-2">
               <Switch
                 checked={guide}
@@ -132,7 +149,7 @@ export function CustomizeHome({
               const at = movable.indexOf(id);
               const label = homeSectionLabel(id);
               return (
-                <li key={id} className="flex items-center gap-3 py-2">
+                <li key={id} data-section={id} className="flex items-center gap-3 py-2">
                   <Switch
                     checked={!off.has(id)}
                     aria-label={`Show ${label}`}
@@ -162,6 +179,7 @@ export function CustomizeHome({
                         variant="ghost"
                         size="icon-sm"
                         aria-label={`Move ${label} up`}
+                        data-move={-1}
                         disabled={at === 0}
                         onClick={() => move(id, -1)}
                       >
@@ -171,6 +189,7 @@ export function CustomizeHome({
                         variant="ghost"
                         size="icon-sm"
                         aria-label={`Move ${label} down`}
+                        data-move={1}
                         disabled={at === movable.length - 1}
                         onClick={() => move(id, 1)}
                       >
