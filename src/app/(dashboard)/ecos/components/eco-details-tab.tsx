@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,6 +19,8 @@ import {
 } from "@/components/ui/select";
 import { Pencil } from "@/components/icons";
 import { fetchJson, errorMessage } from "@/lib/api-client";
+import { UnsavedChangesBar } from "@/components/ui/unsaved-changes-bar";
+import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
 import {
   EFFECTIVITY_LABELS,
   EFFECTIVITY_TYPES,
@@ -41,14 +43,24 @@ interface EcoDetailsTabProps {
   eco: ECO;
   /** Called with the updated ECO so the parent can refresh state. */
   onUpdated: (eco: ECO) => void;
+  /**
+   * Told whenever the form starts or stops holding an unsaved edit, so the
+   * view can ask before switching ECO or tab, which would drop it.
+   */
+  onDirtyChange?: (dirty: boolean) => void;
 }
 
 /**
  * "Details" tab of the ECO detail panel. Shows the ECO's metadata in a
  * read-only grid by default; switching to edit mode replaces it with a
  * form. Edit is only allowed in DRAFT (server enforces this too).
+ *
+ * The form's Save and Cancel sit in a bar stuck to the bottom of the panel,
+ * not below the last field, where they were easy to scroll past. Render it
+ * keyed by the ECO's id: the form's fields belong to one ECO, and a form
+ * carried over to the next would save one ECO's edits onto another.
  */
-export function EcoDetailsTab({ eco, onUpdated }: EcoDetailsTabProps) {
+export function EcoDetailsTab({ eco, onUpdated, onDirtyChange }: EcoDetailsTabProps) {
   const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -82,7 +94,61 @@ export function EcoDetailsTab({ eco, onUpdated }: EcoDetailsTabProps) {
     setEditing(true);
   }
 
-  async function handleSave() {
+  const body = {
+    title,
+    description,
+    priority,
+    reason: reason || null,
+    changeType: changeType || null,
+    costImpact: costImpact || null,
+    disposition: disposition || null,
+    effectivity: effectivity || null,
+    effectivityType: effectivityType || null,
+    // Only send the field the chosen type uses. Leaving a stale serial
+    // on a DATE ECO would make the row contradict itself.
+    effectiveFrom: effectivityType === "DATE" ? fromDateInputValue(effectiveFrom) : null,
+    effectiveSerial: effectivityType === "SERIAL" ? effectiveSerial.trim() || null : null,
+  };
+  // Compared as the form shows the ECO, so a stored date's time of day is not
+  // a change.
+  const shown: Record<string, unknown> = {
+    title: eco.title,
+    description: eco.description || "",
+    priority: eco.priority,
+    reason: eco.reason || null,
+    changeType: eco.changeType || null,
+    costImpact: eco.costImpact || null,
+    disposition: eco.disposition || null,
+    effectivity: eco.effectivity || null,
+    effectivityType: eco.effectivityType || null,
+    effectiveFrom:
+      eco.effectivityType === "DATE"
+        ? fromDateInputValue(toDateInputValue(eco.effectiveFrom))
+        : null,
+    effectiveSerial: eco.effectivityType === "SERIAL" ? eco.effectiveSerial || null : null,
+  };
+  const dirty =
+    editing &&
+    !Object.entries(body).every(([key, value]) => (shown[key] ?? null) === (value ?? null));
+
+  useUnsavedChangesGuard(dirty || saving);
+  const onDirtyChangeRef = useRef(onDirtyChange);
+  useEffect(() => {
+    onDirtyChangeRef.current = onDirtyChange;
+  }, [onDirtyChange]);
+  useEffect(() => {
+    onDirtyChangeRef.current?.(dirty);
+  }, [dirty]);
+  useEffect(() => () => onDirtyChangeRef.current?.(false), []);
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    if (!title.trim()) return;
+    // Saving with nothing changed is just closing the editor.
+    if (!dirty) {
+      setEditing(false);
+      return;
+    }
     // Same two rules the API enforces, checked here so a missing date costs
     // a message rather than a round trip.
     const problem = validateEffectivity({
@@ -92,44 +158,6 @@ export function EcoDetailsTab({ eco, onUpdated }: EcoDetailsTabProps) {
     });
     if (problem) {
       toast.error(problem);
-      return;
-    }
-
-    const body = {
-      title,
-      description,
-      priority,
-      reason: reason || null,
-      changeType: changeType || null,
-      costImpact: costImpact || null,
-      disposition: disposition || null,
-      effectivity: effectivity || null,
-      effectivityType: effectivityType || null,
-      // Only send the field the chosen type uses. Leaving a stale serial
-      // on a DATE ECO would make the row contradict itself.
-      effectiveFrom: effectivityType === "DATE" ? fromDateInputValue(effectiveFrom) : null,
-      effectiveSerial: effectivityType === "SERIAL" ? effectiveSerial.trim() || null : null,
-    };
-    // Saving with nothing changed is just closing the editor. Compared as the
-    // form shows the ECO, so a stored date's time of day is not a change.
-    const shown: Record<string, unknown> = {
-      title: eco.title,
-      description: eco.description || "",
-      priority: eco.priority,
-      reason: eco.reason || null,
-      changeType: eco.changeType || null,
-      costImpact: eco.costImpact || null,
-      disposition: eco.disposition || null,
-      effectivity: eco.effectivity || null,
-      effectivityType: eco.effectivityType || null,
-      effectiveFrom:
-        eco.effectivityType === "DATE"
-          ? fromDateInputValue(toDateInputValue(eco.effectiveFrom))
-          : null,
-      effectiveSerial: eco.effectivityType === "SERIAL" ? eco.effectiveSerial || null : null,
-    };
-    if (Object.entries(body).every(([key, value]) => (shown[key] ?? null) === (value ?? null))) {
-      setEditing(false);
       return;
     }
 
@@ -152,7 +180,7 @@ export function EcoDetailsTab({ eco, onUpdated }: EcoDetailsTabProps) {
   return (
     <ScrollArea className="sm:h-[calc(100vh-22rem)]">
       {editing ? (
-        <div className="space-y-4 pr-1">
+        <form onSubmit={handleSave} className="space-y-4 pr-1">
           <Field label="Title">
             <Input value={title} onChange={(e) => setTitle(e.target.value)} />
           </Field>
@@ -317,15 +345,15 @@ export function EcoDetailsTab({ eco, onUpdated }: EcoDetailsTabProps) {
               />
             </Field>
           </div>
-          <div className="flex gap-2 pt-1">
-            <Button size="sm" onClick={handleSave} disabled={saving || !title.trim()}>
-              {saving ? "Saving..." : "Save Changes"}
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => setEditing(false)}>
-              Cancel
-            </Button>
-          </div>
-        </div>
+          <UnsavedChangesBar
+            keepOpen
+            dirty={dirty}
+            saving={saving}
+            canSave={!!title.trim()}
+            discardLabel="Cancel"
+            onDiscard={() => setEditing(false)}
+          />
+        </form>
       ) : (
         <div className="space-y-5 pr-1">
           <div>

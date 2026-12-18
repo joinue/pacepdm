@@ -49,6 +49,7 @@ import { CreateEcoDialog } from "./components/create-eco-dialog";
 import { AddEcoItemDialog } from "./components/add-eco-item-dialog";
 import { EcoList } from "./components/eco-list";
 import { EcoDetailsTab } from "./components/eco-details-tab";
+import { UNSAVED_CHANGES_PROMPT } from "@/hooks/use-unsaved-changes-guard";
 import { EcoItemsTab } from "./components/eco-items-tab";
 import { EcoApprovalTab } from "./components/eco-approval-tab";
 import { EcoBomImpact } from "./components/eco-bom-impact";
@@ -114,6 +115,13 @@ export function EcosView() {
   // Detail panel state — items and approval still need their own fetches
   // since they're large and only relevant when a detail is open.
   const [detailTab, setDetailTab] = useState("details");
+  // The Details tab's edit form holds an unsaved change. Picking another ECO
+  // or tab would drop it, so those ask first.
+  const [detailsDirty, setDetailsDirty] = useState(false);
+  const mayLeaveDetails = useCallback(
+    () => !detailsDirty || window.confirm(UNSAVED_CHANGES_PROMPT),
+    [detailsDirty]
+  );
   const [items, setItems] = useState<ECOItem[]>([]);
   // Whose items and approval are held. With the view kept mounted across
   // selections, these say whether what is on screen belongs to the open ECO:
@@ -351,14 +359,19 @@ export function EcosView() {
   // only has to reach the address bar, and Next carries it into
   // `usePathname`. A router navigation re-rendered the page on the server for
   // nothing. Back and forward still step through selections.
-  const selectEco = useCallback((eco: ECO) => {
-    window.history.pushState(null, "", `/ecos/${encodeURIComponent(eco.id)}`);
-  }, []);
+  const selectEco = useCallback(
+    (eco: ECO) => {
+      if (eco.id !== selectedEcoId && !mayLeaveDetails()) return;
+      window.history.pushState(null, "", `/ecos/${encodeURIComponent(eco.id)}`);
+    },
+    [selectedEcoId, mayLeaveDetails]
+  );
 
   const clearSelection = useCallback(() => {
+    if (!mayLeaveDetails()) return;
     // Deselecting IS a return to the index; there is no record to link to.
     window.history.pushState(null, "", "/ecos");
-  }, []);
+  }, [mayLeaveDetails]);
 
   // ─── Derived state ───────────────────────────────────────────────────
   const selectedEco = ecos.find((e) => e.id === selectedEcoId) || null;
@@ -773,7 +786,13 @@ export function EcosView() {
           )}
 
           {/* Tabs */}
-          <Tabs value={detailTab} onValueChange={setDetailTab}>
+          <Tabs
+            value={detailTab}
+            onValueChange={(tab) => {
+              if (detailTab === "details" && tab !== "details" && !mayLeaveDetails()) return;
+              setDetailTab(tab);
+            }}
+          >
             <TabsList>
               <TabsTrigger value="details">Details</TabsTrigger>
               <TabsTrigger value="items">
@@ -799,7 +818,12 @@ export function EcosView() {
             </TabsList>
 
             <TabsContent value="details" className="mt-4">
-              <EcoDetailsTab eco={selectedEco} onUpdated={handleEcoUpdated} />
+              <EcoDetailsTab
+                key={selectedEco.id}
+                eco={selectedEco}
+                onUpdated={handleEcoUpdated}
+                onDirtyChange={setDetailsDirty}
+              />
               <LinkedIssues url={`/api/issues?eco=${selectedEco.id}`} className="mt-6 space-y-2" />
             </TabsContent>
 
