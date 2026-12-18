@@ -29,3 +29,8 @@ export const CadViewer = dynamic(() => import("./cad-viewer").then((m) => m.CadV
     </div>
   ),
 });
+
+/** The full window, on the same chunk: nothing loads until a model is opened. */
+export const CadWindow = dynamic(() => import("./cad-viewer").then((m) => m.CadWindow), {
+  ssr: false,
+});

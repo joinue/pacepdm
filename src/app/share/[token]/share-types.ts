@@ -27,6 +27,8 @@ export interface FileContent {
   fileType?: string;
   /** A signed link for the preview, good for five minutes. */
   url?: string;
+  /** A 3D model's saved picture, shown on a phone until the model is opened. */
+  posterUrl?: string;
   /** The file route's path: signed, and logged, when Download is clicked. */
   downloadUrl?: string;
   allowDownload: boolean;

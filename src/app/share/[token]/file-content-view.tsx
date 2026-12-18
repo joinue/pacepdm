@@ -138,6 +138,7 @@ export function FileContentView({ content }: { content: FileContent }) {
             fileName={content.fileName}
             isPreliminary={content.isPreliminary}
             allowDownload={content.allowDownload}
+            posterUrl={content.posterUrl}
             className={content.previewType === "text" ? "max-h-[75dvh]" : "h-[75dvh]"}
           />
         )}

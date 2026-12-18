@@ -39,7 +39,6 @@
     "raw-fetch": 1
   },
   "src/components/vault/cad-viewer.tsx": {
-    "raw-fetch": 2,
     "swallowed-error": 1
   },
   "src/components/vault/create-folder-dialog.tsx": {

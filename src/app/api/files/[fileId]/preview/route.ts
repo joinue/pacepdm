@@ -75,12 +75,23 @@ export const GET = withTenant(
       return { canPreview: false, fileType: ext };
     }
 
+    // A 3D model's saved picture: on a phone it stands in for the model until
+    // someone asks for it. The picture is of the current version only.
+    let posterUrl: string | null = null;
+    if (previewType === "cad" && file.thumbnailKey && version === file.currentVersion) {
+      const { data: poster } = await db.storage
+        .from("vault")
+        .createSignedUrl(file.thumbnailKey, 300);
+      posterUrl = poster?.signedUrl ?? null;
+    }
+
     return {
       canPreview: true,
       previewType,
       fileType: ext,
       url: data.signedUrl,
       fileSize: (versionRow.fileSize as number | null) ?? null,
+      posterUrl,
     };
   }
 );

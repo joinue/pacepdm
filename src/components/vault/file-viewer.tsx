@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FileText } from "@/components/icons";
+import { Box, FileText } from "@/components/icons";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { PreviewKind } from "@/lib/file-preview";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { ImageViewer } from "@/components/ui/image-viewer";
-import { CadViewer } from "./cad-viewer-lazy";
+import { CadViewer, CadWindow } from "./cad-viewer-lazy";
 import { PdfDocument, PdfFirstPage, PdfWindow } from "./pdf-viewer-lazy";
 
 /**
@@ -46,12 +47,24 @@ export interface FileViewerProps {
   fileSize?: number | null;
   /** A picture that would not load even with a fresh link. */
   onImageBroken?: () => void;
+  /**
+   * A picture of a 3D model (its saved thumbnail). On a phone the model is
+   * not loaded into the page: this and "View in 3D" stand in for it.
+   */
+  posterUrl?: string | null;
   /** The 3D viewer's thumbnail capture: see `CadViewer`. */
   fileId?: string;
   autoCaptureThumbnail?: boolean;
   onThumbnailCaptured?: () => void;
   className?: string;
 }
+
+/**
+ * The 3D model's full window, for a caller that opens a model straight into
+ * it (a share link's View). Handed out from here so this stays the one
+ * module that reaches the renderers.
+ */
+export { CadWindow };
 
 /** How much of a text file is fetched and shown: the first 256 KB, by a Range request. */
 export const TEXT_PREVIEW_BYTES = 256 * 1024;
@@ -68,6 +81,7 @@ export function FileViewer({
   onLinkExpired,
   fileSize,
   onImageBroken,
+  posterUrl,
   fileId,
   autoCaptureThumbnail,
   onThumbnailCaptured,
@@ -104,9 +118,12 @@ export function FileViewer({
     );
   } else if (previewType === "cad") {
     body = (
-      <CadViewer
+      <CadView
         url={current}
         fileType={fileType}
+        fileName={fileName}
+        isPreliminary={isPreliminary}
+        posterUrl={posterUrl}
         className={className}
         fileId={fileId}
         autoCaptureThumbnail={autoCaptureThumbnail}
@@ -386,6 +403,79 @@ function PdfView({
           isPreliminary={isPreliminary}
           onClose={() => setWindowOpen(false)}
           onFailed={onFailed}
+        />
+      )}
+    </>
+  );
+}
+
+/**
+ * A 3D model. At a desk, the viewer in the box with its tools and a way to a
+ * full window. On a touch screen, its picture and "View in 3D": a model in
+ * the page would catch the finger that scrolls it, and parsing one costs a
+ * phone more than a glance is worth (docs/plans/file-viewing.md, Stage 5).
+ */
+function CadView({
+  url,
+  fileType,
+  fileName,
+  isPreliminary,
+  posterUrl,
+  className,
+  fileId,
+  autoCaptureThumbnail,
+  onThumbnailCaptured,
+}: {
+  url: string;
+  fileType: string;
+  fileName: string;
+  isPreliminary: boolean;
+  posterUrl?: string | null;
+  className?: string;
+  fileId?: string;
+  autoCaptureThumbnail?: boolean;
+  onThumbnailCaptured?: () => void;
+}) {
+  const touch = useMediaQuery("(pointer: coarse)");
+  const [windowOpen, setWindowOpen] = useState(false);
+  const capture = { fileId, autoCaptureThumbnail, onThumbnailCaptured };
+
+  return (
+    <>
+      {touch ? (
+        <div className="flex w-full flex-col items-center justify-center gap-3 rounded-lg bg-fill p-4">
+          {posterUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- a signed storage URL; next/image would need every storage host configured
+            <img
+              src={posterUrl}
+              alt={fileName}
+              className="max-h-64 max-w-full rounded object-contain"
+            />
+          ) : (
+            <Box className="size-12 text-muted-foreground/40" />
+          )}
+          <Button variant="outline" className="h-10" onClick={() => setWindowOpen(true)}>
+            View in 3D
+          </Button>
+        </div>
+      ) : (
+        <CadViewer
+          url={url}
+          fileType={fileType}
+          className={className}
+          onExpand={() => setWindowOpen(true)}
+          {...(windowOpen ? {} : capture)}
+        />
+      )}
+      {windowOpen && (
+        <CadWindow
+          url={url}
+          fileType={fileType}
+          fileName={fileName}
+          isPreliminary={isPreliminary}
+          preliminaryLabel={PRELIMINARY_LABEL}
+          onClose={() => setWindowOpen(false)}
+          {...(touch ? capture : {})}
         />
       )}
     </>

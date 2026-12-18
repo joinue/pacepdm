@@ -13,6 +13,7 @@ interface Preview {
   url?: string;
   reason?: string;
   fileSize?: number | null;
+  posterUrl?: string | null;
 }
 
 /** The box each kind is drawn in, inside a dialog. */
@@ -70,6 +71,7 @@ export function FilePreviewInline({
       fileType={preview.fileType || ""}
       fileName={fileName}
       fileSize={preview.fileSize}
+      posterUrl={preview.posterUrl}
       className={BOX[preview.previewType]}
       onLinkExpired={async () => (await fetchJson<Preview>(path)).url ?? null}
     />

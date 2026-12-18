@@ -134,4 +134,18 @@ describe("GET /api/files/[fileId]/preview?version=", () => {
       url: "https://storage.test/signed/t/thumbs/v4.png",
     });
   });
+
+  /** On a phone a model's saved picture stands in for it until it is opened. */
+  it("hands a STEP model's saved picture along with it, for its current version only", async () => {
+    setupDrawing({ name: "bracket.step", fileType: "step", thumbnailKey: "t/thumbs/step.png" });
+
+    expect(await (await get()).json()).toMatchObject({
+      previewType: "cad",
+      posterUrl: "https://storage.test/signed/t/thumbs/step.png",
+    });
+    expect(await (await get("?version=3")).json()).toMatchObject({
+      previewType: "cad",
+      posterUrl: null,
+    });
+  });
 });

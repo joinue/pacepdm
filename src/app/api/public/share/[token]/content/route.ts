@@ -47,6 +47,8 @@ interface FileContent {
   previewType?: PreviewKind;
   fileType?: string;
   url?: string; // Signed storage URL for the preview, ~5 min expiry
+  /** A 3D model's saved picture, shown on a phone until the model is opened. */
+  posterUrl?: string;
   /**
    * The file route's path (`/api/public/share/<token>/file?download=1`),
    * which signs the file when it is clicked and records the download then.
@@ -285,6 +287,14 @@ async function fileContent(
     payload.canPreview = true;
     payload.previewType = previewType;
     payload.url = signed.signedUrl;
+    // A 3D model's saved picture, shown on a phone in place of the model.
+    // Of the current version only, like a SOLIDWORKS picture above.
+    if (previewType === "cad" && file.thumbnailKey && picked.version === file.currentVersion) {
+      const { data: poster } = await db.storage
+        .from("vault")
+        .createSignedUrl(file.thumbnailKey as string, 300);
+      if (poster) payload.posterUrl = poster.signedUrl;
+    }
   }
 
   // Not a signed link: the file route signs when Download is clicked, and

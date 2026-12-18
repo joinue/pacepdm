@@ -308,6 +308,9 @@ export const vault: HelpCategory = {
         "thumbnail",
         "rotate",
         "3D model",
+        "section",
+        "measure",
+        "assembly",
       ],
       body: [
         {
@@ -329,7 +332,25 @@ export const vault: HelpCategory = {
         { type: "h2", text: "Using the 3D viewer" },
         {
           type: "p",
-          text: 'Drag to rotate, scroll to zoom and right-drag to pan. The view fits the model when it loads. The model is drawn in one grey material, with no assembly tree, measuring or sections. If a file cannot be read, the viewer says "Couldn\'t render this model" and gives the reason.',
+          text: 'Drag to turn the model, scroll to zoom and right-drag to pan. On a touch screen, one finger turns it and two fingers zoom and pan. The view fits the model when it loads. The expand button opens it in a full window. If a file cannot be read, the viewer says "Couldn\'t render this model" and gives the reason.',
+        },
+        {
+          type: "list",
+          items: [
+            '"Front", "Top", "Right" and "Iso" turn the model to that view, and "Fit" brings all of it back into view.',
+            '"Edges" draws the model\'s edges over it. It is on to begin with.',
+            '"Section" cuts the model along X, then Y, then Z, then turns the cut off. The slider moves the cut.',
+            '"Parts" lists the parts of a STEP or IGES assembly. The eye shows or hides a part, and "Only" shows it alone. "Show all" brings everything back.',
+            '"Measure" (with a mouse) measures between two points. Each point snaps to the nearest corner of the model\'s surface, and the distance is approximate.',
+          ],
+        },
+        {
+          type: "p",
+          text: "The overall size is shown in the top corner. STEP and IGES files give it in millimetres and inches. STL and OBJ files carry no unit, so their size is shown as numbers in an unknown unit.",
+        },
+        {
+          type: "p",
+          text: 'On a phone the preview shows the model\'s thumbnail and "View in 3D", which opens the model in a full window.',
         },
         {
           type: "p",

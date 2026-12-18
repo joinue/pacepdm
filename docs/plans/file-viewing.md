@@ -1,8 +1,8 @@
 # File viewing — see what is in the vault without the authoring tool, at a desk or on a phone
 
 **Started:** 2026-12-16 · **Last updated:** 2026-12-18 · **Status:** Stages 0
-to 4 built and live; the iPhone check passed (owner, 18 Dec). Next is Stage 5,
-when someone asks for it. See "Where this stopped" below.
+to 5 built and live; the iPhone check passed (owner, 18 Dec). What is left is
+parked (§10) or a loose end. See "Where this stopped" below.
 Section 12 lists what was checked and how; section 13 lists what still has to
 be checked while building.
 
@@ -44,23 +44,27 @@ this stopped").
 | 2     | PDFs through pdf.js, at a desk and on a phone              | **Done.** The most common viewable file; an iPhone showed only page 1                        |
 | 4     | Part and release share links get a viewer                  | **Done 2026-12-18.** View on each row, a full window, SOLIDWORKS rows show their picture     |
 | 3     | A SOLIDWORKS file opens its PDF or STEP copy               | **Done 2026-12-18.** A drawing shows its PDF and says so; a stale copy is called out of date |
-| 5     | 3D viewer tools                                            | **Next, when asked.** Worth doing, but only 29 files are STEP today                          |
+| 5     | 3D viewer tools                                            | **Done 2026-12-18.** Views, edges, section, size, parts list, measure, a phone window        |
 | —     | Parked: other formats, search inside PDFs, compare, stamps | No files of those types exist yet, or the idea needs its own decision (see §10)              |
 
 Stages 0 to 4 are done (§4 to §8).
 
 ## Where this stopped (2026-12-18)
 
-Stages 0 to 4 are on main. The owner checked PDFs on a real iPhone on 18 Dec
+Stages 0 to 5 are on main. The owner checked PDFs on a real iPhone on 18 Dec
 and it passed. Pick up here:
 
-1. **Stage 5 (§9), when someone asks for it.** Nothing in Stages 3 and 4
-   changed what it needs.
+1. **Check the 3D window on a real phone.** It was checked in headless
+   Chromium at phone size with touch on, which is not iOS Safari: one finger
+   turning, two fingers zooming, and the Parts sheet are worth a look on the
+   oldest iPhone the team uses, with a STEP assembly.
 2. **Watch whether name matching holds (§7).** If people export copies under
    other names, or into one shared "Exports" folder with several same-named
    files, the next step is an explicit link stored on the file, which needs a
    migration and its own decision.
-3. **ECO items and release pages inside the app** still do not lead to a file
+3. **Parse STEP off the main thread** (§9, "Later") once files grow: a large
+   model freezes the page while it is read.
+4. **ECO items and release pages inside the app** still do not lead to a file
    preview (§13 item 3).
 
 Smaller loose ends:
@@ -517,7 +521,33 @@ links. With downloads off they see names only.
    it does.
 6. Test on a phone: this is the page a supplier opens from an email.
 
-## 9. Stage 5 — 3D viewer tools
+## 9. Stage 5 — 3D viewer tools: done 2026-12-18
+
+Built in `cad-viewer.tsx`, with the arithmetic in `src/lib/cad-view.ts`. The
+toolbar sits at the bottom of the viewer: Front, Top, Right, Iso, Fit, Edges,
+Section (X, then Y, then Z, then off, with a slider), Parts (STEP and IGES
+assemblies only) and Measure (mouse only). The size is in the top corner.
+`CadWindow` is the full window, the 3D counterpart of the PDF window, and a
+share link's View opens it. What changed from the plan while building:
+
+- **The phone shows the saved thumbnail and "View in 3D"** in place of the
+  model; the preview route and a file share link hand it over as `posterUrl`.
+  A model with no thumbnail yet shows a box icon instead. Its first view in
+  the window saves one, as the inline viewer always did.
+- **Fit allows for a narrow screen.** It used the vertical angle only, which
+  cropped the model in a phone held upright.
+- **Parts list:** a column on the right at a desk, a sheet above the toolbar on
+  a narrow screen. A root that only wraps the assembly is dropped, and a file
+  with one body gets no list.
+- **Colours:** a STEP mesh keeps the colour the file gives it.
+- **Measuring** snaps each point to the nearest corner of the triangle under
+  the pointer and ignores what a section has cut away. The readout says
+  "approximate", as planned.
+- The importer is asked for millimetres by name (`linearUnit`).
+- Checked on the CAx-IF test assembly `as1_pe_203.stp` (shipped in
+  `occt-import-js`'s test files): 18 bodies, five rows in the parts list.
+
+The plan as written:
 
 Only 29 files are STEP today and the largest is 1 MB, so this comes after
 the stages above. All of it is three.js inside `cad-viewer.tsx`.

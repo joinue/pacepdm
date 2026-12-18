@@ -7,14 +7,14 @@ import { Button } from "@/components/ui/button";
 import { ImageViewer } from "@/components/ui/image-viewer";
 import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { isSolidWorks, type PreviewKind } from "@/lib/file-preview";
-import { FileViewer, PRELIMINARY_LABEL } from "./file-viewer";
+import { CadWindow, FileViewer, PRELIMINARY_LABEL } from "./file-viewer";
 import { PdfWindow } from "./pdf-viewer-lazy";
 
 /**
  * One document over the whole page, opened from a list: a share link's part
  * or release documents (docs/plans/file-viewing.md, Stage 4). A PDF opens in
- * the PDF window and a picture in the zoom viewer; a 3D model or a text file
- * gets a window of the same shape. Closed with its button, Esc, or for a
+ * the PDF window, a picture in the zoom viewer and a 3D model in the 3D
+ * window; a text file gets a window of the same shape. Closed with its button, Esc, or for a
  * picture a swipe.
  *
  * `url` may be a route that redirects to a short-lived storage link (the
@@ -52,6 +52,19 @@ export function DocumentWindow({
         isPreliminary={isPreliminary}
         onClose={onClose}
         onFailed={() => setPdfFailed(true)}
+      />
+    );
+  }
+
+  if (previewType === "cad") {
+    return (
+      <CadWindow
+        url={url}
+        fileType={fileType}
+        fileName={fileName}
+        isPreliminary={isPreliminary}
+        preliminaryLabel={PRELIMINARY_LABEL}
+        onClose={onClose}
       />
     );
   }
@@ -106,7 +119,6 @@ export function DocumentWindow({
             fileType={fileType}
             fileName={fileName}
             allowDownload={allowDownload}
-            className={previewType === "cad" ? "h-full" : undefined}
           />
         </div>
       )}
@@ -114,7 +126,7 @@ export function DocumentWindow({
   );
 }
 
-/** The window around a 3D model or a text file: the same shape as the PDF window. */
+/** The window around a text file: the same shape as the PDF and 3D windows. */
 function WindowFrame({
   fileName,
   isPreliminary,
@@ -144,7 +156,7 @@ function WindowFrame({
       role="dialog"
       aria-modal="true"
       aria-label={fileName}
-      className="fixed inset-0 z-50 flex flex-col bg-fill pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+      className="fixed inset-0 z-50 flex flex-col bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
     >
       <div className="flex shrink-0 items-center gap-1 bg-card px-2 py-1.5 shadow-soft">
         <MiddleTruncate text={fileName} className="min-w-0 flex-1 text-sm font-medium" />

@@ -54,6 +54,14 @@ vi.mock("./cad-viewer-lazy", () => ({
   CadViewer: ({ url, fileType }: { url: string; fileType: string }) => (
     <div data-testid="cad" data-url={url} data-type={fileType} />
   ),
+  CadWindow: (p: { isPreliminary?: boolean; autoCaptureThumbnail?: boolean }) => (
+    <div
+      role="dialog"
+      data-testid="cad-window"
+      data-preliminary={String(p.isPreliminary)}
+      data-capture={String(p.autoCaptureThumbnail)}
+    />
+  ),
 }));
 
 import { FileViewer, PRELIMINARY_LABEL, TEXT_PREVIEW_BYTES } from "./file-viewer";
@@ -87,6 +95,29 @@ describe("FileViewer", () => {
       <FileViewer previewType="cad" url="https://s/m.step" fileType="step" fileName="m.step" />
     );
     expect(screen.getByTestId("cad")).toHaveAttribute("data-type", "step");
+  });
+
+  it("shows a model's picture on a phone, and opens the model in a window when asked", () => {
+    env.touch = true;
+    render(
+      <FileViewer
+        previewType="cad"
+        url="https://s/m.step"
+        fileType="step"
+        fileName="m.step"
+        posterUrl="https://s/m.png"
+        isPreliminary
+        autoCaptureThumbnail
+        fileId="f1"
+      />
+    );
+    expect(screen.queryByTestId("cad")).toBeNull();
+    expect(screen.getByRole("img", { name: "m.step" })).toHaveAttribute("src", "https://s/m.png");
+    fireEvent.click(screen.getByRole("button", { name: "View in 3D" }));
+    const window = screen.getByTestId("cad-window");
+    expect(window).toHaveAttribute("data-preliminary", "true");
+    // The model is first drawn in the window, so that is where its picture is taken.
+    expect(window).toHaveAttribute("data-capture", "true");
   });
 
   it("shows the start of a text file", async () => {

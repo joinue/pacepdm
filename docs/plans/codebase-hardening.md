@@ -6,7 +6,7 @@
 routes-total: 198
 routes-wrapped: 197
 unwrapped-route: 0
-raw-fetch: 15
+raw-fetch: 13
 generic-error-toast: 2
 swallowed-error: 5
 token-violations: 0
