@@ -235,8 +235,11 @@ async function main() {
     // Wait for hydration: a click before it submits the form natively.
     await page.goto(`${BASE}/login`, { waitUntil: "networkidle" });
     await page.getByLabel("Email").fill(email);
-    await page.getByLabel("Password").fill(password);
-    await page.getByRole("button", { name: "Sign In", exact: true }).click();
+    // A role, not the label: "Show password" beside the field is labelled
+    // "Password" too, and the button reads "Sign in" since the sign-in page
+    // was reworked (570ba51).
+    await page.getByRole("textbox", { name: "Password" }).fill(password);
+    await page.getByRole("button", { name: "Sign in", exact: true }).click();
     await page.waitForURL(`${BASE}/`, { timeout: 30000 });
 
     for (const name of names) {
