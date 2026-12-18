@@ -3,6 +3,7 @@ import { NOTIFICATION_TYPES } from "@/lib/notification-types";
 import { readPreferences, storedPreferences } from "@/lib/user-preferences";
 import { z } from "@/lib/validation";
 import { isTimeZone } from "@/lib/timezone";
+import { HOME_SECTION_IDS } from "@/lib/home-sections";
 
 /**
  * The signed-in person's own preferences (`tenant_users.preferences`).
@@ -27,6 +28,9 @@ const PatchSchema = z.object({
     .refine(isTimeZone, "Use a timezone name like America/Phoenix")
     .nullable()
     .optional(),
+  // Customize Home. Section ids only; empty puts Home back as it came.
+  homeOrder: z.array(z.enum(HOME_SECTION_IDS)).max(HOME_SECTION_IDS.length).optional(),
+  homeHidden: z.array(z.enum(HOME_SECTION_IDS)).max(HOME_SECTION_IDS.length).optional(),
 });
 
 export const GET = withTenant({}, async ({ db, tenantUser }) => {

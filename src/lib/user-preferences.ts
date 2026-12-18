@@ -5,6 +5,7 @@ import {
 } from "./notification-types";
 
 import { isTimeZone } from "./timezone";
+import { HOME_SECTION_IDS, isHomeSectionId, type HomeSectionId } from "./home-sections";
 /**
  * The small choices a person makes about their own account, as stored in
  * `tenant_users.preferences` (migration 076).
@@ -43,6 +44,13 @@ export interface UserPreferences {
    * this browser's zone, then the workspace's (docs/plans/timezones.md).
    */
   timezone: string | null;
+  /**
+   * Home's sections in the order the person put them (Customize Home), or
+   * empty for the default order. `arrangeHomeSections` reads it.
+   */
+  homeOrder: HomeSectionId[];
+  /** Home sections the person hid. */
+  homeHidden: HomeSectionId[];
 }
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
@@ -50,7 +58,15 @@ export const DEFAULT_PREFERENCES: UserPreferences = {
   gettingStartedDismissed: false,
   sectionsReviewed: false,
   timezone: null,
+  homeOrder: [],
+  homeHidden: [],
 };
+
+/** Known section ids, each once, in the order given. */
+function sectionIds(value: unknown): HomeSectionId[] {
+  if (!Array.isArray(value)) return [];
+  return value.filter((id, i) => isHomeSectionId(id) && value.indexOf(id) === i);
+}
 
 /** The stored object as it is, or empty when it is anything else. */
 export function storedPreferences(stored: unknown): Record<string, unknown> {
@@ -70,5 +86,8 @@ export function readPreferences(stored: unknown): UserPreferences {
     sectionsReviewed: raw.sectionsReviewed === true,
     // A zone this runtime does not know reads as Automatic, not as UTC.
     timezone: isTimeZone(raw.timezone) ? raw.timezone : null,
+    homeOrder: sectionIds(raw.homeOrder),
+    // In the default order: it is a set, not a ranking.
+    homeHidden: HOME_SECTION_IDS.filter((id) => sectionIds(raw.homeHidden).includes(id)),
   };
 }

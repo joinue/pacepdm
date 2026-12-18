@@ -24,7 +24,19 @@ describe("readPreferences", () => {
       sectionsReviewed: false,
       mutedInApp: ["changelog", "system"],
       timezone: null,
+      homeOrder: [],
+      homeHidden: [],
     });
+  });
+
+  it("reads Home's order and hidden sections, dropping what it does not know", () => {
+    const prefs = readPreferences({
+      homeOrder: ["activity", "needs-you", "activity", "horoscope", 3],
+      homeHidden: ["whats-new", "pick-up", "horoscope"],
+    });
+    expect(prefs.homeOrder).toEqual(["activity", "needs-you"]);
+    // A set, read in the default order.
+    expect(prefs.homeHidden).toEqual(["pick-up", "whats-new"]);
   });
 
   it("drops types it does not know, and repeats", () => {

@@ -1,9 +1,9 @@
 # Home — what needs you, from what you are involved in
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-18 · **Status:** steps 1–4 built (Needs you, Team queues, Your reports and requests, Pick up where you left off, Your projects, Change pipeline, What's new, Your work / Everyone else); step 5 not started
+**Started:** 2026-12-16 · **Last updated:** 2026-12-18 · **Status:** all five steps built. What is left: seeing Home signed in as a role other than `*` (the E2E workspace has one login), then folding what lasts into `docs/decisions/` and deleting this plan
 
 <!-- plan-metrics
-home-section-files: 8-->
+home-section-files: 9-->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them
 > from the codebase and fails the build if this plan has drifted.
@@ -230,7 +230,28 @@ folder check.
    - **Seen signed in** with `*` (phone and desktop). Not seen with a project
      on it: the E2E workspace has none, and deleting a project only archives
      it, so a test one would stay behind. Its reads ran live without error.
-5. **Hide and reorder**, then Start something.
+5. ~~**Hide and reorder**, then Start something.~~ **Built 2026-12-18.**
+   - **One Customize Home panel**, opened from a button at the foot of the
+     page (`customize-home.tsx`): a switch and up/down arrows per section.
+     Not a menu on each heading, because a section with nothing in it has no
+     heading to hide it from. The panel lists only the sections this person
+     can have; saving keeps the places of the others
+     (`withRearranged`), so a section that comes back is where it was.
+   - **Stored as `homeOrder` and `homeHidden`** in `tenant_users.preferences`,
+     read by `readPreferences`, written by `PATCH /api/profile/preferences`.
+     The section list and `arrangeHomeSections` live in
+     `src/lib/home-sections.ts`. A section added later goes at the end for
+     someone who has saved an order.
+   - **Streaming keeps its shape** when Needs you leads. When the person has
+     moved or hidden it, everything arrives at once under one placeholder.
+   - **Start something** (`start-something.tsx`) is pinned at the top: it can
+     be hidden, not moved. Upload files (`file.upload`, `/vault?upload=1`),
+     New ECO (`eco.create`, `/ecos?new=1`) and Report an issue (Issues on,
+     `/issues?report=1`, new: the issues page now opens its dialog from the
+     address). It waits while the getting-started card is showing.
+   - **Seen signed in** with `*`, desktop and phone: the panel, a move and a
+     hide surviving a reload, the row, and Report an issue opening its dialog.
+     The test account's preferences were put back after.
 
 Check each step with a signed-in screenshot at desktop and phone widths before
 pushing, as at least two different roles: one with `*` and one with only a

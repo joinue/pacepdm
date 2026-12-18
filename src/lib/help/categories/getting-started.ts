@@ -313,11 +313,26 @@ export const gettingStarted: HelpCategory = {
         "your projects",
         "change pipeline",
         "eco status",
+        "customize home",
+        "hide a section",
+        "reorder",
+        "start something",
+        "quick actions",
       ],
       body: [
         {
           type: "p",
           text: "Home is built for the person reading it. What appears depends on what you are part of: the approval groups you are in, the work you own, and the sections your workspace has switched on. A section with nothing in it for you doesn't appear.",
+        },
+        { type: "h2", text: "Start something" },
+        {
+          type: "p",
+          text: "A row of buttons at the top for the things people most often come to Home to begin: Upload files, New ECO and Report an issue. Each opens straight into its dialog. You see only the ones you are allowed to do, and Report an issue only when your workspace has Issues switched on. While the getting-started card is showing, the row waits until you close it.",
+        },
+        { type: "h2", text: "Customize Home" },
+        {
+          type: "p",
+          text: 'Click "Customize Home" at the bottom of the page to choose which sections you see and in what order. Switch a section off to hide it, and use the arrows to move it up or down. Start something can be hidden but always stays at the top. Your choices are saved to your account, so they follow you to another browser. "Reset to default" puts Home back as it came.',
         },
         { type: "h2", text: "Needs you" },
         {

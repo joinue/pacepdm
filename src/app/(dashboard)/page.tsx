@@ -1,4 +1,4 @@
-import { Suspense } from "react";
+import { Suspense, type ReactNode } from "react";
 import { cookies } from "next/headers";
 import { getCurrentTenantUser } from "@/lib/auth";
 import { createScopedDb, type ScopedDb } from "@/lib/tenant-db";
@@ -12,6 +12,9 @@ import {
   GETTING_STARTED_COOKIE,
   gettingStartedStepCount,
 } from "./components/getting-started-cookie";
+import { arrangeHomeSections, isPinnedHomeSection, type HomeSectionId } from "@/lib/home-sections";
+import * as startSomething from "./components/home/start-something";
+import { CustomizeHome } from "./components/home/customize-home";
 import * as needsYou from "./components/home/needs-you";
 import * as teamQueues from "./components/home/team-queues";
 import * as yourReports from "./components/home/your-reports";
@@ -34,9 +37,10 @@ import { mustRead } from "./components/home/must-read";
  * Each section is its own module (components/home/) with an `available`
  * check, the limit set by permissions and the workspace's switched-off areas,
  * and a server component that renders only what this person is involved in
- * (docs/plans/home-page.md). "Needs you" streams in first, then everything
- * under it at once, so a slow section does not hold up "Needs you" and a late
- * one does not push the page down. Each has its own error boundary, so a
+ * (docs/plans/home-page.md), in the order the person chose. "Needs you",
+ * when it leads, streams in first, then everything under it at once, so a
+ * slow section does not hold it up and a late one does not push the page
+ * down. Each has its own error boundary, so a
  * failing one does not blank the page.
  */
 export default async function HomePage({
@@ -59,58 +63,71 @@ export default async function HomePage({
     preferences.gettingStartedDismissed ||
     (await cookies()).get(GETTING_STARTED_COOKIE)?.value === "1";
 
-  // Everything under "Needs you", shown at once in the activity
-  // placeholder's place: a section with nothing for this person renders
-  // nothing, so drawing a placeholder for each would draw some that then
-  // vanish.
-  const belowNeedsYou = (
-    <Suspense fallback={activity.available() ? <ActivitySkeleton /> : null}>
-      {teamQueues.available(tenantUser, sections) && (
-        <ErrorBoundary>
-          <teamQueues.TeamQueues db={db} caller={tenantUser} sections={sections} />
-        </ErrorBoundary>
-      )}
-      {yourReports.available(sections) && (
-        <ErrorBoundary>
-          <yourReports.YourReports db={db} callerId={tenantUser.id} sections={sections} />
-        </ErrorBoundary>
-      )}
-      {pickUp.available() && (
-        <ErrorBoundary>
-          <pickUp.PickUp db={db} caller={tenantUser} />
-        </ErrorBoundary>
-      )}
-      {yourProjects.available(tenantUser, sections) && (
-        <ErrorBoundary>
-          <yourProjects.YourProjects db={db} callerId={tenantUser.id} />
-        </ErrorBoundary>
-      )}
-      {changePipeline.available() && (
-        <ErrorBoundary>
-          <changePipeline.ChangePipeline db={db} callerId={tenantUser.id} />
-        </ErrorBoundary>
-      )}
-      {whatsNew.available() && (
-        <ErrorBoundary>
-          <whatsNew.WhatsNew db={db} callerId={tenantUser.id} sections={sections} />
-        </ErrorBoundary>
-      )}
-      {activity.available() && (
-        <ErrorBoundary>
-          <activity.Activity
-            db={db}
-            caller={tenantUser}
-            sections={sections}
-            requested={
-              requestedActivity === "mine" || requestedActivity === "everyone"
-                ? requestedActivity
-                : null
-            }
-          />
-        </ErrorBoundary>
-      )}
-    </Suspense>
+  const requested =
+    requestedActivity === "mine" || requestedActivity === "everyone" ? requestedActivity : null;
+
+  // Check 1 for each section, and how to draw it. Check 2 is each section's
+  // own read: one with nothing for this person renders nothing.
+  const modules: Record<HomeSectionId, { available: boolean; render: () => ReactNode }> = {
+    "start-something": {
+      available: startSomething.available(tenantUser, sections),
+      render: () => <startSomething.StartSomething caller={tenantUser} sections={sections} />,
+    },
+    "needs-you": {
+      available: needsYou.available(),
+      render: () => <needsYou.NeedsYou db={db} caller={tenantUser} sections={sections} />,
+    },
+    "team-queues": {
+      available: teamQueues.available(tenantUser, sections),
+      render: () => <teamQueues.TeamQueues db={db} caller={tenantUser} sections={sections} />,
+    },
+    "your-reports": {
+      available: yourReports.available(sections),
+      render: () => (
+        <yourReports.YourReports db={db} callerId={tenantUser.id} sections={sections} />
+      ),
+    },
+    "pick-up": {
+      available: pickUp.available(),
+      render: () => <pickUp.PickUp db={db} caller={tenantUser} />,
+    },
+    "your-projects": {
+      available: yourProjects.available(tenantUser, sections),
+      render: () => <yourProjects.YourProjects db={db} callerId={tenantUser.id} />,
+    },
+    "change-pipeline": {
+      available: changePipeline.available(),
+      render: () => <changePipeline.ChangePipeline db={db} callerId={tenantUser.id} />,
+    },
+    "whats-new": {
+      available: whatsNew.available(),
+      render: () => <whatsNew.WhatsNew db={db} callerId={tenantUser.id} sections={sections} />,
+    },
+    activity: {
+      available: activity.available(),
+      render: () => (
+        <activity.Activity db={db} caller={tenantUser} sections={sections} requested={requested} />
+      ),
+    },
+  };
+
+  // Check 3: the person's own order and what they hid (Customize Home).
+  const fullOrder = arrangeHomeSections(preferences.homeOrder);
+  const hidden = new Set(preferences.homeHidden);
+  const canHave = fullOrder.filter((id) => modules[id].available);
+  const shown = canHave.filter((id) => !hidden.has(id) && !isPinnedHomeSection(id));
+  // Start something gives way to the getting-started card, which already
+  // links to the same first steps.
+  const showStart =
+    canHave.includes("start-something") &&
+    !hidden.has("start-something") &&
+    gettingStartedDismissed;
+
+  const block = (id: HomeSectionId) => (
+    <ErrorBoundary key={id}>{modules[id].render()}</ErrorBoundary>
   );
+  const activityShown = shown.includes("activity");
+  const [lead, ...rest] = shown;
 
   return (
     <PageContainer>
@@ -138,29 +155,40 @@ export default async function HomePage({
         </Suspense>
       )}
 
-      {needsYou.available() ? (
-        // "Needs you" first, then everything under it, in that order. Each
-        // section used to stream in on its own: the ones without a
-        // placeholder landed above whatever had already drawn, and a "Needs
-        // you" longer or shorter than its placeholder moved everything
-        // below. A boundary inside another is only shown once the outer one
-        // is, so nothing under "Needs you" can be on screen before it.
+      {showStart && block("start-something")}
+
+      {lead === "needs-you" ? (
+        // "Needs you" first, then everything under it, at once. Each section
+        // used to stream in on its own: the ones without a placeholder landed
+        // above whatever had already drawn, and a "Needs you" longer or
+        // shorter than its placeholder moved everything below. A boundary
+        // inside another is only shown once the outer one is, so nothing
+        // under "Needs you" can be on screen before it. Everything under it
+        // stands in the activity placeholder's place: a section with nothing
+        // for this person renders nothing, so a placeholder for each would
+        // draw some that then vanish.
         <Suspense
           fallback={
             <>
               <NeedsYouSkeleton />
-              {activity.available() && <ActivitySkeleton />}
+              {activityShown && <ActivitySkeleton />}
             </>
           }
         >
-          <ErrorBoundary>
-            <needsYou.NeedsYou db={db} caller={tenantUser} sections={sections} />
-          </ErrorBoundary>
-          {belowNeedsYou}
+          {block(lead)}
+          <Suspense fallback={activityShown ? <ActivitySkeleton /> : null}>
+            {rest.map(block)}
+          </Suspense>
         </Suspense>
       ) : (
-        belowNeedsYou
+        // Moved or hidden by this person: everything arrives at once, for the
+        // same reason.
+        <Suspense fallback={activityShown ? <ActivitySkeleton /> : null}>
+          {shown.map(block)}
+        </Suspense>
       )}
+
+      <CustomizeHome shown={canHave} hidden={preferences.homeHidden} fullOrder={fullOrder} />
     </PageContainer>
   );
 }

@@ -58,6 +58,8 @@ describe("GET /api/profile/preferences", () => {
         gettingStartedDismissed: false,
         sectionsReviewed: false,
         timezone: null,
+        homeOrder: [],
+        homeHidden: [],
       },
     });
   });
@@ -71,6 +73,8 @@ describe("GET /api/profile/preferences", () => {
         gettingStartedDismissed: false,
         sectionsReviewed: false,
         timezone: null,
+        homeOrder: [],
+        homeHidden: [],
       },
     });
   });
@@ -93,6 +97,8 @@ describe("PATCH /api/profile/preferences", () => {
         gettingStartedDismissed: false,
         sectionsReviewed: false,
         timezone: null,
+        homeOrder: [],
+        homeHidden: [],
       },
     });
     expect(row(0).preferences).toEqual({
@@ -143,6 +149,22 @@ describe("PATCH /api/profile/preferences — the getting-started card", () => {
       gettingStartedDismissed: true,
       mutedInApp: ["system"],
     });
+  });
+});
+
+describe("PATCH /api/profile/preferences — Customize Home", () => {
+  it("stores the order and the hidden sections", async () => {
+    const res = await patch({ homeOrder: ["activity", "needs-you"], homeHidden: ["whats-new"] });
+    expect(res.status).toBe(200);
+    expect(row(0).preferences).toMatchObject({
+      homeOrder: ["activity", "needs-you"],
+      homeHidden: ["whats-new"],
+      density: "compact",
+    });
+  });
+
+  it("refuses a section Home does not have", async () => {
+    expect((await patch({ homeHidden: ["horoscope"] })).status).toBe(400);
   });
 });
 

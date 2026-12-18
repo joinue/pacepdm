@@ -3,6 +3,7 @@ import { HelpArticleLink } from "@/components/help/help-article-link";
 import { HelpButton } from "@/components/help/help-button";
 
 import { useEffect, useState } from "react";
+import { useOpenOnQuery } from "@/hooks/use-open-on-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -72,6 +73,8 @@ export function IssuesView({
   const router = useRouter();
   const [now] = useState(() => new Date());
   const [reporting, setReporting] = useState(false);
+  // `/issues?report=1`, from Start something on Home, opens Report an issue.
+  useOpenOnQuery("report", () => setReporting(true));
 
   // The tab lives in the address so it can be linked to, written with
   // `replaceState`: a router navigation would re-render the page on the
