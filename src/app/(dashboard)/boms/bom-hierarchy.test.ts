@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildBomTree, nameUnderParent, visibleRows } from "./bom-hierarchy";
+import { buildBomTree, splitParentPrefix, visibleRows } from "./bom-hierarchy";
 import type { BOM } from "./types";
 
 /**
@@ -232,30 +232,36 @@ describe("buildBomTree — revisions in progress", () => {
     expect(buildBomTree([b]).roots.map((n) => n.bom.id)).toEqual(["id-Frame-B"]);
   });
 });
-
-describe("nameUnderParent", () => {
-  it("drops the parent's name when the child leads with it", () => {
-    expect(nameUnderParent("NANO-1000S Casting-Components", "NANO-1000S")).toBe(
-      "Casting-Components"
-    );
-    expect(nameUnderParent("NANO-1000S - Labels", "NANO-1000S")).toBe("Labels");
+describe("splitParentPrefix", () => {
+  it("splits off the parent's name when the child leads with it", () => {
+    expect(splitParentPrefix("NANO-1000S Casting-Components", "NANO-1000S")).toEqual({
+      shared: "NANO-1000S ",
+      rest: "Casting-Components",
+    });
+    expect(splitParentPrefix("NANO-1000S - Labels", "NANO-1000S")).toEqual({
+      shared: "NANO-1000S - ",
+      rest: "Labels",
+    });
   });
 
-  it("keeps a name that only shares characters, not a word", () => {
-    // Shared by two machines: "_2000S Assembly" alone would mislead.
-    expect(nameUnderParent("NANO-1000S_2000S Assembly", "NANO-1000S")).toBe(
-      "NANO-1000S_2000S Assembly"
-    );
-    expect(nameUnderParent("NANO-1000SX Frame", "NANO-1000S")).toBe("NANO-1000SX Frame");
+  it("leaves a name whole when it only shares characters, not a word", () => {
+    // Shared by two machines: its "NANO-1000S" is part of its name.
+    expect(splitParentPrefix("NANO-1000S_2000S Assembly", "NANO-1000S").shared).toBe("");
+    expect(splitParentPrefix("NANO-1000SX Frame", "NANO-1000S").shared).toBe("");
   });
 
-  it("keeps the name at the root, when unrelated, or when nothing would be left", () => {
-    expect(nameUnderParent("NANO-1000S", null)).toBe("NANO-1000S");
-    expect(nameUnderParent("Electrical", "NANO-1000S")).toBe("Electrical");
-    expect(nameUnderParent("NANO-1000S ", "NANO-1000S")).toBe("NANO-1000S ");
+  it("leaves a name whole at the root, when unrelated, or when nothing would remain", () => {
+    expect(splitParentPrefix("NANO-1000S", null).shared).toBe("");
+    expect(splitParentPrefix("Electrical", "NANO-1000S").shared).toBe("");
+    expect(splitParentPrefix("NANO-1000S ", "NANO-1000S").shared).toBe("");
   });
 
-  it("is carried on each node from the parent it sits under", () => {
+  it("always adds back up to the whole name", () => {
+    const { shared, rest } = splitParentPrefix("NANO-1000S Electrical", "NANO-1000S");
+    expect(shared + rest).toBe("NANO-1000S Electrical");
+  });
+
+  it("is fed by the parent each node sits under", () => {
     const tree = buildBomTree([bom("NANO-1000S"), bom("NANO-1000S Electrical", ["NANO-1000S"])]);
     const [root] = tree.roots;
     expect(root.parentName).toBeNull();

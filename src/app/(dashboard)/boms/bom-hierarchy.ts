@@ -162,22 +162,26 @@ export function visibleRows(nodes: BomTreeNode[], expanded: Set<string>): BomTre
 }
 
 /**
- * The name to show on a row, minus the parent's name when it leads with it.
+ * A row's name, split where it repeats the parent's name.
  *
  * An import names every group after its machine — "NANO-1000S Casting-
- * Components", "NANO-1000S Electrical-…" — so on a phone 25 rows truncated to
- * the same prefix and nothing told them apart. Under the parent's row the
- * prefix says nothing the indentation does not, so it goes.
+ * Components", "NANO-1000S Electrical-…" — so 25 rows under one machine all
+ * start the same and the part that tells them apart is at the end. The row
+ * keeps the whole name, because the name is what people search for and see
+ * everywhere else, but dims `shared` so the eye lands on `rest`.
  *
  * Only at a word break: "NANO-1000S_2000S Assembly" is shared by two machines,
- * and showing it as "_2000S Assembly" under one of them would mislead. The
- * full name stays on the row's tooltip and accessible label.
+ * so its "NANO-1000S" is part of what it is called, not a repeat.
  */
-export function nameUnderParent(name: string, parentName: string | null): string {
-  if (!parentName || !name.startsWith(parentName)) return name;
-  const rest = name.slice(parentName.length);
-  const match = /^\s+(?:[-–—:/]\s*)?/.exec(rest);
-  if (!match) return name;
-  const short = rest.slice(match[0].length);
-  return short.length > 0 ? short : name;
+export function splitParentPrefix(
+  name: string,
+  parentName: string | null
+): { shared: string; rest: string } {
+  const whole = { shared: "", rest: name };
+  if (!parentName || !name.startsWith(parentName)) return whole;
+  const match = /^\s+(?:[-–—:/]\s*)?/.exec(name.slice(parentName.length));
+  if (!match) return whole;
+  const cut = parentName.length + match[0].length;
+  if (cut >= name.length) return whole;
+  return { shared: name.slice(0, cut), rest: name.slice(cut) };
 }

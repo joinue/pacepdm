@@ -14,6 +14,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   DropdownMenu,
@@ -73,7 +74,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { buildBomTree, nameUnderParent, visibleRows, type BomTreeNode } from "./bom-hierarchy";
+import { buildBomTree, splitParentPrefix, visibleRows, type BomTreeNode } from "./bom-hierarchy";
 import {
   parseBomLinesCsv,
   describeSkippedRows,
@@ -1457,7 +1458,7 @@ function BomTreeRow({
 }) {
   const { bom, depth, children, descendantCount, parentName } = node;
   const hasChildren = children.length > 0;
-  const shownName = nameUnderParent(bom.name, parentName);
+  const name = splitParentPrefix(bom.name, parentName);
   // Indent by depth. Kept modest in the sidebar, where 14rem has to hold a
   // 48-character name as well.
   const indent = depth * (compact ? 10 : 20);
@@ -1483,7 +1484,6 @@ function BomTreeRow({
       ) : null}
 
       <button
-        title={bom.name}
         className={`flex-1 min-w-0 text-left px-2 py-2 rounded-lg transition-colors duration-150 ease-ios ${
           selectedBomId === bom.id || selectedBomId === bom.pendingRevision?.id
             ? "bg-primary-tint text-foreground font-medium"
@@ -1522,17 +1522,14 @@ function BomTreeRow({
               <div className="flex items-start gap-1.5 min-w-0">
                 {/* A tooltip is no answer on a phone, which has no hover:
                     there the name gets a second line before it is cut. */}
-                <p
-                  className={`text-sm min-w-0 ${
+                <BomRowName
+                  name={bom.name}
+                  shared={name.shared}
+                  rest={name.rest}
+                  className={
                     compact ? "truncate flex-1" : "line-clamp-2 break-words sm:line-clamp-1"
-                  }`}
-                >
-                  {/* Screen readers still hear the whole name. */}
-                  <span className="sr-only">
-                    {bom.name.slice(0, bom.name.length - shownName.length)}
-                  </span>
-                  {shownName}
-                </p>
+                  }
+                />
                 {unread > 0 && (
                   <span
                     aria-label={`${unread} unread notification${unread === 1 ? "" : "s"}`}
@@ -1672,6 +1669,51 @@ function BomTreeRow({
         </DropdownMenu>
       )}
     </div>
+  );
+}
+
+/**
+ * A tree row's name: the part it shares with its parent dimmed, and the whole
+ * name in a tooltip when the row cuts it off.
+ *
+ * The tooltip opens only when the text is actually clipped. A name that fits
+ * shown again above itself is noise, and the browser's `title` tooltip, which
+ * this replaces, could not tell the difference.
+ */
+function BomRowName({
+  name,
+  shared,
+  rest,
+  className,
+}: {
+  name: string;
+  shared: string;
+  rest: string;
+  className: string;
+}) {
+  const ref = useRef<HTMLParagraphElement>(null);
+  const [open, setOpen] = useState(false);
+
+  return (
+    <Tooltip
+      open={open}
+      onOpenChange={(next) => {
+        const el = ref.current;
+        const clipped =
+          !!el && (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight);
+        setOpen(next && clipped);
+      }}
+    >
+      <TooltipTrigger
+        render={
+          <p ref={ref} className={`text-sm min-w-0 ${className}`}>
+            {shared && <span className="text-muted-foreground">{shared}</span>}
+            {rest}
+          </p>
+        }
+      />
+      <TooltipContent className="break-words">{name}</TooltipContent>
+    </Tooltip>
   );
 }
 
