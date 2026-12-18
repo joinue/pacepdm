@@ -188,9 +188,9 @@ describe("the workspace's clock for project reporting", () => {
     });
   });
 
-  it("keeps reporting's own zone until then, so no schedule moves", () => {
+  it("never reads reporting's old zone: no workspace zone is no clock", () => {
     const row = { tenantId: "t1", timezone: "Europe/Berlin" };
-    expect(onWorkspaceClock(row, {})).toBe(row);
+    expect(onWorkspaceClock(row, {})).toEqual({ tenantId: "t1", timezone: null });
   });
 
   it("gives a workspace with a zone and no reporting row a clock all the same", () => {

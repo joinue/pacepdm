@@ -239,17 +239,14 @@ describe("PUT /api/project-settings", () => {
     expect(mine()?.timezone).toBeUndefined();
   });
 
-  it("keeps using reporting's own zone until the workspace has one", async () => {
-    // Before the copy migration: the workspace has no zone, reporting did.
+  it("ignores reporting's old zone: switching on needs the workspace's", async () => {
     state.fake.tables.tenants[0].settings = {};
     state.fake.tables.project_settings.push({
       tenantId: TENANT,
       reportingEnabled: false,
       timezone: "Pacific/Honolulu",
     });
-    const res = await save({ reportingEnabled: true });
-    expect(res.status).toBe(200);
-    expect((await res.json()).timezone).toBe("Pacific/Honolulu");
+    expect((await save({ reportingEnabled: true })).status).toBe(400);
   });
 
   it("refuses working hours that end before they start", async () => {

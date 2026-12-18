@@ -3,7 +3,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const state = vi.hoisted(() => ({
   acceptLanguage: "",
   settings: {} as Record<string, unknown>,
-  read: { data: null as unknown, error: null as unknown },
 }));
 
 vi.mock("react", async (importActual) => ({
@@ -21,19 +20,12 @@ vi.mock("@/lib/auth", () => ({
     tenant: { settings: state.settings },
   }),
 }));
-vi.mock("@/lib/tenant-db", () => ({
-  createScopedDb: () => ({
-    from: () => ({ select: () => ({ maybeSingle: async () => state.read }) }),
-  }),
-}));
-vi.mock("@/lib/log", () => ({ log: { error: vi.fn(), warn: vi.fn() } }));
 
 import { requestLocale, workspaceTimeZone } from "./timezone-server";
 
 beforeEach(() => {
   state.acceptLanguage = "";
   state.settings = {};
-  state.read = { data: null, error: null };
 });
 
 describe("requestLocale", () => {
@@ -49,18 +41,12 @@ describe("requestLocale", () => {
 });
 
 describe("workspaceTimeZone", () => {
-  it("prefers the workspace's own zone", async () => {
+  it("is the workspace's own zone", async () => {
     state.settings = { timezone: "America/Phoenix" };
     expect(await workspaceTimeZone()).toBe("America/Phoenix");
   });
 
-  it("falls back to reporting's old zone", async () => {
-    state.read = { data: { timezone: "Europe/Kyiv" }, error: null };
-    expect(await workspaceTimeZone()).toBe("Europe/Kyiv");
-  });
-
-  it("answers none rather than failing the page when that read fails", async () => {
-    state.read = { data: null, error: { message: "boom" } };
+  it("has none when the workspace has not set one", async () => {
     expect(await workspaceTimeZone()).toBeNull();
   });
 });

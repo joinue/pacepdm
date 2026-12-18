@@ -1,14 +1,12 @@
 import { cache } from "react";
 import { cookies, headers } from "next/headers";
 import { getApiTenantUser } from "@/lib/auth";
-import { createScopedDb } from "@/lib/tenant-db";
-import { log } from "@/lib/log";
 import { readPreferences } from "@/lib/user-preferences";
 import {
   TIMEZONE_COOKIE,
-  isTimeZone,
   resolveTimeZone,
   todayIn,
+  workspaceZoneFrom,
   type TimeZoneSource,
 } from "@/lib/timezone";
 
@@ -21,32 +19,12 @@ import {
  */
 
 /**
- * The workspace's zone: `tenants.settings.timezone`, else the zone project
- * reporting was given before there was a workspace one, else none.
- *
- * The fallback read keeps reporting on its schedule whether or not the
- * migration that copies the old zone across has been pasted yet.
+ * The workspace's zone: `tenants.settings.timezone`, or none. Read off the
+ * cached session, so it costs no query.
  */
 export const workspaceTimeZone = cache(async (): Promise<string | null> => {
   const tenantUser = await getApiTenantUser();
-  if (!tenantUser) return null;
-  const settings = (tenantUser.tenant?.settings ?? {}) as Record<string, unknown>;
-  if (isTimeZone(settings.timezone)) return settings.timezone;
-
-  const { data, error } = await createScopedDb(tenantUser.tenantId)
-    .from("project_settings")
-    .select("timezone")
-    .maybeSingle();
-  // Every dashboard page asks for this, so a failed fallback read must not
-  // take the page down: the reader's own zone stands in for the moment.
-  if (error) {
-    log.error("Could not read project reporting's timezone", error, {
-      tenantId: tenantUser.tenantId,
-    });
-    return null;
-  }
-  const legacy = (data as { timezone?: unknown } | null)?.timezone;
-  return isTimeZone(legacy) ? legacy : null;
+  return tenantUser ? workspaceZoneFrom(tenantUser.tenant?.settings) : null;
 });
 
 /** The reader's zone: their own choice, then this browser's, then the workspace's, then UTC. */

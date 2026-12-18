@@ -340,8 +340,7 @@ export async function saveReportingForm(
 ): Promise<ReportingFormState> {
   // The zone is the workspace's (Admin → Settings), not this form's: the form
   // shows it and no longer saves one (docs/plans/timezones.md, Stage 3).
-  // Reporting reads the workspace zone, else the one reporting kept before
-  // there was a workspace zone, so switching on needs one of the two.
+  // Switching on needs the workspace to have one.
   const before0 = await settingsRow(db);
   const timezone = isTimeZone(before0?.timezone) ? before0.timezone : null;
   if (values.reportingEnabled && !timezone) {

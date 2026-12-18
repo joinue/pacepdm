@@ -48,6 +48,8 @@ beforeEach(() => {
       { tenantId: TENANT, timezone: "America/Phoenix", reportingEnabled: false },
       { tenantId: "tenant-2", timezone: "Europe/London", reportingEnabled: true },
     ],
+    // The preview's clock is the workspace's, not reporting's old column.
+    tenants: [{ id: TENANT, settings: { timezone: "America/Phoenix" } }],
   });
 });
 
@@ -86,8 +88,8 @@ describe("GET /api/project-settings/preview", () => {
     expect((await res.json()).error).toMatch(/Save the reporting settings first/);
   });
 
-  it("cannot place a moment without a saved timezone", async () => {
-    state.fake.tables.project_settings[0].timezone = null;
+  it("cannot place a moment while the workspace has no timezone", async () => {
+    state.fake.tables.tenants[0].settings = {};
     const res = await preview("?date=2027-01-04&time=09:00");
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatch(/timezone/);

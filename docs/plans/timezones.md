@@ -1,6 +1,6 @@
 # Timezones — a clock for each person, a clock for the workspace
 
-**Started:** 2026-12-17 · **Last updated:** 2026-12-17 · **Status:** Stages 1–3 built; migration 090 to paste; Stage 4 waits for an email with a moment in it
+**Started:** 2026-12-17 · **Last updated:** 2026-12-18 · **Status:** Stages 1–3 built; Stage 4 waits for an email with a moment in it
 
 <!-- plan-metrics
 utc-today-reads: 0
@@ -64,19 +64,18 @@ it; a workspace may have one too.
 | #   | Source                      | Notes                                                                                                                                        |
 | --- | --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
 | 1   | `tenants.settings.timezone` | The one place it is set from Stage 3 on.                                                                                                     |
-| 2   | `project_settings.timezone` | Where it lives today. Read as a fallback until the copy migration is confirmed live, then dropped.                                           |
-| 3   | none                        | "The workspace's today" then falls back to the reader's today. Reporting cannot be on without a zone, so there is no email to disagree with. |
+| 2   | none                        | "The workspace's today" then falls back to the reader's today. Reporting cannot be on without a zone, so there is no email to disagree with. |
 
 **Where the person's choice lives.** `tenant_users.preferences` is per
 membership, not per login. Someone in two workspaces sets it in each. It is
 the store the profile page already writes (`PATCH /api/profile/preferences`)
 and needs no migration. Revisit only if it annoys someone.
 
-**One workspace zone, and no migration needed to start.** Two zones that can
-disagree would be a bug waiting to happen, so the workspace zone replaces the
-project-only one. Because the old column is read as a fallback, nothing
-depends on when a migration is pasted: reporting keeps its schedule from the
-first deploy to the last.
+**One workspace zone, and no migration.** Two zones that can disagree would
+be a bug waiting to happen, so the workspace zone replaces the project-only
+one. `project_settings.timezone` is never read: on 2026-12-18 the live
+database had no workspace with one set, so there was nothing to copy across.
+The column stays, unread and unwritten, for a later cleanup.
 
 ## Three traps, found on review
 
@@ -133,7 +132,7 @@ everywhere. What landed, and where it differs from the bullets below:
   components and route handlers alike (both resolvers share `loadTenantUser`):
   - `readerTimeZone()`: preference, cookie, workspace, UTC.
   - `workspaceTimeZone()`: `tenants.settings.timezone`, which arrives with the
-    member row, else one small read of `project_settings.timezone`, else null.
+    member row, else null. No query.
 - **`timezone` joins `KEPT_KEYS`** in `api/settings/route.ts`.
 - **The cookie writer, in the root layout.** A client component that compares
   the browser's zone to `pace-tz` and writes the cookie when they differ (a
@@ -215,20 +214,15 @@ existing tests are unchanged. Still to check by hand: Safari and Firefox.
   reminder job all go through it. It gives a workspace with a zone and no
   reporting row a clock too: without that, the first "switch on" in such a
   workspace was refused (caught by the route tests).
-- The reporting form never saves a zone of its own; the zone it shows is the
-  effective one (workspace, else reporting's old one). Someone with
-  `admin.settings` gets the picker there, and Save writes the workspace zone
-  first through `PUT /api/settings/timezone` (which changes that key alone;
-  `PUT /api/settings` replaces the whole object). Everyone else sees it
-  read-only with a link to Admin → Settings.
-- Admin → Settings shows the effective zone, so saving that page once also
-  moves an old reporting zone across.
-- **Migration 090** (`migration-090-workspace-timezone.sql`) copies
-  reporting's zone into the workspace settings where they have none.
-  Test-run on local Postgres 15, twice. Not needed for anything to work.
-  After it is pasted and the live schema shows every reporting zone copied,
-  remove the `project_settings.timezone` fallback in `workspaceTimeZone()` and
-  `onWorkspaceClock`.
+- The reporting form never saves a zone of its own; it shows the workspace's.
+  Someone with `admin.settings` gets the picker there, and Save writes the
+  workspace zone first through `PUT /api/settings/timezone` (which changes
+  that key alone; `PUT /api/settings` replaces the whole object). Everyone
+  else sees it read-only with a link to Admin → Settings.
+- No copy migration. One was written (090) to move reporting's old zone into
+  the workspace settings, with a fallback read until it was pasted. On
+  2026-12-18 the live database had no reporting zone set anywhere, so both
+  were removed: `project_settings.timezone` is never read.
 - The open question about `project.configure` without `admin.settings` was
   settled as leaned: the reporting page says an admin sets the zone.
 
@@ -247,11 +241,6 @@ existing tests are unchanged. Still to check by hand: Safari and Firefox.
 - **Project reporting reads the workspace zone.** Its page shows the zone and
   links to workspace settings; its own field goes. Reporting still cannot be
   switched on without one.
-- **The copy migration**, idempotent: for each tenant whose
-  `settings.timezone` is empty, set it from `project_settings.timezone`.
-  Remove the fallback read only after the live schema is introspected and
-  shows the copy landed (AGENTS.md, migrations are hand-applied). The old
-  column stays, unread, for a later cleanup.
 - **Help:** a "Timezones" article under Your account; update the project
   reporting article, which says to choose a timezone on the reporting page.
 

@@ -12,9 +12,6 @@ export default async function SettingsPage() {
     db.from("tenants").select("settings").eq("id", tenantUser.tenantId).single(),
     workspaceTimeZone(),
   ]);
-  // A workspace whose only zone is still project reporting's sees that zone
-  // here, so the next save of this page moves it across
-  // (docs/plans/timezones.md).
   const settings = (tenant?.settings as Record<string, unknown>) ?? {};
 
   return (

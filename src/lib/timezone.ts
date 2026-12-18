@@ -164,12 +164,12 @@ export function workspaceZoneFrom(tenantSettings: unknown): string | null {
 }
 
 /**
- * A project reporting settings row, on the workspace's clock.
+ * A project reporting settings row, on the workspace's clock: its `timezone`
+ * is the workspace's, or null when the workspace has none.
  *
- * Reporting kept its own zone (`project_settings.timezone`) before the
- * workspace had one. The workspace zone wins when it is set; until then, and
- * until the migration that copies the old zone across is live, the old one
- * stands, so no workspace's schedule moves (docs/plans/timezones.md).
+ * Reporting once kept its own zone (`project_settings.timezone`). That column
+ * is never read: on 2026-12-18 no live workspace had set one, so there was
+ * nothing to carry across (docs/plans/timezones.md).
  */
 export function onWorkspaceClock(
   row: Record<string, unknown>,
@@ -186,5 +186,6 @@ export function onWorkspaceClock(
   const zone = workspaceZoneFrom(tenantSettings);
   // A workspace with a zone and no reporting row yet still has a clock: its
   // first save must not be refused for want of one.
-  return zone ? { ...(row ?? {}), timezone: zone } : row;
+  if (!row && !zone) return null;
+  return { ...(row ?? {}), timezone: zone };
 }

@@ -116,6 +116,11 @@ beforeEach(() => {
         reportingSince: null,
       },
     ],
+    // The schedule runs on the workspace's clock, not reporting's old column.
+    tenants: [
+      { id: TENANT, settings: { timezone: "America/Phoenix" } },
+      { id: "tenant-OTHER", settings: { timezone: "America/Phoenix" } },
+    ],
     tenant_users: [
       { id: "u-ana", tenantId: TENANT, fullName: "Ana", roleId: "role-eng", isActive: true },
       { id: "u-ben", tenantId: TENANT, fullName: "Ben", roleId: "role-eng", isActive: true },
@@ -734,7 +739,7 @@ describe("dry run", () => {
 
   it("says when a workspace has no timezone, so nothing can be scheduled", async () => {
     settings().reportingEnabled = false;
-    settings().timezone = null;
+    state.fake.tables.tenants[0].settings = {};
     const { body } = await preview(MONDAY, MONDAY);
     expect(body.tenants[0].note).toMatch(/No timezone/);
   });

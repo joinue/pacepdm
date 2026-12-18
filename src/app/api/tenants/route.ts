@@ -11,8 +11,9 @@ import type { NextRequest } from "next/server";
 
 /** The creator's browser zone, from the cookie the sign-up page wrote, if it is a real one. */
 function creatorZone(request: NextRequest): { timezone?: string } {
-  const raw = request.cookies.get(TIMEZONE_COOKIE)?.value;
-  const zone = raw ? decodeURIComponent(raw) : null;
+  // Next has already decoded the cookie's value; `isTimeZone` rejects one
+  // that was never a zone, so a bad cookie cannot fail workspace creation.
+  const zone = request.cookies.get(TIMEZONE_COOKIE)?.value;
   return isTimeZone(zone) ? { timezone: zone } : {};
 }
 

@@ -739,11 +739,11 @@ left the rest of PACE sending at any hour. If a tenant wants quiet hours for
 _all_ email, that is a feature of the email layer (`src/lib/email/send.ts`),
 for every notification type at once. It is not part of this plan.
 
-There are **no per-person timezones**. `timezone` is required before reporting
-can be switched on. `tenants` has no timezone of its own. (Proposed
-2026-12-17: a workspace timezone replaces `project_settings.timezone`, and
-people get their own for display; schedules stay on the workspace's clock.
-See [`timezones.md`](timezones.md).)
+Reporting runs on **the workspace's timezone** (Admin → Settings), and cannot
+be switched on without one. Since 2026-12-17 that replaces
+`project_settings.timezone`, which is no longer read. People choose their own
+zone for display only; schedules stay on the workspace's clock. See
+[`timezones.md`](timezones.md).
 
 ### 5.4 Records are permanent
 
