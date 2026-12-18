@@ -16,7 +16,7 @@ vi.mock("@/lib/db", () => ({ getServiceClient: () => state.fake.client }));
 vi.mock("@/lib/supabase/server", () => ({
   createServerSupabaseClient: async () => ({
     auth: {
-      getUser: async () => ({ data: { user: { id: "auth-1", email: "ana@example.com" } } }),
+      getClaims: async () => ({ data: { claims: { sub: "auth-1", email: "ana@example.com" } } }),
     },
   }),
 }));

@@ -53,4 +53,4 @@ Available metrics live in `METRICS` at the top of [`../../scripts/lint-plans.mjs
 | [`long-text.md`](long-text.md)                       | Shared components and MiddleTruncate done; four stages of call sites left          |
 | [`mrp-netsuite.md`](mrp-netsuite.md)                 | Proposal — MRP against released BOMs, NetSuite as first data source; nothing built |
 | [`share-packages.md`](share-packages.md)             | Steps 1–2 built (checks, notice, Shared page, supplier per link); packages next    |
-| [`instant-navigation.md`](instant-navigation.md)     | Proposal: sign-in checked locally, then Cache Components; nothing built            |
+| [`instant-navigation.md`](instant-navigation.md)     | Stage 0 done (sign-in checked locally); Cache Components next                      |

@@ -80,7 +80,7 @@ Pick the pattern that matches the context. Full rationale in [`docs/decisions/da
 
 The app's slowness was never query time. Full rationale in [`docs/decisions/perceived-performance.md`](docs/decisions/perceived-performance.md).
 
-- **Resolving the caller is expensive** — `auth.getUser()` is a network call, not a local JWT decode. Anything that reads the session goes through the `cache()`-wrapped resolver in [`src/lib/auth.ts`](src/lib/auth.ts). Never add a second uncached path.
+- **Verify the session locally** with `auth.getClaims()`, never `auth.getUser()`. Anything that reads the session goes through the `cache()`-wrapped resolver in [`src/lib/auth.ts`](src/lib/auth.ts). Never add a second uncached path.
 - **Mutations apply locally first.** A mutation that changes something already on screen patches it optimistically and rolls back on failure. Rollbacks are row-scoped, never whole-list snapshots — a refresh may have landed in between.
 - **A component that subscribes to a table it also writes to needs `useRealtimeEchoGuard`**, or one user action costs two fetches.
 - **If the UI renders a count, the endpoint returns a count.** Never fetch a list to call `.length` on it. `/api/approvals/count` is the reference, including how to keep a related-table filter countable with `!inner`.

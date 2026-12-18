@@ -8,9 +8,10 @@ query performance. Each has a standing rule now.
 
 ## 1. Resolve the caller once per request
 
-`getCurrentTenantUser()` costs **two network round-trips**: `supabase.auth.getUser()`
-validates the JWT against the Supabase Auth server (it does not decode it
-locally), then `findTenantUser` joins `tenants` and `roles`.
+`getCurrentTenantUser()` verifies the session token, then `findTenantUser`
+joins `tenants` and `roles`, a database round trip. The token check used to be
+a second round trip, to the Auth server; it is now done in-process
+([`session-check.md`](session-check.md)).
 
 The dashboard layout needs the caller and so does the page beneath it, so an
 uncached implementation paid that twice before rendering a byte. Both public

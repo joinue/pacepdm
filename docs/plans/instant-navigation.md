@@ -1,12 +1,13 @@
 # Instant navigation: sign-in checked locally, then Cache Components
 
-**Started:** 2026-12-18 · **Status:** proposal, checked against the code and the
-Next 16.5 docs in `node_modules/next/dist/docs/`; nothing built.
+**Started:** 2026-12-18 · **Status:** Stage 0 done; Stages 1 to 4 are a
+proposal, checked against the code and the Next 16.5 docs in
+`node_modules/next/dist/docs/`.
 
 <!-- plan-metrics
 -->
 
-> No metrics yet: nothing here is started. Stage 1 adds one (segments still
+> No metrics yet: Stage 0 changed two call sites. Stage 1 adds one (segments still
 > opted out with `instant = false`) so progress through Stage 3 is counted
 > rather than claimed.
 
@@ -42,36 +43,18 @@ fully dynamic: a prefetch can carry nothing past the nearest `loading.tsx`.
   position and expanded rows, because Next keeps recent pages mounted but
   hidden.
 
-## Stage 0: check the sign-in locally (small, do first, independent)
+## Stage 0: check the sign-in locally (done 2026-12-18)
 
-The Supabase project signs sessions with an asymmetric key: its JWKS endpoint
-(`/auth/v1/.well-known/jwks.json`) publishes an ES256 key, checked 2026-12-18.
-With that, `auth.getClaims()` verifies the token in-process against the cached
-public key, with no call to the Auth server. If a token turns out to be signed
-with the legacy shared secret, `getClaims()` falls back to the network on its
-own, so the change is safe either way. Installed `@supabase/auth-js` is
-2.102.1, which has it.
+The proxy and the caller resolver verify the session token with
+`auth.getClaims()` instead of asking the Auth server with `getUser()`. The
+choice, the trade-off and the measurements are in
+[`session-check.md`](../decisions/session-check.md): on a real session, about
+1 ms per check after a one-off key fetch per server instance, against about
+124 ms for each `getUser()`, which every request paid twice.
 
-1. **Proxy:** replace `getUser()` with `getClaims()` in `updateSession`. It
-   only needs to know whether someone is signed in. Token refresh still
-   happens there, because the Supabase client refreshes before verifying.
-2. **`loadAuthUser` in `auth.ts`:** the same swap. `resolveTenantUser` needs
-   the user id, email, `user_metadata` and the provider list; all four are
-   claims (`sub`, `email`, `user_metadata`, `app_metadata.providers`). Map them
-   in one function with a test.
-3. **Measure** before and after on a production build (`next build && next
-start`, not `next dev`): the time to first byte of `/vault`, and of
-   `GET /api/boms`. Write both numbers here.
-
-**The trade-off, decided:** `getUser()` notices a session revoked on the Auth
-server (signed out everywhere, user deleted) at once; a verified token is
-trusted until it expires, an hour by default. That is acceptable here because
-the tenant lookup still runs on every request: someone removed from the
-workspace is refused by the database at once, whatever their token says. Note
-it in `docs/decisions/` when this lands.
-
-**Not included:** changing the token lifetime, or caching the tenant lookup
-across requests (Stage 2 does that the supported way).
+Not measured: time to first byte on a production build. The per-check numbers
+above are what the change removes; measure the page itself as the baseline for
+Stage 1.
 
 ## Stage 1: turn on Cache Components with every route opted out
 

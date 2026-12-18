@@ -27,9 +27,12 @@ export async function updateSession(request: NextRequest) {
     },
   });
 
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // `getClaims` verifies the session token against the project's public
+  // signing key in-process: no call to the Auth server. It still refreshes an
+  // expired session first, which is the other reason this runs here. A token
+  // signed with the legacy shared secret makes it fall back to the network.
+  const { data } = await supabase.auth.getClaims();
+  const user = data?.claims.sub ? data.claims : null;
 
   return markSignedIn(request, route(request, user, supabaseResponse), Boolean(user));
 }

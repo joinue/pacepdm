@@ -1,4 +1,5 @@
 import { cache } from "react";
+import type { JwtPayload } from "@supabase/supabase-js";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { getServiceClient } from "@/lib/db";
 import { redirect } from "next/navigation";
@@ -15,22 +16,46 @@ export {
 } from "@/lib/permissions";
 
 /**
- * Resolving the caller costs two network round-trips: `auth.getUser()` hits
- * the Supabase Auth server (it validates the JWT remotely, it does not decode
- * it locally), and `findTenantUser` joins tenants and roles.
+ * Who is signed in, as their session token says: the claims `getClaims`
+ * verified. The fields keep the names of Supabase's `User` so callers read
+ * them the same way.
+ */
+export interface AuthCaller {
+  id: string;
+  email?: string;
+  user_metadata: Record<string, unknown>;
+  app_metadata: Record<string, unknown>;
+}
+
+export function callerFromClaims(claims: JwtPayload | null | undefined): AuthCaller | null {
+  if (!claims || typeof claims.sub !== "string" || !claims.sub) return null;
+  return {
+    id: claims.sub,
+    email: typeof claims.email === "string" && claims.email ? claims.email : undefined,
+    user_metadata: (claims.user_metadata ?? {}) as Record<string, unknown>,
+    app_metadata: (claims.app_metadata ?? {}) as Record<string, unknown>,
+  };
+}
+
+/**
+ * Resolving the caller is a token check and a database read. The check is
+ * `getClaims`, which verifies the session token against the project's public
+ * signing key in-process (the project signs with ES256), so it costs no call
+ * to the Auth server; `getUser` did, on every request. What that gives up: a
+ * session revoked on the Auth server stays valid until its token expires (an
+ * hour). Someone removed from the workspace is still refused at once, because
+ * `findTenantUser` runs on every request. See docs/decisions/session-check.md.
  *
  * Both the dashboard layout and the page beneath it need the caller, so an
- * uncached implementation paid that twice before rendering a single byte.
+ * uncached implementation paid for it twice before rendering a single byte.
  * `cache()` scopes memoisation to the current request, so every call after
- * the first in one render pass — layout, page, and any component that asks
- * again — is free. Nothing is shared across requests or users.
+ * the first in one render pass (layout, page, and any component that asks
+ * again) is free. Nothing is shared across requests or users.
  */
-const loadAuthUser = cache(async () => {
+const loadAuthUser = cache(async (): Promise<AuthCaller | null> => {
   const supabase = await createServerSupabaseClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  return user;
+  const { data } = await supabase.auth.getClaims();
+  return callerFromClaims(data?.claims);
 });
 
 /**

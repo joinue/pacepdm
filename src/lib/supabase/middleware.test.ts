@@ -14,7 +14,7 @@ vi.mock("@/lib/env", () => ({
 
 vi.mock("@supabase/ssr", () => ({
   createServerClient: () => ({
-    auth: { getUser: async () => ({ data: { user } }) },
+    auth: { getClaims: async () => ({ data: user ? { claims: { sub: user.id } } : null }) },
   }),
 }));
 
