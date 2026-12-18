@@ -230,6 +230,9 @@ narrow synthetic user), then either a push on ECO implement or a middleware
 tool (Celigo, Boomi) pulling the Stage 2 export. Both carry the same neutral
 records, so nothing above is thrown away.
 
+For NetSuite workspaces, [`mrp-netsuite.md`](mrp-netsuite.md) Stage 2 builds
+the API connection this stage needs, so the hand-offs can move onto it.
+
 ---
 
 ## 3. Open questions

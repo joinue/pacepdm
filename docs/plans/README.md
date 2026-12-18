@@ -29,25 +29,26 @@ A plan with no `plan-metrics` block fails too — if a plan genuinely makes no n
 
 Available metrics live in `METRICS` at the top of [`../../scripts/lint-plans.mjs`](../../scripts/lint-plans.mjs). Add one there when a plan needs to assert something new; an undeclared metric name is an error, not a silent pass.
 
-| Plan                                                 | Status                                                                           |
-| ---------------------------------------------------- | -------------------------------------------------------------------------------- |
-| [`codebase-hardening.md`](codebase-hardening.md)     | In progress — the route wrapper and `useFetch` adoption                          |
-| [`cad-erp-integration.md`](cad-erp-integration.md)   | In progress — decisions settled; the item-master import gates the rest           |
-| [`change-control.md`](change-control.md)             | In progress — one item: effectivity is stored and nothing reads it               |
-| [`sales-visibility.md`](sales-visibility.md)         | Lead times built; the change log designed, not built                             |
-| [`functional-audit.md`](functional-audit.md)         | Third pass: Stages 1–2 done in code; Stage 3 in progress                         |
-| [`production-readiness.md`](production-readiness.md) | In progress — most of it built; DB types wait on an access token                 |
-| [`project-board.md`](project-board.md)               | Launch minimum built, with the reporting form; reporting off                     |
-| [`issues.md`](issues.md)                             | All seven steps built and live; two settings forms and the open questions remain |
-| [`joinue-safety-rules.md`](joinue-safety-rules.md)   | Paused — items 1 and 2 done; 3 and 8 started; see Where this stopped             |
-| [`user-settings.md`](user-settings.md)               | Stage 1 built and live; next is two-factor, which has its own plan               |
-| [`two-factor.md`](two-factor.md)                     | Proposal, checked against the code and Supabase; nothing built                   |
-| [`help-center.md`](help-center.md)                   | All four stages built; Stage 4 waits on migration 087 and a Vercel variable      |
-| [`file-viewing.md`](file-viewing.md)                 | Stages 0–2 live; paused — next an iPhone check, then Stage 4 (share viewers)     |
-| [`home-page.md`](home-page.md)                       | Steps 1–2 built (Needs you, What's new, Your work); 3–5 next                     |
-| [`timezones.md`](timezones.md)                       | Stages 1–3 built; Stage 4 waits on email                                         |
-| [`process-products.md`](process-products.md)         | Proposal, reviewed against the code — categories, part fields, formula BOMs      |
-| [`erp-export.md`](erp-export.md)                     | Proposal — items and released BOMs to the ERP, NetSuite first; nothing built     |
-| [`solidworks-add-in.md`](solidworks-add-in.md)       | Proposal — minimum add-in: check-out/in from SolidWorks, files locked on disk    |
-| [`mobile-native-feel.md`](mobile-native-feel.md)     | Shell, panels and dialogs done; device checks, then gestures                     |
-| [`long-text.md`](long-text.md)                       | Shared components and MiddleTruncate done; four stages of call sites left        |
+| Plan                                                 | Status                                                                             |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| [`codebase-hardening.md`](codebase-hardening.md)     | In progress — the route wrapper and `useFetch` adoption                            |
+| [`cad-erp-integration.md`](cad-erp-integration.md)   | In progress — decisions settled; the item-master import gates the rest             |
+| [`change-control.md`](change-control.md)             | In progress — one item: effectivity is stored and nothing reads it                 |
+| [`sales-visibility.md`](sales-visibility.md)         | Lead times built; the change log designed, not built                               |
+| [`functional-audit.md`](functional-audit.md)         | Third pass: Stages 1–2 done in code; Stage 3 in progress                           |
+| [`production-readiness.md`](production-readiness.md) | In progress — most of it built; DB types wait on an access token                   |
+| [`project-board.md`](project-board.md)               | Launch minimum built, with the reporting form; reporting off                       |
+| [`issues.md`](issues.md)                             | All seven steps built and live; two settings forms and the open questions remain   |
+| [`joinue-safety-rules.md`](joinue-safety-rules.md)   | Paused — items 1 and 2 done; 3 and 8 started; see Where this stopped               |
+| [`user-settings.md`](user-settings.md)               | Stage 1 built and live; next is two-factor, which has its own plan                 |
+| [`two-factor.md`](two-factor.md)                     | Proposal, checked against the code and Supabase; nothing built                     |
+| [`help-center.md`](help-center.md)                   | All four stages built; Stage 4 waits on migration 087 and a Vercel variable        |
+| [`file-viewing.md`](file-viewing.md)                 | Stages 0–2 live; paused — next an iPhone check, then Stage 4 (share viewers)       |
+| [`home-page.md`](home-page.md)                       | Steps 1–2 built (Needs you, What's new, Your work); 3–5 next                       |
+| [`timezones.md`](timezones.md)                       | Stages 1–3 built; Stage 4 waits on email                                           |
+| [`process-products.md`](process-products.md)         | Proposal, reviewed against the code — categories, part fields, formula BOMs        |
+| [`erp-export.md`](erp-export.md)                     | Proposal — items and released BOMs to the ERP, NetSuite first; nothing built       |
+| [`solidworks-add-in.md`](solidworks-add-in.md)       | Proposal — minimum add-in: check-out/in from SolidWorks, files locked on disk      |
+| [`mobile-native-feel.md`](mobile-native-feel.md)     | Shell, panels and dialogs done; device checks, then gestures                       |
+| [`long-text.md`](long-text.md)                       | Shared components and MiddleTruncate done; four stages of call sites left          |
+| [`mrp-netsuite.md`](mrp-netsuite.md)                 | Proposal — MRP against released BOMs, NetSuite as first data source; nothing built |

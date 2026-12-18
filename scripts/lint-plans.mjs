@@ -269,6 +269,13 @@ const METRICS = {
     return existsSync(dir) ? countFiles(dir, (p) => /\.ts$/.test(p)) : 0;
   },
 
+  // ── MRP (docs/plans/mrp-netsuite.md) ──
+  /** Files in src/lib/mrp/, the planning engine. 0 until Stage 4. */
+  "mrp-engine-files": () => {
+    const dir = join(ROOT, "src/lib/mrp");
+    return existsSync(dir) ? countFiles(dir, (p) => /\.ts$/.test(p)) : 0;
+  },
+
   // ── Production readiness (docs/plans/production-readiness.md) ──
 
   /** Dashboard pages that are client components end to end, so they fetch
