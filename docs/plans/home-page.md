@@ -215,7 +215,8 @@ folder check.
    - **Pick up names records through `recordsForActivity`**, so the folder
      check and the deleted check are the activity feed's. It reads your last
      200 audit rows of the four kinds and keeps your latest per record. Each
-     row says how long ago (Today, Yesterday, N days ago), not the full date:
+     row says how long ago (Today, Yesterday, N days ago, calendar days on the
+     reader's clock), not the full date:
      on a phone the date left no room for the file name.
    - **Your projects** reads led projects and memberships separately, drops
      archived ones and those in an `isDone` stage, and orders by target date.

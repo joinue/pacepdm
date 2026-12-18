@@ -1,6 +1,7 @@
 import type { ScopedDb } from "@/lib/tenant-db";
 import { recordsForActivity } from "@/lib/audit-log";
 import { canViewFolder, getFolderAccessScope, type TenantUserForAccess } from "@/lib/folder-access";
+import { daysBetween, todayIn } from "@/lib/timezone";
 import { mustRead } from "./must-read";
 
 /**
@@ -91,4 +92,16 @@ export async function loadPickUp(
     if (items.length === PICK_UP_LIMIT) break;
   }
   return items;
+}
+
+/**
+ * When, short enough to leave a file name its room on a phone. "Today" and
+ * "Yesterday" are calendar days on the reader's clock, not 24-hour spans:
+ * yesterday afternoon is "Yesterday" at nine this morning.
+ */
+export function agoLabel(at: string, zone: string, now: Date): string {
+  const days = Math.max(0, daysBetween(todayIn(zone, new Date(at)), todayIn(zone, now)));
+  if (days === 0) return "Today";
+  if (days === 1) return "Yesterday";
+  return `${days} days ago`;
 }

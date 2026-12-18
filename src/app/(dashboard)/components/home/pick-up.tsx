@@ -5,7 +5,8 @@ import { BomsIcon, ChevronRight, EcosIcon, FileText, PartsIcon } from "@/compone
 import { auditActionLabel } from "@/lib/audit-labels";
 import type { TenantUserForAccess } from "@/lib/folder-access";
 import type { ScopedDb } from "@/lib/tenant-db";
-import { loadPickUp, type PickUpType } from "./pick-up-items";
+import { readerTimeZone } from "@/lib/timezone-server";
+import { agoLabel, loadPickUp, type PickUpType } from "./pick-up-items";
 
 /**
  * Check 1: anyone. It lists only what you changed yourself, named only where
@@ -13,16 +14,6 @@ import { loadPickUp, type PickUpType } from "./pick-up-items";
  */
 export function available(): boolean {
   return true;
-}
-
-const DAY = 86_400_000;
-
-/** How long ago, short enough to leave a file name its room on a phone. */
-function ago(at: string, now: Date): string {
-  const days = Math.max(0, Math.floor((now.getTime() - new Date(at).getTime()) / DAY));
-  if (days === 0) return "Today";
-  if (days === 1) return "Yesterday";
-  return `${days} days ago`;
 }
 
 const ICONS: Record<PickUpType, React.ComponentType<{ className?: string }>> = {
@@ -34,7 +25,7 @@ const ICONS: Record<PickUpType, React.ComponentType<{ className?: string }>> = {
 
 export async function PickUp({ db, caller }: { db: ScopedDb; caller: TenantUserForAccess }) {
   const now = new Date();
-  const items = await loadPickUp(db, caller, now);
+  const [items, { zone }] = await Promise.all([loadPickUp(db, caller, now), readerTimeZone()]);
   if (items.length === 0) return null;
 
   return (
@@ -62,7 +53,9 @@ export async function PickUp({ db, caller }: { db: ScopedDb; caller: TenantUserF
                   {auditActionLabel(item.action)}
                 </div>
               </div>
-              <span className="shrink-0 text-xs text-muted-foreground">{ago(item.at, now)}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {agoLabel(item.at, zone, now)}
+              </span>
               <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
             </Link>
           );

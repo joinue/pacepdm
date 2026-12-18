@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { TenantUserForAccess } from "@/lib/folder-access";
-import { loadPickUp, PICK_UP_LIMIT } from "./pick-up-items";
+import { agoLabel, loadPickUp, PICK_UP_LIMIT } from "./pick-up-items";
 import { eqValue, fakeScopedDb } from "./fake-scoped-db";
 
 vi.mock("@/lib/folder-access", () => ({
@@ -97,5 +97,19 @@ describe("loadPickUp", () => {
   it("says so when the read fails, rather than showing nothing", async () => {
     const { db } = fakeScopedDb({ audit_logs: { data: [], error: { message: "boom" } } });
     await expect(loadPickUp(db, CALLER, NOW)).rejects.toThrow();
+  });
+});
+
+describe("agoLabel", () => {
+  const zone = "America/Phoenix"; // UTC-7, no daylight saving
+  const nineAm = new Date("2026-12-18T16:00:00Z");
+
+  it("counts calendar days on the reader's clock, not 24-hour spans", () => {
+    // Yesterday 4 pm in Phoenix: 17 hours ago, but yesterday.
+    expect(agoLabel("2026-12-17T23:00:00Z", zone, nineAm)).toBe("Yesterday");
+    // Today 12:30 am in Phoenix, though it was still the 18th's morning in UTC.
+    expect(agoLabel("2026-12-18T07:30:00Z", zone, nineAm)).toBe("Today");
+    // 11 pm on the 16th in Phoenix: 34 hours ago, two days back.
+    expect(agoLabel("2026-12-17T06:00:00Z", zone, nineAm)).toBe("2 days ago");
   });
 });
