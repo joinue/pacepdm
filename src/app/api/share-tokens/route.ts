@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { withTenant, notFound, badRequest, conflict } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
-import { z } from "@/lib/validation";
+import { z, uuid } from "@/lib/validation";
 import {
   createShareToken,
   listShareTokensForResource,
@@ -67,6 +67,8 @@ const CreateSchema = z.object({
    * it loaded is not covered by a tick made before.
    */
   acknowledged: z.array(z.string().max(200)).max(100).optional().default([]),
+  /** The supplier it is for, from the Vendors list. Optional. */
+  vendorId: uuid.nullable().optional(),
 });
 
 const ListSchema = z.object({
@@ -136,6 +138,19 @@ export const POST = withTenant(
     }
     const warnings = findings.filter((f) => f.level === "confirm");
 
+    // Through the scoped client: the foreign key alone would take another
+    // workspace's vendor id (migration 094).
+    let vendorName: string | null = null;
+    if (body.vendorId) {
+      const { data: vendor } = await db
+        .from("vendors")
+        .select("id, name")
+        .eq("id", body.vendorId)
+        .maybeSingle();
+      if (!vendor) throw notFound("Vendor not found");
+      vendorName = vendor.name as string;
+    }
+
     const created = await createShareToken({
       tenantId: tenantUser.tenantId,
       createdById: tenantUser.id,
@@ -146,6 +161,7 @@ export const POST = withTenant(
       password: body.password,
       label: body.label,
       includeWip: body.includeWip,
+      vendorId: body.vendorId ?? null,
     });
 
     await logAudit({
@@ -163,6 +179,7 @@ export const POST = withTenant(
         // Recorded so "was this supplier sent preliminary drawings, and who
         // decided that" is answerable from the audit log months later.
         includeWip: created.includeWip,
+        ...(vendorName ? { vendorId: body.vendorId, vendorName } : {}),
         // What the sender was warned of and sent anyway, in the words they
         // read. Left out when there was nothing to warn of.
         ...(warnings.length > 0
@@ -179,6 +196,7 @@ export const POST = withTenant(
       hasPassword: !!created.passwordHash,
       // The dialog lists the new link at once, beside those it fetched.
       createdByName: tenantUser.fullName,
+      vendorName,
       status: "active" as const,
       url: `${shareLinkBase(request)}/share/${created.token}`,
     });

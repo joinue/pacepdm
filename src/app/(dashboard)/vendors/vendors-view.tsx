@@ -6,7 +6,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from "react"
 import { useSearchParams } from "next/navigation";
 import { useFetch } from "@/hooks/use-fetch";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DataToolbar } from "@/components/ui/data-toolbar";
 import { sortRows, useTableSort } from "@/hooks/use-table-sort";
@@ -55,10 +55,13 @@ import {
   Phone,
   Plus,
   SearchX,
+  ShareLinksIcon,
   Trash2,
   User,
   VendorsIcon,
 } from "@/components/icons";
+import { usePermissions } from "@/hooks/use-permissions";
+import { PERMISSIONS } from "@/lib/permissions";
 import { toast } from "sonner";
 import { HeaderAction, PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -124,6 +127,7 @@ const EMPTY_FORM = {
 };
 
 export function VendorsView() {
+  const { can } = usePermissions();
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
 
@@ -657,6 +661,15 @@ export function VendorsView() {
                 >
                   <Pencil className="w-3.5 h-3.5 mr-2" /> Edit vendor
                 </Button>
+                {/* What this supplier has been sent, on the Shared page. */}
+                {can(PERMISSIONS.SHARE_CREATE) && detailVendor && (
+                  <Link
+                    href={`/shared?${can(PERMISSIONS.ADMIN_SETTINGS) ? "who=everyone&" : ""}vendor=${detailVendor.id}`}
+                    className={buttonVariants({ variant: "outline", size: "sm" })}
+                  >
+                    <ShareLinksIcon className="w-3.5 h-3.5 mr-2" /> Links sent to this vendor
+                  </Link>
+                )}
               </div>
             </div>
           )}

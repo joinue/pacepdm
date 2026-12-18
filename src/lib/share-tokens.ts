@@ -43,6 +43,11 @@ export interface ShareTokenRow {
   lastAccessedAt: string | null;
   /** Part and file shares — include unreleased work, stamped PRELIMINARY. */
   includeWip: boolean;
+  /**
+   * The supplier it was sent to, when the sender named one (migration 094).
+   * Optional; null once that vendor is deleted.
+   */
+  vendorId?: string | null;
 }
 
 export interface ResolveResult {
@@ -248,6 +253,8 @@ export interface CreateShareTokenInput {
    * Defaults false at the column, so omitting it is the safe behaviour.
    */
   includeWip?: boolean;
+  /** The supplier it is for, already checked to be in `tenantId`. */
+  vendorId?: string | null;
 }
 
 export async function createShareToken(input: CreateShareTokenInput): Promise<ShareTokenRow> {
@@ -270,6 +277,9 @@ export async function createShareToken(input: CreateShareTokenInput): Promise<Sh
     // Only ever true for part and file shares. The creation route refuses it
     // on any other resource type rather than storing a flag nothing reads.
     includeWip: input.includeWip === true,
+    // Left off the row when not named, so a link is written the same way it
+    // always was.
+    ...(input.vendorId ? { vendorId: input.vendorId } : {}),
   };
   const { data, error } = await db.from("share_tokens").insert(row).select().single();
   if (error) throw error;

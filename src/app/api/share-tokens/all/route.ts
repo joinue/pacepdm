@@ -1,6 +1,6 @@
 import { withTenant } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
-import { z } from "@/lib/validation";
+import { z, uuid } from "@/lib/validation";
 import { listShareLinks, shareLinkBase } from "@/lib/share-links";
 import type { ShareTokenRow } from "@/lib/share-tokens";
 
@@ -20,6 +20,7 @@ import type { ShareTokenRow } from "@/lib/share-tokens";
  *   ?state=active   links that still work (the default)
  *   ?state=ended    expired or revoked
  *   ?before=<iso>   the page after the one that ended at this `createdAt`
+ *   ?vendorId=<id>  only the links sent to this supplier
  */
 
 const PAGE = 50;
@@ -27,6 +28,8 @@ const PAGE = 50;
 const QuerySchema = z.object({
   state: z.enum(["active", "ended"]).optional().default("active"),
   before: z.string().datetime({ offset: true }).optional(),
+  /** Only the links sent to this supplier. */
+  vendorId: uuid.optional(),
 });
 
 export const GET = withTenant(
@@ -38,6 +41,7 @@ export const GET = withTenant(
       query.state === "active"
         ? read.is("revokedAt", null).or(`expiresAt.is.null,expiresAt.gt.${now}`)
         : read.or(`revokedAt.not.is.null,expiresAt.lte.${now}`);
+    if (query.vendorId) read = read.eq("vendorId", query.vendorId);
     if (query.before) read = read.lt("createdAt", query.before);
 
     // One more than a page, to know whether there is another.

@@ -34,6 +34,8 @@ const T = "tenant-1";
 const FILE = "11111111-1111-4111-8111-111111111111";
 const BOM = "22222222-2222-4222-8222-222222222222";
 const RELEASE = "33333333-3333-4333-8333-333333333333";
+const VENDOR = "44444444-4444-4444-8444-444444444444";
+const OTHER_VENDOR = "55555555-5555-4555-8555-555555555555";
 
 const sharer = { id: "u-1", tenantId: T, role: { permissions: ["share.create", "file.view"] } };
 const viewer = { id: "u-2", tenantId: T, role: { permissions: ["file.view"] } };
@@ -53,6 +55,10 @@ beforeEach(() => {
   state.fake = createFakeSupabase({
     boms: [{ id: BOM, tenantId: T, name: "Frame", deletedAt: null }],
     releases: [{ id: RELEASE, tenantId: T, name: "R2026.02" }],
+    vendors: [
+      { id: VENDOR, tenantId: T, name: "Acme Machining" },
+      { id: OTHER_VENDOR, tenantId: "tenant-2", name: "Not ours" },
+    ],
     tenant_users: [{ id: "u-1", tenantId: T, fullName: "Ada Lovelace" }],
     share_tokens: [],
   });
@@ -109,6 +115,32 @@ describe("POST /api/share-tokens", () => {
     state.user = viewer;
     const res = await create({ resourceType: "file", resourceId: FILE });
     expect(res.status).toBe(403);
+  });
+
+  describe("the supplier it is for", () => {
+    it("stores the supplier, names it in the reply, and audits it", async () => {
+      const res = await create({ resourceType: "file", resourceId: FILE, vendorId: VENDOR });
+      expect(res.status).toBe(200);
+      expect((await res.json()).vendorName).toBe("Acme Machining");
+      expect(state.fake.tables.share_tokens[0]).toMatchObject({ vendorId: VENDOR });
+      expect(logAudit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          details: expect.objectContaining({ vendorId: VENDOR, vendorName: "Acme Machining" }),
+        })
+      );
+    });
+
+    /** The foreign key would accept another workspace's vendor; the route does not. */
+    it("refuses another workspace's vendor, and makes no link", async () => {
+      const res = await create({ resourceType: "file", resourceId: FILE, vendorId: OTHER_VENDOR });
+      expect(res.status).toBe(404);
+      expect(state.fake.tables.share_tokens).toEqual([]);
+    });
+
+    it("leaves the column off a link with no supplier", async () => {
+      await create({ resourceType: "file", resourceId: FILE });
+      expect(state.fake.tables.share_tokens[0]).not.toHaveProperty("vendorId");
+    });
   });
 
   describe("warnings", () => {

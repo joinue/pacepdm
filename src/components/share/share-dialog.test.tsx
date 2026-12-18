@@ -83,6 +83,12 @@ describe("ShareDialog", () => {
     expect(within(expired).getByTitle("Remove from this list")).toBeInTheDocument();
   });
 
+  it("names the supplier a link was sent to", async () => {
+    api.fetchJson.mockResolvedValue([link({ id: "live", vendorName: "Acme Machining" })]);
+    open();
+    expect(await screen.findByText("Sent to Acme Machining")).toBeInTheDocument();
+  });
+
   it("says who made a link, and when", async () => {
     api.fetchJson.mockResolvedValue([link({ id: "live" })]);
     open();

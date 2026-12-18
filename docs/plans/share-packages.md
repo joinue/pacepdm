@@ -1,8 +1,7 @@
 # Supplier sharing: checks before sending, a Shared page, then packages
 
 **Started:** 2026-12-18 · **Last updated:** 2026-12-18 · **Status:** Steps 1
-and 2 built, but for the supplier on each link (needs a migration). Step 3
-not started.
+and 2 built. Step 3 (packages) not started.
 
 <!-- plan-metrics
 share-package-modules: 0
@@ -74,7 +73,7 @@ Learned while building it:
   for one part. A package of 200 parts must load its facts in bulk and call
   the pure `shareFindings`, not call `loadShareFindings` per item.
 
-## Step 2: a Shared page, and a supplier on each link — Shared page built
+## Step 2: a Shared page, and a supplier on each link — built
 
 Built (standing rules in `supplier-access.md`, "Finding a link again" and
 "Which links need a look"):
@@ -94,19 +93,18 @@ Built (standing rules in `supplier-access.md`, "Finding a link again" and
   with the date, and marks each document of a part link released since.
 - The ECO release notice opens `/shared?view=attention`.
 
-Left, and why it is not done yet:
+Also built, after migration 094 was pasted (2026-12-18):
 
-- **Who it was for.** `share_tokens.vendorId`, optional, picked from the
-  Vendors list in the share dialog; the free-text label stays. A vendor's
-  record then lists what they have been sent, the Shared page names the
-  supplier on each row, and a part's share dialog names it on each link.
-  `supabase/migrations/migration-094-share-link-vendor.sql` adds the column,
-  its foreign key to `vendors` (ON DELETE SET NULL) and an index; it was run
-  twice on a local PostgreSQL 15 cluster. The code waits until it is pasted
-  and confirmed live (PostgREST OpenAPI lists `share_tokens.vendorId`): no
-  code on a live path may touch the column before then. The route that writes
-  it must check the vendor through the scoped client, since the foreign key
-  accepts another workspace's vendor id.
+- **Who it was for.** "Supplier (optional)" in the share dialog, from Vendors
+  (`share_tokens.vendorId`). The dialog and the Shared page say "Sent to"
+  and the supplier on each link; clicking the name filters to that supplier
+  (`?vendor=`, `vendorId=` on both list routes). A vendor's record has "Links
+  sent to this vendor", which opens that list.
+
+Not done, on purpose:
+
+- A link made before 094, or without a supplier, cannot be given one
+  afterwards. Add an edit on the Shared page row if sourcing asks.
 - "Needs attention" is not offered on Everyone's: those links come a page at
   a time, and filtering one page would hide the rest. The reasons still show
   on each row.

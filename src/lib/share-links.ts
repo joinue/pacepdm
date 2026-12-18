@@ -49,12 +49,28 @@ export interface ListedShareLink {
   allowDownload: boolean;
   hasPassword: boolean;
   includeWip: boolean;
+  /** The supplier it was sent to (migration 094). Null when none was named. */
+  vendorId: string | null;
+  /** That supplier's name. Null when none was named. */
+  vendorName: string | null;
   /**
    * Why this link needs a look (lib/share-link-attention.ts): revised since it
    * was last opened, now obsolete, not opened a week after it was made, or
    * about to expire. Only when asked for, and empty for a link that has ended.
    */
   attention?: AttentionReason[];
+}
+
+/** id → name, for the suppliers these links were sent to. */
+async function vendorNames(
+  db: ScopedDb,
+  rows: Pick<ShareTokenRow, "vendorId">[]
+): Promise<Map<string, string>> {
+  const ids = [...new Set(rows.map((r) => r.vendorId).filter((v): v is string => !!v))];
+  const vendors = await selectAllIn<{ id: string; name: string }>(ids, (chunk, from, to) =>
+    db.from("vendors").select("id, name").in("id", chunk).order("id").range(from, to)
+  );
+  return new Map(vendors.map((v) => [v.id, v.name]));
 }
 
 /** id → full name, for the people who made these links. */
@@ -147,8 +163,9 @@ export async function listShareLinks(
   options: { base: string; withResources?: boolean; withAttention?: boolean; nowMs?: number }
 ): Promise<ListedShareLink[]> {
   const nowMs = options.nowMs ?? Date.now();
-  const [creators, named, standings] = await Promise.all([
+  const [creators, vendors, named, standings] = await Promise.all([
     shareLinkCreators(db, rows),
+    vendorNames(db, rows),
     options.withResources ? resourceNames(db, rows) : Promise.resolve(new Map<string, Named>()),
     options.withAttention
       ? loadLinkStandings(
@@ -179,6 +196,8 @@ export async function listShareLinks(
       allowDownload: row.allowDownload,
       hasPassword: !!row.passwordHash,
       includeWip: row.includeWip,
+      vendorId: row.vendorId ?? null,
+      vendorName: row.vendorId ? (vendors.get(row.vendorId) ?? null) : null,
       ...(options.withAttention
         ? {
             attention: attentionReasons(

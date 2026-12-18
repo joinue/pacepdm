@@ -327,6 +327,16 @@ counts as an open, so `lastAccessedAt` there is the open before this one. A
 preliminary version is never "revised since": it carries its own label. The
 page says what to do, never why: no change order numbers, no reasons.
 
+A link can name the supplier it was sent to (`share_tokens.vendorId`,
+migration 094), picked from Vendors in the share dialog. Optional: a link to
+a contract manufacturer or a customer has no vendor record, and the label
+still says who it is for. `POST /api/share-tokens` checks the vendor through
+the scoped client, because the foreign key alone accepts another workspace's
+vendor id. Deleting a vendor sets it to null and leaves its links working.
+Both list routes take `?vendorId=`, which is how a vendor's record lists what
+it was sent: it opens the Shared page filtered to that supplier, rather than
+listing links itself, so the same permissions apply in one place.
+
 Your own active links come whole rather than a page at a time, so "Needs
 attention" can be counted and filtered. Everyone's come a page at a time and
 show the reasons on each row, without the filter.

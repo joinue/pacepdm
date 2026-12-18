@@ -7,12 +7,23 @@ const read = (qs: string) => readSharedLocation(new URLSearchParams(qs));
 
 describe("the Shared page's address", () => {
   it("defaults to your own working links", () => {
-    expect(read("")).toEqual({ who: "mine", view: "active" });
-    expect(read("who=nobody&view=everything")).toEqual({ who: "mine", view: "active" });
+    expect(read("")).toEqual({ who: "mine", view: "active", vendor: null });
+    expect(read("who=nobody&view=everything&vendor=x")).toEqual({
+      who: "mine",
+      view: "active",
+      vendor: null,
+    });
   });
 
   it("reads and writes the same address", () => {
-    for (const qs of ["", "view=attention", "who=everyone", "who=everyone&view=ended"]) {
+    const V = "44444444-4444-4444-8444-444444444444";
+    for (const qs of [
+      "",
+      "view=attention",
+      "who=everyone",
+      "who=everyone&view=ended",
+      `vendor=${V}`,
+    ]) {
       const location = read(qs);
       expect(sharedHref(location)).toBe(`/shared${qs ? `?${qs}` : ""}`);
     }
@@ -20,7 +31,7 @@ describe("the Shared page's address", () => {
 
   /** The notice about a revised link opens on the links that need a look. */
   it("opens on Needs attention from the notification's address", () => {
-    expect(read("view=attention")).toEqual({ who: "mine", view: "attention" });
+    expect(read("view=attention")).toMatchObject({ who: "mine", view: "attention" });
   });
 });
 
@@ -39,6 +50,15 @@ describe("sharedLinksUrl", () => {
   it("asks for ended links, a page at a time", () => {
     expect(sharedLinksUrl({ who: "mine", view: "ended" }, "2026-12-01T00:00:00.000Z")).toBe(
       "/api/share-tokens/mine?state=ended&before=2026-12-01T00%3A00%3A00.000Z"
+    );
+  });
+});
+
+describe("one supplier's links", () => {
+  it("asks the server for only that supplier's links", () => {
+    const V = "44444444-4444-4444-8444-444444444444";
+    expect(sharedLinksUrl({ who: "mine", view: "active", vendor: V })).toBe(
+      `/api/share-tokens/mine?vendorId=${V}`
     );
   });
 });

@@ -66,6 +66,9 @@ interface ListedLink {
   allowDownload: boolean;
   hasPassword: boolean;
   includeWip: boolean;
+  /** The supplier it was sent to, when one was named. */
+  vendorId?: string | null;
+  vendorName?: string | null;
   /** Only on links that still work. */
   attention?: AttentionReason[];
 }
@@ -86,7 +89,7 @@ export function SharedView({
   canSeeEveryone: boolean;
 }) {
   const [location, setLocation] = useState<SharedLocation>(initial);
-  const { who, view } = location;
+  const { who, view, vendor } = location;
   const state = view === "ended" ? "ended" : "active";
   const { data, loading, error, setData } = useFetch<Page>(sharedLinksUrl(location));
   const [loadingMore, setLoadingMore] = useState(false);
@@ -187,6 +190,7 @@ export function SharedView({
                   go({
                     who: next,
                     view: next === "everyone" && view === "attention" ? "active" : view,
+                    vendor,
                   })
                 }
                 options={[
@@ -198,7 +202,7 @@ export function SharedView({
             <FilterSegments<SharedViewName>
               label="Which links"
               value={view}
-              onChange={(next) => go({ who, view: next })}
+              onChange={(next) => go({ who, view: next, vendor })}
               options={[
                 ...(who === "mine"
                   ? [
@@ -216,6 +220,20 @@ export function SharedView({
           </>
         }
       />
+
+      {vendor && (
+        <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
+          <span>
+            Sent to{" "}
+            <span className="font-medium">
+              {all.find((l) => l.vendorName)?.vendorName ?? "this supplier"}
+            </span>
+          </span>
+          <Button variant="outline" size="sm" onClick={() => go({ who, view, vendor: null })}>
+            Show every supplier
+          </Button>
+        </div>
+      )}
 
       {error ? (
         <p className="py-6 text-sm text-destructive">{errorMessage(error)}</p>
@@ -279,6 +297,18 @@ export function SharedView({
                         </span>
                       )}
                     </div>
+                    {link.vendorName && (
+                      <div className="truncate text-xs">
+                        Sent to{" "}
+                        <button
+                          type="button"
+                          className="font-medium underline-offset-2 hover:underline"
+                          onClick={() => go({ who, view, vendor: link.vendorId ?? null })}
+                        >
+                          {link.vendorName}
+                        </button>
+                      </div>
+                    )}
                     {link.label && (
                       <div className="truncate text-xs text-muted-foreground">{link.label}</div>
                     )}

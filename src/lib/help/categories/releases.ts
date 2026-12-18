@@ -178,7 +178,7 @@ export const releases: HelpCategory = {
           type: "steps",
           items: [
             "Open the share dialog from one of the places above. For a part, it says how many documents the link will include, and how many are withheld because they are not released or are obsolete.",
-            'Add a "Label (optional)" to tell links apart, choose an "Expiry" (Never, 24 hours, 7 days or 30 days), and set a "Password (optional)" if you want one.',
+            'Pick the "Supplier (optional)" it is for from your Vendors, add a "Label (optional)" to tell links apart, choose an "Expiry" (Never, 24 hours, 7 days or 30 days), and set a "Password (optional)" if you want one.',
             'Leave "Allow viewers to download" ticked to show a download button: the file, the BOM as CSV, or the documents as a ZIP.',
             'Click "Create link". It is copied to your clipboard.',
           ],
@@ -223,7 +223,7 @@ export const releases: HelpCategory = {
         { type: "h2", text: "Managing links" },
         {
           type: "p",
-          text: '"Shared" in the sidebar lists every link you have made, with what it points at, when it was last opened, and buttons to copy, open or revoke it. "Expired or revoked" lists the ones that no longer work. If you can manage workspace settings, "Everyone\'s" lists every link in the workspace.',
+          text: '"Shared" in the sidebar lists every link you have made, with what it points at, when it was last opened, and buttons to copy, open or revoke it. "Expired or revoked" lists the ones that no longer work. If you can manage workspace settings, "Everyone\'s" lists every link in the workspace. A link sent to a supplier says "Sent to" and the supplier\'s name; click the name to list only the links sent to them. On a vendor\'s page in Vendors, "Links sent to this vendor" opens the same list.',
         },
         {
           type: "p",

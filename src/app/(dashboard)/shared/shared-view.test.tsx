@@ -198,4 +198,23 @@ describe("ShareLinksView", () => {
     // The workspace's links come a page at a time: no attention filter there.
     expect(screen.queryByRole("tab", { name: /Needs attention/ })).not.toBeInTheDocument();
   });
+
+  it("names the supplier a link was sent to, and lists only theirs on a click", async () => {
+    const user = userEvent.setup();
+    const V = "44444444-4444-4444-8444-444444444444";
+    api.fetchJson.mockResolvedValue({
+      links: [link({ id: "l-1", vendorId: V, vendorName: "Acme Machining" })],
+      nextBefore: null,
+    });
+    render(<ShareLinksView />);
+    await waitFor(() => expect(rows()).toHaveLength(1));
+    await user.click(within(rows()[0]).getByRole("button", { name: "Acme Machining" }));
+    expect(api.fetchJson).toHaveBeenLastCalledWith(
+      `/api/share-tokens/mine?vendorId=${V}`,
+      expect.anything()
+    );
+    expect(window.location.search).toBe(`?vendor=${V}`);
+    await user.click(await screen.findByRole("button", { name: "Show every supplier" }));
+    expect(window.location.search).toBe("");
+  });
 });

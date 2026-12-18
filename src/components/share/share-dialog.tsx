@@ -38,6 +38,7 @@ import { useFetch } from "@/hooks/use-fetch";
 import { shareLinkStatus } from "@/lib/share-link-status";
 import type { ShareFinding } from "@/lib/share-check";
 import { ShareActivityPanel } from "./share-activity-panel";
+import { VendorPicker, type VendorOption } from "./vendor-picker";
 
 interface ShareLink {
   id: string;
@@ -54,6 +55,8 @@ interface ShareLink {
   accessCount: number;
   lastAccessedAt: string | null;
   includeWip: boolean;
+  /** The supplier it was sent to. Missing on an older response. */
+  vendorName?: string | null;
 }
 
 interface ShareDialogProps {
@@ -124,6 +127,9 @@ export function ShareDialog({
   // opt-in that persists between dialogs is one somebody eventually sends
   // without meaning to.
   const [includeWip, setIncludeWip] = useState(false);
+  // Who it is for, from the Vendors list. Reset on every open, like the rest.
+  const [vendorId, setVendorId] = useState<string | null>(null);
+  const { data: vendors } = useFetch<VendorOption[]>(open ? "/api/vendors" : null);
 
   const loadLinks = useCallback(async () => {
     if (!resourceId) return;
@@ -153,6 +159,7 @@ export function ShareDialog({
       setPassword("");
       setIncludeWip(false);
       setAcknowledgedFor(null);
+      setVendorId(null);
     }
   }, [open, loadLinks]);
 
@@ -208,6 +215,7 @@ export function ShareDialog({
         allowDownload,
         password: password.trim() ? password : null,
         label: label.trim() || null,
+        vendorId,
         ...(hasReleaseState ? { includeWip } : {}),
         acknowledged: acknowledged ? warnings.map((f) => f.key) : [],
       };
@@ -221,6 +229,7 @@ export function ShareDialog({
       setExpiry("never");
       setAllowDownload(true);
       setIncludeWip(false);
+      setVendorId(null);
       // One tick, one link: the next one is asked again.
       setAcknowledgedFor(null);
       // Copy the new URL immediately — the whole point of opening this
@@ -288,6 +297,11 @@ export function ShareDialog({
               {link.hasPassword && <Lock className="w-3 h-3 text-muted-foreground shrink-0" />}
             </div>
             <div className="text-2xs text-muted-foreground flex flex-wrap gap-x-3 mt-0.5">
+              {link.vendorName && (
+                <span className="truncate max-w-45 font-medium text-foreground">
+                  Sent to {link.vendorName}
+                </span>
+              )}
               {link.label && <span className="truncate max-w-45">{link.label}</span>}
               <CollapsibleTrigger
                 className="inline-flex items-center gap-0.5 hover:text-foreground transition-colors"
@@ -490,7 +504,16 @@ export function ShareDialog({
             <Label className="text-xs font-semibold text-muted-foreground">Create a new link</Label>
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <Field label="Label (optional)" htmlFor="share-label" className="sm:col-span-2">
+              <Field label="Supplier (optional)" htmlFor="share-vendor">
+                <VendorPicker
+                  id="share-vendor"
+                  value={vendorId}
+                  onChange={setVendorId}
+                  vendors={vendors}
+                />
+              </Field>
+
+              <Field label="Label (optional)" htmlFor="share-label">
                 <Input
                   id="share-label"
                   value={label}

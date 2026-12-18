@@ -20,6 +20,7 @@ import { GET } from "./route";
 
 const T = "tenant-1";
 const DAY = 24 * 60 * 60 * 1000;
+const V = "44444444-4444-4444-8444-444444444444";
 const sharer = { id: "u-1", tenantId: T, role: { permissions: ["share.create"] } };
 const viewer = { id: "u-2", tenantId: T, role: { permissions: ["file.view"] } };
 
@@ -51,6 +52,7 @@ beforeEach(() => {
     share_tokens: [],
     files: [{ id: "f-1", tenantId: T, name: "bracket.pdf", deletedAt: null }],
     tenant_users: [{ id: "u-1", tenantId: T, fullName: "Ada Lovelace" }],
+    vendors: [{ id: V, tenantId: T, name: "Acme Machining" }],
   });
   loadLinkStandings.mockResolvedValue(new Map());
 });
@@ -96,6 +98,25 @@ describe("GET /api/share-tokens/mine", () => {
     expect(ended.links.map((l: { id: string }) => l.id).sort()).toEqual(["expired", "revoked"]);
     // An ended link needs nothing: its attention is not worked out at all.
     expect(ended.links[0].attention).toBeUndefined();
+  });
+
+  it("names the supplier, and lists only one supplier's links when asked", async () => {
+    state.fake.tables.share_tokens = [
+      link("acme", { vendorId: V }),
+      link("none"),
+      link("acme-old", { vendorId: V, revokedAt: "2026-12-02T00:00:00.000Z" }),
+    ];
+    const all = await (await list()).json();
+    expect(
+      Object.fromEntries(
+        all.links.map((l: { id: string; vendorName: string | null }) => [l.id, l.vendorName])
+      )
+    ).toEqual({ acme: "Acme Machining", none: null });
+
+    const acme = await (await list(`?vendorId=${V}`)).json();
+    expect(acme.links.map((l: { id: string }) => l.id)).toEqual(["acme"]);
+    const ended = await (await list(`?state=ended&vendorId=${V}`)).json();
+    expect(ended.links.map((l: { id: string }) => l.id)).toEqual(["acme-old"]);
   });
 
   it("403s a caller who cannot make share links", async () => {
