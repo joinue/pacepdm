@@ -1,7 +1,7 @@
 import { useRef } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
-import { PopupBehaviour, popupInitialFocus } from "./popup-form";
+import { PopupBehaviour, guardSwipeClose, popupInitialFocus } from "./popup-form";
 
 /** Makes the main pointer a finger (a phone) or a mouse. */
 function pointer(kind: "finger" | "mouse") {
@@ -153,5 +153,64 @@ describe("a pop-up beside an on-screen keyboard", () => {
     unmount();
     keyboard(300);
     expect(popup.style.getPropertyValue("--keyboard-inset")).toBe("");
+  });
+});
+
+/**
+ * Sheets and dialogs swipe closed. A swipe is easy to make by accident, so
+ * typed input is not thrown away by one without asking, as with Esc.
+ */
+describe("swiping a pop-up closed", () => {
+  function Typed() {
+    const ref = useRef<HTMLDivElement>(null);
+    return (
+      <div ref={ref} data-testid="popup">
+        <PopupBehaviour popupRef={ref} />
+        <input aria-label="Name" />
+      </div>
+    );
+  }
+
+  function swipeClose(popup: HTMLElement | null, reason = "swipe") {
+    const details = { reason, cancel: vi.fn() };
+    guardSwipeClose(popup, false, details);
+    return details;
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("closes without asking when nothing was typed", () => {
+    render(<Typed />);
+    const confirm = vi.spyOn(window, "confirm");
+    expect(swipeClose(screen.getByTestId("popup")).cancel).not.toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
+  });
+
+  it("asks once something was typed, and springs back if told to keep it", () => {
+    render(<Typed />);
+    // What a person typing sets. jsdom cannot make a trusted input event, and
+    // only trusted ones count, so set it directly.
+    const popup = screen.getByTestId("popup");
+    popup.setAttribute("data-unsaved", "");
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    expect(swipeClose(popup).cancel).toHaveBeenCalledTimes(1);
+  });
+
+  it("closes, and stops asking, when told to discard", () => {
+    render(<Typed />);
+    const popup = screen.getByTestId("popup");
+    popup.setAttribute("data-unsaved", "");
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    expect(swipeClose(popup).cancel).not.toHaveBeenCalled();
+    expect(popup.hasAttribute("data-unsaved")).toBe(false);
+  });
+
+  it("leaves every other way of closing to its own handling", () => {
+    render(<Typed />);
+    const popup = screen.getByTestId("popup");
+    popup.setAttribute("data-unsaved", "");
+    const confirm = vi.spyOn(window, "confirm");
+    expect(swipeClose(popup, "close-press").cancel).not.toHaveBeenCalled();
+    expect(confirm).not.toHaveBeenCalled();
   });
 });

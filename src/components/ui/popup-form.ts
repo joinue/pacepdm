@@ -1,6 +1,14 @@
 "use client";
 
-import { useEffect, useRef, type KeyboardEvent, type RefObject } from "react";
+import {
+  createContext,
+  useCallback,
+  useEffect,
+  useRef,
+  type KeyboardEvent,
+  type RefObject,
+  type SyntheticEvent,
+} from "react";
 
 /**
  * Form behaviour shared by every pop-up that holds fields (Dialog, Sheet),
@@ -93,9 +101,58 @@ export function onPopupKeyDown(e: KeyboardEvent<HTMLElement>) {
   btn.click();
 }
 
+const DISCARD_QUESTION = "Close without saving? What you typed will be lost.";
+
+/** Set on a pop-up once the person has typed into it. */
+const UNSAVED_ATTRIBUTE = "data-unsaved";
+
+/**
+ * The open pop-up's element, for its root. Swiping a sheet or dialog closed
+ * reaches the root's onOpenChange, which sits above the pop-up and needs it to
+ * ask the question below.
+ */
+export const PopupElementContext = createContext<RefObject<HTMLDivElement | null> | null>(null);
+
+/**
+ * A swipe asks before throwing typed input away, as Esc does: a swipe is far
+ * easier to make by accident. Answered no, the close is cancelled and the
+ * pop-up springs back. Call it first in the root's onOpenChange, and pass the
+ * change on only if `details.isCanceled` is still false.
+ */
+export function guardSwipeClose(
+  popup: HTMLElement | null,
+  open: boolean,
+  details: { reason: string; cancel: () => void }
+) {
+  if (open || details.reason !== "swipe" || !popup?.hasAttribute(UNSAVED_ATTRIBUTE)) return;
+  if (window.confirm(DISCARD_QUESTION)) {
+    popup.removeAttribute(UNSAVED_ATTRIBUTE);
+    return;
+  }
+  details.cancel();
+}
+
+/**
+ * Touch and pointer events from a dialog, menu or viewer opened inside a
+ * swipeable pop-up reach it through React's tree, though they are portalled
+ * elsewhere in the page. Left alone, a drag across the dialog in front would
+ * drag the pop-up behind it. Spread the handlers on the Popup: they stop those
+ * events below the drawer's own handlers, which sit on its Viewport.
+ */
+export function useForeignGestureStop(popupRef: RefObject<HTMLElement | null>) {
+  const stop = useCallback(
+    (e: SyntheticEvent) => {
+      const popup = popupRef.current;
+      if (popup && e.target instanceof Node && !popup.contains(e.target)) e.stopPropagation();
+    },
+    [popupRef]
+  );
+  return { onPointerDown: stop, onTouchStart: stop, onTouchMove: stop, onTouchEnd: stop };
+}
+
 /**
  * Esc closes the pop-up as usual, but if the person has typed into it, it
- * asks first. Typing is tracked from real input events, so fields a pop-up
+ * asks first. (A swipe asks too: see guardSwipeClose.) Typing is tracked from real input events, so fields a pop-up
  * fills in for itself (an edit form loading its record) do not count.
  */
 export function useConfirmDiscard(popupRef: RefObject<HTMLElement | null>) {
@@ -105,7 +162,10 @@ export function useConfirmDiscard(popupRef: RefObject<HTMLElement | null>) {
     const root = popupRef.current;
     if (!root) return;
     const onInput = (e: Event) => {
-      if (e.isTrusted) dirty.current = true;
+      if (!e.isTrusted) return;
+      dirty.current = true;
+      // Read by guardSwipeClose, which runs in the pop-up's root, not here.
+      root.setAttribute(UNSAVED_ATTRIBUTE, "");
     };
     root.addEventListener("input", onInput, true);
 
@@ -116,8 +176,9 @@ export function useConfirmDiscard(popupRef: RefObject<HTMLElement | null>) {
       // is in its own portal then, not in this pop-up.
       if (!active || !root.contains(active)) return;
       if (active.getAttribute("aria-expanded") === "true") return;
-      if (window.confirm("Close without saving? What you typed will be lost.")) {
+      if (window.confirm(DISCARD_QUESTION)) {
         dirty.current = false;
+        root.removeAttribute(UNSAVED_ATTRIBUTE);
         return;
       }
       e.preventDefault();

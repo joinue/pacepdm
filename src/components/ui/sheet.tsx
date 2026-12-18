@@ -6,7 +6,14 @@ import { Drawer as SheetPrimitive } from "@base-ui/react/drawer";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { X } from "@/components/icons";
-import { PopupBehaviour, onPopupKeyDown, popupInitialFocus } from "@/components/ui/popup-form";
+import {
+  PopupBehaviour,
+  PopupElementContext,
+  guardSwipeClose,
+  onPopupKeyDown,
+  popupInitialFocus,
+  useForeignGestureStop,
+} from "@/components/ui/popup-form";
 
 /*
  * A sheet is a Base UI Drawer: it follows a finger dragging it back toward
@@ -42,14 +49,26 @@ const SheetSideContext = React.createContext<SheetSide>("right");
 
 function Sheet({
   side = "right",
+  onOpenChange,
   ...props
 }: Omit<SheetPrimitive.Root.Props, "swipeDirection" | "snapPoints"> & {
   /** The edge the sheet comes in from, and is swiped back toward to close. */
   side?: SheetSide;
 }) {
+  const popupRef = React.useRef<HTMLDivElement>(null);
   return (
     <SheetSideContext.Provider value={side}>
-      <SheetPrimitive.Root data-slot="sheet" swipeDirection={SWIPE_TO_CLOSE[side]} {...props} />
+      <PopupElementContext.Provider value={popupRef}>
+        <SheetPrimitive.Root
+          data-slot="sheet"
+          swipeDirection={SWIPE_TO_CLOSE[side]}
+          onOpenChange={(open, details) => {
+            guardSwipeClose(popupRef.current, open, details);
+            if (!details.isCanceled) onOpenChange?.(open, details);
+          }}
+          {...props}
+        />
+      </PopupElementContext.Provider>
     </SheetSideContext.Provider>
   );
 }
@@ -92,15 +111,9 @@ function SheetContent({
   showCloseButton?: boolean;
 }) {
   const side = React.useContext(SheetSideContext);
-  const popupRef = React.useRef<HTMLDivElement>(null);
-  // Touch and pointer events from a dialog or menu opened inside the sheet
-  // reach it through React's tree even though they are portalled elsewhere in
-  // the page. Left alone, dragging across a dialog opened from a sheet would
-  // drag the sheet behind it. Stopped here, below the drawer's own handlers.
-  const stopForeign = React.useCallback((e: React.SyntheticEvent) => {
-    const popup = popupRef.current;
-    if (popup && e.target instanceof Node && !popup.contains(e.target)) e.stopPropagation();
-  }, []);
+  const ownRef = React.useRef<HTMLDivElement>(null);
+  const popupRef = React.useContext(PopupElementContext) ?? ownRef;
+  const foreignGestureStop = useForeignGestureStop(popupRef);
   return (
     <SheetPortal>
       <SheetOverlay />
@@ -114,10 +127,7 @@ function SheetContent({
             onKeyDown?.(e);
             onPopupKeyDown(e);
           }}
-          onPointerDown={stopForeign}
-          onTouchStart={stopForeign}
-          onTouchMove={stopForeign}
-          onTouchEnd={stopForeign}
+          {...foreignGestureStop}
           className={cn(
             // The bottom edge of every side but the top stops above an on-screen
             // keyboard: the variable is set only while one is up (popup-form.ts).
