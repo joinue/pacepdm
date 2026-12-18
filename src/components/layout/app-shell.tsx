@@ -82,8 +82,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // work sits in a single rounded panel inset into it, like macOS Mail. The
   // panel is the scroll container, so its rounded corners clip what scrolls.
   // Below 640px the panel runs edge to edge.
+  //
+  // The page draws under the notch, the status bar and the home indicator
+  // (viewportFit: "cover" in the root layout), so the frame pads itself clear
+  // of them. On a phone the panel runs to the bottom edge and scrolls under
+  // the home indicator, so its content takes that inset instead.
   return (
-    <div className="flex h-dvh bg-frame">
+    <div className="flex h-dvh bg-frame pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] sm:pb-[env(safe-area-inset-bottom)]">
       {/* Docked sidebar, from 1024px. Always mounted so its width can animate.
           Collapsed = icon rail (w-12), expanded = full nav (w-52).
           During SSR / pre-hydration we render the default (open) regardless
@@ -117,7 +122,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           ref={panelRef}
           className="relative flex-1 min-h-0 overflow-y-auto bg-panel sm:mx-2.5 sm:mb-2.5 sm:rounded-card lg:ml-0"
         >
-          <div ref={pageRef} className="min-h-full p-4 sm:p-6 lg:p-7">
+          <div
+            ref={pageRef}
+            className="min-h-full p-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:p-6 lg:p-7"
+          >
             {children}
           </div>
         </main>

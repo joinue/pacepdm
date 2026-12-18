@@ -5,18 +5,34 @@ const nav = vi.hoisted(() => ({
   params: new URLSearchParams(),
 }));
 
+/**
+ * Move the address bar without going through the spies, so they record only
+ * what the hook itself writes.
+ */
+function setAddress(query: string) {
+  History.prototype.replaceState.call(
+    window.history,
+    null,
+    "",
+    query ? `/vault?${query}` : "/vault"
+  );
+}
+
 /** The address bar changing, as the router would report it. */
 function urlBecomes(query: string) {
   nav.params = new URLSearchParams(query);
+  setAddress(query);
 }
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => nav.params,
 }));
 
-// The vault writes the URL with `history.replaceState`, not `router.replace`:
-// a router navigation re-renders the dynamic page on the server for nothing.
+// The vault writes the URL with the History API, not the router: a router
+// navigation re-renders the dynamic page on the server for nothing.
 let replaceState: ReturnType<typeof vi.spyOn>;
+let pushState: ReturnType<typeof vi.spyOn>;
+let back: ReturnType<typeof vi.spyOn>;
 
 const fetchJson = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/api-client", () => ({
@@ -31,13 +47,21 @@ const ROOT = "root";
 
 function mount(query = "", options?: VaultNavigationOptions) {
   nav.params = new URLSearchParams(query);
+  // The address bar the page opened on, as the browser would have it.
+  setAddress(query);
   return renderHook(() => useVaultNavigation(ROOT, options));
 }
 
 beforeEach(() => {
   vi.clearAllMocks();
   fetchJson.mockResolvedValue({ ancestors: [] });
+  vi.restoreAllMocks();
+  // jsdom keeps one history for the whole file: start each test on a clean entry.
+  setAddress("");
   replaceState = vi.spyOn(window.history, "replaceState");
+  pushState = vi.spyOn(window.history, "pushState");
+  // jsdom traverses asynchronously and outside the router; what matters is the call.
+  back = vi.spyOn(window.history, "back").mockImplementation(() => {});
 });
 
 /**
@@ -58,6 +82,7 @@ describe("useVaultNavigation — leaving a file with unsaved edits", () => {
     expect(result.current.viewMode).toBe("folder");
     expect(result.current.currentFolderId).toBe(ROOT);
     expect(replaceState).not.toHaveBeenCalled();
+    expect(pushState).not.toHaveBeenCalled();
   });
 
   it("leaves when the guard agrees", () => {
@@ -161,7 +186,7 @@ describe("useVaultNavigation — following the URL", () => {
 
     act(() => result.current.navigateToFolder({ id: "A", name: "A" }));
     act(() => result.current.navigateToFolder({ id: "B", name: "B" }));
-    expect(replaceState).toHaveBeenLastCalledWith(null, "", "/vault?folderId=B");
+    expect(pushState).toHaveBeenLastCalledWith({ vaultPrev: "folder|A|" }, "", "/vault?folderId=B");
 
     // The router reports the first write after the second was made.
     urlBecomes("folderId=A");
@@ -189,7 +214,7 @@ describe("useVaultNavigation — following the URL", () => {
 
     expect(guard).toHaveBeenCalledTimes(1);
     expect(result.current.selectedFile).toBe("f1");
-    expect(replaceState).toHaveBeenLastCalledWith(null, "", "/vault?fileId=f1");
+    expect(pushState).toHaveBeenLastCalledWith(expect.anything(), "", "/vault?fileId=f1");
 
     // The restored URL coming back is recognised, not treated as a new navigation.
     urlBecomes("fileId=f1");
@@ -251,5 +276,107 @@ describe("useVaultNavigation — the trail the page resolved", () => {
     expect(result.current.currentFolderId).toBe("A");
     expect(result.current.breadcrumbs.map((b) => b.id)).toEqual([ROOT, "A"]);
     expect(replaceState).toHaveBeenLastCalledWith(null, "", "/vault?folderId=A");
+  });
+});
+
+/**
+ * Every write used to replace the entry, so the back gesture on a phone (or the
+ * back button anywhere) from three folders down or from an open file left the
+ * vault entirely. Going deeper now adds an entry and coming out pops it.
+ */
+describe("useVaultNavigation — the back gesture walks the vault", () => {
+  it("adds an entry for each folder opened and for the file opened", () => {
+    const { result } = mount();
+    act(() => result.current.navigateToFolder({ id: "A", name: "A" }));
+    act(() => result.current.selectFile("f1"));
+
+    expect(pushState).toHaveBeenNthCalledWith(
+      1,
+      { vaultPrev: "folder|root|" },
+      "",
+      "/vault?folderId=A"
+    );
+    expect(pushState).toHaveBeenNthCalledWith(
+      2,
+      { vaultPrev: "folder|A|" },
+      "",
+      "/vault?folderId=A&fileId=f1"
+    );
+  });
+
+  it("closing a file it opened steps back instead of adding another entry", () => {
+    const { result } = mount("folderId=A");
+    act(() => result.current.selectFile("f1"));
+    pushState.mockClear();
+
+    act(() => result.current.selectFile(null));
+
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(pushState).not.toHaveBeenCalled();
+    expect(result.current.selectedFile).toBeNull();
+  });
+
+  it("the phone's back button to the folder just left steps back", () => {
+    const { result } = mount("folderId=A", {
+      initialBreadcrumbs: [
+        { id: ROOT, name: "Vault" },
+        { id: "A", name: "A" },
+      ],
+    });
+    act(() => result.current.navigateToFolder({ id: "B", name: "B" }));
+    act(() => result.current.navigateToBreadcrumb(1));
+
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(result.current.currentFolderId).toBe("A");
+  });
+
+  it("going up past where the vault was entered replaces rather than stepping out", () => {
+    const { result } = mount("folderId=B", {
+      initialBreadcrumbs: [
+        { id: ROOT, name: "Vault" },
+        { id: "A", name: "A" },
+        { id: "B", name: "B" },
+      ],
+    });
+    act(() => result.current.navigateToBreadcrumb(0));
+
+    expect(back).not.toHaveBeenCalled();
+    expect(replaceState).toHaveBeenLastCalledWith(null, "", "/vault");
+  });
+
+  it("closing a deep-linked file replaces rather than stepping out of the vault", () => {
+    const { result } = mount("folderId=A&fileId=f1");
+    act(() => result.current.selectFile(null));
+
+    expect(back).not.toHaveBeenCalled();
+    expect(replaceState).toHaveBeenLastCalledWith(null, "", "/vault?folderId=A");
+  });
+
+  it("switching from one open file to another stays level and keeps the way back", () => {
+    const { result } = mount("folderId=A");
+    act(() => result.current.selectFile("f1"));
+    pushState.mockClear();
+
+    act(() => result.current.selectFile("f2"));
+
+    expect(pushState).not.toHaveBeenCalled();
+    expect(replaceState).toHaveBeenLastCalledWith(
+      { vaultPrev: "folder|A|" },
+      "",
+      "/vault?folderId=A&fileId=f2"
+    );
+  });
+
+  it("a flat view is a step in, and leaving it a step out", () => {
+    const { result } = mount("folderId=A");
+    act(() => result.current.enterFlatView("checkouts"));
+    expect(pushState).toHaveBeenLastCalledWith(
+      { vaultPrev: "folder|A|" },
+      "",
+      "/vault?view=checkouts"
+    );
+
+    act(() => result.current.exitFlatView());
+    expect(back).toHaveBeenCalledTimes(1);
   });
 });

@@ -18,6 +18,9 @@ const Toaster = ({ ...props }: ToasterProps) => {
       className="toaster group"
       position="bottom-center"
       offset={28}
+      // Under 600px Sonner uses its mobile offset. Bottom-centred, a toast would
+      // otherwise sit on the home indicator now the page draws to the edge.
+      mobileOffset={{ bottom: "calc(1rem + env(safe-area-inset-bottom))" }}
       icons={{
         success: <Dot className="bg-success" />,
         info: <Dot className="bg-info" />,

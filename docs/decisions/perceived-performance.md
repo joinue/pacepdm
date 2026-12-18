@@ -178,9 +178,13 @@ not changed. Opening a folder cost that round trip on top of the listing it
 actually needed.
 
 [`use-vault-navigation.ts`](../../src/hooks/vault/use-vault-navigation.ts)
-now writes the URL with `window.history.replaceState`. Next's router patches
-that method, so `useSearchParams` still follows the change and the vault's
-"follow the URL" effect still sees it; the page simply is not re-rendered.
+now writes the URL with the History API directly. Next's router patches
+`pushState` and `replaceState`, so `useSearchParams` still follows the change
+and the vault's "follow the URL" effect still sees it; the page simply is not
+re-rendered. Going deeper (a folder, a file, a flat view) pushes an entry, and
+coming back out pops it with `history.back()` when the entry beneath is where
+it is going. Replacing everything made the back gesture on a phone skip the
+whole vault.
 
 **Rule:** state that lives in the query string and is owned by a client
 component on the page is written with `history.replaceState` (or `pushState`

@@ -1,4 +1,5 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
+import { THEME_COLOR } from "@/lib/theme-color";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -30,6 +31,26 @@ export const metadata: Metadata = {
     apple: "/images/favicon/apple-touch-icon.png",
   },
   manifest: "/images/favicon/site.webmanifest",
+  // Added to an iPhone's home screen, the app opens without Safari's bars and
+  // draws under a see-through status bar. The shell pads itself clear of it.
+  appleWebApp: {
+    title: "PACE PDM",
+    statusBarStyle: "black-translucent",
+  },
+};
+
+export const viewport: Viewport = {
+  // Draw to the screen's edges, under the notch and the home indicator, so the
+  // frame colour fills them instead of a letterbox. Without this every
+  // env(safe-area-inset-*) is zero, so the padding that keeps content clear of
+  // them does nothing.
+  viewportFit: "cover",
+  // What the server can know before the theme is read; ThemeColorSync in
+  // theme-provider.tsx points both at the person's chosen theme once it is.
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: THEME_COLOR.light },
+    { media: "(prefers-color-scheme: dark)", color: THEME_COLOR.dark },
+  ],
 };
 
 export default function RootLayout({

@@ -48,6 +48,34 @@ function locationKey(loc: VaultLocation): string {
   return [loc.viewMode, loc.viewMode === "folder" ? loc.folderId : "", loc.fileId ?? ""].join("|");
 }
 
+/**
+ * How a navigation moves through the browser's history, which is what the back
+ * button, Android's back gesture and Safari's edge swipe walk:
+ *
+ * - `forward` goes deeper (a folder, a file, a flat view) and adds an entry, so
+ *   back returns to where it came from.
+ * - `up` goes back out. When the entry beneath is the place being returned to,
+ *   it is popped, so opening and closing a file leaves no trail behind; when it
+ *   is not (a deep link straight into a folder), the entry is replaced.
+ * - `replace` swaps one thing for its sibling (one open file for another).
+ */
+type HistoryStep = "forward" | "up" | "replace";
+
+/**
+ * Kept on each entry the vault pushes: the location of the entry beneath it.
+ * Next's patched pushState keeps keys of ours beside its own.
+ */
+type VaultHistoryState = { vaultPrev?: string };
+
+function historyPrev(): string | undefined {
+  const state: unknown = window.history.state;
+  if (state && typeof state === "object" && "vaultPrev" in state) {
+    const prev = (state as VaultHistoryState).vaultPrev;
+    return typeof prev === "string" ? prev : undefined;
+  }
+  return undefined;
+}
+
 function rootTrail(rootFolderId: string): BreadcrumbEntry[] {
   return [{ id: rootFolderId, name: VAULT_ROOT_NAME }];
 }
@@ -125,16 +153,39 @@ export function useVaultNavigation(rootFolderId: string, options: VaultNavigatio
   // string re-renders it on the server: the session is resolved again and the
   // page's queries run again, for props that do not change. Every folder
   // opened cost that round trip on top of the listing it actually needed.
+  //
+  // Going deeper pushes instead (see HistoryStep). Everything used to replace,
+  // so on a phone the back gesture from three folders down, or from an open
+  // file, skipped the whole vault and left it.
   const updateUrl = useCallback(
-    (mode: VaultViewMode, folderId: string, fileId: string | null) => {
+    (mode: VaultViewMode, folderId: string, fileId: string | null, step: HistoryStep) => {
       const loc = { viewMode: mode, folderId, fileId };
       const key = locationKey(loc);
       if (key !== lastUrlKey.current) {
         pendingWrites.current = [...pendingWrites.current.slice(-9), key];
       }
-      if (typeof window !== "undefined") {
-        window.history.replaceState(null, "", vaultHref(loc, rootFolderId));
+      if (typeof window === "undefined") return;
+      const href = vaultHref(loc, rootFolderId);
+      const prev = historyPrev();
+
+      if (step === "up" && prev === key) {
+        // The entry beneath is where this goes: step back onto it. The state
+        // has already moved, so its URL arriving is recognised as this write.
+        window.history.back();
+        return;
       }
+      if (step === "forward") {
+        const here = locationKey(
+          readVaultLocation(new URLSearchParams(window.location.search), rootFolderId)
+        );
+        if (here !== key) {
+          window.history.pushState({ vaultPrev: here } satisfies VaultHistoryState, "", href);
+          return;
+        }
+      }
+      // A replaced entry still sits on the same one, so it keeps the marker.
+      const state: VaultHistoryState | null = prev === undefined ? null : { vaultPrev: prev };
+      window.history.replaceState(state, "", href);
     },
     [rootFolderId]
   );
@@ -190,9 +241,11 @@ export function useVaultNavigation(rootFolderId: string, options: VaultNavigatio
     if (key === locationKey(current)) return;
 
     // Leaving an open file with unsaved edits: ask, and if the answer is to
-    // stay, put the address back where the screen is.
+    // stay, put the address back where the screen is. Pushed, not replaced:
+    // after a back gesture the current entry is the folder, and overwriting
+    // it with the file would let the next back gesture leave the vault.
     if (selectedFile !== null && loc.fileId !== selectedFile && !mayLeaveFile()) {
-      updateUrl(viewMode, currentFolderId, selectedFile);
+      updateUrl(viewMode, currentFolderId, selectedFile, "forward");
       return;
     }
 
@@ -232,7 +285,7 @@ export function useVaultNavigation(rootFolderId: string, options: VaultNavigatio
         return [...base, { id: folder.id, name: folder.name }];
       });
       setSelectedFile(null);
-      updateUrl("folder", folder.id, null);
+      updateUrl("folder", folder.id, null, "forward");
     },
     [rootFolderId, updateUrl, mayLeaveFile]
   );
@@ -246,7 +299,7 @@ export function useVaultNavigation(rootFolderId: string, options: VaultNavigatio
       setBreadcrumbs(next);
       setCurrentFolderId(entry.id);
       setSelectedFile(null);
-      updateUrl("folder", entry.id, null);
+      updateUrl("folder", entry.id, null, "up");
     },
     [breadcrumbs, updateUrl, mayLeaveFile]
   );
@@ -259,7 +312,11 @@ export function useVaultNavigation(rootFolderId: string, options: VaultNavigatio
     (fileId: string | null, options: { force?: boolean } = {}) => {
       if (fileId !== selectedFile && !options.force && !mayLeaveFile()) return;
       setSelectedFile(fileId);
-      updateUrl(viewMode, currentFolderId, fileId);
+      // Opening a file is a step in, closing it a step out (on a phone the back
+      // gesture closes the sheet), and switching to another file stays level.
+      const step: HistoryStep =
+        fileId === null ? "up" : selectedFile === null ? "forward" : "replace";
+      updateUrl(viewMode, currentFolderId, fileId, step);
     },
     [viewMode, currentFolderId, updateUrl, selectedFile, mayLeaveFile]
   );
@@ -274,7 +331,7 @@ export function useVaultNavigation(rootFolderId: string, options: VaultNavigatio
       if (!mayLeaveFile()) return;
       setViewMode(view);
       setSelectedFile(null);
-      updateUrl(view, currentFolderId, null);
+      updateUrl(view, currentFolderId, null, "forward");
     },
     [currentFolderId, updateUrl, mayLeaveFile]
   );
@@ -287,7 +344,7 @@ export function useVaultNavigation(rootFolderId: string, options: VaultNavigatio
     if (!mayLeaveFile()) return;
     setViewMode("folder");
     setSelectedFile(null);
-    updateUrl("folder", currentFolderId, null);
+    updateUrl("folder", currentFolderId, null, "up");
   }, [currentFolderId, updateUrl, mayLeaveFile]);
 
   /**

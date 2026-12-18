@@ -70,11 +70,13 @@ function DialogContent({
           // edge. dvh, not vh: a phone's vh includes the strip under its
           // toolbars. The two variables are set only while an on-screen
           // keyboard is up (popup-form.ts); 4rem is the gap left around it.
+          // With no keyboard up it sits above the home indicator, and the cap
+          // leaves room for the status bar too (viewportFit: "cover").
           // scroll-pb keeps a field that takes focus clear of the pinned footer.
           // grid-cols-1 holds the content to the dialog's width: without it a
           // long link or a table widens the column and the dialog scrolls
           // sideways.
-          "fixed inset-x-2 bottom-[calc(var(--keyboard-inset,0rem)+0.5rem)] z-50 grid grid-cols-1 max-h-[calc(var(--visible-height,100dvh)-4rem)] scroll-pb-24 gap-4 overflow-y-auto overscroll-contain rounded-sheet bg-card p-5 text-sm text-card-foreground shadow-sheet outline-none transition-[opacity,scale,translate] duration-420 ease-ios data-starting-style:translate-y-[calc(100%+1rem)] data-ending-style:translate-y-[calc(100%+1rem)] data-ending-style:duration-260",
+          "fixed inset-x-2 bottom-[calc(var(--keyboard-inset,env(safe-area-inset-bottom))+0.5rem)] z-50 grid grid-cols-1 max-h-[calc(var(--visible-height,100dvh)-4rem-env(safe-area-inset-top)-env(safe-area-inset-bottom))] scroll-pb-24 gap-4 overflow-y-auto overscroll-contain rounded-sheet bg-card p-5 text-sm text-card-foreground shadow-sheet outline-none transition-[opacity,scale,translate] duration-420 ease-ios data-starting-style:translate-y-[calc(100%+1rem)] data-ending-style:translate-y-[calc(100%+1rem)] data-ending-style:duration-260",
           // From sm up, the centred card. Centred with inset + auto margins
           // rather than a transform, so the transform is free for the
           // entrance and exit.
