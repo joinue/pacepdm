@@ -338,7 +338,7 @@ export const changesAndApprovals: HelpCategory = {
           type: "steps",
           items: [
             'Go to Admin, then "Settings". This needs the "Manage workspace settings" permission.',
-            'Under "Change Control", tick "Block self-approval".',
+            'Under "Change Control", turn on "Block self-approval".',
           ],
         },
         {

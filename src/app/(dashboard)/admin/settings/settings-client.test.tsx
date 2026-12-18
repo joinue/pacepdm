@@ -65,11 +65,11 @@ describe("SettingsClient save bar", () => {
 
     await user.clear(companyName());
     await user.type(companyName(), "Other Co");
-    await user.click(screen.getByRole("checkbox", { name: /Block self-approval/ }));
+    await user.click(screen.getByRole("switch", { name: /Block self-approval/ }));
     await user.click(screen.getByRole("button", { name: "Discard" }));
 
     expect(companyName().value).toBe("Acme");
-    expect(screen.getByRole("checkbox", { name: /Block self-approval/ })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: /Block self-approval/ })).not.toBeChecked();
     expect(bar()).toBeNull();
     expect(fetchJson).not.toHaveBeenCalledWith("/api/settings", expect.anything());
   });

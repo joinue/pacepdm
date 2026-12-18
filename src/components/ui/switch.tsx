@@ -5,9 +5,13 @@ import { Switch as SwitchPrimitive } from "@base-ui/react/switch";
 import { cn } from "@/lib/utils";
 
 /**
- * An on/off switch, for a setting that takes effect as a whole: "Send
- * reminders and digests". A checkbox is for choosing items from a list or
- * agreeing to something; a switch says a thing is running or not.
+ * An on/off switch: it turns a part of the workspace on or off, on a settings
+ * page ("Send reminders and digests", "Block self-approval", a section).
+ *
+ * Everything else is a Checkbox: an option on a record, saved with its form
+ * (a lifecycle state is "Initial"), a pick from a list (permissions, members,
+ * files), an agreement ("check this file in anyway"), and a grid of ticks
+ * (notification preferences), where rows of switches are heavy to scan.
  *
  * It renders `role="switch"`, so name it as any control: wrap it and its text
  * in a <label>, or point a <Label htmlFor> at its id.

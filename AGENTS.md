@@ -113,6 +113,7 @@ Compose these instead of re-deriving page chrome (see them all at `/platform/kit
 - `PageHeader` — title, description, and action slot. Every dashboard page uses it; no page hand-rolls an `<h1 className="text-2xl font-semibold">`.
 - `SectionLabel`, `EmptyState`, `Skeleton`, `ErrorBoundary`, `StatusBadge`, `DataToolbar`.
 - `MiddleTruncate` — an identifier whose end tells it apart (`…-LH.SLDPRT`, `…-ALT-03`); never end-`truncate` one. Text that is cut needs a way to read all of it.
+- `Switch` — turns part of the workspace on or off, on a settings page; anything else is a `Checkbox`. See its header.
 - `Field` — a form field: label, control, hint. Rows are `grid-cols-1 sm:grid-cols-2`; see its header.
 - `UserAvatar` — a person: their profile picture, or their initials. Pass the `tenant_users` id and the name; never compose `Avatar` and initials by hand for a person, and never add a picture column to a query. See [`docs/decisions/user-avatars.md`](docs/decisions/user-avatars.md).
 

@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Field } from "@/components/ui/field";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Switch } from "@/components/ui/switch";
 import { Separator } from "@/components/ui/separator";
 import {
   Select,
@@ -17,7 +18,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   Bell,
   FileType,
@@ -305,12 +305,7 @@ export function SettingsClient({
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <label className="flex items-start gap-3 cursor-pointer">
-              <Checkbox
-                checked={settings.blockSelfApproval}
-                onCheckedChange={(v) => updateSetting("blockSelfApproval", !!v)}
-                className="mt-0.5"
-              />
+            <label className="flex cursor-pointer items-start justify-between gap-4">
               <div>
                 <p className="text-sm font-medium">Block self-approval</p>
                 <p className="text-xs text-muted-foreground">
@@ -323,14 +318,14 @@ export function SettingsClient({
                   </HelpArticleLink>
                 </p>
               </div>
-            </label>
-            <Separator />
-            <label className="flex items-start gap-3 cursor-pointer">
-              <Checkbox
-                checked={settings.reopenRequiresEco}
-                onCheckedChange={(v) => updateSetting("reopenRequiresEco", !!v)}
+              <Switch
+                checked={settings.blockSelfApproval}
+                onCheckedChange={(v) => updateSetting("blockSelfApproval", !!v)}
                 className="mt-0.5"
               />
+            </label>
+            <Separator />
+            <label className="flex cursor-pointer items-start justify-between gap-4">
               <div>
                 <p className="text-sm font-medium">
                   Released files can only be reopened from an ECO
@@ -342,6 +337,11 @@ export function SettingsClient({
                   either way a reopen asks for a reason and tells everyone who can see the file.
                 </p>
               </div>
+              <Switch
+                checked={settings.reopenRequiresEco}
+                onCheckedChange={(v) => updateSetting("reopenRequiresEco", !!v)}
+                className="mt-0.5"
+              />
             </label>
             <Separator />
             <Field label="Cost source">
@@ -450,16 +450,16 @@ export function SettingsClient({
             {SECTION_IDS.map((id) => {
               const section = WORKSPACE_SECTIONS[id];
               return (
-                <label key={id} className="flex items-start gap-3 cursor-pointer">
-                  <Checkbox
-                    checked={settings[section.setting]}
-                    onCheckedChange={(v) => updateSetting(section.setting, !!v)}
-                    className="mt-0.5"
-                  />
+                <label key={id} className="flex cursor-pointer items-start justify-between gap-4">
                   <div>
                     <p className="text-sm font-medium">{section.label}</p>
                     <p className="text-xs text-muted-foreground">{section.description}</p>
                   </div>
+                  <Switch
+                    checked={settings[section.setting]}
+                    onCheckedChange={(v) => updateSetting(section.setting, !!v)}
+                    className="mt-0.5"
+                  />
                 </label>
               );
             })}
@@ -493,20 +493,20 @@ export function SettingsClient({
                 </p>
               </Field>
               <Separator />
-              <label className="flex items-start gap-3 cursor-pointer">
-                <Checkbox
-                  checked={settings.issueCustomerField}
-                  onCheckedChange={(v) => updateSetting("issueCustomerField", !!v)}
-                  className="mt-0.5"
-                />
+              <label className="flex cursor-pointer items-start justify-between gap-4">
                 <div>
                   <p className="text-sm font-medium">Ask which customer an issue came from</p>
                   <p className="text-xs text-muted-foreground">
-                    Untick it if your issues come from your own team rather than customers. The
+                    Turn it off if your issues come from your own team rather than customers. The
                     field leaves the report and triage forms; a customer already given is still
                     shown on its issue.
                   </p>
                 </div>
+                <Switch
+                  checked={settings.issueCustomerField}
+                  onCheckedChange={(v) => updateSetting("issueCustomerField", !!v)}
+                  className="mt-0.5"
+                />
               </label>
               <Separator />
               <Field label="Issue fields">
@@ -547,12 +547,7 @@ export function SettingsClient({
             <CardDescription>Configure how workspace members receive notifications</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <label className="flex items-start gap-3 cursor-pointer">
-              <Checkbox
-                checked={settings.emailNotifications}
-                onCheckedChange={(v) => updateSetting("emailNotifications", !!v)}
-                className="mt-0.5"
-              />
+            <label className="flex cursor-pointer items-start justify-between gap-4">
               <div>
                 <p className="text-sm font-medium">Email notifications</p>
                 <p className="text-xs text-muted-foreground">
@@ -560,6 +555,11 @@ export function SettingsClient({
                   which kinds they receive on their profile.
                 </p>
               </div>
+              <Switch
+                checked={settings.emailNotifications}
+                onCheckedChange={(v) => updateSetting("emailNotifications", !!v)}
+                className="mt-0.5"
+              />
             </label>
             <Separator />
             <Field label="Reply-to address" htmlFor="emailReplyTo">
