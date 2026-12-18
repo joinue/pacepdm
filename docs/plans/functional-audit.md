@@ -1223,9 +1223,9 @@ the sheet left unchanged gets no row.
   puts it in the `files` and `folders` SELECT policies, so a signed-in session
   reading PostgREST directly, or subscribed to realtime, sees only the folders
   the app would show it. `file_versions` follows through its EXISTS on files.
-  **093 must be pasted for ACL-3 to be closed**; its header has the check to
-  run afterwards. Until then the app code above is in force and direct reads
-  are as they were.
+  093 is live (applied 2026-12-17; its first version failed with 42883 and
+  was fixed in the same day). `npm run probe:rls` afterwards: 63 tables, no
+  anonymous read. The signed-in check in its header was left to the owner.
 
 **CHG-6, done 2026-12-17.** Only a DRAFT or REJECTED ECO with no
 `implementedAt` can be deleted (`ecoCanBeDeleted` in `status-flows.ts`, used by
