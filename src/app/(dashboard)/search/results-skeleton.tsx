@@ -10,10 +10,12 @@ import { Skeleton } from "@/components/ui/skeleton";
  */
 export function SearchResultsSkeleton({ rows = 5 }: { rows?: number }) {
   return (
-    <div className="space-y-4">
+    // The page's own rhythm (`space-y-6`) and an 8-tall sort button: a tighter
+    // stack put the tabs and every result 12px above where they land.
+    <div className="space-y-6">
       <div className="flex items-center justify-between">
         <Skeleton className="h-3 w-32" />
-        <Skeleton className="h-7 w-36 rounded-sm" />
+        <Skeleton className="h-8 w-36 rounded-control" />
       </div>
       <Skeleton className="h-8 w-full rounded-control" />
       <div className="space-y-2">

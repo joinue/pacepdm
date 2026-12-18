@@ -139,8 +139,10 @@ folder check.
     nothing (check 2).
 
   The page filters by `available`, orders by preference (check 3), and wraps
-  each in `<Suspense>` and `<ErrorBoundary>`. Needs you renders first; the rest
-  stream in. The `home-section-files` metric counts the modules.
+  each in an `<ErrorBoundary>`. Needs you renders first; everything under it
+  shows at once, in the activity placeholder's place, from a Suspense nested
+  inside Needs you's, so a section arriving late never pushes down one
+  already on screen. The `home-section-files` metric counts the modules.
 
 - **Every read goes through `mustRead`** (`components/home/must-read.ts`).
   Supabase returns `{ data: null, error }` rather than throwing, and `data ??

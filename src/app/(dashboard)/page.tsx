@@ -31,9 +31,10 @@ import { mustRead } from "./components/home/must-read";
  * Each section is its own module (components/home/) with an `available`
  * check, the limit set by permissions and the workspace's switched-off areas,
  * and a server component that renders only what this person is involved in
- * (docs/plans/home-page.md). Sections stream in under their own Suspense, so
- * a slow one does not hold up "Needs you", and a failing one does not blank
- * the page.
+ * (docs/plans/home-page.md). "Needs you" streams in first, then everything
+ * under it at once, so a slow section does not hold up "Needs you" and a late
+ * one does not push the page down. Each has its own error boundary, so a
+ * failing one does not blank the page.
  */
 export default async function HomePage({
   searchParams,
@@ -54,6 +55,44 @@ export default async function HomePage({
   const gettingStartedDismissed =
     preferences.gettingStartedDismissed ||
     (await cookies()).get(GETTING_STARTED_COOKIE)?.value === "1";
+
+  // Everything under "Needs you", shown at once in the activity
+  // placeholder's place: a section with nothing for this person renders
+  // nothing, so drawing a placeholder for each would draw some that then
+  // vanish.
+  const belowNeedsYou = (
+    <Suspense fallback={activity.available() ? <ActivitySkeleton /> : null}>
+      {teamQueues.available(tenantUser, sections) && (
+        <ErrorBoundary>
+          <teamQueues.TeamQueues db={db} caller={tenantUser} sections={sections} />
+        </ErrorBoundary>
+      )}
+      {yourReports.available(sections) && (
+        <ErrorBoundary>
+          <yourReports.YourReports db={db} callerId={tenantUser.id} sections={sections} />
+        </ErrorBoundary>
+      )}
+      {whatsNew.available() && (
+        <ErrorBoundary>
+          <whatsNew.WhatsNew db={db} callerId={tenantUser.id} sections={sections} />
+        </ErrorBoundary>
+      )}
+      {activity.available() && (
+        <ErrorBoundary>
+          <activity.Activity
+            db={db}
+            caller={tenantUser}
+            sections={sections}
+            requested={
+              requestedActivity === "mine" || requestedActivity === "everyone"
+                ? requestedActivity
+                : null
+            }
+          />
+        </ErrorBoundary>
+      )}
+    </Suspense>
+  );
 
   return (
     <PageContainer>
@@ -81,53 +120,28 @@ export default async function HomePage({
         </Suspense>
       )}
 
-      {needsYou.available() && (
-        <ErrorBoundary>
-          <Suspense fallback={<NeedsYouSkeleton />}>
+      {needsYou.available() ? (
+        // "Needs you" first, then everything under it, in that order. Each
+        // section used to stream in on its own: the ones without a
+        // placeholder landed above whatever had already drawn, and a "Needs
+        // you" longer or shorter than its placeholder moved everything
+        // below. A boundary inside another is only shown once the outer one
+        // is, so nothing under "Needs you" can be on screen before it.
+        <Suspense
+          fallback={
+            <>
+              <NeedsYouSkeleton />
+              {activity.available() && <ActivitySkeleton />}
+            </>
+          }
+        >
+          <ErrorBoundary>
             <needsYou.NeedsYou db={db} caller={tenantUser} sections={sections} />
-          </Suspense>
-        </ErrorBoundary>
-      )}
-
-      {teamQueues.available(tenantUser, sections) && (
-        <ErrorBoundary>
-          <Suspense fallback={null}>
-            <teamQueues.TeamQueues db={db} caller={tenantUser} sections={sections} />
-          </Suspense>
-        </ErrorBoundary>
-      )}
-
-      {yourReports.available(sections) && (
-        <ErrorBoundary>
-          <Suspense fallback={null}>
-            <yourReports.YourReports db={db} callerId={tenantUser.id} sections={sections} />
-          </Suspense>
-        </ErrorBoundary>
-      )}
-
-      {whatsNew.available() && (
-        <ErrorBoundary>
-          <Suspense fallback={null}>
-            <whatsNew.WhatsNew db={db} callerId={tenantUser.id} sections={sections} />
-          </Suspense>
-        </ErrorBoundary>
-      )}
-
-      {activity.available() && (
-        <ErrorBoundary>
-          <Suspense fallback={<ActivitySkeleton />}>
-            <activity.Activity
-              db={db}
-              caller={tenantUser}
-              sections={sections}
-              requested={
-                requestedActivity === "mine" || requestedActivity === "everyone"
-                  ? requestedActivity
-                  : null
-              }
-            />
-          </Suspense>
-        </ErrorBoundary>
+          </ErrorBoundary>
+          {belowNeedsYou}
+        </Suspense>
+      ) : (
+        belowNeedsYou
       )}
     </PageContainer>
   );
