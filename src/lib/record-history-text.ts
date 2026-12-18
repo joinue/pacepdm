@@ -340,6 +340,22 @@ function describe(row: AuditRow, ctx: HistoryContext): HistoryLine | null {
         { link: releaseId ? { href: `/releases/${releaseId}`, label: "Release" } : null }
       );
     }
+    case "release.create": {
+      const releaseId = str(d.releaseId);
+      const parts = [
+        num(d.parts) ? plural(num(d.parts)!, "part") : null,
+        num(d.files) ? plural(num(d.files)!, "file") : null,
+        num(d.boms) ? plural(num(d.boms)!, "BOM") : null,
+      ].filter(Boolean) as string[];
+      const held = parts.length > 0 ? ` It holds ${listOf(parts)}.` : "";
+      return line(`${d.rebuilt ? "Release rebuilt" : "Release recorded"}.${held}`, {
+        link: releaseId ? { href: `/releases/${releaseId}`, label: "Release" } : null,
+      });
+    }
+    case "release.failed":
+      return line(
+        "The release record could not be built. The changes were released; the record of what shipped is missing until it is rebuilt."
+      );
     case "eco.item.added": {
       const target = str(d.target) ?? "item";
       const name =

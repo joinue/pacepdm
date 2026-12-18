@@ -35,6 +35,7 @@ vi.mock("@/lib/notifications", () => ({
 
 import { GET, POST } from "./route";
 import { notify } from "@/lib/notifications";
+import { createReleaseFromEco } from "@/lib/releases";
 
 const TENANT = "tenant-a";
 const ECO_ID = "e0e0e0e0-1111-4111-8111-000000000001";
@@ -188,7 +189,7 @@ describe("an ECO releasing a BOM with lines that are not released", () => {
   it("records them on the BOM when the changes are released", async () => {
     expect((await implement()).status).toBe(200);
 
-    expect(state.fake.tables.audit_logs).toEqual([
+    expect(state.fake.tables.audit_logs.filter((row) => row.entityType === "bom")).toEqual([
       expect.objectContaining({
         action: "bom.released_with_unreleased_lines",
         entityType: "bom",
@@ -373,5 +374,46 @@ describe("POST /api/ecos/[ecoId]/implement", () => {
     const res = await implement();
     expect(res.status).toBe(400);
     expect((await res.json()).error).toMatch(/which it is already at/);
+  });
+});
+
+/**
+ * A release that failed to build reached only the server log, while the page
+ * said the ECO was implemented (AUD-003 AUD-5). The ECO's history now says
+ * either way, and the response says when it failed.
+ */
+describe("POST /api/ecos/[ecoId]/implement — the release record", () => {
+  const audits = (action: string) =>
+    state.fake.rows("audit_logs").filter((row) => row.action === action);
+
+  beforeEach(() => {
+    state.fake.tables.files = [
+      file("bracket"),
+      file("released-already", { lifecycleState: "Released" }),
+    ];
+  });
+
+  it("records the release on the ECO's history", async () => {
+    const res = await implement();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ releaseId: "rel-1", releaseFailed: false });
+    expect(audits("release.create")).toEqual([
+      expect.objectContaining({
+        entityType: "eco",
+        details: expect.objectContaining({ releaseId: "rel-1", ecoNumber: "ECO-0042" }),
+      }),
+    ]);
+  });
+
+  it("says when the release could not be built, and records that too", async () => {
+    vi.mocked(createReleaseFromEco).mockRejectedValueOnce(new Error("storage down"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    const res = await implement();
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ releaseId: null, releaseFailed: true });
+    expect(audits("release.failed")).toHaveLength(1);
+    expect(audits("release.create")).toHaveLength(0);
   });
 });

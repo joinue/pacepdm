@@ -5,6 +5,8 @@ import { createReleaseFromEco } from "@/lib/releases";
 import { checkEcoRelease, describeBlockers, fillPartRevisions } from "@/lib/eco-release-check";
 import { z, uuid } from "@/lib/validation";
 import { logAudit } from "@/lib/audit";
+import { log } from "@/lib/log";
+import { auditReleaseCreated } from "@/lib/release-audit";
 import { tellIssueOwners } from "@/lib/issue-store";
 import { describeLine, unreleasedBomLines } from "@/lib/bom-release-check";
 import type { EcoReleasePlan } from "@/lib/eco-release-check";
@@ -160,7 +162,13 @@ export const POST = withTenant(
     // The release snapshot. Runs after implement_eco has committed, so it
     // freezes the post-implement state. A failure here is not fatal to the
     // implementation, which has already happened.
+    //
+    // Either way the ECO's history says what happened (AUD-003 AUD-5): a
+    // failure used to reach only the server log while the page said the ECO
+    // was implemented, and nothing could build the release afterwards. Now
+    // the response says so, and POST /api/ecos/[ecoId]/release rebuilds it.
     let releaseId: string | null = null;
+    let releaseFailed = false;
     try {
       const release = await createReleaseFromEco({
         db: db.unscoped("createReleaseFromEco filters every read by the tenantId it is given"),
@@ -171,13 +179,29 @@ export const POST = withTenant(
       releaseId = release?.id ?? null;
       const rpcBoms = (result as { bomsReleased?: number } | null)?.bomsReleased ?? 0;
       if (release && rpcBoms > release.manifest.boms.length) {
-        console.warn(
-          `[ecos/${ecoId}] implement released ${rpcBoms} BOM(s) but only ` +
-            `${release.manifest.boms.length} reached the manifest`
-        );
+        log.warn("Implement released more BOMs than reached the release manifest", {
+          tenantId: tenantUser.tenantId,
+          ecoId,
+          bomsReleased: rpcBoms,
+          bomsInManifest: release.manifest.boms.length,
+        });
       }
+      if (release) await auditReleaseCreated(tenantUser, eco.ecoNumber, release);
     } catch (err) {
-      console.error(`[ecos/${ecoId}] release capture failed:`, err);
+      releaseFailed = true;
+      log.error("Release capture failed after implement", err, {
+        tenantId: tenantUser.tenantId,
+        userId: tenantUser.id,
+        ecoId,
+      });
+      await logAudit({
+        tenantId: tenantUser.tenantId,
+        userId: tenantUser.id,
+        action: "release.failed",
+        entityType: "eco",
+        entityId: ecoId,
+        details: { ecoNumber: eco.ecoNumber },
+      });
     }
 
     // One notification per person for the whole release, and it names what
@@ -294,6 +318,6 @@ export const POST = withTenant(
       `notify BOM creators about parts ECO ${eco.ecoNumber} made obsolete`
     );
 
-    return { ...(result as object), releaseId };
+    return { ...(result as object), releaseId, releaseFailed };
   }
 );

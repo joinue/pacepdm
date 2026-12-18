@@ -283,3 +283,98 @@ describe("a release as a recipient sees it", () => {
     expect(files["manifest.json"]).not.toContain("1234.5");
   });
 });
+
+/**
+ * A release package carried every file linked to a released part, whatever its
+ * state, so a WIP rework or an obsolete drawing went to the supplier looking
+ * like a released one (AUD-003 AUD-4).
+ */
+describe("what a release package ships", () => {
+  function fakeWithPartFiles() {
+    const fileRow = (id: string, lifecycleState: string) => ({
+      id,
+      tenantId: "tenant-1",
+      name: `${id}.SLDDRW`,
+      fileType: "SLDDRW",
+      currentVersion: 1,
+      revision: "B",
+      lifecycleState,
+      deletedAt: null,
+    });
+    return createFakeSupabase({
+      ecos: [
+        { id: "eco-1", tenantId: "tenant-1", ecoNumber: "ECO-0042", title: "T", deletedAt: null },
+      ],
+      eco_items: [{ id: "i-1", ecoId: "eco-1", partId: "p-1", fileId: null, bomId: null }],
+      parts: [
+        {
+          id: "p-1",
+          tenantId: "tenant-1",
+          partNumber: "PRT-1",
+          name: "Bracket",
+          revision: "B",
+          lifecycleState: "Released",
+          deletedAt: null,
+        },
+      ],
+      part_files: [
+        { id: "pf-1", partId: "p-1", fileId: "released" },
+        { id: "pf-2", partId: "p-1", fileId: "rework" },
+        { id: "pf-3", partId: "p-1", fileId: "old" },
+      ],
+      files: [
+        fileRow("released", "Released"),
+        fileRow("rework", "WIP"),
+        fileRow("old", "Obsolete"),
+      ],
+      file_versions: ["released", "rework", "old"].map((fileId) => ({
+        id: `${fileId}-v1`,
+        fileId,
+        version: 1,
+        storageKey: `tenant-1/${fileId}`,
+      })),
+      boms: [],
+      releases: [],
+    });
+  }
+
+  it("leaves out a linked file that is not Released, and names it", async () => {
+    const fake = fakeWithPartFiles();
+    const made = await createReleaseFromEco({
+      db: fake.client as never,
+      tenantId: "tenant-1",
+      ecoId: "eco-1",
+      userId: "user-1",
+    });
+
+    expect(made?.manifest.files.map((f) => f.fileId)).toEqual(["released"]);
+    expect(
+      [...(made?.manifest.excludedFiles ?? [])].sort((a, b) => a.fileName.localeCompare(b.fileName))
+    ).toEqual([
+      { fileName: "old.SLDDRW", lifecycleState: "Obsolete" },
+      { fileName: "rework.SLDDRW", lifecycleState: "WIP" },
+    ]);
+    expect(made?.manifest.rebuiltAt).toBeUndefined();
+  });
+
+  it("marks a release built after implement as rebuilt", async () => {
+    const made = await createReleaseFromEco({
+      db: fakeWithPartFiles().client as never,
+      tenantId: "tenant-1",
+      ecoId: "eco-1",
+      userId: "user-1",
+      rebuilt: true,
+    });
+    expect(made?.manifest.rebuiltAt).toEqual(expect.any(String));
+  });
+
+  it("writes each file's state into the ZIP's manifest", async () => {
+    vault.blobs.set("tenant-1/f-1", strToU8("drawing"));
+    const files = await unzip(
+      buildReleaseZipStream(release([releaseFile("f-1", "bracket.SLDDRW")]), vault.client)
+    );
+    expect(JSON.parse(files["manifest.json"]).files).toEqual([
+      expect.objectContaining({ fileName: "bracket.SLDDRW", lifecycleState: "Released" }),
+    ]);
+  });
+});

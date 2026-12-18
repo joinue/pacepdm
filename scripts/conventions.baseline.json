@@ -12,7 +12,7 @@
     "raw-console": 3
   },
   "src/app/api/ecos/[ecoId]/implement/route.ts": {
-    "raw-console": 4
+    "raw-console": 2
   },
   "src/app/api/files/[fileId]/purge/route.ts": {
     "raw-console": 1

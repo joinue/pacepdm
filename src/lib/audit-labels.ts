@@ -39,6 +39,8 @@ const ACTION_LABELS: Record<string, string> = {
   "eco.create": "ECO Create",
   "eco.status_change": "ECO Status Change",
   "eco.delete": "ECO Delete",
+  "release.create": "Release Recorded",
+  "release.failed": "Release Not Recorded",
   "eco.item.added": "ECO Item Added",
   "eco.item.removed": "ECO Item Removed",
   "leadtime.add": "Lead Time Added",

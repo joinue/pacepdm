@@ -1044,9 +1044,8 @@ mishandle.
   whole list on the ECO, with a Try again button
   (`ecos/components/eco-blockers-panel.tsx`).
 - ~~A file released through a part gets no audit row of its own.~~ Fixed with
-  CHG-3 (migration 056). The release manifest still does not filter by state
-  (AUD-4), but for a release made from an ECO the check means every file it
-  lists is Released by the time the manifest is written.
+  CHG-3 (migration 056). The release manifest now filters by state too
+  (AUD-4, below).
 
 **CHG-3, an approved ECO whose implement failed was stuck for good — done
 2026-09-15.** Needs migration 056, applied after the deploy (its header says
@@ -1155,6 +1154,28 @@ CSV and the QuickBooks paths now also write a row per part (`part.create`, or
 inserts in batches of 500 so a 6,000-row export stays a dozen writes. A part
 the sheet left unchanged gets no row.
 
+**AUD-4 and AUD-5, what a release ships and whether it exists — done
+2026-12-17, except the ECO page.** No migration.
+
+- **AUD-4.** `createReleaseFromEco` keeps only Released files. A part can still
+  be linked to its WIP rework or an obsolete drawing, and those went to the
+  supplier looking released; they are now left out and named in
+  `manifest.excludedFiles`. The ZIP's `manifest.json` carries each file's
+  `lifecycleState`. (The file-level audit row for a file released through a
+  part came with CHG-3.)
+- **AUD-5.** Implement writes `release.create` on the ECO's history, or
+  `release.failed` when capture throws, and its response carries
+  `releaseFailed`. `POST /api/ecos/[ecoId]/release` builds the release for an
+  implemented or closed ECO that has none (same permission as implement),
+  marked `rebuiltAt` because it holds the versions current when rebuilt.
+  Already done before this pass: zips name a file they could not fetch in
+  `MISSING.txt` and `manifest.json`, and release pages, shares and zips show
+  the BOM snapshot's lines.
+- **Still to do, on the ECO page** (`ecos/ecos-view.tsx`): say so when
+  implement returns `releaseFailed` instead of only "Implemented", and offer a
+  "Rebuild release" button on an implemented ECO with no release. The endpoint
+  is ready.
+
 ### Stages 3–4 — still to do
 
 - **Stage 3, before the product is the release record.** ~~Lifecycle edits
@@ -1175,10 +1196,11 @@ the sheet left unchanged gets no row.
   the audit log and every signature (AUD-1)~~ done 2026-12-17, above; ~~the
   audit viewer shows only 200 rows (AUD-2)~~ done 2026-12-16: it pages and
   searches on the server, `src/lib/audit-log.ts`; ~~governance changes logged
-  without before-and-after values (AUD-3)~~ done 2026-12-17, above; release packages listing files the
-  ECO never released, with no state in `manifest.json` (AUD-4); a failed or
-  partial release invisible and not rebuildable, zips skipping files silently,
-  the BOM snapshot never shown (AUD-5); no error monitoring (OPS-2).
+  without before-and-after values (AUD-3)~~ done 2026-12-17, above; ~~release
+  packages listing files the ECO never released (AUD-4)~~ and ~~a failed
+  release invisible and not rebuildable (AUD-5)~~ done 2026-12-17 on the
+  server, above, with the ECO page's half still to do; no error monitoring
+  (OPS-2).
 - **Stage 4, first 90 days.** Row caps; ~~onboarding (a teammate who signs up
   before being invited can never join)~~ done, see the fourth pass; MFA,
   CAPTCHA and rate limits; share-link admin and expiry; storage backups; dead

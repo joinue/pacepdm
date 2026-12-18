@@ -8,7 +8,7 @@ preloading-pages: 19
 router-replace-files: 0
 not-found-wired: 1
 instrumentation: 1
-raw-console: 38
+raw-console: 36
 db-types-generated: 0
 -->
 

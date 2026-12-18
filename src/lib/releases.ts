@@ -21,6 +21,7 @@ import { captureBomSnapshot, type BomSnapshotItem } from "@/lib/bom-snapshot";
 import { toCsv } from "@/lib/csv";
 import { selectAll, selectAllIn } from "@/lib/paged-query";
 import { releaseChangeFromEco, releaseNote, type ReleaseChange } from "@/lib/release-change";
+import { isReleasedState } from "@/lib/lifecycle-states";
 
 // ─── Manifest shapes ──────────────────────────────────────────────────────
 
@@ -72,6 +73,14 @@ export interface ReleaseManifest {
    * 2026-12-16; the read helpers below fill it from the ECO for those.
    */
   change?: ReleaseChange;
+  /**
+   * Files linked to a released part that were left out because they are not
+   * Released (a WIP rework, an obsolete drawing). Recorded so the release says
+   * what it did not ship, rather than silently being smaller.
+   */
+  excludedFiles?: { fileName: string; lifecycleState: string }[];
+  /** Set when the release was built after implement, because capture failed then. */
+  rebuiltAt?: string;
 }
 
 export interface ReleaseRow {
@@ -215,6 +224,11 @@ export interface CreateReleaseArgs {
   tenantId: string;
   ecoId: string;
   userId: string;
+  /**
+   * Built after the fact, because capture failed at implement time. The
+   * manifest says so: it holds the versions current when it was rebuilt.
+   */
+  rebuilt?: boolean;
 }
 
 /**
@@ -326,6 +340,7 @@ export async function createReleaseFromEco(args: CreateReleaseArgs): Promise<Rel
   }
 
   const files: ReleaseFile[] = [];
+  const excludedFiles: { fileName: string; lifecycleState: string }[] = [];
   if (allFileIds.size > 0) {
     const fileRows = await selectAllIn(Array.from(allFileIds), (chunk, from, to) =>
       db
@@ -338,6 +353,17 @@ export async function createReleaseFromEco(args: CreateReleaseArgs): Promise<Rel
     );
     for (const f of fileRows) {
       if (f.tenantId !== tenantId) continue;
+      // Only what is released goes in the package (AUD-003 AUD-4). A part can
+      // still be linked to its WIP rework or an obsolete drawing, and both
+      // went to the supplier looking like released files. For a file the ECO
+      // lists, the release check already guarantees it is Released by now.
+      if (!isReleasedState(f.lifecycleState as string | null)) {
+        excludedFiles.push({
+          fileName: (f.name as string) ?? "",
+          lifecycleState: (f.lifecycleState as string) ?? "",
+        });
+        continue;
+      }
       // Pull the current version row for the frozen storageKey + versionId.
       // We intentionally capture the version that's current *right now*,
       // immediately after implement_eco committed the transition.
@@ -436,7 +462,14 @@ export async function createReleaseFromEco(args: CreateReleaseArgs): Promise<Rel
   // Why the change was made leaves the ECO with the release: in the manifest
   // for the page, the shared page and the ZIP, and as the release's note.
   const change = releaseChangeFromEco(eco);
-  const manifest: ReleaseManifest = { parts, files, boms, change };
+  const manifest: ReleaseManifest = {
+    parts,
+    files,
+    boms,
+    change,
+    ...(excludedFiles.length > 0 ? { excludedFiles } : {}),
+    ...(args.rebuilt ? { rebuiltAt: new Date().toISOString() } : {}),
+  };
   const name = `${eco.ecoNumber as string} release`;
 
   const { data: inserted, error: insertErr } = await db
@@ -618,12 +651,14 @@ export function buildReleaseZipStream(
                   },
                 }
               : {}),
+            ...(manifest.rebuiltAt ? { rebuiltAt: manifest.rebuiltAt } : {}),
             parts: manifest.parts,
             files: manifest.files.map((f) => ({
               fileName: f.fileName,
               fileType: f.fileType,
               version: f.version,
               revision: f.revision,
+              lifecycleState: f.lifecycleState,
             })),
             // No cost: a ZIP is made to be sent on. The lines are in the
             // CSV beside this file.
