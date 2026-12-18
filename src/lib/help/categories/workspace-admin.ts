@@ -315,7 +315,7 @@ export const workspaceAdmin: HelpCategory = {
         { type: "h2", text: "Fill them in" },
         {
           type: "p",
-          text: 'Every field appears on each file in the vault, on the file panel\'s "Properties" tab under "Custom properties". Enter values and click "Save Properties". Saving needs the "Edit files, BOMs, parts, and vendors" permission, and the values lock while the file is released or under review, or checked out by someone else.',
+          text: 'Every field appears on each file in the vault, on the file panel\'s "Properties" tab under "Custom properties". Enter values and click "Save properties" in the bar that appears at the bottom of the panel. Saving needs the "Edit files, BOMs, parts, and vendors" permission, and the values lock while the file is released or under review, or checked out by someone else.',
         },
         { type: "h2", text: "Change or delete a field" },
         {

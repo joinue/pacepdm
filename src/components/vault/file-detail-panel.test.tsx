@@ -204,7 +204,7 @@ describe("FileDetailPanel — unsaved state", () => {
 
     await user.type(screen.getByLabelText("Description"), " v2");
     expect(onDirtyChange).toHaveBeenLastCalledWith(true);
-    expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
+    expect(screen.getByText("You have unsaved changes.")).toBeInTheDocument();
 
     server.file = fileRow({ description: "Bracket v2" });
     await user.click(screen.getByRole("button", { name: /save properties/i }));
@@ -218,8 +218,22 @@ describe("FileDetailPanel — unsaved state", () => {
         metadata: [{ fieldId: "material", value: "AL6061" }],
       },
     ]);
-    expect(screen.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Unsaved changes" })).not.toBeInTheDocument();
     expect(onRefresh).toHaveBeenCalled();
+  });
+
+  it("shows no Save until there is an edit, and Discard puts the saved values back", async () => {
+    const user = userEvent.setup();
+    await renderPanel();
+    expect(screen.queryByRole("button", { name: /save properties/i })).not.toBeInTheDocument();
+
+    await user.type(screen.getByLabelText("Description"), " v2");
+    await user.click(screen.getByRole("button", { name: "Discard" }));
+
+    expect(screen.getByLabelText("Description")).toHaveValue("Bracket");
+    expect(onDirtyChange).toHaveBeenLastCalledWith(false);
+    expect(screen.queryByRole("region", { name: "Unsaved changes" })).not.toBeInTheDocument();
+    expect(server.saves).toEqual([]);
   });
 
   it("stays unsaved when the save fails, and shows the server's reason", async () => {

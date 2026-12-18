@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
  * Put it last inside the `<form>`: Save is the form's submit button, so Enter
  * in a field and a click here go through the same handler. Pair it with
  * `useUnsavedChangesGuard(dirty)` so leaving with the change asks first.
+ * Where the fields cannot sit in a `<form>` (the vault's file panel holds
+ * buttons that would submit it), pass `onSave` and Save calls it instead.
  *
  * A form opened by an Edit button (the ECO details) passes `keepOpen`: the
  * bar stays for as long as the form does, since Cancel is the way out of it,
@@ -28,6 +30,7 @@ export function UnsavedChangesBar({
   discardLabel = "Discard",
   keepOpen = false,
   canSave = true,
+  onSave,
   className,
 }: {
   dirty: boolean;
@@ -39,6 +42,8 @@ export function UnsavedChangesBar({
   keepOpen?: boolean;
   /** False while the form holds something the server would refuse. */
   canSave?: boolean;
+  /** Save without a form: a plain button that calls this. */
+  onSave?: () => void;
   className?: string;
 }) {
   // Kept on screen while saving, so the bar does not vanish under the click.
@@ -58,7 +63,12 @@ export function UnsavedChangesBar({
       <Button type="button" variant="ghost" size="sm" onClick={onDiscard} disabled={saving}>
         {discardLabel}
       </Button>
-      <Button type="submit" size="sm" disabled={saving || !canSave}>
+      <Button
+        type={onSave ? "button" : "submit"}
+        onClick={onSave}
+        size="sm"
+        disabled={saving || !canSave}
+      >
         {saving ? "Saving…" : saveLabel}
       </Button>
     </div>

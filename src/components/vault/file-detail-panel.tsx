@@ -46,7 +46,6 @@ import {
   Pencil,
   Plus,
   RotateCcw,
-  Save,
   Search,
   Sparkles,
   Trash2,
@@ -76,6 +75,7 @@ import { startOf } from "@/lib/release-change";
 import type { FileLifecycle, FileTransitionOption } from "@/lib/file-lifecycle";
 import { useRealtimeEchoGuard } from "@/hooks/use-realtime-echo-guard";
 import { useWarnBeforeUnload } from "@/hooks/use-warn-before-unload";
+import { UnsavedChangesBar } from "@/components/ui/unsaved-changes-bar";
 import { WhereUsedSection } from "@/components/where-used-section";
 import type { FileWhereUsed } from "@/lib/where-used";
 import { FileViewer } from "@/components/vault/file-viewer";
@@ -1427,18 +1427,16 @@ export function FileDetailPanel({
             </div>
           )}
 
-          <Button
-            onClick={handleSaveMetadata}
-            disabled={saving || editDisabled || !dirty}
-            className="w-full"
-            size="sm"
-          >
-            <Save className="w-4 h-4 mr-2" />
-            {saving ? "Saving..." : "Save Properties"}
-          </Button>
-          {dirty && !saving && (
-            <p className="text-xs text-muted-foreground text-center">Unsaved changes</p>
-          )}
+          {/* Stuck to the bottom of the panel once there is an edit, so Save
+              is not a scroll away below the custom properties. */}
+          <UnsavedChangesBar
+            dirty={dirty}
+            saving={saving}
+            canSave={!editDisabled}
+            saveLabel="Save properties"
+            onSave={() => void handleSaveMetadata()}
+            onDiscard={() => setForm((prev) => (prev ? discardChanges(prev) : prev))}
+          />
 
           {whereUsedData &&
             whereUsedData.boms.length +
