@@ -1,9 +1,9 @@
 # Home — what needs you, from what you are involved in
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-18 · **Status:** steps 1–3 built (Needs you, Team queues, Your reports and requests, What's new, Your work / Everyone else); steps 4–5 not started
+**Started:** 2026-12-16 · **Last updated:** 2026-12-18 · **Status:** steps 1–4 built (Needs you, Team queues, Your reports and requests, Pick up where you left off, Your projects, Change pipeline, What's new, Your work / Everyone else); step 5 not started
 
 <!-- plan-metrics
-home-section-files: 5-->
+home-section-files: 8-->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them
 > from the codebase and fails the build if this plan has drifted.
@@ -208,7 +208,27 @@ folder check.
      `leadtime.update` stamped `answeredCheck` (older rows: one that changed
      the number). An edit to a note is not an answer, and a check you
      withdrew yourself is not shown as answered. It shows for 7 days.
-4. **Pick up where you left off, Your projects, Change pipeline.**
+4. ~~**Pick up where you left off, Your projects, Change pipeline.**~~ **Built
+   2026-12-18.** `pick-up.tsx`, `your-projects.tsx` and `change-pipeline.tsx`,
+   reads in their `-items.ts`, placed after Your reports and before What's
+   new. What changed from the plan above:
+   - **Pick up names records through `recordsForActivity`**, so the folder
+     check and the deleted check are the activity feed's. It reads your last
+     200 audit rows of the four kinds and keeps your latest per record. Each
+     row says how long ago (Today, Yesterday, N days ago), not the full date:
+     on a phone the date left no room for the file name.
+   - **Your projects** reads led projects and memberships separately, drops
+     archived ones and those in an `isDone` stage, and orders by target date.
+     Its badge uses the workspace's today, as the due-project rows in Needs
+     you do.
+   - **Change pipeline counts DRAFT to REJECTED**: every `ECO_STATUS_FLOW`
+     status but IMPLEMENTED and CLOSED, one head count each. Nothing shows
+     when all are zero. The longest-waiting ECO uses `updatedAt`, as the
+     team queue does. The ECO list has no status filter in its URL, so the
+     counts open `/ecos`.
+   - **Seen signed in** with `*` (phone and desktop). Not seen with a project
+     on it: the E2E workspace has none, and deleting a project only archives
+     it, so a test one would stay behind. Its reads ran live without error.
 5. **Hide and reorder**, then Start something.
 
 Check each step with a signed-in screenshot at desktop and phone widths before

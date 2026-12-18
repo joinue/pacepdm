@@ -15,6 +15,9 @@ import {
 import * as needsYou from "./components/home/needs-you";
 import * as teamQueues from "./components/home/team-queues";
 import * as yourReports from "./components/home/your-reports";
+import * as pickUp from "./components/home/pick-up";
+import * as yourProjects from "./components/home/your-projects";
+import * as changePipeline from "./components/home/change-pipeline";
 import * as whatsNew from "./components/home/whats-new";
 import * as activity from "./components/home/activity";
 import { ACTIVITY_PARAM } from "./components/home/activity-items";
@@ -70,6 +73,21 @@ export default async function HomePage({
       {yourReports.available(sections) && (
         <ErrorBoundary>
           <yourReports.YourReports db={db} callerId={tenantUser.id} sections={sections} />
+        </ErrorBoundary>
+      )}
+      {pickUp.available() && (
+        <ErrorBoundary>
+          <pickUp.PickUp db={db} caller={tenantUser} />
+        </ErrorBoundary>
+      )}
+      {yourProjects.available(tenantUser, sections) && (
+        <ErrorBoundary>
+          <yourProjects.YourProjects db={db} callerId={tenantUser.id} />
+        </ErrorBoundary>
+      )}
+      {changePipeline.available() && (
+        <ErrorBoundary>
+          <changePipeline.ChangePipeline db={db} callerId={tenantUser.id} />
         </ErrorBoundary>
       )}
       {whatsNew.available() && (

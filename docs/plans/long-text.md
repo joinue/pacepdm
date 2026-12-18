@@ -3,7 +3,7 @@
 **Started:** 2026-12-18 · **Last updated:** 2026-12-18 · **Status:** shared components and `MiddleTruncate` done (9e435c6); Stages 1–4 below not started
 
 <!-- plan-metrics
-middle-truncate-users: 9-->
+middle-truncate-users: 10-->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them
 > from the codebase and fails the build if this plan has drifted.

@@ -296,7 +296,7 @@ export const gettingStarted: HelpCategory = {
       slug: "your-home-page",
       title: "Your Home page",
       summary:
-        "Home lists what is waiting on you and your team, what came back on what you asked, what is new, and what other people did to your work.",
+        "Home lists what is waiting on you and your team, what came back on what you asked, what you were working on, your projects, where changes stand, what is new, and what other people did to your work.",
       keywords: [
         "home",
         "dashboard",
@@ -308,6 +308,11 @@ export const gettingStarted: HelpCategory = {
         "start page",
         "team queues",
         "your reports",
+        "pick up where you left off",
+        "recent files",
+        "your projects",
+        "change pipeline",
+        "eco status",
       ],
       body: [
         {
@@ -351,6 +356,21 @@ export const gettingStarted: HelpCategory = {
         {
           type: "p",
           text: "What came back on things you asked of others. An issue you reported shows here when there is news you haven't read, such as a reply, someone picking it up or it being closed. Opening the issue reads that news, and the issue drops off Home. A lead time you asked to have checked shows while it waits for an answer, and for a week after someone answers it.",
+        },
+        { type: "h2", text: "Pick up where you left off" },
+        {
+          type: "p",
+          text: "The last six files, parts, BOMs and ECOs you changed in the last 30 days, newest first, each with the last thing you did to it. Anything deleted since, or in a folder you can no longer open, is left out.",
+        },
+        { type: "h2", text: "Your projects" },
+        {
+          type: "p",
+          text: "Projects you lead or are a member of, soonest target date first, with their stage and how far the target date is from today. Archived projects and projects in a finished stage aren't listed. It shows when your workspace has Projects switched on and you can view projects. Six are listed; a link under them opens the board when there are more.",
+        },
+        { type: "h2", text: "Change pipeline" },
+        {
+          type: "p",
+          text: "How many of your workspace's ECOs are in draft, submitted, in review, approved and rejected, and the one that has waited longest for a decision. It shows if you are in an approval group or created an ECO in the last 90 days. Click the counts to open the ECO list.",
         },
         { type: "h2", text: "What's new" },
         {
