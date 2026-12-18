@@ -12,6 +12,7 @@ import { BOM_STATUS_LABELS } from "@/lib/status-flows";
 import { buttonVariants } from "@/components/ui/button";
 import { AlertTriangle, Download, FileText, Layers } from "@/components/icons";
 import type { PartContent } from "./share-types";
+import { DocumentViewButton } from "./document-view-button";
 
 // ─── Part view ─────────────────────────────────────────────────────────────
 //
@@ -37,6 +38,10 @@ export function PartContentView({ content, token }: { content: PartContent; toke
         >)
       : []),
   ];
+
+  // A row gets View when the browser can draw it, and Download when the link
+  // allows it.
+  const hasActions = content.allowDownload || content.files.some((f) => f.viewUrl);
 
   return (
     <div className="space-y-6">
@@ -117,43 +122,58 @@ export function PartContentView({ content, token }: { content: PartContent; toke
               <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th className="text-left px-3 py-2 font-medium">File</th>
-                  <th className="text-left px-3 py-2 font-medium">Type</th>
+                  <th className="hidden sm:table-cell text-left px-3 py-2 font-medium">Type</th>
                   <th className="text-left px-3 py-2 font-medium">Rev</th>
-                  {content.allowDownload && <th className="px-3 py-2 font-medium sr-only">Get</th>}
+                  {hasActions && <th className="px-3 py-2 font-medium sr-only">Open</th>}
                 </tr>
               </thead>
               <tbody>
                 {content.files.map((f) => (
                   <tr key={f.fileId} className="border-t">
-                    <td className="px-3 py-2">
-                      <span className="truncate">{f.fileName}</span>
+                    {/* On a phone the name wraps and its labels go under it,
+                        so the row fits and View stays on screen. */}
+                    <td className="px-3 py-2 [overflow-wrap:anywhere]">
+                      <span>{f.fileName}</span>
                       {f.isPrimary && (
                         <span className="ml-2 rounded bg-muted px-1.5 py-0.5 text-2xs text-muted-foreground">
                           primary
                         </span>
                       )}
                       {f.isPreliminary && (
-                        <span className="ml-2 rounded bg-destructive/15 px-1.5 py-0.5 text-2xs font-medium text-destructive whitespace-nowrap">
+                        <span className="mt-1 inline-block rounded bg-destructive/15 px-1.5 py-0.5 text-2xs font-medium text-destructive whitespace-nowrap sm:mt-0 sm:ml-2">
                           PRELIMINARY: NOT FOR PRODUCTION
                         </span>
                       )}
                     </td>
-                    <td className="px-3 py-2 text-xs text-muted-foreground">
+                    <td className="hidden sm:table-cell px-3 py-2 text-xs text-muted-foreground">
                       {fileRoleLabel(f.role)}
                     </td>
                     <td className="px-3 py-2 font-mono text-xs">{f.revision || "—"}</td>
-                    {content.allowDownload && (
+                    {hasActions && (
                       <td className="px-3 py-2 text-right">
-                        {f.downloadUrl ? (
-                          <a
-                            href={f.downloadUrl}
-                            className="text-xs underline underline-offset-2 hover:text-foreground text-muted-foreground"
-                          >
-                            Download
-                          </a>
-                        ) : (
-                          <span className="text-2xs text-muted-foreground">unavailable</span>
-                        )}
+                        <span className="inline-flex items-center gap-3">
+                          {f.previewType && f.viewUrl && (
+                            <DocumentViewButton
+                              previewType={f.previewType}
+                              viewUrl={f.viewUrl}
+                              fileType={f.fileType}
+                              fileName={f.fileName}
+                              isPreliminary={f.isPreliminary}
+                              allowDownload={content.allowDownload}
+                            />
+                          )}
+                          {content.allowDownload &&
+                            (f.downloadUrl ? (
+                              <a
+                                href={f.downloadUrl}
+                                className="text-xs underline underline-offset-2 hover:text-foreground text-muted-foreground"
+                              >
+                                Download
+                              </a>
+                            ) : (
+                              <span className="text-2xs text-muted-foreground">unavailable</span>
+                            ))}
+                        </span>
                       </td>
                     )}
                   </tr>

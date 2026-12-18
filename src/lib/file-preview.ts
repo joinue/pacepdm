@@ -51,6 +51,17 @@ const OCCT_FORMATS: Readonly<Record<string, "step" | "iges">> = {
  */
 const SOLIDWORKS = new Set(["sldprt", "sldasm", "slddrw"]);
 
+/**
+ * The copies an engineer exports from a SOLIDWORKS document, which the
+ * browser can draw: a drawing's PDF, a part's or an assembly's STEP, IGES or
+ * STL (docs/plans/file-viewing.md, Stage 3).
+ */
+const NEUTRAL_COPIES: Readonly<Record<string, readonly string[]>> = {
+  slddrw: ["pdf"],
+  sldprt: ["step", "stp", "iges", "igs", "stl"],
+  sldasm: ["step", "stp", "iges", "igs", "stl"],
+};
+
 /** 2D drawing formats with no viewer yet, named so the message can say so. */
 const UNREADABLE_DRAWINGS = new Set(["dwg", "dxf"]);
 
@@ -113,4 +124,12 @@ export function thumbnailSourceFor(extension: string): ThumbnailSource | null {
   if (THUMBNAIL_IMAGES.has(ext)) return "image";
   if (ext === "pdf") return "pdf";
   return null;
+}
+
+/**
+ * The extensions of the viewable copy a SOLIDWORKS document is exported to,
+ * or an empty list for any other file.
+ */
+export function neutralCopyExtensions(extension: string): readonly string[] {
+  return NEUTRAL_COPIES[extension.toLowerCase()] ?? [];
 }

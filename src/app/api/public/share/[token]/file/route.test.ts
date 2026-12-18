@@ -33,9 +33,11 @@ const { tableResults, signed, mockFrom, mockStorage, inserts } = vi.hoisted(() =
       if (typeof handler === "function") return handler(filters);
       return handler ?? { data: null, error: null };
     };
-    for (const m of ["select", "eq", "in", "is", "order", "limit"] as const) {
+    for (const m of ["select", "eq", "in", "is", "order", "limit", "range"] as const) {
       chain[m] = (...args: unknown[]) => {
         if (m === "eq" && args.length === 2) filters[args[0] as string] = args[1];
+        // A paged read (selectAllIn): the handler sees which page is asked.
+        if (m === "range") filters.__from = args[0];
         return chain;
       };
     }
@@ -355,6 +357,65 @@ describe("a part link", () => {
 
   it("needs to be told which document", async () => {
     expect((await GET(request("?download=1"), { params })).status).toBe(404);
+  });
+});
+
+describe("a SOLIDWORKS document's picture", () => {
+  const pkg = {
+    files: [
+      {
+        fileId: "file-sw",
+        fileName: "bracket.SLDPRT",
+        fileType: "sldprt",
+        storageKey: "vault/bracket.sldprt",
+        version: 3,
+        revision: "B",
+        isPreliminary: false,
+      },
+    ],
+  };
+  /** The file's current version, and whether a picture was saved for it. */
+  function givenStored(currentVersion: number, thumbnailKey: string | null) {
+    tableResults["files"] = (filters) =>
+      filters.tenantId !== "tenant-1" || filters.__from !== 0
+        ? { data: [], error: null }
+        : { data: [{ id: "file-sw", currentVersion, thumbnailKey }], error: null };
+  }
+  beforeEach(() => {
+    givenToken({ resourceType: "part", resourceId: "part-1", allowDownload: false });
+    packageResult.current = pkg;
+  });
+
+  it("serves the picture of the version on the link, on a view-only link", async () => {
+    givenStored(3, "thumbs/bracket.png");
+    const res = await GET(request("?id=file-sw&picture=1"), { params });
+    expect(res.status).toBe(302);
+    expect(signed.calls).toEqual([{ key: "thumbs/bracket.png", seconds: 60, download: undefined }]);
+    expect(await logged()).toEqual(["view-content@file-sw"]);
+  });
+
+  it("has no picture once the file has moved past the version on the link", async () => {
+    givenStored(4, "thumbs/bracket.png");
+    const res = await GET(request("?id=file-sw&picture=1"), { params });
+    expect(res.status).toBe(404);
+    expect(signed.calls).toEqual([]);
+  });
+
+  it("has no picture when none was saved", async () => {
+    givenStored(3, null);
+    expect((await GET(request("?id=file-sw&picture=1"), { params })).status).toBe(404);
+  });
+
+  it("does not hand over the document itself inline", async () => {
+    givenStored(3, "thumbs/bracket.png");
+    expect((await GET(request("?id=file-sw"), { params })).status).toBe(400);
+    expect(signed.calls).toEqual([]);
+  });
+
+  it("refuses a picture and a download in one request", async () => {
+    givenToken({ resourceType: "part", resourceId: "part-1", allowDownload: true });
+    givenStored(3, "thumbs/bracket.png");
+    expect((await GET(request("?id=file-sw&picture=1&download=1"), { params })).status).toBe(400);
   });
 });
 

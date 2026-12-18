@@ -167,6 +167,10 @@ export const releases: HelpCategory = {
             'A release: "Share link" on a release\'s page. It shows exactly what that ECO released, and never changes.',
           ],
         },
+        {
+          type: "p",
+          text: 'On a part or release link, "View" on a document opens it over the page: a PDF, a picture, a 3D model or a text file. A SolidWorks document shows the preview picture saved in it, and only while the link shows its latest version. "View" works on view-only links too.',
+        },
         { type: "h2", text: "Create a link" },
         {
           type: "steps",

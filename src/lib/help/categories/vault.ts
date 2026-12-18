@@ -344,6 +344,19 @@ export const vault: HelpCategory = {
           type: "p",
           text: "To make the model viewable, upload a STEP export alongside the SolidWorks file. The upload dialog reminds you. This matters for suppliers too: a share link shows the same previews.",
         },
+        { type: "h2", text: "Exported copies" },
+        {
+          type: "p",
+          text: 'PACE looks for the PDF of a SolidWorks drawing, and the STEP, IGES or STL of a part or assembly. A copy has the same name with a different extension, or is a document of the same part. A drawing with one PDF of the same name in its own folder shows that PDF in its preview. The line above it names the file shown, its revision and where it came from. Any other copy is a button above the preview, and "SOLIDWORKS preview" goes back to the saved picture.',
+        },
+        {
+          type: "p",
+          text: 'If a copy was checked in more than 30 minutes before the latest version of the SolidWorks file, it is marked "out of date". Export it again and check it in, or the PDF people read may not match the drawing.',
+        },
+        {
+          type: "note",
+          text: "A copy is its own file. It is offered only if you can open the folder it is in.",
+        },
         {
           type: "note",
           text: "For an older version of a SolidWorks file there is no preview, because the saved thumbnail shows the current version. Download that version to open it.",

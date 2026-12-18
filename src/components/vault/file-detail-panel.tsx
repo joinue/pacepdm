@@ -79,6 +79,8 @@ import { useWarnBeforeUnload } from "@/hooks/use-warn-before-unload";
 import { WhereUsedSection } from "@/components/where-used-section";
 import type { FileWhereUsed } from "@/lib/where-used";
 import { FileViewer } from "@/components/vault/file-viewer";
+import { NeutralCopyNotice, type FileCopy } from "@/components/vault/neutral-copy-notice";
+import { useFetch } from "@/hooks/use-fetch";
 import {
   isSolidWorks as isSolidWorksExt,
   isUnreadableDrawing,
@@ -106,6 +108,50 @@ import {
 } from "@/lib/file-categories";
 
 // --- Preview components ---
+
+/**
+ * The preview of a file, and for a SOLIDWORKS file its exported PDF or STEP
+ * copy (docs/plans/file-viewing.md, Stage 3). A drawing with one PDF beside
+ * it under its own name shows the PDF; any other copy is offered. Only for
+ * the current version: a copy is matched to the file as it is now.
+ */
+function PreviewWithCopies(props: React.ComponentProps<typeof FilePreview> & { fileType: string }) {
+  const { fileId, fileName, fileType, version, ...rest } = props;
+  const wantsCopies = version === undefined && isSolidWorksExt(fileType);
+  const { data, loading } = useFetch<{ copies: FileCopy[]; showFirst: boolean }>(
+    wantsCopies ? `/api/files/${fileId}/copies` : null
+  );
+  // undefined until someone picks: the server's default stands until then.
+  const [picked, setPicked] = useState<string | null | undefined>(undefined);
+
+  if (!wantsCopies) return <FilePreview {...props} />;
+  if (loading) return <Skeleton className={cn("min-h-100 w-full rounded-xl", rest.className)} />;
+
+  const copies = data?.copies ?? [];
+  const shownId = picked !== undefined ? picked : data?.showFirst ? (copies[0]?.id ?? null) : null;
+  const shown = copies.find((c) => c.id === shownId) ?? null;
+
+  return (
+    <>
+      <NeutralCopyNotice
+        sourceName={fileName}
+        copies={copies}
+        shownId={shown?.id ?? null}
+        onShow={setPicked}
+      />
+      {shown ? (
+        <FilePreview
+          key={shown.id}
+          fileId={shown.id}
+          fileName={shown.name}
+          className={rest.className}
+        />
+      ) : (
+        <FilePreview {...props} />
+      )}
+    </>
+  );
+}
 
 function FilePreview({
   fileId,
@@ -1607,10 +1653,11 @@ export function FileDetailPanel({
               {previewNotice}
               {/* Keyed by version, so a check-in shows the new file and not
                   the preview fetched for the one it replaced. */}
-              <FilePreview
+              <PreviewWithCopies
                 key={previewVersion ?? file.currentVersion}
                 fileId={fileId}
                 fileName={file.name}
+                fileType={file.fileType}
                 version={previewVersion}
                 className="h-full"
                 shouldCaptureCadThumbnail={
@@ -1681,10 +1728,11 @@ export function FileDetailPanel({
           </div>
           <TabsContent value="preview" className="flex-1 overflow-auto p-4 mt-0">
             {previewNotice}
-            <FilePreview
+            <PreviewWithCopies
               key={previewVersion ?? file.currentVersion}
               fileId={fileId}
               fileName={file.name}
+              fileType={file.fileType}
               version={previewVersion}
               className="min-h-[50vh]"
               shouldCaptureCadThumbnail={

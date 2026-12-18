@@ -21,7 +21,11 @@ import {
 } from "@/lib/releases";
 import { shareFolderFilter } from "@/lib/share-scope";
 import { buildPartPackage, type PartPackageBom } from "@/lib/part-package";
-import { sharedDocumentPath } from "@/lib/share-document";
+import {
+  sharedDocumentPath,
+  sharedDocumentView,
+  solidWorksPictures,
+} from "@/lib/share-document";
 import {
   loadSharedBomLineage,
   loadSharedBomLines,
@@ -133,7 +137,15 @@ interface ReleaseContent {
   note: string | null;
   /** Never the stored manifest: that holds storage keys and BOM cost. */
   manifest: Omit<PublicReleaseManifest, "files"> & {
-    files: Array<PublicReleaseManifest["files"][number] & { downloadUrl?: string }>;
+    files: Array<
+      PublicReleaseManifest["files"][number] & {
+        /** How the browser can draw it, when it can. */
+        previewType?: PreviewKind;
+        /** The file route's path for drawing it in the page. Only with `previewType`. */
+        viewUrl?: string;
+        downloadUrl?: string;
+      }
+    >;
   };
   allowDownload: boolean;
 }
@@ -363,6 +375,7 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
       loaded,
       await shareFolderFilter(db, row)
     );
+    const releasePictures = await solidWorksPictures(db, row.tenantId, release.manifest.files);
     const manifest = publicReleaseManifest(
       release,
       await loadReleaseBomLines(db, row.tenantId, release)
@@ -375,9 +388,11 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
       note: release.note,
       manifest: {
         ...manifest,
-        // Each file can be saved on its own, signed when it is clicked.
+        // Each file can be viewed and saved on its own, signed when it is
+        // clicked.
         files: manifest.files.map((f) => ({
           ...f,
+          ...sharedDocumentView(row.token, f, releasePictures),
           ...(row.allowDownload
             ? { downloadUrl: sharedDocumentPath(row.token, { fileId: f.fileId, download: true }) }
             : {}),
@@ -413,9 +428,8 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
     // No signed links here: each document is signed by the file route when
     // it is opened or saved, so a page read for an hour still works and the
     // activity log says which document was taken.
+    const pictures = await solidWorksPictures(db, row.tenantId, pkg.files);
     const files = pkg.files.map((f) => {
-      const ext = storedExtension({ fileType: f.fileType, name: f.fileName });
-      const previewType = isSolidWorks(ext) ? null : previewKindFor(ext);
       return {
         fileId: f.fileId,
         fileName: f.fileName,
@@ -427,9 +441,7 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
         // The guest is told a document is preliminary. They are not told
         // which internal lifecycle state it sits in.
         isPreliminary: f.isPreliminary,
-        ...(previewType
-          ? { previewType, viewUrl: sharedDocumentPath(row.token, { fileId: f.fileId }) }
-          : {}),
+        ...sharedDocumentView(row.token, f, pictures),
         ...(row.allowDownload
           ? { downloadUrl: sharedDocumentPath(row.token, { fileId: f.fileId, download: true }) }
           : {}),

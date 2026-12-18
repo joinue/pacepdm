@@ -6,7 +6,11 @@ import {
   verifyUnlockCookie,
   logShareAccess,
 } from "@/lib/share-tokens";
-import { resolveSharedDocument, type SharedDocumentFailure } from "@/lib/share-document";
+import {
+  resolveSharedDocument,
+  solidWorksPictures,
+  type SharedDocumentFailure,
+} from "@/lib/share-document";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 import { downloadName } from "@/lib/download-name";
 import { isSolidWorks, previewKindFor } from "@/lib/file-preview";
@@ -23,6 +27,9 @@ import { z } from "@/lib/validation";
  *   (neither)     served inline, for the viewer. Only for a type the browser
  *                 can draw, so a view-only link cannot be used to fetch a
  *                 native CAD file.
+ *   ?picture=1    the preview picture saved inside a SOLIDWORKS document,
+ *                 for the viewer. Only while the version on the link is the
+ *                 file's current one: the picture is of the current version.
  *   ?id=<fileId>  which document, on a part or release link. A file link has
  *                 one, and needs none.
  *
@@ -43,6 +50,7 @@ const SIGNED_SECONDS = 60;
 const QuerySchema = z.object({
   id: z.string().min(1).max(100).optional(),
   download: z.enum(["1"]).optional(),
+  picture: z.enum(["1"]).optional(),
 });
 
 const FAILURE_STATUS: Record<SharedDocumentFailure, number> = {
@@ -71,6 +79,13 @@ export const GET = withPublicRoute({ query: QuerySchema }, async ({ request, par
   }
 
   const wantsDownload = query.download === "1";
+  const wantsPicture = query.picture === "1";
+  if (wantsDownload && wantsPicture) {
+    return NextResponse.json(
+      { error: "Ask for the file or its picture, not both" },
+      { status: 400, headers: NO_INDEX }
+    );
+  }
   const access = {
     tenantId: row.tenantId,
     tokenId: row.id,
@@ -103,6 +118,24 @@ export const GET = withPublicRoute({ query: QuerySchema }, async ({ request, par
   }
   const doc = resolved.document;
 
+  if (wantsPicture) {
+    const pictures = await solidWorksPictures(db, row.tenantId, [doc]);
+    const key = pictures.get(doc.fileId);
+    if (!key) {
+      return NextResponse.json({ error: "no_picture" }, { status: 404, headers: NO_INDEX });
+    }
+    const { data: signedPicture, error: pictureError } = await db.storage
+      .from("vault")
+      .createSignedUrl(key, SIGNED_SECONDS);
+    if (pictureError || !signedPicture) {
+      return NextResponse.json({ error: "signing_failed" }, { status: 500, headers: NO_INDEX });
+    }
+    if (row.resourceType !== "file") {
+      logShareAccess({ ...access, action: "view-content", fileId: doc.fileId });
+    }
+    return redirectTo(signedPicture.signedUrl);
+  }
+
   // Inline is for drawing the file in the page. A type the browser cannot
   // draw would simply be handed over, which is a download by another name.
   if (!wantsDownload && (!previewKindFor(doc.fileType) || isSolidWorks(doc.fileType))) {
@@ -131,9 +164,13 @@ export const GET = withPublicRoute({ query: QuerySchema }, async ({ request, par
     logShareAccess({ ...access, action: "view-content", fileId: doc.fileId });
   }
 
-  const response = NextResponse.redirect(signed.signedUrl, 302);
+  return redirectTo(signed.signedUrl);
+});
+
+function redirectTo(url: string): NextResponse {
+  const response = NextResponse.redirect(url, 302);
   response.headers.set("Cache-Control", "no-store");
   response.headers.set("Referrer-Policy", "no-referrer");
   response.headers.set("X-Robots-Tag", NO_INDEX["X-Robots-Tag"]);
   return response;
-});
+}

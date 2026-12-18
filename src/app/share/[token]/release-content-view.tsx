@@ -10,6 +10,7 @@
 import { buttonVariants } from "@/components/ui/button";
 import { Download, FileText, Layers, Package } from "@/components/icons";
 import type { ReleaseContent } from "./share-types";
+import { DocumentViewButton } from "./document-view-button";
 import { ReleaseReason } from "@/components/releases/release-reason";
 
 // ─── Release view ─────────────────────────────────────────────────────────
@@ -23,6 +24,9 @@ export function ReleaseContentView({ content, token }: { content: ReleaseContent
       ? [`${manifest.boms.length} BOM${manifest.boms.length === 1 ? "" : "s"}`]
       : []),
   ].join(" · ");
+  // A row gets View when the browser can draw it, and Download when the link
+  // allows it.
+  const hasActions = content.allowDownload || manifest.files.some((f) => f.viewUrl);
 
   return (
     <div className="space-y-6">
@@ -101,33 +105,44 @@ export function ReleaseContentView({ content, token }: { content: ReleaseContent
               <thead className="bg-muted/50 text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th className="text-left px-3 py-2 font-medium">Name</th>
-                  <th className="text-left px-3 py-2 font-medium">Type</th>
+                  <th className="hidden sm:table-cell text-left px-3 py-2 font-medium">Type</th>
                   <th className="text-left px-3 py-2 font-medium">Rev</th>
                   <th className="text-left px-3 py-2 font-medium">Version</th>
-                  {content.allowDownload && <th className="px-3 py-2 font-medium sr-only">Get</th>}
+                  {hasActions && <th className="px-3 py-2 font-medium sr-only">Open</th>}
                 </tr>
               </thead>
               <tbody>
                 {manifest.files.map((f) => (
                   <tr key={f.fileId} className="border-t">
-                    <td className="px-3 py-2 truncate max-w-xs">{f.fileName}</td>
-                    <td className="px-3 py-2 uppercase text-xs text-muted-foreground">
+                    <td className="px-3 py-2 max-w-xs [overflow-wrap:anywhere]">{f.fileName}</td>
+                    <td className="hidden sm:table-cell px-3 py-2 uppercase text-xs text-muted-foreground">
                       {f.fileType}
                     </td>
                     <td className="px-3 py-2 font-mono text-xs">{f.revision}</td>
                     <td className="px-3 py-2 font-mono text-xs text-muted-foreground">
                       v{f.version}
                     </td>
-                    {content.allowDownload && (
+                    {hasActions && (
                       <td className="px-3 py-2 text-right">
-                        {f.downloadUrl && (
-                          <a
-                            href={f.downloadUrl}
-                            className="text-xs underline underline-offset-2 hover:text-foreground text-muted-foreground"
-                          >
-                            Download
-                          </a>
-                        )}
+                        <span className="inline-flex items-center gap-3">
+                          {f.previewType && f.viewUrl && (
+                            <DocumentViewButton
+                              previewType={f.previewType}
+                              viewUrl={f.viewUrl}
+                              fileType={f.fileType}
+                              fileName={f.fileName}
+                              allowDownload={content.allowDownload}
+                            />
+                          )}
+                          {f.downloadUrl && (
+                            <a
+                              href={f.downloadUrl}
+                              className="text-xs underline underline-offset-2 hover:text-foreground text-muted-foreground"
+                            >
+                              Download
+                            </a>
+                          )}
+                        </span>
                       </td>
                     )}
                   </tr>

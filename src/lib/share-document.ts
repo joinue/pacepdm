@@ -1,5 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { isSolidWorks, previewKindFor, type PreviewKind } from "@/lib/file-preview";
 import { isObsoleteState } from "@/lib/lifecycle-states";
+import { selectAllIn } from "@/lib/paged-query";
 import { buildPartPackage } from "@/lib/part-package";
 import { pickSharedFileVersion } from "@/lib/released-version";
 import { getReleaseById, hideReleaseFiles } from "@/lib/releases";
@@ -153,14 +155,81 @@ function extension(fileType: string | null | undefined, name: string): string {
   return (fileType || name.split(".").pop() || "").toLowerCase();
 }
 
+/**
+ * The preview pictures saved inside SOLIDWORKS documents, by file id, for the
+ * documents whose version on the link is the file's current one. The picture
+ * is only kept for the current version, so an older released version gets
+ * none: it would put newer, unreleased geometry in front of the guest
+ * (docs/decisions/supplier-access.md). Documents of any other type are
+ * skipped without a read.
+ */
+export async function solidWorksPictures(
+  db: SupabaseClient,
+  tenantId: string,
+  documents: ReadonlyArray<{ fileId: string; fileType: string; fileName: string; version: number }>
+): Promise<Map<string, string>> {
+  const native = documents.filter((d) => isSolidWorks(extension(d.fileType, d.fileName)));
+  if (native.length === 0) return new Map();
+  const rows = await selectAllIn<{
+    id: string;
+    currentVersion: number;
+    thumbnailKey: string | null;
+  }>(
+    native.map((d) => d.fileId),
+    (chunk, from, to) =>
+      db
+        .from("files")
+        .select("id, currentVersion, thumbnailKey")
+        .eq("tenantId", tenantId)
+        .in("id", chunk)
+        .order("id")
+        .range(from, to)
+  );
+  const byId = new Map(rows.map((r) => [r.id, r]));
+  const pictures = new Map<string, string>();
+  for (const d of native) {
+    const file = byId.get(d.fileId);
+    if (file?.thumbnailKey && file.currentVersion === d.version) {
+      pictures.set(d.fileId, file.thumbnailKey);
+    }
+  }
+  return pictures;
+}
+
+/**
+ * How a document on a part or release link is drawn, and the path that
+ * serves it: the file itself, or for a SOLIDWORKS document the picture saved
+ * inside it. Nothing when the browser cannot draw it.
+ */
+export function sharedDocumentView(
+  token: string,
+  document: { fileId: string; fileType: string; fileName: string },
+  pictures: ReadonlyMap<string, string>
+): { previewType: PreviewKind; viewUrl: string } | Record<string, never> {
+  const ext = extension(document.fileType, document.fileName);
+  if (isSolidWorks(ext)) {
+    return pictures.has(document.fileId)
+      ? {
+          previewType: "image",
+          viewUrl: sharedDocumentPath(token, { fileId: document.fileId, picture: true }),
+        }
+      : {};
+  }
+  const previewType = previewKindFor(ext);
+  return previewType
+    ? { previewType, viewUrl: sharedDocumentPath(token, { fileId: document.fileId }) }
+    : {};
+}
+
 /** The path the share page links to for one document. */
 export function sharedDocumentPath(
   token: string,
-  options: { fileId?: string; download?: boolean } = {}
+  options: { fileId?: string; download?: boolean; picture?: boolean } = {}
 ): string {
   const params = new URLSearchParams();
   if (options.fileId) params.set("id", options.fileId);
   if (options.download) params.set("download", "1");
+  if (options.picture) params.set("picture", "1");
   const qs = params.toString();
   return `/api/public/share/${token}/file${qs ? `?${qs}` : ""}`;
 }

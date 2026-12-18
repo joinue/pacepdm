@@ -1,8 +1,8 @@
 # File viewing — see what is in the vault without the authoring tool, at a desk or on a phone
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-16 · **Status:** Stages 0
-to 2 built and live. Paused at the end of 16 Dec; the next step is a check on a
-real iPhone, then Stage 4. See "Where this stopped" below.
+**Started:** 2026-12-16 · **Last updated:** 2026-12-18 · **Status:** Stages 0
+to 4 built and live; the iPhone check passed (owner, 18 Dec). Next is Stage 5,
+when someone asks for it. See "Where this stopped" below.
 Section 12 lists what was checked and how; section 13 lists what still has to
 be checked while building.
 
@@ -37,54 +37,31 @@ or in our own functions.
 The order of work, and why. Stages 3 and 4 swapped on 16 Dec (see "Where
 this stopped").
 
-| Stage | What                                                       | State and why it is in this place                                                                           |
-| ----- | ---------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
-| 0     | One format table, one viewer component                     | **Done.** Everything after it would otherwise be built three times                                          |
-| 1     | Read the preview picture that is inside SOLIDWORKS files   | **Done.** Half the vault showed nothing, and the pictures were already in the files                         |
-| 2     | PDFs through pdf.js, at a desk and on a phone              | **Done.** The most common viewable file; an iPhone showed only page 1                                       |
-| 4     | Part and release share links get a viewer                  | **Next.** A supplier on a view-only part link still sees only file names; the route it needs is now on main |
-| 3     | A SOLIDWORKS file opens its PDF or STEP copy               | **Later.** Since Stage 1 a drawing shows its picture, and its PDF is one click away in the same folder      |
-| 5     | 3D viewer tools                                            | **Later.** Worth doing, but only 29 files are STEP today                                                    |
-| —     | Parked: other formats, search inside PDFs, compare, stamps | No files of those types exist yet, or the idea needs its own decision (see §10)                             |
+| Stage | What                                                       | State and why it is in this place                                                            |
+| ----- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| 0     | One format table, one viewer component                     | **Done.** Everything after it would otherwise be built three times                           |
+| 1     | Read the preview picture that is inside SOLIDWORKS files   | **Done.** Half the vault showed nothing, and the pictures were already in the files          |
+| 2     | PDFs through pdf.js, at a desk and on a phone              | **Done.** The most common viewable file; an iPhone showed only page 1                        |
+| 4     | Part and release share links get a viewer                  | **Done 2026-12-18.** View on each row, a full window, SOLIDWORKS rows show their picture     |
+| 3     | A SOLIDWORKS file opens its PDF or STEP copy               | **Done 2026-12-18.** A drawing shows its PDF and says so; a stale copy is called out of date |
+| 5     | 3D viewer tools                                            | **Next, when asked.** Worth doing, but only 29 files are STEP today                          |
+| —     | Parked: other formats, search inside PDFs, compare, stamps | No files of those types exist yet, or the idea needs its own decision (see §10)              |
 
-Stages 0 to 2 are done (§4 to §6).
+Stages 0 to 4 are done (§4 to §8).
 
-## Where this stopped (2026-12-16)
+## Where this stopped (2026-12-18)
 
-Stages 0, 1 and 2 are on main and deployed (commits be268c7, c4dba06,
-7a1831d). Pick up here, in this order:
+Stages 0 to 4 are on main. The owner checked PDFs on a real iPhone on 18 Dec
+and it passed. Pick up here:
 
-1. **Check PDFs on a real iPhone.** Nothing automated can stand in for it:
-   headless Chromium is not iOS Safari. On the oldest iPhone the team uses,
-   open a large-format drawing (the 10-page "NANO 2000S Base" drawing set in
-   the vault is a good one) from the vault and from a share link, then:
-   - the preview shows page 1 with "N pages · Tap to read" and scrolls with
-     the page;
-   - a tap opens the full window; every page is there; pinch zooms the
-     drawing, not the whole page; Close and the notch/home bar do not
-     collide;
-   - zoom in until a dimension is readable: the page must stay sharp, not
-     blank or blurry. If it goes blank, lower `MAX_CANVAS_PIXELS` in
-     `pdf-viewer.tsx`.
-     If it fails, fixing it comes before Stage 4.
-2. **Stage 4 (§8), on top of the share-link work already on main.** The
-   "product review plan" session built the click-time signing route the
-   stage needs, in d1c09b5: `GET /api/public/share/[token]/file`
-   (`?id=<fileId>` for a document on a part or release link; without
-   `?download=1` it serves the file inline for a viewer and logs
-   "view-content"; it answers with a redirect to a 60-second storage link).
-   Part and release file rows already carry `fileId`, `previewType` and
-   `viewUrl` (`src/app/share/[token]/share-types.ts`). So §8 item 2 is
-   built; what is left is items 1, 3, 4 and 6: a **View** action on each
-   row that opens `FileViewer` full window with `url={viewUrl}`, the
-   PRELIMINARY label, the SOLIDWORKS picture, and a phone check. pdf.js
-   fetches the whole file once, so the 60-second link is enough; pictures
-   and text should ask the route again through `onLinkExpired` rather than
-   reuse an old redirect. Do not touch the share route's rules without
-   reading `docs/decisions/supplier-access.md`.
-3. **Then Stage 3 or Stage 5, whichever people ask for.** Of Stage 3, the
-   part most worth keeping is the staleness warning (§7 rule 2): opening an
-   outdated PDF of a drawing is a real way to make the wrong part.
+1. **Stage 5 (§9), when someone asks for it.** Nothing in Stages 3 and 4
+   changed what it needs.
+2. **Watch whether name matching holds (§7).** If people export copies under
+   other names, or into one shared "Exports" folder with several same-named
+   files, the next step is an explicit link stored on the file, which needs a
+   migration and its own decision.
+3. **ECO items and release pages inside the app** still do not lead to a file
+   preview (§13 item 3).
 
 Smaller loose ends:
 
@@ -440,7 +417,26 @@ end-to-end journey signed in to the test workspace on a local server.
 most: a large-format drawing, zoomed until a dimension is readable, on the
 oldest iPhone the team uses.
 
-## 7. Stage 3 — a SOLIDWORKS file opens its PDF or STEP copy
+## 7. Stage 3 — a SOLIDWORKS file opens its PDF or STEP copy: done 2026-12-18
+
+Built as planned below, in the vault's file panel, for the current version
+only. `GET /api/files/[fileId]/copies` finds the copies
+(`src/lib/neutral-copies.ts` holds the rules) and `NeutralCopyNotice` says
+which file the preview shows. What changed from the plan while building:
+
+- **Stale means "well before".** A copy is called out of date only when its
+  current version was checked in more than 30 minutes before the SOLIDWORKS
+  file's (`STALE_GRACE_MS`). A drawing and its PDF are usually checked in
+  together, in either order, and a plain "older than" flagged every PDF that
+  went in a few seconds first.
+- **A document of the same part counts under any name.** The part already
+  says the two belong together.
+- Only a drawing with exactly one same-named PDF in its own folder shows the
+  copy without being asked. Everything else is offered as a button.
+- The copy's extensions live in `file-preview.ts` (`neutralCopyExtensions`),
+  like every other extension list.
+
+The plan as written:
 
 Nothing free draws a SOLIDWORKS file. What a workspace usually has is the
 copy the engineer exported: a PDF of the drawing, a STEP of the model. In
@@ -483,7 +479,21 @@ link stored on the file, which needs a migration and its own decision.
 **Left alone:** the upload dialog's notice. The 43 parts with no STEP
 anywhere still get the Stage 1 picture.
 
-## 8. Stage 4 — part and release share links get a viewer
+## 8. Stage 4 — part and release share links get a viewer: done 2026-12-18
+
+Each row a guest can view has **View**, which opens `DocumentWindow`
+(`src/components/vault/document-window.tsx`): the PDF window for a PDF, the
+zoom viewer for a picture, a window of the same shape for a 3D model or a text
+file. The URL it loads is the share file route, so every load signs a fresh
+one-minute link and nothing expires while a page is open. Release rows got
+`previewType` and `viewUrl` too; they had neither.
+
+A SOLIDWORKS row shows the picture saved in the file, through the same route
+with `?picture=1`, only while the version on the link is the file's current
+one (`solidWorksPictures` in `src/lib/share-document.ts`). The picture is not
+offered as a download: it is not the document.
+
+The plan as written:
 
 A supplier with a part link sees the documents as a list with Download
 links. With downloads off they see names only.

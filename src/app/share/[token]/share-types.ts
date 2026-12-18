@@ -97,6 +97,10 @@ export interface ReleaseContent {
       fileType: string;
       version: number;
       revision: string;
+      /** How the browser can draw it, when it can. */
+      previewType?: PreviewKind;
+      /** The file route's path for drawing it in the page. Only with `previewType`. */
+      viewUrl?: string;
       /** The file route's path for saving it. Only when downloads are allowed. */
       downloadUrl?: string;
     }>;
