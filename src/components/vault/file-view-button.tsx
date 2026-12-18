@@ -162,6 +162,9 @@ export function FileViewButton({
           actions={open.models.map((model) => (
             <Button
               key={model.id}
+              aria-label={
+                open.models.length === 1 ? "Open 3D model" : `Open 3D model ${model.name}`
+              }
               variant="outline"
               size="sm"
               disabled={opening}
@@ -175,8 +178,17 @@ export function FileViewButton({
               }
             >
               {opening ? <Loader2 className="animate-spin" /> : <Box />}
-              {/* With more than one, each is named: which is meant is not ours to guess. */}
-              {open.models.length === 1 ? "Open 3D model" : `3D: ${model.name}`}
+              {/* With more than one, each is named: which is meant is not ours to
+                  guess. With one, a phone gets "3D", so the file's name keeps
+                  the room. */}
+              {open.models.length === 1 ? (
+                <>
+                  <span className="sm:hidden">3D</span>
+                  <span className="hidden sm:inline">Open 3D model</span>
+                </>
+              ) : (
+                `3D: ${model.name}`
+              )}
             </Button>
           ))}
           onClose={() => setOpen(null)}

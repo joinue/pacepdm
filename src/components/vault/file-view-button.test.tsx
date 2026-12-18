@@ -299,8 +299,10 @@ describe("FileViewButton", () => {
 
       fireEvent.click(screen.getByRole("button", { name: "View BRK-100.SLDPRT" }));
 
-      expect(await screen.findByRole("button", { name: "3D: BRK-100.STEP" })).toBeInTheDocument();
-      expect(screen.getByRole("button", { name: "3D: BRK-100.STL" })).toBeInTheDocument();
+      expect(
+        await screen.findByRole("button", { name: "Open 3D model BRK-100.STEP" })
+      ).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Open 3D model BRK-100.STL" })).toBeInTheDocument();
     });
 
     it("offers no 3D model beside an older version", async () => {
