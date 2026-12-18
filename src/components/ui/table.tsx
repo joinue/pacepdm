@@ -32,7 +32,9 @@ function Table({
         // either way is a scroll container for both, and a sticky header
         // would stick to it (which never scrolls up and down) rather than to
         // the page. Flat tables are fixed-width and drop columns on a phone,
-        // so nothing needs a sideways scroll.
+        // so nothing needs a sideways scroll. It stops at --page-sticky-top
+        // (app-shell.tsx): under the sticky top bar on a phone, where the
+        // page itself scrolls.
         className={cn(
           "relative",
           variant === "flat" ? "-mx-2 overflow-x-clip" : "w-full overflow-x-auto"
@@ -97,7 +99,7 @@ function TableHead({ className, ...props }: React.ComponentProps<"th">) {
       className={cn(
         "px-2 text-left align-middle font-medium whitespace-nowrap [&:has([role=checkbox])]:pr-0",
         flat
-          ? "sticky top-0 z-10 h-9 bg-panel text-xs text-muted-foreground shadow-rule"
+          ? "sticky top-[var(--page-sticky-top,0px)] z-10 h-9 bg-panel text-xs text-muted-foreground shadow-rule"
           : "h-10 text-foreground",
         className
       )}

@@ -79,16 +79,26 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }, [isDesktop]);
 
   // The frame: sidebar and top bar are one continuous grey surface, and the
-  // work sits in a single rounded panel inset into it, like macOS Mail. The
-  // panel is the scroll container, so its rounded corners clip what scrolls.
-  // Below 640px the panel runs edge to edge.
+  // work sits in a single rounded panel inset into it, like macOS Mail. From
+  // 640px the panel is the scroll container, so its rounded corners clip what
+  // scrolls.
+  //
+  // Below 640px the page itself scrolls, as a native app's screen does, and
+  // the panel runs edge to edge. An inner scroller there kept Safari's bars
+  // from ever shrinking away, made a tap on the status bar do nothing, and
+  // bounced the frame instead of the content. The top bar sticks, frosted,
+  // and the panel's content scrolls under it.
   //
   // The page draws under the notch, the status bar and the home indicator
   // (viewportFit: "cover" in the root layout), so the frame pads itself clear
-  // of them. On a phone the panel runs to the bottom edge and scrolls under
-  // the home indicator, so its content takes that inset instead.
+  // of them: on a phone the sticky bar takes the top inset, and the content
+  // the bottom one, so it scrolls under the home indicator.
+  //
+  // --page-sticky-top is where something sticky in a page can stop: under the
+  // top bar on a phone, the top of the panel from 640px. The flat table's
+  // header uses it.
   return (
-    <div className="flex h-dvh bg-frame pt-[env(safe-area-inset-top)] pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] sm:pb-[env(safe-area-inset-bottom)]">
+    <div className="flex min-h-dvh bg-frame pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)] [--page-sticky-top:calc(3rem+env(safe-area-inset-top))] sm:h-dvh sm:pt-[env(safe-area-inset-top)] sm:pb-[env(safe-area-inset-bottom)] sm:[--page-sticky-top:0px]">
       {/* Docked sidebar, from 1024px. Always mounted so its width can animate.
           Collapsed = icon rail (w-12), expanded = full nav (w-52).
           During SSR / pre-hydration we render the default (open) regardless
@@ -116,10 +126,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       </Sheet>
 
       <div className="flex flex-col flex-1 min-w-0">
-        <Header onMenuClick={handleMenuClick} desktopSidebarOpen={desktopOpen} />
+        <div className="sticky top-0 z-30 bg-frame/85 pt-[env(safe-area-inset-top)] backdrop-blur-xl backdrop-saturate-150 sm:static sm:z-auto sm:bg-transparent sm:pt-0 sm:backdrop-blur-none sm:backdrop-saturate-100">
+          <Header onMenuClick={handleMenuClick} desktopSidebarOpen={desktopOpen} />
+        </div>
         <main
           ref={panelRef}
-          className="relative flex-1 min-h-0 overflow-y-auto bg-panel sm:mx-2.5 sm:mb-2.5 sm:rounded-card lg:ml-0"
+          className="relative flex-1 bg-panel sm:mx-2.5 sm:mb-2.5 sm:min-h-0 sm:overflow-y-auto sm:rounded-card lg:ml-0"
         >
           <div
             ref={pageRef}

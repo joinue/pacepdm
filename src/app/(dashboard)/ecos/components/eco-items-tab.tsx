@@ -76,7 +76,7 @@ export function EcoItemsTab({
   }
 
   return (
-    <ScrollArea className="h-[calc(100vh-22rem)]">
+    <ScrollArea className="sm:h-[calc(100vh-22rem)]">
       {confirmDialog}
       <div className="space-y-3 pr-1">
         {/* The order, said once where a first-time author will see it. An ECO

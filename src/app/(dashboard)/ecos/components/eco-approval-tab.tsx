@@ -40,7 +40,7 @@ export function EcoApprovalTab({
 }: EcoApprovalTabProps) {
   if (loading) {
     return (
-      <ScrollArea className="h-[calc(100vh-22rem)]">
+      <ScrollArea className="sm:h-[calc(100vh-22rem)]">
         <div className="flex justify-center py-12">
           <Loader2 className="w-5 h-5 animate-spin text-muted-foreground" />
         </div>
@@ -50,7 +50,7 @@ export function EcoApprovalTab({
 
   if (!approval) {
     return (
-      <ScrollArea className="h-[calc(100vh-22rem)]">
+      <ScrollArea className="sm:h-[calc(100vh-22rem)]">
         <DirectSignOff
           signOff={signOff}
           ecoStatus={ecoStatus}
@@ -76,7 +76,7 @@ export function EcoApprovalTab({
     : null;
 
   return (
-    <ScrollArea className="h-[calc(100vh-22rem)]">
+    <ScrollArea className="sm:h-[calc(100vh-22rem)]">
       <div className="space-y-5 pr-1">
         {/* Request header — status badge, workflow name, and the lifetime
             of the request. The age field resolves the "how long has this

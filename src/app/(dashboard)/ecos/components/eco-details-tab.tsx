@@ -126,7 +126,7 @@ export function EcoDetailsTab({ eco, onUpdated }: EcoDetailsTabProps) {
   }
 
   return (
-    <ScrollArea className="h-[calc(100vh-22rem)]">
+    <ScrollArea className="sm:h-[calc(100vh-22rem)]">
       {editing ? (
         <div className="space-y-4 pr-1">
           <Field label="Title">
