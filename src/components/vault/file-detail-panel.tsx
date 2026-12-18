@@ -1372,6 +1372,7 @@ export function FileDetailPanel({
                 </Label>
                 {field.fieldType === "SELECT" && field.options ? (
                   <Select
+                    items={field.options.map((opt) => ({ value: opt, label: opt }))}
                     value={draft.metadata[field.id] || ""}
                     onValueChange={(v) =>
                       updateDraft((d) => ({

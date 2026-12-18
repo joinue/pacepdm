@@ -555,7 +555,11 @@ export function UploadFileDialog({
 
               {isAdmin && lifecycleStates.length > 0 && (
                 <Field label="Initial State">
-                  <Select value={lifecycleState} onValueChange={(v) => setLifecycleState(v ?? "")}>
+                  <Select
+                    items={lifecycleStates.map((s) => ({ value: s.name, label: s.name }))}
+                    value={lifecycleState}
+                    onValueChange={(v) => setLifecycleState(v ?? "")}
+                  >
                     <SelectTrigger>
                       <SelectValue placeholder="Default (WIP)" />
                     </SelectTrigger>

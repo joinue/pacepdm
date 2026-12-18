@@ -51,9 +51,9 @@ interface AddEcoItemDialogProps {
 
 /** What each option reads as, in the menu and on the closed select. */
 const CHANGE_TYPE_LABELS: Record<string, string> = {
-  ADD: "Add — Newly introduced",
-  MODIFY: "Modify — Existing item being changed",
-  REMOVE: "Remove — Item being obsoleted",
+  ADD: "Add: newly introduced",
+  MODIFY: "Modify: existing item being changed",
+  REMOVE: "Remove: item being obsoleted",
 };
 
 /**

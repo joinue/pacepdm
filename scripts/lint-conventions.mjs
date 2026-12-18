@@ -120,7 +120,7 @@ function isSuppressed(rawLines, line, ruleId) {
  * code lives, which helper it calls) ratchet; correctness rules do not.
  * docs/plans/joinue-safety-rules.md, item 8.
  */
-const CORRECTNESS_RULES = new Set(["unpaged-read"]);
+const CORRECTNESS_RULES = new Set(["unpaged-read", "select-without-labels"]);
 
 const RULES = [
   {
@@ -348,6 +348,16 @@ const RULES = [
         /<(?:Input|Textarea)\b(?:=>|[^>])*?\bclassName=(?:=>|[^>])*?(?<![\w:-])text-(?:sm|xs|2xs)\b/g
       ),
   },
+  {
+    id: "select-without-labels",
+    message:
+      "<SelectValue /> in a Select with no items: once closed, the select shows the stored value (OPEN, AUTO) instead of its words. Pass items={LABELS} to the Select, or render the label as SelectValue's child",
+    // Base UI's Select.Value prints the raw value unless the Root is given
+    // `items` (value to label) or the Value is given a child that maps it. The
+    // menu looks right either way, so the bug only shows once a choice is made.
+    applies: (path) => path.endsWith(".tsx") && !path.startsWith("src/components/ui/"),
+    find: findSelectsWithoutLabels,
+  },
 ];
 
 /** Folders that hold a route's helpers and are not themselves a route. */
@@ -387,6 +397,24 @@ function reachesIntoAnotherRoute(importerPath, specifier) {
   const importerGoesDeeper = i < from.length - 1;
   if (!targetGoesDeeper || !importerGoesDeeper) return false;
   return !ROUTE_HELPER_DIRS.has(to[i]);
+}
+
+/**
+ * A self-closing <SelectValue /> whose Select has no `items`. The Select is
+ * the nearest `<Select` tag that opens before it; its tag runs to the first
+ * `>` that is not part of an arrow (`=>`).
+ */
+function findSelectsWithoutLabels(source) {
+  const out = [];
+  for (const value of matchAll(source, /<SelectValue\b(?:=>|[^>])*?\/>/g)) {
+    const before = source.slice(0, value.index);
+    const opens = [...before.matchAll(/<Select(?=[\s>])/g)];
+    const open = opens.at(-1);
+    if (!open) continue;
+    const tag = /^<Select(?:=>|[^>])*>/.exec(source.slice(open.index))?.[0] ?? "";
+    if (!/\bitems=/.test(tag)) out.push(value);
+  }
+  return out;
 }
 
 function matchAll(source, pattern) {

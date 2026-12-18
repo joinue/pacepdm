@@ -294,6 +294,7 @@ export function EcoDetailsTab({ eco, onUpdated, onDirtyChange }: EcoDetailsTabPr
             </Field>
             <Field label="Effectivity">
               <Select
+                items={EFFECTIVITY_LABELS}
                 value={effectivityType}
                 onValueChange={(v) => setEffectivityType((v as EffectivityType) ?? "")}
               >

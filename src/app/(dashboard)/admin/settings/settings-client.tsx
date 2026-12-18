@@ -41,8 +41,8 @@ import { WorkspaceLogoField } from "./workspace-logo-field";
 
 /** What each option reads as, in the menu and on the closed select. */
 const COST_SOURCE_LABELS: Record<string, string> = {
-  OPEN: "PACE — unit cost is edited here",
-  LOCKED: "External system — unit cost is read-only here",
+  OPEN: "PACE: unit cost is edited here",
+  LOCKED: "External system: unit cost is read-only here",
 };
 
 /** What each option reads as, in the menu and on the closed select. */
