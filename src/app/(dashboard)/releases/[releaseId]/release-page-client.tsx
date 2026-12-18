@@ -18,6 +18,7 @@ import {
 import { ShareDialog } from "@/components/share/share-dialog";
 import type { ReleaseRow } from "@/lib/releases";
 import { ReleaseReason } from "@/components/releases/release-reason";
+import { FileViewButton } from "@/components/vault/file-view-button";
 
 export function ReleasePageClient({
   release,
@@ -159,7 +160,14 @@ export function ReleasePageClient({
                       <td className="px-3 py-2 font-mono text-xs text-muted-foreground">
                         v{f.version}
                       </td>
-                      <td className="px-3 py-2 text-right">
+                      <td className="px-3 py-2 text-right whitespace-nowrap">
+                        {/* The version frozen in this release, not today's. */}
+                        <FileViewButton
+                          fileId={f.fileId}
+                          fileName={f.fileName}
+                          version={f.version}
+                          className="mr-2"
+                        />
                         <Link
                           href={`/vault?fileId=${f.fileId}`}
                           className="text-xs text-muted-foreground hover:text-foreground inline-flex items-center gap-1"

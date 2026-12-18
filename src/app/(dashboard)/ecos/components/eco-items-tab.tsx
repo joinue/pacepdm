@@ -15,6 +15,7 @@ import { isReleasedState } from "@/lib/lifecycle-states";
 import { describePartChanges } from "@/lib/eco-part-changes";
 import { StartRevisionButton } from "./start-revision-button";
 import { PartChangesDialog } from "./part-changes-dialog";
+import { FileViewButton } from "@/components/vault/file-view-button";
 
 /** A file or BOM on a not-yet-implemented ECO that is already released. */
 export const UNCHANGED_NOTE = "Released, unchanged — this ECO will not change it";
@@ -221,6 +222,12 @@ export function EcoItemsTab({
                           </span>
                           <span>&middot;</span>
                           <span>version {item.file.currentVersion}</span>
+                          {/* The current version: what an approver is approving. */}
+                          <FileViewButton
+                            fileId={item.file.id}
+                            fileName={item.file.name}
+                            className="-my-1"
+                          />
                         </>
                       ) : null}
                     </div>

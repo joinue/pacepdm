@@ -64,8 +64,15 @@ and it passed. Pick up here:
    migration and its own decision.
 3. **Parse STEP off the main thread** (§9, "Later") once files grow: a large
    model freezes the page while it is read.
-4. **ECO items and release pages inside the app** still do not lead to a file
-   preview (§13 item 3).
+4. ~~ECO items and release pages inside the app do not lead to a file
+   preview.~~ Done 2026-12-18: a file on an ECO's Affected Items, and each
+   file on a release page, has **View** (`FileViewButton`,
+   `src/components/vault/file-view-button.tsx`). It asks the preview route
+   when pressed and opens `DocumentWindow`. An ECO item opens the current
+   version; a release row opens the version frozen in the release, so an
+   older SOLIDWORKS version says it has no picture instead of showing
+   today's. Not yet: a SOLIDWORKS drawing there shows its picture, not its
+   exported PDF (Stage 3 lives in the vault panel only).
 
 Smaller loose ends:
 
@@ -647,6 +654,7 @@ Each of these needs its own decision before it is built.
    one workspace's. Confirmed on 139 files, including an assembly.
 2. pdf.js's legacy build on the oldest iPhone the team supports, with a
    large-format drawing zoomed in (§6).
-3. Whether ECO items and release pages lead to a file preview (§2).
+3. ~~Whether ECO items and release pages lead to a file preview (§2).~~ They
+   do now (see "Where this stopped", item 4).
 4. Why 25 PDFs have no thumbnail and no attempt recorded.
 5. Licences of anything new before it is added.
