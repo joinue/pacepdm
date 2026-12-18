@@ -16,6 +16,7 @@ const fetchJson = vi.hoisted(() => vi.fn());
 const toastCalls = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn() }));
 const me = vi.hoisted(() => ({ id: "erin", fullName: "Erin", permissions: [] as string[] }));
 const push = vi.hoisted(() => vi.fn());
+const clearRef = vi.hoisted(() => vi.fn(() => Promise.resolve()));
 
 vi.mock("@/lib/api-client", () => ({
   ApiError: class ApiError extends Error {
@@ -32,6 +33,9 @@ vi.mock("@/lib/api-client", () => ({
 }));
 vi.mock("sonner", () => ({ toast: toastCalls }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
+vi.mock("@/components/providers/notification-provider", () => ({
+  useNotifications: () => ({ clearRef }),
+}));
 vi.mock("@/components/providers/tenant-provider", () => ({
   useTenantUser: () => ({ ...me, tenantId: "tenant-1" }),
   useWorkspaceSections: () => ({ projects: true, changeLog: true, leadTimes: true, issues: true }),
@@ -113,6 +117,14 @@ beforeEach(() => {
 
 const show = () =>
   render(<IssueView issueId={ISSUE_ID} severities={[]} askCustomer customFields={[]} />);
+
+describe("IssueView — reading it", () => {
+  it("reads what you were told about the issue, so Home stops calling it news", async () => {
+    show();
+    await screen.findByRole("heading", { name: "Bracket cracks at the weld" });
+    expect(clearRef).toHaveBeenCalledWith(ISSUE_ID);
+  });
+});
 
 describe("IssueView — who is offered what", () => {
   it("offers a reader no steps, only the thread", async () => {

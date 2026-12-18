@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
@@ -18,6 +18,7 @@ import {
   Trash2,
 } from "@/components/icons";
 import { useTenantUser, useWorkspaceSections } from "@/components/providers/tenant-provider";
+import { useNotifications } from "@/components/providers/notification-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -90,6 +91,13 @@ export function IssueView({
   const sections = useWorkspaceSections();
   const router = useRouter();
   const [now] = useState(() => new Date());
+  const { clearRef } = useNotifications();
+
+  // Opening an issue reads what you were told about it, so Home's "Your
+  // reports and requests" stops showing news you have now seen.
+  useEffect(() => {
+    void clearRef(issueId);
+  }, [issueId, clearRef]);
 
   const {
     data: issue,

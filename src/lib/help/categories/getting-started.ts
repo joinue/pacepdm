@@ -296,7 +296,7 @@ export const gettingStarted: HelpCategory = {
       slug: "your-home-page",
       title: "Your Home page",
       summary:
-        "Home lists what is waiting on you, what is new, and what other people did to your work.",
+        "Home lists what is waiting on you and your team, what came back on what you asked, what is new, and what other people did to your work.",
       keywords: [
         "home",
         "dashboard",
@@ -306,6 +306,8 @@ export const gettingStarted: HelpCategory = {
         "recent activity",
         "your work",
         "start page",
+        "team queues",
+        "your reports",
       ],
       body: [
         {
@@ -330,6 +332,25 @@ export const gettingStarted: HelpCategory = {
         {
           type: "p",
           text: 'The list shows twelve rows. When there are more, a link under it says how many and opens the full list. When nothing is waiting, Home says "Nothing is waiting on you."',
+        },
+        { type: "h2", text: "Team queues" },
+        {
+          type: "p",
+          text: "Work that waits on a team rather than on one person. Each line gives a count and names the one that has waited longest. A line shows only if you can work that queue and something is in it:",
+        },
+        {
+          type: "list",
+          items: [
+            "New issues nobody has picked up, if you can manage issues.",
+            "Lead times someone asked to have checked, if you can edit lead times.",
+            "ECOs approved two weeks ago or more and still not implemented, if you can edit ECOs.",
+            "Files anyone has had checked out for 30 days or more, if you can check in someone else's file. Only files in folders you can open are counted.",
+          ],
+        },
+        { type: "h2", text: "Your reports and requests" },
+        {
+          type: "p",
+          text: "What came back on things you asked of others. An issue you reported shows here when there is news you haven't read, such as a reply, someone picking it up or it being closed. Opening the issue reads that news, and the issue drops off Home. A lead time you asked to have checked shows while it waits for an answer, and for a week after someone answers it.",
         },
         { type: "h2", text: "What's new" },
         {

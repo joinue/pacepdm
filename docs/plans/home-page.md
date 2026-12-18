@@ -1,9 +1,9 @@
 # Home — what needs you, from what you are involved in
 
-**Started:** 2026-12-16 · **Last updated:** 2026-12-17 · **Status:** steps 1–2 built (Needs you, What's new, Your work / Everyone); steps 3–5 not started
+**Started:** 2026-12-16 · **Last updated:** 2026-12-18 · **Status:** steps 1–3 built (Needs you, Team queues, Your reports and requests, What's new, Your work / Everyone else); steps 4–5 not started
 
 <!-- plan-metrics
-home-section-files: 3-->
+home-section-files: 5-->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them
 > from the codebase and fails the build if this plan has drifted.
@@ -98,13 +98,12 @@ leaves a file in a folder you cannot open unnamed.
 
 One line per queue, each a count linking to the filtered list.
 
-| Queue                                   | Limit                              |
-| --------------------------------------- | ---------------------------------- |
-| New issues nobody owns                  | Issues on, `issue.manage`          |
-| Lead times flagged for review           | Lead times on, `leadtime.edit`     |
-| ECOs approved, not implemented 14+ days | `eco.edit`                         |
-| Files checked out 30+ days by anyone    | `file.checkin` (who can act on it) |
-| Oldest open approval in the workspace   | in any approval group              |
+| Queue                                   | Limit                               |
+| --------------------------------------- | ----------------------------------- |
+| New issues nobody owns                  | Issues on, `issue.manage`           |
+| Lead times flagged for review           | Lead times on, `leadtime.edit`      |
+| ECOs approved, not implemented 14+ days | `eco.edit`                          |
+| Files checked out 30+ days by anyone    | `file.checkin` and `admin.settings` |
 
 Each line is gated by its own area's permission, not by `admin.*`. An
 account-admin role with only `admin.users` gets none of them.
@@ -180,7 +179,31 @@ folder check.
    `?activity=` with `replaceState`. The help article "Your Home page"
    (getting-started) describes all of it. The Home test fake lives in
    `components/home/fake-scoped-db.ts`.
-3. **Team queues and Your reports and requests.**
+3. ~~**Team queues and Your reports and requests.**~~ **Built 2026-12-18.**
+   `team-queues.tsx` and `your-reports.tsx`, with their reads in
+   `team-queues-items.ts` and `your-reports-items.ts`. They sit between Needs
+   you and What's new. What changed from the plan above:
+   - **No "oldest open approval in the workspace" line.** The approvals it
+     would point at are the ones already in Needs you, and no page lists
+     the whole workspace's approvals for it to open.
+   - **Anyone's stale checkouts need `admin.settings` as well as
+     `file.checkin`**: the check-in route lets only the holder or someone
+     with `admin.settings` release a checkout. There is no list of everyone's
+     checkouts, so the line opens the oldest file. Only files in folders the
+     reader can open are counted, since a count would tell them the others
+     exist.
+   - **The line opens the list where one exists**: `/issues?tab=new`,
+     `/lead-times`, `/ecos` (one stale ECO opens itself).
+   - **"Since you last opened it" is an unread notification.** The reporter
+     is notified of every reply, pick-up and close, so an issue they reported
+     with an unread `issue` notification is exactly "news since you last
+     looked". The issue page now calls `clearRef` when it opens, as the BOM
+     and ECO pages already did, so opening it reads the news. No new
+     last-seen record.
+   - **An answered lead-time check is found in the audit log.** Answering
+     clears `flaggedById`, so the answer is the first `leadtime.update` or
+     `leadtime.flag_cleared` row by someone else after your own
+     `leadtime.flag` row. It shows for 7 days.
 4. **Pick up where you left off, Your projects, Change pipeline.**
 5. **Hide and reorder**, then Start something.
 
@@ -223,6 +246,4 @@ and add a short Home article once step 2 lands.
 
 ## Open questions
 
-- **"Since you last opened it"** for Your reports and requests needs a
-  last-seen time per issue. Check in step 3 whether notifications' `isRead`
-  can stand in before adding anything.
+- None open.

@@ -10,6 +10,8 @@ import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { GettingStarted } from "./components/getting-started";
 import { GETTING_STARTED_COOKIE } from "./components/getting-started-cookie";
 import * as needsYou from "./components/home/needs-you";
+import * as teamQueues from "./components/home/team-queues";
+import * as yourReports from "./components/home/your-reports";
 import * as whatsNew from "./components/home/whats-new";
 import * as activity from "./components/home/activity";
 import { ACTIVITY_PARAM } from "./components/home/activity-items";
@@ -70,6 +72,22 @@ export default async function HomePage({
         <ErrorBoundary>
           <Suspense fallback={<NeedsYouSkeleton />}>
             <needsYou.NeedsYou db={db} caller={tenantUser} sections={sections} />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+
+      {teamQueues.available(tenantUser, sections) && (
+        <ErrorBoundary>
+          <Suspense fallback={null}>
+            <teamQueues.TeamQueues db={db} caller={tenantUser} sections={sections} />
+          </Suspense>
+        </ErrorBoundary>
+      )}
+
+      {yourReports.available(sections) && (
+        <ErrorBoundary>
+          <Suspense fallback={null}>
+            <yourReports.YourReports db={db} callerId={tenantUser.id} sections={sections} />
           </Suspense>
         </ErrorBoundary>
       )}
