@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { withPublicRoute } from "@/lib/api-route";
 import { resolveToken, logShareAccess, type ShareResourceType } from "@/lib/share-tokens";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
+import { workspaceLogoUrlFor } from "@/lib/workspace-logo";
 
 // Shape returned to the public viewer page. Deliberately minimal — enough
 // to render the header, decide between "password gate" and "content",
@@ -15,6 +16,8 @@ interface ResolvedMetadata {
   allowDownload?: boolean;
   expiresAt?: string | null;
   sharedByTenantName?: string | null;
+  /** Where the header loads the workspace's logo, or null when it has none. */
+  sharedByTenantLogoUrl?: string | null;
 }
 
 const NO_INDEX = { "X-Robots-Tag": "noindex, nofollow" };
@@ -121,9 +124,15 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
 
   const { data: tenant } = await db
     .from("tenants")
-    .select("name")
+    .select("name, logoKey")
     .eq("id", row.tenantId)
     .single();
+  // The logo is served through the token, not /api/workspace-logo, which
+  // needs a member's session. `?v=` is the logo's name, so a new one shows.
+  const logoUrl = workspaceLogoUrlFor(tenant?.logoKey);
+  const sharedByTenantLogoUrl = logoUrl
+    ? `/api/public/share/${encodeURIComponent(token)}/logo?v=${logoUrl.slice(logoUrl.lastIndexOf("/") + 1)}`
+    : null;
 
   const payload: ResolvedMetadata = {
     status: "ok",
@@ -133,6 +142,7 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
     allowDownload: row.allowDownload,
     expiresAt: row.expiresAt,
     sharedByTenantName: (tenant?.name as string | undefined) ?? null,
+    sharedByTenantLogoUrl,
   };
   return NextResponse.json(payload, { headers: NO_INDEX });
 });

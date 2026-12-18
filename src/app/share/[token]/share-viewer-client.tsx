@@ -12,6 +12,7 @@ import { BomContentView } from "./bom-content-view";
 import { ReleaseContentView } from "./release-content-view";
 import { PartContentView } from "./part-content-view";
 import { RevisedNotice } from "./revised-notice";
+import { WorkspaceLogo } from "@/components/ui/workspace-logo";
 
 export function ShareViewerClient({ token }: { token: string }) {
   const [metadata, setMetadata] = useState<ResolvedMetadata | null>(null);
@@ -94,9 +95,18 @@ export function ShareViewerClient({ token }: { token: string }) {
       <div className="max-w-5xl mx-auto px-6 py-3 flex items-center gap-3">
         <div className="font-semibold text-sm tracking-tight">PACE PDM</div>
         <div className="size-1 rounded-full bg-muted-foreground/40" />
-        <div className="text-xs text-muted-foreground">
-          Shared {resourceLabel}
-          {metadata?.sharedByTenantName && <> &middot; from {metadata.sharedByTenantName}</>}
+        <div className="flex min-w-0 items-center gap-2 text-xs text-muted-foreground">
+          {metadata?.sharedByTenantLogoUrl && (
+            <WorkspaceLogo
+              name={metadata.sharedByTenantName}
+              logoUrl={metadata.sharedByTenantLogoUrl}
+              size="sm"
+            />
+          )}
+          <span>
+            Shared {resourceLabel}
+            {metadata?.sharedByTenantName && <> &middot; from {metadata.sharedByTenantName}</>}
+          </span>
         </div>
       </div>
     </header>

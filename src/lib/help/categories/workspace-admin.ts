@@ -361,7 +361,7 @@ export const workspaceAdmin: HelpCategory = {
         { type: "h2", text: "Workspace" },
         {
           type: "p",
-          text: '"Company Name" is the name shown across the app. Use "Upload logo" for a PNG, JPEG, WebP or GIF of up to 10 MB, shown beside the name for everyone. "Workspace ID" is fixed when the workspace is created.',
+          text: '"Company Name" is the name shown across the app. Use "Upload logo" for a PNG, JPEG, WebP or GIF of up to 10 MB, shown beside the name for everyone, and on the share links your workspace sends. "Workspace ID" is fixed when the workspace is created.',
         },
         {
           type: "p",

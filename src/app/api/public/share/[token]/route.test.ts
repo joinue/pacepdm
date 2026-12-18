@@ -149,6 +149,24 @@ describe("GET /api/public/share/[token]", () => {
     });
   });
 
+  it("points the header at the workspace's logo through the link, when it has one", async () => {
+    tableResults["share_tokens"] = { data: liveToken, error: null };
+    tableResults["files"] = { data: { name: "bracket.sldprt" }, error: null };
+    tableResults["tenants"] = {
+      data: { name: "Acme Inc", logoKey: "tenant-1/logo/logo-1000.webp" },
+      error: null,
+    };
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(body.sharedByTenantLogoUrl).toBe(`/api/public/share/${TOKEN}/logo?v=logo-1000`);
+  });
+
+  it("gives no logo address when the workspace has none", async () => {
+    tableResults["share_tokens"] = { data: liveToken, error: null };
+    tableResults["files"] = { data: { name: "bracket.sldprt" }, error: null };
+    const body = await (await GET(makeRequest(), { params })).json();
+    expect(body.sharedByTenantLogoUrl).toBeNull();
+  });
+
   it("scopes the resource lookup to the token's tenant and skips soft-deleted rows", async () => {
     tableResults["share_tokens"] = { data: liveToken, error: null };
     // Serve the file only to the tenant that owns the token. A lookup missing

@@ -16,6 +16,7 @@ export interface ResolvedMetadata {
   allowDownload?: boolean;
   expiresAt?: string | null;
   sharedByTenantName?: string | null;
+  sharedByTenantLogoUrl?: string | null;
 }
 
 // Mirrors /api/public/share/[token]/content GET response (file branch).
