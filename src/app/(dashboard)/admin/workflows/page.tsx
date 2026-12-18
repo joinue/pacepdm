@@ -464,7 +464,7 @@ export default function WorkflowsPage() {
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 text-destructive"
+                            className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 text-destructive"
                             onClick={() => handleRemoveStep(wf.id, step.id)}
                           >
                             <Trash2 className="w-3 h-3" />
@@ -542,7 +542,7 @@ export default function WorkflowsPage() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 text-destructive"
+                          className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 text-destructive"
                           onClick={() => handleRemoveAssignment(a.id)}
                         >
                           <Trash2 className="w-3 h-3" />

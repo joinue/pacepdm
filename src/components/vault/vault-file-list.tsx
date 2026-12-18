@@ -188,7 +188,7 @@ function FileThumb({
               inputRef.current?.click();
             }}
             disabled={uploading}
-            className="absolute inset-0 flex items-center justify-center rounded-md bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100"
+            className="absolute inset-0 flex items-center justify-center rounded-md bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100 focus:opacity-100"
           >
             {uploading ? (
               <Loader2 className="size-4 animate-spin" />
@@ -577,6 +577,10 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
     vault;
   const [accessFolder, setAccessFolder] = useState<{ id: string; name: string } | null>(null);
   const columns = useVisibleColumns();
+  // A file row drags onto a folder to move it, with a mouse. On a touch
+  // screen there is nowhere to drop it, and a draggable row turns a long
+  // press into iOS lifting a ghost of the row, so only a fine pointer drags.
+  const canDrag = useMediaQuery("(pointer: fine)");
 
   // Folders follow the Name sort; the other columns describe files only, so
   // folders keep their order above the files.
@@ -724,7 +728,7 @@ export function VaultFileList({ vault, userId }: VaultFileListProps) {
                                 dragFileId === file.id && "opacity-50"
                               )}
                               onClick={() => vault.selectFile(file.id)}
-                              draggable
+                              draggable={canDrag}
                               onDragStart={(e) => vault.handleDragStart(e, file.id)}
                               onDragEnd={vault.handleDragEnd}
                             >

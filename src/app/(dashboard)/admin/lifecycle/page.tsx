@@ -377,7 +377,7 @@ export default function LifecyclePage() {
                         <Button
                           variant="ghost"
                           size="sm"
-                          className="h-5 w-5 p-0 opacity-0 group-hover:opacity-100 text-destructive"
+                          className="h-5 w-5 p-0 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 text-destructive"
                           onClick={() =>
                             setDeleteStateInfo({
                               lifecycleId: lc.id,
@@ -452,7 +452,7 @@ export default function LifecyclePage() {
                           <Button
                             variant="ghost"
                             size="sm"
-                            className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 text-destructive"
+                            className="h-6 w-6 p-0 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 text-destructive"
                             onClick={() =>
                               setDeleteTransitionInfo({
                                 lifecycleId: lc.id,

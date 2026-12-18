@@ -232,6 +232,7 @@ export function VaultBrowser({
           </div>
         ) : (
           <Sheet
+            closeOnBack={false}
             open={!!vault.selectedFile}
             onOpenChange={(open) => {
               if (!open) vault.selectFile(null);

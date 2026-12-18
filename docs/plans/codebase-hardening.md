@@ -10,7 +10,7 @@ raw-fetch: 15
 generic-error-toast: 2
 swallowed-error: 5
 token-violations: 0
-component-tests: 75-->
+component-tests: 76-->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them from
 > the codebase and fails the build if this plan has drifted. If it fails, fix the
@@ -459,6 +459,13 @@ title is split across elements and `findByText` misses it; match on
 `findByRole("option", { name })` instead. And cmdk listens for keys on its
 root, so a control inside it (the kind tabs) has to stop the keys it handles
 itself, or Enter on a tab also opens the selected result.
+
+`use-close-on-back.test.tsx` (2026-12-18) is another hook test, for the sheet's
+"back closes the panel" history entry. It runs against jsdom's real history,
+whose `back()` does fire `popstate` (asynchronously, so `waitFor` the close).
+Spy on `history.back` only in the tests that must not traverse. A spy created
+inside the hook under test is a new `vi.fn()` each render, so count calls with
+one declared outside it.
 
 ### 5. Split the oversized files
 

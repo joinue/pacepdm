@@ -43,6 +43,11 @@
     letter-spacing: -0.006em;
     text-rendering: optimizeLegibility;
   }
+  /* A tap on Android flashes a grey box over whatever was touched, on top of
+     the pressed state each control draws for itself. */
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
   h1,
   h2,
   h3 {

@@ -4,6 +4,7 @@ import * as React from "react";
 import { Drawer as SheetPrimitive } from "@base-ui/react/drawer";
 
 import { cn } from "@/lib/utils";
+import { useCloseOnBack } from "@/hooks/use-close-on-back";
 import { Button } from "@/components/ui/button";
 import { X } from "@/components/icons";
 import {
@@ -49,22 +50,38 @@ const SheetSideContext = React.createContext<SheetSide>("right");
 
 function Sheet({
   side = "right",
+  open,
   onOpenChange,
+  closeOnBack = true,
   ...props
-}: Omit<SheetPrimitive.Root.Props, "swipeDirection" | "snapPoints"> & {
+}: Omit<SheetPrimitive.Root.Props, "swipeDirection" | "snapPoints" | "actionsRef"> & {
   /** The edge the sheet comes in from, and is swiped back toward to close. */
   side?: SheetSide;
+  /**
+   * Back (the button, Android's gesture, Safari's edge swipe) closes the sheet
+   * instead of leaving the page (useCloseOnBack). Turn it off where the page
+   * keeps its own history for what the sheet shows (the vault), or where a
+   * link in the sheet both navigates and closes it (the nav menu), so the two
+   * history changes cannot race.
+   */
+  closeOnBack?: boolean;
 }) {
   const popupRef = React.useRef<HTMLDivElement>(null);
+  const actionsRef = React.useRef<SheetPrimitive.Root.Actions>(null);
+  const back = useCloseOnBack(closeOnBack && open === true, () => actionsRef.current?.close());
   return (
     <SheetSideContext.Provider value={side}>
       <PopupElementContext.Provider value={popupRef}>
         <SheetPrimitive.Root
           data-slot="sheet"
           swipeDirection={SWIPE_TO_CLOSE[side]}
-          onOpenChange={(open, details) => {
-            guardSwipeClose(popupRef.current, open, details);
-            if (!details.isCanceled) onOpenChange?.(open, details);
+          actionsRef={actionsRef}
+          open={open === undefined ? undefined : open && !back.closing}
+          onOpenChange={(next, details) => {
+            guardSwipeClose(popupRef.current, next, details);
+            if (details.isCanceled) return;
+            if (!next && back.interceptClose(() => onOpenChange?.(next, details))) return;
+            onOpenChange?.(next, details);
           }}
           {...props}
         />

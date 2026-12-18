@@ -152,7 +152,7 @@ export function ThumbnailPicker({
           className={cn(
             radius,
             "absolute inset-0 flex items-center justify-center bg-foreground/60 text-background",
-            "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100",
+            "opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100 group-focus-within:opacity-100",
             busy && "opacity-100"
           )}
         >
@@ -168,7 +168,7 @@ export function ThumbnailPicker({
           className={cn(
             "absolute -top-1.5 -right-1.5 w-5 h-5 rounded-full border border-border",
             "bg-background text-muted-foreground hover:text-destructive",
-            "opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100",
+            "opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100 group-focus-within:opacity-100",
             "flex items-center justify-center"
           )}
         >

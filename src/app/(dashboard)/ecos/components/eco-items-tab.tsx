@@ -265,7 +265,7 @@ export function EcoItemsTab({
                     <Button
                       variant="ghost"
                       size="sm"
-                      className="h-7 w-7 p-0 opacity-0 group-hover:opacity-100 text-destructive shrink-0"
+                      className="h-7 w-7 p-0 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 text-destructive shrink-0"
                       onClick={() => handleRemove(item.id)}
                       aria-label="Remove item"
                     >

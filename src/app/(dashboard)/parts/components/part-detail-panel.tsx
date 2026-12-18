@@ -385,7 +385,7 @@ function LinkedFilesSection({
                 <button
                   onClick={() => onUnlinkFile(f.id)}
                   aria-label={`Unlink ${f.name}`}
-                  className="mt-0.5 opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive"
+                  className="mt-0.5 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 text-muted-foreground hover:text-destructive"
                 >
                   <X className="w-3 h-3" />
                 </button>
@@ -441,7 +441,7 @@ function VendorsSection({
               </div>
               <button
                 onClick={() => onDeleteVendorLink(v.id)}
-                className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive"
+                className="absolute top-2 right-2 opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 text-muted-foreground hover:text-destructive"
               >
                 <X className="w-3 h-3" />
               </button>
