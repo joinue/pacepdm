@@ -111,18 +111,14 @@ function TimeZoneForm({ saved, onSaved }: { saved: string | null; onSaved: () =>
               value={value}
               onChange={setValue}
               placeholder={browser ? `Automatic (${browser})` : "Automatic"}
+              automatic={browser ? `Follow this browser, now ${browser}` : "Follow this browser"}
             />
             <Button type="submit" disabled={saving || !changed || !valid}>
               {saving ? "Saving…" : "Save"}
             </Button>
-            {saved && (
-              <Button type="button" variant="ghost" disabled={saving} onClick={() => setValue("")}>
-                Use automatic
-              </Button>
-            )}
           </div>
           <p className="text-xs text-muted-foreground">
-            Leave it empty to follow the browser you are on
+            Choose &quot;Automatic&quot; to follow the browser you are on
             {clock && !saved ? `, now ${clock.timeZone}` : ""}. Choose one to see that clock
             everywhere, on every device. Whether a project is late is judged on the workspace&apos;s
             clock, so everyone agrees.

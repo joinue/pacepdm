@@ -35,12 +35,18 @@ export function TimeZoneInput({
   onChange,
   placeholder = "Choose a timezone",
   className = "w-80",
+  automatic,
 }: {
   id: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
   className?: string;
+  /**
+   * Offer "Automatic" (an empty value) first in the list, with this line
+   * under it, for a field where no zone means "follow the browser".
+   */
+  automatic?: string;
 }) {
   const mounted = useHasMounted();
   const [open, setOpen] = useState(false);
@@ -152,6 +158,28 @@ export function TimeZoneInput({
             />
             <CommandList>
               <CommandEmpty>No timezone matches.</CommandEmpty>
+              {automatic !== undefined && (
+                <CommandGroup>
+                  <CommandItem
+                    value="automatic"
+                    keywords={["browser", "default", "device"]}
+                    onSelect={() => pick("")}
+                  >
+                    <Check className={typed === "" ? "text-primary" : "invisible"} />
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate">Automatic</span>
+                      <span className="block truncate text-xs text-muted-foreground">
+                        {automatic}
+                      </span>
+                    </span>
+                    {own && (
+                      <span className="shrink-0 text-xs text-foreground tabular-nums">
+                        {timeIn(own)}
+                      </span>
+                    )}
+                  </CommandItem>
+                </CommandGroup>
+              )}
               {custom && (
                 <CommandGroup>
                   <CommandItem

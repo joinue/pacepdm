@@ -89,7 +89,7 @@ export const yourAccount: HelpCategory = {
         { type: "h2", text: "Your timezone" },
         {
           type: "p",
-          text: 'Open your avatar menu and choose "Profile". Under "Timezone", leave it on "Automatic" to follow the browser you are using. That is the default, and it changes on its own when you travel. To see one clock everywhere, on every device, click the box, search by city, region or offset (such as Phoenix or GMT-7), pick a timezone and click "Save". "Use automatic" goes back to following your browser.',
+          text: 'Open your avatar menu and choose "Profile". Under "Timezone", leave it on "Automatic" to follow the browser you are using. That is the default, and it changes on its own when you travel. To see one clock everywhere, on every device, click the box, search by city, region or offset (such as Phoenix or GMT-7), pick a timezone and click "Save". To go back to following your browser, choose "Automatic" at the top of the list and click "Save".',
         },
         {
           type: "note",
