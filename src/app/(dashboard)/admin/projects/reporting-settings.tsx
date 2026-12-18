@@ -14,6 +14,7 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { Field } from "@/components/ui/field";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -49,10 +50,11 @@ type ListKey = "chaseUserIds" | "escalateUserIds" | "alertUserIds" | "digestUser
 /**
  * One message's row: what it is, when it goes, who gets it. Three columns on
  * a wide screen; on a narrower one the people drop to a line of their own.
- * The middle column is the same width in every row so the columns line up.
+ * The middle column is the same width in every row so the columns line up,
+ * and the first is capped so the time sits beside what it is the time of.
  */
 const MESSAGE_GRID =
-  "grid items-center gap-x-8 gap-y-2 md:grid-cols-[minmax(0,1fr)_auto] xl:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)]";
+  "grid items-center gap-x-8 gap-y-2 md:grid-cols-[minmax(0,1fr)_auto] xl:grid-cols-[minmax(0,22rem)_auto_minmax(0,1fr)]";
 const WHEN_CELL = "flex flex-wrap items-center gap-2 md:w-80";
 const TO_CELL = "md:col-span-2 xl:col-span-1";
 
@@ -74,32 +76,6 @@ function sameValues(a: ReportingFormValues, b: ReportingFormValues): boolean {
       ? mine.length === theirs.length && mine.every((id) => theirs.includes(id))
       : mine === theirs;
   });
-}
-
-/** One setting: what it is and what it does on the left, its control on the right. */
-function Setting({
-  label,
-  hint,
-  invalid = false,
-  children,
-}: {
-  label: React.ReactNode;
-  hint: string;
-  /** The hint is the reason the form will be refused. */
-  invalid?: boolean;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 py-3">
-      <div className="min-w-48 flex-1 space-y-0.5">
-        {label}
-        <p className={invalid ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
-          {hint}
-        </p>
-      </div>
-      <div className="flex shrink-0 items-center gap-2">{children}</div>
-    </div>
-  );
 }
 
 /** One message the board sends: what it is, when it goes, and who gets it. */
@@ -394,61 +370,69 @@ export function ReportingSettings({
                 </span>
               </label>
 
-              <div>
+              <div className="@container space-y-3">
                 <SectionLabel as="h3">Deadline and hours</SectionLabel>
-                <div className="grid gap-x-10 xl:grid-cols-2">
-                  <Setting
-                    label={<Label id="reporting-updateDueDow">Update due</Label>}
+                {/*
+                  Label above, control right under it, so the four read across
+                  as one line of values. Four columns only when the card is wide
+                  enough for a day and a time side by side; each column is as
+                  wide as its controls (min-w-min) and the hints wrap beneath.
+                */}
+                <div className="grid grid-cols-1 gap-x-8 gap-y-5 @2xl:grid-cols-2 @6xl:grid-cols-[repeat(4,auto)]">
+                  <Field
+                    className="min-w-min"
+                    label={<span id="reporting-updateDueDow">Update due</span>}
                     hint="The weekly deadline for every live project."
                   >
-                    {dayAndTime(
-                      "reporting-updateDueDow",
-                      "Update due",
-                      "updateDueDow",
-                      "updateDueTime"
-                    )}
-                  </Setting>
-                  <Setting
-                    label={<Label htmlFor="reporting-grace">Grace for a new card</Label>}
-                    hint="A new card's first deadline is at least this far off."
+                    <div className="flex items-center gap-2 *:shrink-0">
+                      {dayAndTime(
+                        "reporting-updateDueDow",
+                        "Update due",
+                        "updateDueDow",
+                        "updateDueTime"
+                      )}
+                    </div>
+                  </Field>
+                  <Field
+                    className="min-w-min"
+                    label="Working hours"
+                    htmlFor="reporting-workday-start"
+                    hint="Scheduled messages go out only on weekdays between these."
                   >
-                    <Input
-                      id="reporting-grace"
-                      type="number"
-                      className="w-20"
-                      min={0}
-                      max={GRACE_DAYS_MAX}
-                      value={values.newCardGraceDays}
-                      onChange={(e) => set("newCardGraceDays", Number(e.target.value))}
-                      required
-                    />
-                    <span className="text-xs text-muted-foreground">days</span>
-                  </Setting>
-                  <Setting
-                    label={<Label htmlFor="reporting-timezone">Timezone</Label>}
+                    <div className="flex items-center gap-2 *:shrink-0">
+                      {time("workdayStart", null, "reporting-workday-start")}
+                      <span className="text-xs text-muted-foreground">to</span>
+                      {time("workdayEnd", "Working hours end", "reporting-workday-end")}
+                    </div>
+                  </Field>
+                  <Field
+                    className="min-w-min"
+                    label="Timezone"
+                    htmlFor="reporting-timezone"
                     hint={
-                      canSetTimezone
-                        ? "The workspace's clock: changing it here changes it in Admin → Settings too."
-                        : needsTimezone
-                          ? "The workspace has no timezone yet. An admin sets it in Admin → Settings."
-                          : "Every time here is on the workspace's clock, set in Admin → Settings."
+                      <span className={needsTimezone ? "text-destructive" : undefined}>
+                        {canSetTimezone
+                          ? "The workspace's clock: changing it here changes it in Admin → Settings too."
+                          : needsTimezone
+                            ? "The workspace has no timezone yet. An admin sets it in Admin → Settings."
+                            : "Every time here is on the workspace's clock, set in Admin → Settings."}
+                      </span>
                     }
-                    invalid={needsTimezone}
                   >
                     {/* The workspace's zone, not this page's (docs/plans/timezones.md). */}
                     {canSetTimezone ? (
                       <TimeZoneInput
                         id="reporting-timezone"
-                        className="w-72"
+                        className="w-full max-w-80"
                         value={values.timezone}
                         onChange={(zone) => set("timezone", zone)}
                         invalid={needsTimezone}
                       />
                     ) : (
-                      <>
+                      <div className="flex items-center gap-2 *:shrink-0">
                         <Input
                           id="reporting-timezone"
-                          className="w-56"
+                          className="w-full max-w-64"
                           value={values.timezone}
                           placeholder="Not set"
                           readOnly
@@ -460,17 +444,29 @@ export function ReportingSettings({
                         >
                           Change
                         </Link>
-                      </>
+                      </div>
                     )}
-                  </Setting>
-                  <Setting
-                    label={<Label htmlFor="reporting-workday-start">Working hours</Label>}
-                    hint="Scheduled messages go out only on weekdays between these."
+                  </Field>
+                  <Field
+                    className="min-w-min"
+                    label="Grace for a new card"
+                    htmlFor="reporting-grace"
+                    hint="A new card's first deadline is at least this far off."
                   >
-                    {time("workdayStart", null, "reporting-workday-start")}
-                    <span className="text-xs text-muted-foreground">to</span>
-                    {time("workdayEnd", "Working hours end", "reporting-workday-end")}
-                  </Setting>
+                    <div className="flex items-center gap-2 *:shrink-0">
+                      <Input
+                        id="reporting-grace"
+                        type="number"
+                        className="w-20"
+                        min={0}
+                        max={GRACE_DAYS_MAX}
+                        value={values.newCardGraceDays}
+                        onChange={(e) => set("newCardGraceDays", Number(e.target.value))}
+                        required
+                      />
+                      <span className="text-xs text-muted-foreground">days</span>
+                    </div>
+                  </Field>
                 </div>
               </div>
 
