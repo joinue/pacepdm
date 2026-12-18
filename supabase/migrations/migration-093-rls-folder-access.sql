@@ -32,7 +32,9 @@
 --
 -- 2. The SELECT policies on `files` and `folders` add the folder check to the
 --    tenant check. The function is wrapped in a scalar subquery so Postgres
---    evaluates it once per statement, not once per row.
+--    evaluates it once per statement, not once per row, and cast to TEXT[]:
+--    without the cast, `= ANY ((SELECT ...))` reads as "any row of the
+--    subquery" and compares text with text[] (error 42883).
 --
 -- 3. `file_versions` needs no change. Its policy (migration 023) checks
 --    EXISTS on `files`, and a policy's subquery is itself subject to the
@@ -121,7 +123,7 @@ CREATE POLICY "files_tenant_select" ON "files" FOR SELECT
     "tenantId" = (auth.jwt() -> 'app_metadata' ->> 'tenantId')
     AND (
       (SELECT app_viewable_folder_ids()) IS NULL
-      OR "folderId" = ANY ((SELECT app_viewable_folder_ids()))
+      OR "folderId" = ANY ((SELECT app_viewable_folder_ids())::TEXT[])
     )
   );
 
@@ -131,7 +133,7 @@ CREATE POLICY "folders_tenant_select" ON "folders" FOR SELECT
     "tenantId" = (auth.jwt() -> 'app_metadata' ->> 'tenantId')
     AND (
       (SELECT app_viewable_folder_ids()) IS NULL
-      OR "id" = ANY ((SELECT app_viewable_folder_ids()))
+      OR "id" = ANY ((SELECT app_viewable_folder_ids())::TEXT[])
     )
   );
 
