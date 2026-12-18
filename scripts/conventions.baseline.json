@@ -64,10 +64,6 @@
   "src/app/api/lifecycle/route.ts": {
     "unwrapped-route": 6
   },
-  "src/app/api/tenants/route.ts": {
-    "raw-console": 1,
-    "unwrapped-route": 2
-  },
   "src/app/api/users/[userId]/route.ts": {
     "unwrapped-route": 7
   },

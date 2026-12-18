@@ -130,6 +130,7 @@ const ACTION_LABELS: Record<string, string> = {
   "metadata_field.create": "Field Create",
   "metadata_field.delete": "Field Delete",
   "settings.update": "Settings Update",
+  "tenant.create": "Workspace Created",
 };
 
 /** Every action with a name here, for a filter that cannot list what it has not loaded. */

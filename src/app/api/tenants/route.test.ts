@@ -129,3 +129,27 @@ describe("POST /api/tenants — approval workflows a new workspace starts with",
     );
   });
 });
+
+describe("POST /api/tenants — the founding record", () => {
+  it("writes the workspace's first audit row, naming its founder", async () => {
+    await create();
+    const [tenant] = state.fake.rows("tenants");
+    const [founder] = state.fake.rows("tenant_users");
+    const audit = state.fake.rows("audit_logs");
+    expect(audit).toHaveLength(1);
+    expect(audit[0]).toMatchObject({
+      tenantId: tenant.id,
+      userId: founder.id,
+      action: "tenant.create",
+      entityType: "tenant",
+      entityId: tenant.id,
+    });
+  });
+
+  it("sends someone who already has a workspace there instead of making a second", async () => {
+    await create();
+    const res = await create();
+    expect(res.status).toBe(409);
+    expect(state.fake.rows("tenants")).toHaveLength(1);
+  });
+});

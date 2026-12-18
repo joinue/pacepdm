@@ -35,7 +35,7 @@ export const gettingStarted: HelpCategory = {
           items: [
             'On the sign-up page, fill in "Your name", "Work email", "Company name" and "Password", then click "Create workspace". Your workspace is named after the company, and you can rename it later.',
             'Open the confirmation email and click its link. It works on any device. If it hasn\'t arrived, click "Send it again" and check your spam folder.',
-            "The workspace is created as soon as the link opens, and you land on Home.",
+            'Click "Confirm email" on the page the link opens. The workspace is then set up for you, which takes a few seconds; the page lists what it is creating, says when your workspace is ready, and takes you to Home. If setting up fails or takes too long, the page shows the details you signed up with and a "Try again" button. Trying again never creates a second workspace.',
           ],
         },
         { type: "h2", text: "What a new workspace already has" },
@@ -57,11 +57,11 @@ export const gettingStarted: HelpCategory = {
         { type: "h2", text: "Settings worth a look first" },
         {
           type: "p",
-          text: 'Open your avatar menu, choose "Admin", then "Settings". The page covers the workspace name and logo, file upload limits and allowed extensions, revision and release naming, change control, and part numbering. Under "Sections" you can switch off Projects, Updates or Lead Times if your team won\'t use them. Nothing in a switched-off section is deleted. Click "Save All Settings" when you\'re done.',
+          text: 'Open your avatar menu, choose "Admin", then "Settings". The page covers the workspace name and logo, file upload limits and allowed extensions, revision and release naming, change control, and part numbering. A new workspace starts with Projects, Updates, Lead Times and Issues switched off; turn on the ones your team wants under "Sections". Nothing in a switched-off section is deleted. Click "Save All Settings" when you\'re done.',
         },
         {
           type: "p",
-          text: 'Home shows a "Getting started" checklist until you finish it or dismiss it.',
+          text: 'Home greets a new workspace by name with a "Getting started" checklist and a progress bar: choose your sections (Admins only), upload a file, release it, create a part, build a BOM, submit an ECO and invite a teammate (for people who can invite). Each step opens the action itself, and the ? beside it opens the article that walks through it. Opening "Sections" from the checklist ticks that step, even if you leave every section off. The card stays until every step is done or you close it with the ×, which it remembers on your account.',
         },
       ],
       related: [

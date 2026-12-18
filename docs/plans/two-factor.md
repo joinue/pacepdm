@@ -44,8 +44,9 @@ Supabase directly. Nothing on the server sees a sign-in.
 
 **One resolver decides who the caller is.** `src/lib/auth.ts`, cached per
 request. Every dashboard page and every route, wrapped or not, gets the
-caller from it. Two places read the session themselves: `POST /api/tenants`
-(creating a workspace) calls `auth.getUser()` directly, and the proxy
+caller from it. `POST /api/tenants` (creating a workspace) went through
+`getSession()` on 2026-12-17, so the proxy is the one place that reads the
+session itself: the proxy
 (`src/lib/supabase/middleware.ts`) does so to decide redirects. The proxy
 lets every `/api` path through; routes authorise themselves.
 
@@ -247,8 +248,8 @@ still passes.
   rule. Decoding that token is sound because `getUser()` has just had
   Supabase validate the same string. The four public functions refuse as
   3.5 says; the two that redirect go to `/two-factor`.
-- **`POST /api/tenants`** stops calling `getUser()` itself and uses
-  `getSession()`, so the one remaining side door closes.
+- ~~**`POST /api/tenants`** stops calling `getUser()` itself and uses
+  `getSession()`, so the one remaining side door closes.~~ Done 2026-12-17.
 - **Proxy.** A signed-in person who needs a code is sent to
   `/two-factor?next=…` from every app page except `/two-factor`, `/auth/…`,
   `/api/…` and `/share/…`. That includes `/reset-password` and

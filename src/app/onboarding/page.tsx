@@ -3,6 +3,8 @@ import { getSession } from "@/lib/auth";
 import { getServiceClient } from "@/lib/db";
 import { OnboardingClient } from "./onboarding-client";
 
+export const metadata = { title: "Set up your workspace" };
+
 /**
  * Where a signed-in user with no active workspace lands.
  *

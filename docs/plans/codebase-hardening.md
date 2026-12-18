@@ -4,8 +4,8 @@
 
 <!-- plan-metrics
 routes-total: 196
-routes-wrapped: 178
-unwrapped-route: 95
+routes-wrapped: 179
+unwrapped-route: 93
 raw-fetch: 15
 generic-error-toast: 2
 swallowed-error: 5
@@ -200,12 +200,11 @@ like `"bom-1"` now gets a 400 before the route runs. Give fixtures real UUIDs.
 
 **The last 17 (2026-12-16), ready to convert.** `approvals/[decisionId]`,
 `approvals/requests`, `auth/sso/resolve` (now `withPublicRoute`) and
-`lifecycle/transitions` are converted. These are left:
+`lifecycle/transitions` are converted, and `tenants/route.ts` is on `withPublicRoute` with `getSession()` (2026-12-17). These are left:
 
 - `admin/sso/route.ts`, `admin/sso/[id]/route.ts`, `admin/sso/[id]/activate`, `admin/sso/[id]/verify`
 - `approval-groups/route.ts`, `approval-groups/[groupId]/route.ts`, `approval-groups/[groupId]/members`
 - `lifecycle/route.ts`, `lifecycle/[lifecycleId]/route.ts`, `lifecycle/[lifecycleId]/states`, `lifecycle/[lifecycleId]/transitions`
-- `tenants/route.ts` (tenant creation: it runs before a tenant exists, so it may belong on `withPublicRoute`, as login does)
 - `users/[userId]/route.ts` (assigns roles, so it must keep its `permissionsExceedingActor` check)
 - `workflows/route.ts`, `workflows/[workflowId]/route.ts`, `workflows/[workflowId]/steps`, `workflows/assignments`
 

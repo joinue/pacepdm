@@ -16,6 +16,7 @@ import { z } from "@/lib/validation";
 const PatchSchema = z.object({
   mutedInApp: z.array(z.enum(NOTIFICATION_TYPES)).max(NOTIFICATION_TYPES.length).optional(),
   gettingStartedDismissed: z.boolean().optional(),
+  sectionsReviewed: z.boolean().optional(),
 });
 
 export const GET = withTenant({}, async ({ db, tenantUser }) => {

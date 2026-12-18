@@ -33,6 +33,12 @@ export interface UserPreferences {
    */
   gettingStartedDismissed: boolean;
   /**
+   * The person has looked at the workspace's optional sections (Admin →
+   * Settings → Sections), which ticks that step of the getting-started card
+   * for a team that wants none of them.
+   */
+  sectionsReviewed: boolean;
+  /**
    * The zone the person chose (Settings → Profile), or null for "Automatic":
    * this browser's zone, then the workspace's (docs/plans/timezones.md).
    */
@@ -42,6 +48,7 @@ export interface UserPreferences {
 export const DEFAULT_PREFERENCES: UserPreferences = {
   mutedInApp: [],
   gettingStartedDismissed: false,
+  sectionsReviewed: false,
   timezone: null,
 };
 
@@ -60,6 +67,7 @@ export function readPreferences(stored: unknown): UserPreferences {
   return {
     mutedInApp: NOTIFICATION_TYPES.filter((type) => muted.includes(type)),
     gettingStartedDismissed: raw.gettingStartedDismissed === true,
+    sectionsReviewed: raw.sectionsReviewed === true,
     // A zone this runtime does not know reads as Automatic, not as UTC.
     timezone: isTimeZone(raw.timezone) ? raw.timezone : null,
   };

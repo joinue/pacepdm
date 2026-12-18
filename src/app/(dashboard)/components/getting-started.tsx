@@ -13,6 +13,7 @@ import {
   Check,
   EcosIcon,
   type IconType,
+  LayoutGrid,
   ListTree,
   Package,
   ReleasesIcon,
@@ -33,6 +34,12 @@ interface GettingStartedProps {
   hasTeammate: boolean;
   /** Whether this person may invite people; the step is not shown otherwise. */
   canInvite: boolean;
+  /** Whether this person may switch the workspace's sections on; the step is not shown otherwise. */
+  canChooseSections?: boolean;
+  /** A section is on, or the person has looked at them and chosen none. */
+  hasChosenSections?: boolean;
+  /** Greets a brand-new workspace by name until its first step is done. */
+  workspaceName?: string;
   /** Decided on the server, from the person's preferences or the older cookie. */
   dismissed: boolean;
 }
@@ -72,6 +79,9 @@ export function GettingStarted({
   hasReleasedFile,
   hasTeammate,
   canInvite,
+  canChooseSections = false,
+  hasChosenSections = false,
+  workspaceName = "",
   dismissed: dismissedOnServer,
 }: GettingStartedProps) {
   const [dismissed, setDismissed] = useState(dismissedOnServer);
@@ -89,6 +99,24 @@ export function GettingStarted({
   // In the order the work goes: get a file in, release it, then the records
   // around it. Each link opens the action (`?upload=1`, `?new=1`).
   const steps: Step[] = [
+    // First for the admin who just created the workspace: a new workspace
+    // starts with Projects, Updates, Lead Times and Issues off, and nothing
+    // else says they exist.
+    ...(canChooseSections
+      ? [
+          {
+            key: "sections",
+            done: hasChosenSections,
+            label: "Choose the sections your team uses",
+            href: "/admin/settings#sections",
+            icon: LayoutGrid,
+            help: {
+              article: "workspace-admin/workspace-settings",
+              label: "About workspace settings",
+            },
+          },
+        ]
+      : []),
     {
       key: "upload",
       done: hasFiles,
@@ -150,6 +178,8 @@ export function GettingStarted({
   const completedCount = steps.filter((s) => s.done).length;
   if (dismissed || completedCount === steps.length) return null;
 
+  const fresh = completedCount === 0 && workspaceName !== "";
+
   function handleDismiss() {
     rememberDismissal();
     setDismissed(true);
@@ -157,13 +187,20 @@ export function GettingStarted({
 
   return (
     <Card className="relative overflow-hidden bg-primary-tint">
-      <CardHeader className="flex flex-row items-start justify-between pb-3">
-        <div className="flex items-center gap-2">
-          <ReleasesIcon className="w-4 h-4 text-primary" />
-          <CardTitle className="text-base">Getting started</CardTitle>
-          <span className="text-xs text-muted-foreground ml-1">
-            {completedCount}/{steps.length}
-          </span>
+      <CardHeader className="flex flex-row items-start justify-between gap-4 pb-3">
+        <div className="min-w-0 space-y-1">
+          <div className="flex items-center gap-2">
+            <ReleasesIcon className="size-4 text-primary" aria-hidden="true" />
+            <CardTitle className="text-base">
+              {/* A brand-new workspace is greeted; after the first step it is a checklist. */}
+              {fresh ? `Welcome to ${workspaceName}` : "Getting started"}
+            </CardTitle>
+          </div>
+          <p className="text-sm text-muted-foreground">
+            {fresh
+              ? "Your workspace is ready. These steps take you from your first file to your first release."
+              : `${completedCount} of ${steps.length} done`}
+          </p>
         </div>
         <Button
           variant="ghost"
@@ -175,6 +212,21 @@ export function GettingStarted({
           <X className="w-3.5 h-3.5" />
         </Button>
       </CardHeader>
+      <CardContent className="pb-3">
+        <div
+          role="progressbar"
+          aria-label="Getting started progress"
+          aria-valuemin={0}
+          aria-valuemax={steps.length}
+          aria-valuenow={completedCount}
+          className="h-1 overflow-hidden rounded-full bg-primary/10"
+        >
+          <div
+            className="h-full rounded-full bg-primary transition-[width] duration-500 ease-out"
+            style={{ width: `${(completedCount / steps.length) * 100}%` }}
+          />
+        </div>
+      </CardContent>
       <CardContent className="pt-0">
         <div className="grid sm:grid-cols-2 gap-2">
           {steps.map((step) => (

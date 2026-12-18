@@ -38,8 +38,10 @@ export default async function HomePage({
 
   // Closed on the person's account (their preferences), or in this browser
   // from before that was stored (the cookie).
+  const preferences = readPreferences(tenantUser.preferences);
+  const permissions = tenantUser.role.permissions as string[];
   const gettingStartedDismissed =
-    readPreferences(tenantUser.preferences).gettingStartedDismissed ||
+    preferences.gettingStartedDismissed ||
     (await cookies()).get(GETTING_STARTED_COOKIE)?.value === "1";
 
   return (
@@ -52,10 +54,14 @@ export default async function HomePage({
         <Suspense fallback={null}>
           <GettingStartedSlot
             db={db}
-            canInvite={hasPermission(
-              tenantUser.role.permissions as string[],
-              PERMISSIONS.ADMIN_USERS
-            )}
+            workspaceName={tenantUser.tenant?.name ?? ""}
+            canInvite={hasPermission(permissions, PERMISSIONS.ADMIN_USERS)}
+            canChooseSections={hasPermission(permissions, PERMISSIONS.ADMIN_SETTINGS)}
+            // Done once any section is on, or once the admin has looked and
+            // chosen none (the settings page records that).
+            hasChosenSections={
+              preferences.sectionsReviewed || Object.values(sections).some(Boolean)
+            }
           />
         </Suspense>
       )}
@@ -97,7 +103,19 @@ export default async function HomePage({
 }
 
 /** The checklist's counts, asked only while the card is still showing. */
-async function GettingStartedSlot({ db, canInvite }: { db: ScopedDb; canInvite: boolean }) {
+async function GettingStartedSlot({
+  db,
+  workspaceName,
+  canInvite,
+  canChooseSections,
+  hasChosenSections,
+}: {
+  db: ScopedDb;
+  workspaceName: string;
+  canInvite: boolean;
+  canChooseSections: boolean;
+  hasChosenSections: boolean;
+}) {
   const count = (q: PromiseLike<{ count: number | null; error: { message: string } | null }>) =>
     q.then((r) => mustRead(r, "the getting-started counts").count ?? 0);
   const [files, parts, boms, submittedEcos, releasedFiles, teammates] = await Promise.all([
@@ -130,6 +148,9 @@ async function GettingStartedSlot({ db, canInvite }: { db: ScopedDb; canInvite: 
       hasReleasedFile={releasedFiles > 0}
       hasTeammate={teammates > 1}
       canInvite={canInvite}
+      canChooseSections={canChooseSections}
+      hasChosenSections={hasChosenSections}
+      workspaceName={workspaceName}
       dismissed={false}
     />
   );

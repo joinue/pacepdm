@@ -2,7 +2,7 @@
 import { HelpButton } from "@/components/help/help-button";
 
 import { HelpArticleLink } from "@/components/help/help-article-link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -125,6 +125,17 @@ export function SettingsClient({
   useWarnBeforeUnload(saving);
   const router = useRouter();
   const [sectionsAtLoad] = useState(() => enabledSections(initialSettings));
+
+  // The getting-started card links here as #sections. Arriving that way counts
+  // as having chosen, so a team that wants none of them can tick the step.
+  useEffect(() => {
+    if (window.location.hash !== "#sections") return;
+    // Fire and forget: a missed save only leaves a checklist step unticked.
+    void fetchJson("/api/profile/preferences", {
+      method: "PATCH",
+      body: { sectionsReviewed: true },
+    }).catch(() => undefined);
+  }, []);
   const currentSections = enabledSections(settings);
 
   function updateSetting<K extends keyof TenantSettings>(key: K, value: TenantSettings[K]) {
@@ -399,7 +410,7 @@ export function SettingsClient({
         </Card>
 
         {/* Optional sections */}
-        <Card>
+        <Card id="sections" className="scroll-mt-24">
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-base">
               <LayoutGrid className="w-4 h-4 text-primary" />

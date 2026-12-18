@@ -37,7 +37,7 @@ describe("GettingStarted", () => {
   it("leads to a released file and an invited teammate", () => {
     render(<GettingStarted {...nothingDone} />);
 
-    expect(screen.getByText("0/6")).toBeInTheDocument();
+    expect(screen.getByText("0 of 6 done")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /Release your first file/ })).toBeInTheDocument();
     expect(hrefOf(/Invite a teammate/)).toBe("/admin/users?invite=1");
   });
@@ -54,13 +54,13 @@ describe("GettingStarted", () => {
   it("does not ask someone who cannot invite people to invite one", () => {
     render(<GettingStarted {...nothingDone} canInvite={false} />);
 
-    expect(screen.getByText("0/5")).toBeInTheDocument();
+    expect(screen.getByText("0 of 5 done")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: /Invite a teammate/ })).toBeNull();
   });
 
   it("counts a step done only when the thing has happened", () => {
     render(<GettingStarted {...nothingDone} hasFiles hasReleasedFile />);
-    expect(screen.getByText("2/6")).toBeInTheDocument();
+    expect(screen.getByText("2 of 6 done")).toBeInTheDocument();
   });
 
   it("goes away when every step is done, or when it was closed before", () => {
@@ -91,5 +91,26 @@ describe("GettingStarted", () => {
       method: "PATCH",
       body: { gettingStartedDismissed: true },
     });
+  });
+
+  it("greets a brand-new workspace by name until its first step is done", () => {
+    const { rerender } = render(<GettingStarted {...nothingDone} workspaceName="Bracket Works" />);
+    expect(screen.getByText("Welcome to Bracket Works")).toBeInTheDocument();
+
+    rerender(<GettingStarted {...nothingDone} hasFiles workspaceName="Bracket Works" />);
+    expect(screen.getByText("Getting started")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
+  });
+
+  it("asks an admin to choose the workspace's sections, first", () => {
+    render(<GettingStarted {...nothingDone} canChooseSections />);
+    const links = screen.getAllByRole("link").map((l) => l.getAttribute("href"));
+    expect(links[0]).toBe("/admin/settings#sections");
+    expect(screen.getByText("0 of 7 done")).toBeInTheDocument();
+  });
+
+  it("leaves the sections step out for someone who cannot change them", () => {
+    render(<GettingStarted {...nothingDone} />);
+    expect(screen.queryByText(/Choose the sections/)).not.toBeInTheDocument();
   });
 });

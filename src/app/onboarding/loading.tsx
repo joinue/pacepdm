@@ -1,13 +1,12 @@
 import { Logo } from "@/components/layout/logo";
 
-// The page reads the caller's memberships before it knows what to show; this
-// is the same "setting up" state the client renders while it creates the
-// workspace, so the two blend.
+// The page reads the caller's memberships before it knows what to show. Just
+// the mark, breathing: the setup screen that usually follows says the rest.
 export default function OnboardingLoading() {
   return (
-    <div className="min-h-dvh flex flex-col items-center justify-center bg-background">
-      <Logo variant="tile" size={40} className="mb-4 animate-pulse" />
-      <p className="text-sm text-muted-foreground">One moment...</p>
+    <div className="flex min-h-dvh items-center justify-center bg-background" aria-busy="true">
+      <Logo variant="tile" size={40} className="motion-safe:animate-pulse" />
+      <span className="sr-only">Loading</span>
     </div>
   );
 }
