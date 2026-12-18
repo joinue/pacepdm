@@ -20,12 +20,12 @@
 // from leaking when the user navigates between files in the vault.
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { createPortal } from "react-dom";
 import * as THREE from "three";
 import { STLLoader } from "three/examples/jsm/loaders/STLLoader.js";
 import { OBJLoader } from "three/examples/jsm/loaders/OBJLoader.js";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { AlertTriangle, Expand, Eye, EyeOff, Loader2, X } from "@/components/icons";
+import { CadWindowFrame } from "./cad-window-frame";
 import { Button } from "@/components/ui/button";
 import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { useMediaQuery } from "@/hooks/use-media-query";
@@ -869,11 +869,7 @@ function PartsList({
 
 // ─── Full window ─────────────────────────────────────────────────────
 
-/**
- * The model over everything, closed with the button or Esc: the 3D
- * counterpart of the PDF window. An overlay rather than the browser's
- * full-screen mode, which an iPhone allows for video only.
- */
+/** The model alone in the full window: a share link's View, or a phone. */
 export function CadWindow({
   fileName,
   isPreliminary = false,
@@ -887,48 +883,15 @@ export function CadWindow({
   preliminaryLabel?: string;
   onClose: () => void;
 }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = overflow;
-    };
-  }, [onClose]);
-
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={fileName}
-      className="fixed inset-0 z-50 flex flex-col bg-background pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] pr-[env(safe-area-inset-right)]"
+  return (
+    <CadWindowFrame
+      fileName={fileName}
+      isPreliminary={isPreliminary}
+      preliminaryLabel={preliminaryLabel}
+      onClose={onClose}
     >
-      <div className="flex shrink-0 items-center gap-1 bg-card px-2 py-1.5 shadow-soft">
-        <MiddleTruncate text={fileName} className="min-w-0 flex-1 text-sm font-medium" />
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="pointer-coarse:size-10"
-          aria-label="Close"
-          onClick={onClose}
-        >
-          <X />
-        </Button>
-      </div>
-      {isPreliminary && (
-        <div className="shrink-0 bg-destructive/10 px-3 py-1 text-center text-2xs font-medium text-destructive">
-          {preliminaryLabel}
-        </div>
-      )}
-      <div className="relative min-h-0 flex-1">
-        <CadViewer {...viewer} mode="window" className="absolute inset-0" />
-      </div>
-    </div>,
-    document.body
+      <CadViewer {...viewer} mode="window" className="absolute inset-0" />
+    </CadWindowFrame>
   );
 }
 

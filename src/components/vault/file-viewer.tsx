@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { Box, FileText } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -8,6 +9,7 @@ import type { PreviewKind } from "@/lib/file-preview";
 import { useMediaQuery } from "@/hooks/use-media-query";
 import { ImageViewer } from "@/components/ui/image-viewer";
 import { CadViewer, CadWindow } from "./cad-viewer-lazy";
+import { CadWindowFrame } from "./cad-window-frame";
 import { PdfDocument, PdfFirstPage, PdfWindow } from "./pdf-viewer-lazy";
 
 /**
@@ -439,10 +441,30 @@ function CadView({
   const touch = useMediaQuery("(pointer: coarse)");
   const [windowOpen, setWindowOpen] = useState(false);
   const capture = { fileId, autoCaptureThumbnail, onThumbnailCaptured };
+  const close = useCallback(() => setWindowOpen(false), []);
 
-  return (
-    <>
-      {touch ? (
+  // At a desk the full window shows the same viewer, moved there, rather than
+  // a second one: a large assembly is downloaded and read once, and the view,
+  // hidden parts and section carry across. The viewer renders into `host`, a
+  // node of its own, which goes into the page's slot or the window's body.
+  const [host] = useState(() =>
+    typeof document === "undefined" ? null : document.createElement("div")
+  );
+  const pageSlot = useRef<HTMLDivElement | null>(null);
+  const windowSlot = useRef<HTMLDivElement | null>(null);
+  useLayoutEffect(() => {
+    if (!host || touch) return;
+    const slot = windowOpen ? windowSlot.current : pageSlot.current;
+    if (!slot) return;
+    // In the page it is laid out as if the viewer sat there directly.
+    host.setAttribute("class", windowOpen ? "absolute inset-0" : "contents");
+    slot.appendChild(host);
+  }, [host, touch, windowOpen]);
+  useEffect(() => () => host?.remove(), [host]);
+
+  if (touch) {
+    return (
+      <>
         <div className="flex w-full flex-col items-center justify-center gap-3 rounded-lg bg-fill p-4">
           {posterUrl ? (
             // eslint-disable-next-line @next/next/no-img-element -- a signed storage URL; next/image would need every storage host configured
@@ -458,24 +480,45 @@ function CadView({
             View in 3D
           </Button>
         </div>
-      ) : (
-        <CadViewer
-          url={url}
-          fileType={fileType}
-          className={className}
-          onExpand={() => setWindowOpen(true)}
-          {...(windowOpen ? {} : capture)}
-        />
-      )}
+        {windowOpen && (
+          <CadWindow
+            url={url}
+            fileType={fileType}
+            fileName={fileName}
+            isPreliminary={isPreliminary}
+            preliminaryLabel={PRELIMINARY_LABEL}
+            onClose={close}
+            {...capture}
+          />
+        )}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <div ref={pageSlot} className="contents" />
+      {/* Holds the viewer's place in the page while it is in the window. */}
+      {windowOpen && <div className={cn("min-h-100 rounded-xl bg-fill", className)} />}
+      {host &&
+        createPortal(
+          <CadViewer
+            url={url}
+            fileType={fileType}
+            className={className}
+            mode={windowOpen ? "window" : "inline"}
+            onExpand={() => setWindowOpen(true)}
+            {...capture}
+          />,
+          host
+        )}
       {windowOpen && (
-        <CadWindow
-          url={url}
-          fileType={fileType}
+        <CadWindowFrame
           fileName={fileName}
           isPreliminary={isPreliminary}
           preliminaryLabel={PRELIMINARY_LABEL}
-          onClose={() => setWindowOpen(false)}
-          {...(touch ? capture : {})}
+          onClose={close}
+          bodyRef={windowSlot}
         />
       )}
     </>
