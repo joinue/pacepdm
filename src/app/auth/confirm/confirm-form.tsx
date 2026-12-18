@@ -8,7 +8,8 @@
 // "Email link is invalid or has expired" error. Requiring a user click (POST)
 // sidesteps every prefetcher.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { forgetPersonInBrowser } from "@/lib/person-browser-state";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { safeNextPath } from "@/lib/safe-redirect";
@@ -18,6 +19,8 @@ import { AuthButton } from "@/components/auth/auth-fields";
 import { CONFIRM_COPY, explainFailure, intentFor, type Failure } from "./confirm-intent";
 
 export function ConfirmForm() {
+  // Confirming signs in whoever the email was sent to (lib/person-browser-state.ts).
+  useEffect(() => forgetPersonInBrowser(), []);
   const params = useSearchParams();
   const router = useRouter();
   const [loading, setLoading] = useState(false);
