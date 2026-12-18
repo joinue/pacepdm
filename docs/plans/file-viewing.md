@@ -71,8 +71,10 @@ and it passed. Pick up here:
    when pressed and opens `DocumentWindow`. An ECO item opens the current
    version; a release row opens the version frozen in the release, so an
    older SOLIDWORKS version says it has no picture instead of showing
-   today's. Not yet: a SOLIDWORKS drawing there shows its picture, not its
-   exported PDF (Stage 3 lives in the vault panel only).
+   today's. A SOLIDWORKS drawing there opens its exported PDF when the
+   vault panel would (one PDF of that name in its folder), with a line naming
+   the copy and a warning when it is out of date; only for the drawing's
+   current version, since copies are matched to that one.
 
 Smaller loose ends:
 

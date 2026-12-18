@@ -105,6 +105,8 @@ export interface PdfDocumentProps {
   /** False on a share link with downloads off: no "Open in the browser". */
   allowDownload?: boolean;
   isPreliminary?: boolean;
+  /** A line under the controls about what is shown, e.g. which exported copy. */
+  notice?: React.ReactNode;
   /** Inline only: open the full window. */
   onExpand?: () => void;
   /** Window only: close it. */
@@ -121,6 +123,7 @@ export function PdfDocument({
   mode,
   allowDownload = true,
   isPreliminary = false,
+  notice,
   onExpand,
   onClose,
   onFailed,
@@ -372,6 +375,7 @@ export function PdfDocument({
           PRELIMINARY: NOT FOR PRODUCTION
         </div>
       )}
+      {notice && <div className="shrink-0 bg-card px-3 py-1.5 text-xs">{notice}</div>}
       <div className="relative min-h-0 flex-1">
         <div
           ref={containerRef}

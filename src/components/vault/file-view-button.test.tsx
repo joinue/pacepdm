@@ -17,8 +17,18 @@ vi.mock("@/lib/api-client", () => ({
 }));
 vi.mock("sonner", () => ({ toast }));
 vi.mock("./document-window", () => ({
-  DocumentWindow: ({ fileName, url }: { fileName: string; url: string }) => (
-    <div role="dialog" aria-label={fileName} data-url={url} />
+  DocumentWindow: ({
+    fileName,
+    url,
+    notice,
+  }: {
+    fileName: string;
+    url: string;
+    notice?: React.ReactNode;
+  }) => (
+    <div role="dialog" aria-label={fileName} data-url={url}>
+      {notice}
+    </div>
   ),
 }));
 
@@ -85,5 +95,125 @@ describe("FileViewButton", () => {
 
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith("You cannot open this folder."));
     expect(fetchJson).toHaveBeenCalledWith("/api/files/f1/preview");
+  });
+
+  describe("a SOLIDWORKS drawing", () => {
+    const pdfCopy = {
+      id: "copy1",
+      name: "BRK-100.PDF",
+      previewType: "pdf",
+      revision: "B",
+      folderPath: null,
+      place: "folder",
+      stale: false,
+    };
+
+    /** Answers by URL, as the routes would. */
+    function serve(routes: Record<string, unknown>) {
+      fetchJson.mockImplementation(async (url: string) => {
+        if (!(url in routes)) throw new Error(`unexpected ${url}`);
+        return routes[url];
+      });
+    }
+
+    it("opens its exported PDF and says which file it is showing", async () => {
+      serve({
+        "/api/files/d1/preview": {
+          canPreview: true,
+          previewType: "image",
+          fileType: "slddrw",
+          url: "https://storage/picture",
+        },
+        "/api/files/d1/copies": { copies: [pdfCopy], showFirst: true },
+        "/api/files/copy1/preview": {
+          canPreview: true,
+          previewType: "pdf",
+          fileType: "pdf",
+          url: "https://storage/pdf",
+        },
+      });
+      render(<FileViewButton fileId="d1" fileName="BRK-100.SLDDRW" />);
+
+      fireEvent.click(screen.getByRole("button", { name: "View BRK-100.SLDDRW" }));
+
+      const window = await screen.findByRole("dialog", { name: "BRK-100.PDF" });
+      expect(window).toHaveAttribute("data-url", "https://storage/pdf");
+      expect(window).toHaveTextContent("The exported copy of BRK-100.SLDDRW, rev B.");
+      expect(window).not.toHaveTextContent(/before the latest change/);
+    });
+
+    it("warns when the PDF is older than the drawing's latest change", async () => {
+      serve({
+        "/api/files/d1/preview": { canPreview: false, fileType: "slddrw" },
+        "/api/files/d1/copies": { copies: [{ ...pdfCopy, stale: true }], showFirst: true },
+        "/api/files/copy1/preview": {
+          canPreview: true,
+          previewType: "pdf",
+          fileType: "pdf",
+          url: "https://storage/pdf",
+        },
+      });
+      render(<FileViewButton fileId="d1" fileName="BRK-100.SLDDRW" />);
+
+      fireEvent.click(screen.getByRole("button", { name: "View BRK-100.SLDDRW" }));
+
+      expect(await screen.findByRole("dialog", { name: "BRK-100.PDF" })).toHaveTextContent(
+        "This copy was checked in before the latest change to the drawing."
+      );
+    });
+
+    it("keeps its own picture when the vault would not swap in a copy", async () => {
+      serve({
+        "/api/files/d1/preview": {
+          canPreview: true,
+          previewType: "image",
+          fileType: "slddrw",
+          url: "https://storage/picture",
+        },
+        "/api/files/d1/copies": { copies: [pdfCopy], showFirst: false },
+      });
+      render(<FileViewButton fileId="d1" fileName="BRK-100.SLDDRW" />);
+
+      fireEvent.click(screen.getByRole("button", { name: "View BRK-100.SLDDRW" }));
+
+      expect(await screen.findByRole("dialog", { name: "BRK-100.SLDDRW" })).toHaveAttribute(
+        "data-url",
+        "https://storage/picture"
+      );
+    });
+
+    it("does not stand today's PDF in for an older version", async () => {
+      serve({
+        "/api/files/d1/preview?version=1": {
+          canPreview: false,
+          fileType: "slddrw",
+          reason: "thumbnail-is-current-version",
+        },
+        "/api/files/d1/copies": { copies: [pdfCopy], showFirst: true },
+      });
+      render(<FileViewButton fileId="d1" fileName="BRK-100.SLDDRW" version={1} />);
+
+      fireEvent.click(screen.getByRole("button", { name: "View BRK-100.SLDDRW" }));
+
+      await waitFor(() => expect(toast.info).toHaveBeenCalled());
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(fetchJson).not.toHaveBeenCalledWith("/api/files/copy1/preview");
+    });
+
+    it("says when there is neither a picture nor a copy", async () => {
+      serve({
+        "/api/files/d1/preview": { canPreview: false, fileType: "slddrw" },
+        "/api/files/d1/copies": { copies: [], showFirst: false },
+      });
+      render(<FileViewButton fileId="d1" fileName="BRK-100.SLDDRW" />);
+
+      fireEvent.click(screen.getByRole("button", { name: "View BRK-100.SLDDRW" }));
+
+      await waitFor(() =>
+        expect(toast.info).toHaveBeenCalledWith(
+          "No preview: no picture is saved in this file, and no exported copy was found."
+        )
+      );
+    });
   });
 });

@@ -29,6 +29,11 @@ export interface DocumentWindowProps {
   isPreliminary?: boolean;
   /** False on a share link with downloads off: no "Open in the browser". */
   allowDownload?: boolean;
+  /**
+   * A line under the title about what is shown: which exported copy stands in
+   * for a SOLIDWORKS drawing. PDF and text windows only.
+   */
+  notice?: React.ReactNode;
   onClose: () => void;
 }
 
@@ -39,6 +44,7 @@ export function DocumentWindow({
   fileName,
   isPreliminary = false,
   allowDownload = true,
+  notice,
   onClose,
 }: DocumentWindowProps) {
   const [pdfFailed, setPdfFailed] = useState(false);
@@ -50,6 +56,7 @@ export function DocumentWindow({
         fileName={fileName}
         allowDownload={allowDownload}
         isPreliminary={isPreliminary}
+        notice={notice}
         onClose={onClose}
         onFailed={() => setPdfFailed(true)}
       />
@@ -93,7 +100,12 @@ export function DocumentWindow({
   }
 
   return (
-    <WindowFrame fileName={fileName} isPreliminary={isPreliminary} onClose={onClose}>
+    <WindowFrame
+      fileName={fileName}
+      isPreliminary={isPreliminary}
+      notice={notice}
+      onClose={onClose}
+    >
       {pdfFailed ? (
         <div className="flex h-full flex-col items-center justify-center gap-3 p-6 text-center">
           <FileText className="size-10 text-muted-foreground/30" />
@@ -130,11 +142,13 @@ export function DocumentWindow({
 function WindowFrame({
   fileName,
   isPreliminary,
+  notice,
   onClose,
   children,
 }: {
   fileName: string;
   isPreliminary: boolean;
+  notice?: React.ReactNode;
   onClose: () => void;
   children: React.ReactNode;
 }) {
@@ -175,6 +189,7 @@ function WindowFrame({
           {PRELIMINARY_LABEL}
         </div>
       )}
+      {notice && <div className="shrink-0 bg-card px-3 py-1.5 text-xs">{notice}</div>}
       <div className="relative min-h-0 flex-1">{children}</div>
     </div>,
     document.body
