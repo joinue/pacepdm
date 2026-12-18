@@ -67,6 +67,7 @@ import { HeaderAction, PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TableSkeleton } from "@/components/ui/page-skeleton";
 import { cn } from "@/lib/utils";
+import { useRecordCrumb } from "@/components/layout/record-crumb";
 import { PageContainer } from "@/components/ui/page-container";
 import { EntityThumbnail, ThumbnailPicker } from "@/components/ui/entity-thumbnail";
 import { ImportVendorsButton } from "./components/import-vendors-button";
@@ -209,6 +210,14 @@ export function VendorsView() {
       window.history.replaceState(null, "", "/vendors");
     }
   }
+
+  // The open vendor's name is the header trail's last crumb: "Vendors > Acme".
+  // "Vendors" above it closes the sheet.
+  const closeDetail = useCallback(() => setDetailOpenAndLink(false), []);
+  useRecordCrumb(
+    detailOpen && detailVendor?.id === detailVendorId ? detailVendor?.name : null,
+    closeDetail
+  );
 
   /** Drop any pending logo choice and release the object URL behind it. */
   const resetLogo = useCallback((existingUrl: string | null = null) => {
