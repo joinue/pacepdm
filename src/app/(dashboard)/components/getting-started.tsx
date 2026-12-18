@@ -176,7 +176,16 @@ export function GettingStarted({
   ];
 
   const completedCount = steps.filter((s) => s.done).length;
-  if (dismissed || completedCount === steps.length) return null;
+  const allDone = completedCount === steps.length;
+
+  // Finished is closed for good. Remembered like a dismissal, so the page
+  // stops asking for the counts and stops drawing the card's placeholder,
+  // only for it to fold away, on every visit.
+  useEffect(() => {
+    if (allDone && !dismissedOnServer) rememberDismissal();
+  }, [allDone, dismissedOnServer]);
+
+  if (dismissed || allDone) return null;
 
   const fresh = completedCount === 0 && workspaceName !== "";
 

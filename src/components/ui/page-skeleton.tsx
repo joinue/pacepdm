@@ -308,10 +308,15 @@ export function TabsSkeleton({ tabs = 2 }: { tabs?: keyof typeof TABS_WIDTHS }) 
 export function RecordPageSkeleton({
   sections = 3,
   columns = 5,
+  rows = 3,
+  summary = false,
 }: {
   sections?: number;
   /** Every manifest table (parts, files, BOMs) has five. */
   columns?: number;
+  rows?: number;
+  /** A card of a few lines between the title block and the sections. */
+  summary?: boolean;
 }) {
   return (
     <div className="mx-auto max-w-5xl space-y-6 p-6">
@@ -326,10 +331,16 @@ export function RecordPageSkeleton({
           <Skeleton className="h-8 w-32" />
         </div>
       </div>
+      {summary && (
+        <div className="space-y-2 rounded-card bg-card p-4 shadow-soft">
+          <Skeleton className="h-3 w-40" />
+          <Skeleton className="h-4 w-64 max-w-full" />
+        </div>
+      )}
       {Array.from({ length: sections }).map((_, i) => (
         <section key={i} className="space-y-2">
           <Skeleton className="h-4 w-32" />
-          <TableSkeleton rows={3} columns={columns} />
+          <TableSkeleton rows={rows} columns={columns} />
         </section>
       ))}
     </div>

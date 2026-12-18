@@ -12,7 +12,7 @@ const api = vi.hoisted(() => ({ fetchJson: vi.fn() }));
 vi.mock("@/lib/api-client", () => ({ fetchJson: api.fetchJson }));
 
 import { GettingStarted } from "./getting-started";
-import { GETTING_STARTED_COOKIE } from "./getting-started-cookie";
+import { GETTING_STARTED_COOKIE, gettingStartedStepCount } from "./getting-started-cookie";
 
 const nothingDone = {
   hasFiles: false,
@@ -112,5 +112,44 @@ describe("GettingStarted", () => {
   it("leaves the sections step out for someone who cannot change them", () => {
     render(<GettingStarted {...nothingDone} />);
     expect(screen.queryByText(/Choose the sections/)).not.toBeInTheDocument();
+  });
+
+  it("lists as many steps as the page sizes its placeholder for", () => {
+    for (const canInvite of [false, true]) {
+      for (const canChooseSections of [false, true]) {
+        const { unmount } = render(
+          <GettingStarted
+            {...nothingDone}
+            canInvite={canInvite}
+            canChooseSections={canChooseSections}
+          />
+        );
+        const steps = gettingStartedStepCount(canInvite, canChooseSections);
+        expect(screen.getByText(`0 of ${steps} done`)).toBeInTheDocument();
+        unmount();
+      }
+    }
+  });
+
+  it("remembers a finished checklist as closed, so it is not asked for again", () => {
+    const { container } = render(
+      <GettingStarted
+        hasFiles
+        hasParts
+        hasBoms
+        hasSubmittedEco
+        hasReleasedFile
+        hasTeammate
+        canInvite
+        dismissed={false}
+      />
+    );
+
+    expect(container).toBeEmptyDOMElement();
+    expect(document.cookie).toContain(`${GETTING_STARTED_COOKIE}=1`);
+    expect(api.fetchJson).toHaveBeenCalledWith("/api/profile/preferences", {
+      method: "PATCH",
+      body: { gettingStartedDismissed: true },
+    });
   });
 });

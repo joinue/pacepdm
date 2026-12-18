@@ -8,14 +8,21 @@ import { enabledSections } from "@/lib/workspace-sections";
 import { PageContainer } from "@/components/ui/page-container";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { GettingStarted } from "./components/getting-started";
-import { GETTING_STARTED_COOKIE } from "./components/getting-started-cookie";
+import {
+  GETTING_STARTED_COOKIE,
+  gettingStartedStepCount,
+} from "./components/getting-started-cookie";
 import * as needsYou from "./components/home/needs-you";
 import * as teamQueues from "./components/home/team-queues";
 import * as yourReports from "./components/home/your-reports";
 import * as whatsNew from "./components/home/whats-new";
 import * as activity from "./components/home/activity";
 import { ACTIVITY_PARAM } from "./components/home/activity-items";
-import { ActivitySkeleton, NeedsYouSkeleton } from "./components/home/skeletons";
+import {
+  ActivitySkeleton,
+  GettingStartedSkeleton,
+  NeedsYouSkeleton,
+} from "./components/home/skeletons";
 import { mustRead } from "./components/home/must-read";
 
 /**
@@ -42,6 +49,8 @@ export default async function HomePage({
   // from before that was stored (the cookie).
   const preferences = readPreferences(tenantUser.preferences);
   const permissions = tenantUser.role.permissions as string[];
+  const canInvite = hasPermission(permissions, PERMISSIONS.ADMIN_USERS);
+  const canChooseSections = hasPermission(permissions, PERMISSIONS.ADMIN_SETTINGS);
   const gettingStartedDismissed =
     preferences.gettingStartedDismissed ||
     (await cookies()).get(GETTING_STARTED_COOKIE)?.value === "1";
@@ -53,12 +62,16 @@ export default async function HomePage({
       <h1 className="sr-only">Home</h1>
 
       {!gettingStartedDismissed && (
-        <Suspense fallback={null}>
+        <Suspense
+          fallback={
+            <GettingStartedSkeleton steps={gettingStartedStepCount(canInvite, canChooseSections)} />
+          }
+        >
           <GettingStartedSlot
             db={db}
             workspaceName={tenantUser.tenant?.name ?? ""}
-            canInvite={hasPermission(permissions, PERMISSIONS.ADMIN_USERS)}
-            canChooseSections={hasPermission(permissions, PERMISSIONS.ADMIN_SETTINGS)}
+            canInvite={canInvite}
+            canChooseSections={canChooseSections}
             // Done once any section is on, or once the admin has looked and
             // chosen none (the settings page records that).
             hasChosenSections={

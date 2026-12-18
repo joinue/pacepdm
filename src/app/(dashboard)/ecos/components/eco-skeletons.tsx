@@ -65,7 +65,7 @@ export function EcoDetailSkeleton() {
           <Skeleton className="h-6 w-2/3" />
           <Skeleton className="h-3 w-48" />
         </div>
-        <div className="flex gap-1">
+        <div className="flex justify-end gap-1">
           <Skeleton className="size-8 rounded-full" />
           <Skeleton className="size-8 rounded-full" />
         </div>

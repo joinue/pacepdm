@@ -77,6 +77,11 @@ export function DataToolbar({
  *
  * On a phone a row too wide for the screen scrolls sideways rather than
  * wrapping, so the thumb keeps sliding along one line.
+ *
+ * A count of `null` is one not known yet: it holds the room of a two-digit
+ * number, so the row does not widen when the counts land. Beside an open ECO
+ * that widening wrapped the segments onto a second line and pushed the list
+ * down. Leave `count` out for a segment that never shows one.
  */
 export function FilterSegments<V extends string>({
   value,
@@ -99,10 +104,16 @@ export function FilterSegments<V extends string>({
           {options.map((option) => (
             <TabsTrigger key={option.value} value={option.value} className="font-medium">
               {option.label}
-              {option.count != null && (
+              {option.count != null ? (
                 <span className="tabular-nums text-xs font-normal text-muted-foreground">
                   {option.count.toLocaleString()}
                 </span>
+              ) : (
+                option.count === null && (
+                  <span className="invisible tabular-nums text-xs font-normal" aria-hidden="true">
+                    00
+                  </span>
+                )
               )}
             </TabsTrigger>
           ))}
