@@ -12,7 +12,8 @@
  * on the server.
  */
 
-export const HOME_SHAPE_COOKIE = "pace-pdm-home-shape";
+// Named in lib/person-browser-state.ts, which forgets it on sign-out.
+export { HOME_SHAPE_COOKIE } from "@/lib/person-browser-state";
 
 export interface HomeShape {
   /** The getting-started card is showing. */

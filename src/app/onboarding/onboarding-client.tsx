@@ -8,6 +8,7 @@ import { fetchJson, errorMessage, ApiError } from "@/lib/api-client";
 import { AuthAlert, AuthFooter, AuthShell } from "@/components/auth/auth-shell";
 import { AuthButton, AuthField } from "@/components/auth/auth-fields";
 import { SetupProgress } from "./setup-progress";
+import { forgetPersonInBrowser } from "@/lib/person-browser-state";
 
 interface OnboardingClientProps {
   email: string;
@@ -36,6 +37,7 @@ function SignedInAs({ email }: { email: string }) {
   const router = useRouter();
   async function signOut() {
     await createClient().auth.signOut();
+    forgetPersonInBrowser();
     router.push("/login");
     router.refresh();
   }

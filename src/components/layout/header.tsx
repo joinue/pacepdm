@@ -30,6 +30,7 @@ import { useNotifications } from "@/components/providers/notification-provider";
 import { NOTIFICATION_TYPE_INFO, isNotificationType } from "@/lib/notification-types";
 import { formatIssueNumber } from "@/lib/issues";
 import { createClient } from "@/lib/supabase/client";
+import { forgetPersonInBrowser } from "@/lib/person-browser-state";
 import { useRouter, usePathname } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import {
@@ -239,6 +240,7 @@ export function Header({
         toast.error(errorMessage(error));
         return;
       }
+      forgetPersonInBrowser();
       router.refresh();
       router.push("/login");
     } catch (err) {

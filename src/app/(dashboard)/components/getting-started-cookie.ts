@@ -8,4 +8,5 @@
  * Its own module because the page (a server component) reads it, and a
  * constant exported from a "use client" file is not readable on the server.
  */
-export const GETTING_STARTED_COOKIE = "pace-pdm-getting-started-dismissed";
+// Named in lib/person-browser-state.ts, which forgets it on sign-out.
+export { GETTING_STARTED_COOKIE } from "@/lib/person-browser-state";

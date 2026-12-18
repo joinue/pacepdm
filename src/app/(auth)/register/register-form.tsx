@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { fetchJson, errorMessage } from "@/lib/api-client";
+import { forgetPersonInBrowser } from "@/lib/person-browser-state";
 import { PASSWORD_HINT, PASSWORD_MIN_LENGTH } from "@/lib/password";
 import { Mail } from "@/components/icons";
 import { AuthAlert, AuthFooter, AuthShell } from "@/components/auth/auth-shell";
@@ -14,6 +15,8 @@ import { siteUrl } from "@/components/auth/site-urls";
 type RegisterResult = { status: "sent" } | { status: "exists" } | { status: "signed-in" };
 
 export function RegisterForm() {
+  // A new person on this browser: forget the last one's (lib/person-browser-state.ts).
+  useEffect(() => forgetPersonInBrowser(), []);
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [companyName, setCompanyName] = useState("");

@@ -1,10 +1,11 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { safeNextPath } from "@/lib/safe-redirect";
+import { forgetPersonInBrowser } from "@/lib/person-browser-state";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { KeyRound } from "@/components/icons";
 import { AuthAlert, AuthDivider, AuthFooter, AuthShell } from "@/components/auth/auth-shell";
@@ -31,6 +32,10 @@ export function LoginForm() {
   const params = useSearchParams();
   const next = safeNextPath(params.get("next"));
   const callbackError = params.get("error");
+
+  // Whoever signs in here may not be who was signed in last: a session that
+  // expired never signed out (lib/person-browser-state.ts).
+  useEffect(() => forgetPersonInBrowser(), []);
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
