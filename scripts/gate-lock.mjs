@@ -18,12 +18,18 @@
  * `npm run check` runs `npm test` inside it, so the holder sets
  * PACE_GATE_LOCK_HELD for its children and a nested call runs straight
  * through instead of waiting on itself.
+ *
+ * While it holds the lock it also shares the tools' caches between worktrees
+ * (gate-cache.mjs): restore before the run, save after. Holding the lock is
+ * what makes it the only writer of the shared copy.
  */
 
 import { spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+
+import { syncCaches } from "./gate-cache.mjs";
 
 const LOCK_DIR = join(tmpdir(), "pace-pdm-gate.lock");
 const OWNER_FILE = join(LOCK_DIR, "owner.json");
@@ -131,7 +137,9 @@ if (announced) {
 
 let status = 1;
 try {
+  syncCaches("restore");
   status = run();
+  syncCaches("save");
 } finally {
   release();
 }

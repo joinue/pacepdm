@@ -42,6 +42,9 @@ yarn-error.log*
 
 # typescript
 *.tsbuildinfo
+
+# eslint and prettier caches (scripts/gate-cache.mjs)
+/.cache/
 next-env.d.ts
 
 # Prisma generated client (regenerated from schema via `npx prisma generate`)

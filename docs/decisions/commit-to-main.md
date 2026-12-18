@@ -52,7 +52,10 @@ gets to `main` safely.
    Run it once, just before pushing; while working, run only the test files you
    touched. `npm run check` and `npm test` hold a machine-wide lock
    (`scripts/gate-lock.mjs`), so a second run waits for the first instead of
-   running beside it and slowing every session down.
+   running beside it and slowing every session down. The lock holder also
+   shares tsc's and ESLint's caches between worktrees
+   (`scripts/gate-cache.mjs`), so a fresh worktree's gate starts warm instead
+   of typechecking and linting everything from nothing.
 5. **Fetch right before pushing.** If `origin/main` moved, rebase and re-run
    the gate. Migration numbers and plan metric blocks collide most often:
    check `git ls-tree origin/main supabase/migrations/` before committing a

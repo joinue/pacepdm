@@ -25,4 +25,6 @@ npx lint-staged
 npm run lint:tokens
 npm run lint:conventions
 npm run lint:plans
+# A fresh worktree typechecks from nothing; start from the last gate's cache.
+node scripts/gate-cache.mjs restore
 npm run typecheck
