@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -264,8 +265,7 @@ export function ProjectFormDialog({
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="project-name">Name</Label>
+          <Field label="Name" htmlFor="project-name">
             <Input
               id="project-name"
               value={name}
@@ -275,7 +275,7 @@ export function ProjectFormDialog({
               required
               autoFocus
             />
-          </div>
+          </Field>
 
           <div className="grid gap-4 sm:grid-cols-2">
             {pick(
@@ -306,8 +306,7 @@ export function ProjectFormDialog({
               personOptions,
               "Who owns the weekly update"
             )}
-            <div className="space-y-2">
-              <Label htmlFor="project-target">Target date</Label>
+            <Field label="Target date" htmlFor="project-target">
               <Input
                 id="project-target"
                 type="date"
@@ -315,12 +314,11 @@ export function ProjectFormDialog({
                 onChange={(e) => setTargetDate(e.target.value)}
                 required
               />
-            </div>
+            </Field>
           </div>
 
           {needsReason && (
-            <div className="space-y-2">
-              <Label htmlFor="project-reason">Why the date is moving</Label>
+            <Field label="Why the date is moving" htmlFor="project-reason">
               <Input
                 id="project-reason"
                 value={reason}
@@ -329,7 +327,7 @@ export function ProjectFormDialog({
                 placeholder="One line. It is shown on the card's history."
                 required
               />
-            </div>
+            </Field>
           )}
 
           <div className="space-y-2">
@@ -362,14 +360,13 @@ export function ProjectFormDialog({
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="project-customer">Customer (optional)</Label>
+            <Field label="Customer (optional)" htmlFor="project-customer">
               <Input
                 id="project-customer"
                 value={customerName}
                 onChange={(e) => setCustomerName(e.target.value)}
               />
-            </div>
+            </Field>
             <div className="space-y-2">
               <Label id="project-sourcing">Built or sourced (optional)</Label>
               <Select value={sourcing} onValueChange={(next) => setSourcing(next ?? NO_SOURCING)}>
@@ -401,15 +398,14 @@ export function ProjectFormDialog({
             This is an accessory
           </label>
 
-          <div className="space-y-2">
-            <Label htmlFor="project-description">Description (optional)</Label>
+          <Field label="Description (optional)" htmlFor="project-description">
             <Textarea
               id="project-description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={3}
             />
-          </div>
+          </Field>
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={onClose} disabled={saving}>

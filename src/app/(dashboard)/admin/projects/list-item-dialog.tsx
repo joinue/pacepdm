@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -125,8 +126,7 @@ export function ListItemDialog({
           <DialogDescription>{ABOUT[kind]}</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="list-item-name">Name</Label>
+          <Field label="Name" htmlFor="list-item-name">
             <Input
               id="list-item-name"
               value={name}
@@ -135,7 +135,7 @@ export function ListItemDialog({
               required
               autoFocus
             />
-          </div>
+          </Field>
           <div className="space-y-2">
             <Label id="list-item-tone">Colour</Label>
             <Select value={choice} onValueChange={(value) => value && setChoice(value)}>
@@ -216,8 +216,7 @@ export function ListItemDialog({
           )}
           {kind === "stage" && (
             <>
-              <div className="space-y-2">
-                <Label htmlFor="list-item-exit">Exit criteria</Label>
+              <Field label="Exit criteria" htmlFor="list-item-exit">
                 <Textarea
                   id="list-item-exit"
                   value={exitCriteria}
@@ -229,7 +228,7 @@ export function ListItemDialog({
                 <p className="text-xs text-muted-foreground">
                   Shown on every card in this stage. Nothing is enforced.
                 </p>
-              </div>
+              </Field>
               <label className="flex items-start gap-2 text-sm">
                 <Checkbox
                   checked={isDone}

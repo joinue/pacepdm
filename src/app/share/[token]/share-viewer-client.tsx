@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { AlertTriangle, Loader2, Lock } from "@/components/icons";
 import { fetchJson, errorMessage, ApiError } from "@/lib/api-client";
 import type { ResolvedMetadata, Content } from "./share-types";
@@ -176,8 +176,7 @@ export function ShareViewerClient({ token }: { token: string }) {
               The person who shared this {metadata?.resourceType === "bom" ? "BOM" : "file"} has set
               a password. Enter it below to continue.
             </p>
-            <div className="space-y-1.5">
-              <Label htmlFor="share-pw">Password</Label>
+            <Field label="Password" htmlFor="share-pw">
               <Input
                 id="share-pw"
                 type="password"
@@ -186,7 +185,7 @@ export function ShareViewerClient({ token }: { token: string }) {
                 autoFocus
                 autoComplete="off"
               />
-            </div>
+            </Field>
             {unlockError && <div className="text-xs text-destructive">{unlockError}</div>}
             <Button type="submit" disabled={unlocking || !password} className="w-full">
               {unlocking ? "Checking…" : "Unlock"}

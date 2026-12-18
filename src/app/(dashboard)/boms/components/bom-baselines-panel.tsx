@@ -23,7 +23,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { Archive, Camera, Download, Eye, Loader2 } from "@/components/icons";
 import { baselineCsv } from "../baseline-csv";
@@ -231,8 +231,7 @@ export function BomBaselinesPanel({ bomId, canCapture }: BomBaselinesPanelProps)
               why (e.g. &ldquo;pre-pilot freeze&rdquo;, &ldquo;handed off to CM&rdquo;).
             </DialogDescription>
           </DialogHeader>
-          <div className="space-y-2 py-2">
-            <Label>Note (optional)</Label>
+          <Field label="Note (optional)" className="py-2">
             <Textarea
               value={captureNote}
               onChange={(e) => setCaptureNote(e.target.value)}
@@ -240,7 +239,7 @@ export function BomBaselinesPanel({ bomId, canCapture }: BomBaselinesPanelProps)
               placeholder="What makes this snapshot worth keeping?"
               maxLength={500}
             />
-          </div>
+          </Field>
           <DialogFooter>
             <Button
               variant="outline"

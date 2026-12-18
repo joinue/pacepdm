@@ -5,7 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { PASSWORD_HINT, PASSWORD_MIN_LENGTH, PASSWORD_TOO_SHORT } from "@/lib/password";
 
@@ -86,8 +86,7 @@ function PasswordForm() {
       </CardHeader>
       <CardContent>
         <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-2">
-            <Label htmlFor="currentPassword">Current Password</Label>
+          <Field label="Current Password" htmlFor="currentPassword">
             <Input
               id="currentPassword"
               type="password"
@@ -96,9 +95,8 @@ function PasswordForm() {
               autoComplete="current-password"
               required
             />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="newPassword">New Password</Label>
+          </Field>
+          <Field label="New Password" htmlFor="newPassword">
             <Input
               id="newPassword"
               type="password"
@@ -109,9 +107,8 @@ function PasswordForm() {
               autoComplete="new-password"
               required
             />
-          </div>
-          <div className="space-y-2">
-            <Label htmlFor="confirmPassword">Confirm New Password</Label>
+          </Field>
+          <Field label="Confirm New Password" htmlFor="confirmPassword">
             <Input
               id="confirmPassword"
               type="password"
@@ -121,7 +118,7 @@ function PasswordForm() {
               autoComplete="new-password"
               required
             />
-          </div>
+          </Field>
           <Button type="submit" disabled={saving}>
             {saving ? "Updating..." : "Update Password"}
           </Button>

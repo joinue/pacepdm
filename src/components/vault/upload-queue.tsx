@@ -199,7 +199,7 @@ export function UploadQueue({
               value={startingRevision}
               onChange={(e) => setStartingRevision(e.target.value)}
               placeholder="A"
-              className="h-7 w-20 font-mono text-xs"
+              className="h-7 w-20 font-mono md:text-xs"
             />
           </div>
           {revisionProblem ? (

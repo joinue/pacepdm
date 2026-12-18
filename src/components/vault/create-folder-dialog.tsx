@@ -10,7 +10,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { toast } from "sonner";
 
 export function CreateFolderDialog({
@@ -63,8 +63,7 @@ export function CreateFolderDialog({
         </DialogHeader>
         <form onSubmit={handleCreate}>
           <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="folderName">Folder Name</Label>
+            <Field label="Folder Name" htmlFor="folderName">
               <Input
                 id="folderName"
                 value={name}
@@ -72,7 +71,7 @@ export function CreateFolderDialog({
                 placeholder="e.g., Assemblies"
                 required
               />
-            </div>
+            </Field>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

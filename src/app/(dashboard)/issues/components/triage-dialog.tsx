@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import {
   Select,
   SelectContent,
@@ -129,8 +129,7 @@ export function TriageDialog({
         </DialogHeader>
         <form onSubmit={submit}>
           <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label>Owner</Label>
+            <Field label="Owner">
               <Select value={ownerId} onValueChange={(v) => setOwnerId(v ?? NOBODY)}>
                 <SelectTrigger aria-label="Owner" className="w-full">
                   <SelectValue>
@@ -146,10 +145,9 @@ export function TriageDialog({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
             {options.length > 0 && (
-              <div className="space-y-2">
-                <Label>Severity</Label>
+              <Field label="Severity">
                 <Select value={severity} onValueChange={(v) => setSeverity(v ?? NO_SEVERITY)}>
                   <SelectTrigger aria-label="Severity" className="w-full">
                     <SelectValue>{(v) => (v === NO_SEVERITY ? "Not set" : String(v))}</SelectValue>
@@ -163,19 +161,18 @@ export function TriageDialog({
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
+              </Field>
             )}
             {/* Kept while the issue has a customer, so it can still be cleared. */}
             {(askCustomer || issue.customer) && (
-              <div className="space-y-2">
-                <Label htmlFor="triage-customer">Customer</Label>
+              <Field label="Customer" htmlFor="triage-customer">
                 <Input
                   id="triage-customer"
                   value={customer}
                   maxLength={ISSUE_CUSTOMER_MAX}
                   onChange={(e) => setCustomer(e.target.value)}
                 />
-              </div>
+              </Field>
             )}
             <CustomFieldInputs
               fields={customFields}
@@ -183,15 +180,14 @@ export function TriageDialog({
               onChange={setFieldValues}
               idPrefix="triage"
             />
-            <div className="space-y-2">
-              <Label>What it is about</Label>
+            <Field label="What it is about">
               <RecordPicker
                 kinds={ISSUE_RECORD_KINDS}
                 value={about}
                 onChange={setAbout}
                 label="Part, file or release"
               />
-            </div>
+            </Field>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

@@ -6,6 +6,7 @@ import { fetchJson, errorMessage } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import {
   Dialog,
   DialogContent,
@@ -143,8 +144,7 @@ export function AddVendorDialog({ open, onOpenChange, partId, onAdded }: AddVend
         </DialogHeader>
         <form onSubmit={handleSubmit}>
           <div className="space-y-4 py-4">
-            <div className="space-y-1">
-              <Label className="text-xs">Vendor</Label>
+            <Field label="Vendor">
               {selectedVendorId ? (
                 <div className="flex items-center gap-2 rounded-control px-2 py-1.5 text-sm bg-fill">
                   <VendorsIcon className="w-3.5 h-3.5 text-muted-foreground" />
@@ -167,7 +167,6 @@ export function AddVendorDialog({ open, onOpenChange, partId, onAdded }: AddVend
                     value={vendorSearch}
                     onChange={(e) => handleSearchInput(e.target.value)}
                     placeholder="Search vendors..."
-                    className="h-8 text-sm"
                     autoComplete="off"
                   />
                   {vendorSearching && (
@@ -204,40 +203,34 @@ export function AddVendorDialog({ open, onOpenChange, partId, onAdded }: AddVend
                     )}
                 </div>
               )}
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Vendor Part #</Label>
+            </Field>
+            <Field label="Vendor Part #">
               <Input
                 value={vendorForm.vendorPartNumber}
                 onChange={(e) => setVendorForm({ ...vendorForm, vendorPartNumber: e.target.value })}
                 placeholder="91290A197"
-                className="h-8 text-sm"
               />
-            </div>
+            </Field>
             <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label className="text-xs">Unit Cost ($)</Label>
+              <Field label="Unit Cost ($)">
                 <Input
                   type="number"
                   value={vendorForm.unitCost}
                   onChange={(e) => setVendorForm({ ...vendorForm, unitCost: e.target.value })}
                   placeholder="0.00"
-                  className="h-8 text-sm"
                   min="0"
                   step="0.01"
                 />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Lead Time (days)</Label>
+              </Field>
+              <Field label="Lead Time (days)">
                 <Input
                   type="number"
                   value={vendorForm.leadTimeDays}
                   onChange={(e) => setVendorForm({ ...vendorForm, leadTimeDays: e.target.value })}
                   placeholder="14"
-                  className="h-8 text-sm"
                   min="0"
                 />
-              </div>
+              </Field>
             </div>
             <div className="flex items-center gap-2">
               <input
@@ -251,15 +244,13 @@ export function AddVendorDialog({ open, onOpenChange, partId, onAdded }: AddVend
                 Primary vendor (used for BOM cost rollup)
               </Label>
             </div>
-            <div className="space-y-1">
-              <Label className="text-xs">Notes</Label>
+            <Field label="Notes">
               <Input
                 value={vendorForm.notes}
                 onChange={(e) => setVendorForm({ ...vendorForm, notes: e.target.value })}
                 placeholder="Optional notes..."
-                className="h-8 text-sm"
               />
-            </div>
+            </Field>
           </div>
           <DialogFooter>
             <Button

@@ -27,7 +27,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { Badge } from "@/components/ui/badge";
 import {
   Select,
@@ -328,8 +328,7 @@ export function FolderAccessDialog({
           <div className="pt-4 space-y-3">
             <h4 className="text-sm font-semibold">Add rule</h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div className="space-y-1.5">
-                <Label className="text-xs">Principal type</Label>
+              <Field label="Principal type">
                 <Select
                   value={principalType}
                   onValueChange={(v) => {
@@ -345,9 +344,8 @@ export function FolderAccessDialog({
                     <SelectItem value="USER">User</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs">{principalType === "USER" ? "User" : "Role"}</Label>
+              </Field>
+              <Field label={<>{principalType === "USER" ? "User" : "Role"}</>}>
                 <Select value={principalId} onValueChange={(v) => setPrincipalId(v ?? "")}>
                   <SelectTrigger className="w-full">
                     <SelectValue placeholder="Select…">
@@ -365,9 +363,8 @@ export function FolderAccessDialog({
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs">Level</Label>
+              </Field>
+              <Field label="Level">
                 <Select
                   value={level}
                   onValueChange={(v) => setLevel(v as "VIEW" | "EDIT" | "ADMIN")}
@@ -387,9 +384,8 @@ export function FolderAccessDialog({
                     <SelectItem value="ADMIN">Admin</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs">Effect</Label>
+              </Field>
+              <Field label="Effect">
                 <Select value={effect} onValueChange={(v) => setEffect(v as "ALLOW" | "DENY")}>
                   <SelectTrigger className="w-full">
                     <SelectValue>{(v) => (v === "DENY" ? "Deny" : "Allow")}</SelectValue>
@@ -399,16 +395,15 @@ export function FolderAccessDialog({
                     <SelectItem value="DENY">Deny</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs">Expires (optional)</Label>
+              </Field>
+              <Field label="Expires (optional)">
                 <Input
                   type="date"
                   value={expiresAt}
                   onChange={(e) => setExpiresAt(e.target.value)}
                   className="w-full"
                 />
-              </div>
+              </Field>
               {/* Checkbox sits in its own grid cell so it lines up with the
                 Expires input on sm+ without a brittle pt-N nudge. */}
               <label
@@ -425,15 +420,14 @@ export function FolderAccessDialog({
                 <span className="text-xs leading-none">Apply to sub-folders</span>
               </label>
             </div>
-            <div className="space-y-1.5">
-              <Label className="text-xs">Note (optional)</Label>
+            <Field label="Note (optional)">
               <Input
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="e.g., contractor, until the end of Q2"
                 maxLength={500}
               />
-            </div>
+            </Field>
           </div>
 
           <DialogFooter>

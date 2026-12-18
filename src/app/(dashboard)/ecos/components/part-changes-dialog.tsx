@@ -17,7 +17,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -109,26 +109,23 @@ export function PartChangesDialog({
         </DialogHeader>
         <form onSubmit={save}>
           <div className="grid gap-3 py-2 sm:grid-cols-2">
-            <div className="space-y-1 sm:col-span-2">
-              <Label htmlFor="pc-name">Name</Label>
+            <Field label="Name" htmlFor="pc-name" className="sm:col-span-2">
               <Input
                 id="pc-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 maxLength={200}
               />
-            </div>
-            <div className="space-y-1 sm:col-span-2">
-              <Label htmlFor="pc-description">Description</Label>
+            </Field>
+            <Field label="Description" htmlFor="pc-description" className="sm:col-span-2">
               <Textarea
                 id="pc-description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={2}
               />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="pc-category">Category</Label>
+            </Field>
+            <Field label="Category" htmlFor="pc-category">
               <Select value={category} onValueChange={(v) => setCategory(v ?? category)}>
                 <SelectTrigger id="pc-category">
                   <SelectValue>
@@ -143,18 +140,16 @@ export function PartChangesDialog({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="pc-material">Material</Label>
+            </Field>
+            <Field label="Material" htmlFor="pc-material">
               <Input
                 id="pc-material"
                 value={material}
                 onChange={(e) => setMaterial(e.target.value)}
                 maxLength={200}
               />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="pc-weight">Weight</Label>
+            </Field>
+            <Field label="Weight" htmlFor="pc-weight">
               <Input
                 id="pc-weight"
                 inputMode="decimal"
@@ -165,25 +160,23 @@ export function PartChangesDialog({
               {weightBad && (
                 <p className="text-xs text-destructive">Enter a number, or leave it blank.</p>
               )}
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="pc-weight-unit">Weight unit</Label>
+            </Field>
+            <Field label="Weight unit" htmlFor="pc-weight-unit">
               <Input
                 id="pc-weight-unit"
                 value={weightUnit}
                 onChange={(e) => setWeightUnit(e.target.value)}
                 maxLength={20}
               />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="pc-unit">Unit</Label>
+            </Field>
+            <Field label="Unit" htmlFor="pc-unit">
               <Input
                 id="pc-unit"
                 value={unit}
                 onChange={(e) => setUnit(e.target.value)}
                 maxLength={20}
               />
-            </div>
+            </Field>
           </div>
           <p className="text-xs text-muted-foreground">
             The part number is not here: it is how the part is found, and it does not change.

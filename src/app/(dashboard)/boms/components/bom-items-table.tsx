@@ -377,7 +377,7 @@ export function BomItemsTable({
                             setEditValues({ ...editValues, itemNumber: e.target.value })
                           }
                           aria-label="Item number"
-                          className="h-6 w-14 text-xs px-1"
+                          className="h-6 w-14 md:text-xs px-1"
                         />
                       ) : (
                         item.itemNumber
@@ -394,7 +394,7 @@ export function BomItemsTable({
                           value={editValues.name}
                           onChange={(e) => setEditValues({ ...editValues, name: e.target.value })}
                           aria-label="Name"
-                          className="h-6 text-xs px-1"
+                          className="h-6 md:text-xs px-1"
                         />
                         <Input
                           value={editValues.partNumber}
@@ -403,7 +403,7 @@ export function BomItemsTable({
                           }
                           aria-label="Part number"
                           placeholder="Part number, matched on save"
-                          className="h-6 font-mono text-xs px-1"
+                          className="h-6 font-mono md:text-xs px-1"
                         />
                       </div>
                     ) : (
@@ -482,7 +482,7 @@ export function BomItemsTable({
                         value={editValues.quantity}
                         onChange={(e) => setEditValues({ ...editValues, quantity: e.target.value })}
                         aria-label="Quantity"
-                        className="h-6 w-16 text-xs px-1"
+                        className="h-6 w-16 md:text-xs px-1"
                         min="0"
                         step="any"
                       />
@@ -498,7 +498,7 @@ export function BomItemsTable({
                         value={editValues.unit}
                         onChange={(e) => setEditValues({ ...editValues, unit: e.target.value })}
                         aria-label="Unit"
-                        className="h-6 w-12 text-xs px-1"
+                        className="h-6 w-12 md:text-xs px-1"
                       />
                     ) : (
                       display.unit
@@ -526,7 +526,7 @@ export function BomItemsTable({
                             setEditValues({ ...editValues, material: e.target.value })
                           }
                           aria-label="Material"
-                          className="h-6 text-xs px-1"
+                          className="h-6 md:text-xs px-1"
                         />
                       ) : (
                         display.material || "—"
@@ -549,7 +549,7 @@ export function BomItemsTable({
                                 : (display.vendor ?? "None")
                               : ""
                           }
-                          className="h-6 text-xs px-1"
+                          className="h-6 md:text-xs px-1"
                         />
                       ) : (
                         <span className="inline-flex items-center gap-1.5">
@@ -577,7 +577,7 @@ export function BomItemsTable({
                               ? "Part's cost"
                               : "0.00"
                         }
-                        className="ml-auto h-6 w-20 text-right text-xs px-1"
+                        className="ml-auto h-6 w-20 text-right md:text-xs px-1"
                       />
                     ) : display.unitCost != null ? (
                       <CostFigure

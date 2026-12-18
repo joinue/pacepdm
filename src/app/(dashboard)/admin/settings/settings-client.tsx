@@ -8,7 +8,7 @@ import { fetchJson, errorMessage } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import {
@@ -189,13 +189,11 @@ export function SettingsClient({
             <CardDescription>General workspace identity</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="name">Company Name</Label>
+            <Field label="Company Name" htmlFor="name">
               <Input id="name" value={name} onChange={(e) => setName(e.target.value)} required />
-            </div>
+            </Field>
             {logo && <WorkspaceLogoField name={name} initialLogoUrl={logo.url} />}
-            <div className="space-y-2">
-              <Label htmlFor="workspace-timezone">Timezone</Label>
+            <Field label="Timezone" htmlFor="workspace-timezone">
               <TimeZoneInput
                 id="workspace-timezone"
                 value={settings.timezone}
@@ -207,12 +205,11 @@ export function SettingsClient({
                 sends its reminders and digests, and the clock for anyone whose browser has not told
                 us theirs. Each person can choose their own on their profile.
               </p>
-            </div>
-            <div className="space-y-2">
-              <Label>Workspace ID</Label>
+            </Field>
+            <Field label="Workspace ID">
               <Input value={tenantSlug} disabled className="text-muted-foreground" />
               <p className="text-xs text-muted-foreground">This cannot be changed.</p>
-            </div>
+            </Field>
           </CardContent>
         </Card>
 
@@ -226,8 +223,7 @@ export function SettingsClient({
             <CardDescription>Control upload limits and file handling behavior</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="maxUpload">Maximum Upload Size (MB)</Label>
+            <Field label="Maximum Upload Size (MB)" htmlFor="maxUpload">
               <Input
                 id="maxUpload"
                 type="number"
@@ -244,10 +240,9 @@ export function SettingsClient({
                 The largest file anyone can upload or check in. Leave blank for no limit beyond
                 PACE&apos;s own 5 GB.
               </p>
-            </div>
+            </Field>
             <Separator />
-            <div className="space-y-2">
-              <Label htmlFor="extensions">Allowed File Extensions</Label>
+            <Field label="Allowed File Extensions" htmlFor="extensions">
               <Input
                 id="extensions"
                 value={settings.allowedExtensions}
@@ -258,7 +253,7 @@ export function SettingsClient({
                 Comma-separated list. Uploads and new versions of any other type are refused. Leave
                 blank to allow every type.
               </p>
-            </div>
+            </Field>
           </CardContent>
         </Card>
 
@@ -334,8 +329,7 @@ export function SettingsClient({
               </div>
             </label>
             <Separator />
-            <div className="space-y-2">
-              <Label>Cost source</Label>
+            <Field label="Cost source">
               <Select
                 value={settings.costSource}
                 onValueChange={(v) =>
@@ -357,7 +351,7 @@ export function SettingsClient({
                 read-only so nothing typed here can overwrite it, and engineers use Est. Cost
                 instead. Until a sync is connected, unit cost will simply stay empty.
               </p>
-            </div>
+            </Field>
           </CardContent>
         </Card>
 
@@ -371,8 +365,7 @@ export function SettingsClient({
             <CardDescription>How new parts get a number when created</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label>Numbering Mode</Label>
+            <Field label="Numbering Mode">
               <Select
                 value={settings.partNumberMode}
                 onValueChange={(v) => updateSetting("partNumberMode", v as "AUTO" | "MANUAL")}
@@ -385,20 +378,18 @@ export function SettingsClient({
                   <SelectItem value="MANUAL">Manual (user types each number)</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
             <Separator />
             <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label htmlFor="partPrefix">Prefix</Label>
+              <Field label="Prefix" htmlFor="partPrefix">
                 <Input
                   id="partPrefix"
                   value={settings.partNumberPrefix}
                   onChange={(e) => updateSetting("partNumberPrefix", e.target.value)}
                   placeholder="PRT-"
                 />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="partPadding">Zero-Padding Width</Label>
+              </Field>
+              <Field label="Zero-Padding Width" htmlFor="partPadding">
                 <Input
                   id="partPadding"
                   type="number"
@@ -409,7 +400,7 @@ export function SettingsClient({
                     updateSetting("partNumberPadding", parseInt(e.target.value) || 5)
                   }
                 />
-              </div>
+              </Field>
             </div>
             <p className="text-xs text-muted-foreground">
               Preview:{" "}
@@ -471,8 +462,7 @@ export function SettingsClient({
               <CardDescription>What a report asks for beyond what went wrong</CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <Label htmlFor="issueSeverities">Severities</Label>
+              <Field label="Severities" htmlFor="issueSeverities">
                 <Textarea
                   id="issueSeverities"
                   rows={4}
@@ -486,7 +476,7 @@ export function SettingsClient({
                   Leave empty and issues are not ranked: the field is not shown. An issue keeps a
                   severity you later remove.
                 </p>
-              </div>
+              </Field>
               <Separator />
               <label className="flex items-start gap-3 cursor-pointer">
                 <Checkbox
@@ -504,8 +494,7 @@ export function SettingsClient({
                 </div>
               </label>
               <Separator />
-              <div className="space-y-2">
-                <Label>Issue fields</Label>
+              <Field label="Issue fields">
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                   <Input
                     aria-label="First issue field's name"
@@ -528,7 +517,7 @@ export function SettingsClient({
                   Leave a name empty and that field is not shown. Renaming one keeps what issues
                   already hold; emptying it hides those values until the field is named again.
                 </p>
-              </div>
+              </Field>
             </CardContent>
           </Card>
         )}
@@ -558,8 +547,7 @@ export function SettingsClient({
               </div>
             </label>
             <Separator />
-            <div className="space-y-2">
-              <Label htmlFor="emailReplyTo">Reply-to address</Label>
+            <Field label="Reply-to address" htmlFor="emailReplyTo">
               <Input
                 id="emailReplyTo"
                 type="email"
@@ -571,7 +559,7 @@ export function SettingsClient({
                 Where a reply to a notification or invitation email goes. Leave empty and replies go
                 nowhere.
               </p>
-            </div>
+            </Field>
           </CardContent>
         </Card>
 

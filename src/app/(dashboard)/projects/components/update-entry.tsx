@@ -6,7 +6,7 @@ import { Pencil } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { FormattedDate } from "@/components/ui/formatted-date";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { UPDATE_FIELD_MAX } from "@/lib/projects";
@@ -107,8 +107,7 @@ export function UpdateEntry({
             if (changed.trim()) void save();
           }}
         >
-          <div className="space-y-1.5">
-            <Label htmlFor={`correct-changed-${update.id}`}>What changed this week</Label>
+          <Field label="What changed this week" htmlFor={`correct-changed-${update.id}`}>
             <Textarea
               id={`correct-changed-${update.id}`}
               value={changed}
@@ -116,9 +115,8 @@ export function UpdateEntry({
               maxLength={UPDATE_FIELD_MAX}
               rows={3}
             />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={`correct-next-${update.id}`}>What happens next</Label>
+          </Field>
+          <Field label="What happens next" htmlFor={`correct-next-${update.id}`}>
             <Textarea
               id={`correct-next-${update.id}`}
               value={next}
@@ -126,11 +124,11 @@ export function UpdateEntry({
               maxLength={UPDATE_FIELD_MAX}
               rows={2}
             />
-          </div>
-          <div className="space-y-1.5">
-            <Label htmlFor={`correct-blocked-${update.id}`}>
-              What is blocking it, or what decision is needed
-            </Label>
+          </Field>
+          <Field
+            label="What is blocking it, or what decision is needed"
+            htmlFor={`correct-blocked-${update.id}`}
+          >
             <Textarea
               id={`correct-blocked-${update.id}`}
               value={blocked}
@@ -138,7 +136,7 @@ export function UpdateEntry({
               maxLength={UPDATE_FIELD_MAX}
               rows={2}
             />
-          </div>
+          </Field>
           <div className="flex flex-wrap gap-2">
             <Button type="submit" size="sm" disabled={saving || !changed.trim()}>
               {saving ? "Saving…" : "Save correction"}

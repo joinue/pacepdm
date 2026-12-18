@@ -335,6 +335,19 @@ const RULES = [
       path !== "src/lib/env.ts" && !/\.test\.tsx?$/.test(path) && !path.includes("/__mocks__/"),
     find: (source) => matchAll(source, /\bprocess\.env\b(?!\.NODE_ENV\b)/g),
   },
+  {
+    id: "small-field-text",
+    message:
+      "text-sm/text-xs on an Input or Textarea — iOS zooms the page into any field under 16px. The primitive is already text-sm from md up; for smaller text on desktop write md:text-xs",
+    applies: (path) => path.endsWith(".tsx") && !path.startsWith("src/components/ui/"),
+    // The tag runs to its closing `>`; an arrow function's `=>` inside a prop
+    // does not end it.
+    find: (source) =>
+      matchAll(
+        source,
+        /<(?:Input|Textarea)\b(?:=>|[^>])*?\bclassName=(?:=>|[^>])*?(?<![\w:-])text-(?:sm|xs|2xs)\b/g
+      ),
+  },
 ];
 
 /** Folders that hold a route's helpers and are not themselves a route. */

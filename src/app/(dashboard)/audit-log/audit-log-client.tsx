@@ -384,7 +384,7 @@ export function AuditLogClient({ users }: { users: AuditUser[] }) {
                   value={dateFrom}
                   max={dateTo || undefined}
                   onChange={(e) => setDateFrom(e.target.value)}
-                  className="h-8 w-40 text-xs"
+                  className="h-8 w-40 md:text-xs"
                 />
               </div>
               <div className="space-y-1">
@@ -398,7 +398,7 @@ export function AuditLogClient({ users }: { users: AuditUser[] }) {
                   value={dateTo}
                   min={dateFrom || undefined}
                   onChange={(e) => setDateTo(e.target.value)}
-                  className="h-8 w-40 text-xs"
+                  className="h-8 w-40 md:text-xs"
                 />
               </div>
             </div>

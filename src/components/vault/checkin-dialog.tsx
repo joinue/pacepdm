@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { MentionInput } from "@/components/ui/mention-input";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { Upload } from "@/components/icons";
 import { toast } from "sonner";
 import { errorMessage, fetchJson, isAbortError } from "@/lib/api-client";
@@ -190,8 +190,7 @@ export function CheckInDialog({
               </div>
             )}
 
-            <div className="space-y-2">
-              <Label htmlFor="comment">Comment</Label>
+            <Field label="Comment" htmlFor="comment">
               <MentionInput
                 id="comment"
                 value={comment}
@@ -199,7 +198,7 @@ export function CheckInDialog({
                 placeholder="What changed in this version? (use @ to mention someone)"
                 rows={2}
               />
-            </div>
+            </Field>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => handleOpenChange(false)}>

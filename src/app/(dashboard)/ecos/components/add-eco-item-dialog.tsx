@@ -7,7 +7,7 @@ import { useEffect, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -248,10 +248,13 @@ export function AddEcoItemDialog({ open, onOpenChange, ecoId, onAdded }: AddEcoI
               </TabsList>
 
               <TabsContent value="part" className="space-y-4 mt-4">
-                <div className="space-y-2">
-                  <Label>
-                    Part <span className="text-destructive">*</span>
-                  </Label>
+                <Field
+                  label={
+                    <>
+                      Part <span className="text-destructive">*</span>
+                    </>
+                  }
+                >
                   {selectedPart ? (
                     <div className="flex items-center gap-3 p-3 rounded-lg bg-fill">
                       <Package className="w-5 h-5 text-primary shrink-0" />
@@ -336,10 +339,9 @@ export function AddEcoItemDialog({ open, onOpenChange, ecoId, onAdded }: AddEcoI
                         )}
                     </div>
                   )}
-                </div>
+                </Field>
 
-                <div className="space-y-2">
-                  <Label>To Revision</Label>
+                <Field label="To Revision">
                   <Input
                     value={removing ? "" : toRevision}
                     onChange={(e) => setToRevision(e.target.value)}
@@ -362,14 +364,17 @@ export function AddEcoItemDialog({ open, onOpenChange, ecoId, onAdded }: AddEcoI
                     If blank, the next revision is set when the ECO is submitted — A → B, skipping
                     I, O, Q, S, X and Z, or R2 → R3.
                   </p>
-                </div>
+                </Field>
               </TabsContent>
 
               <TabsContent value="bom" className="space-y-4 mt-4">
-                <div className="space-y-2">
-                  <Label>
-                    BOM <span className="text-destructive">*</span>
-                  </Label>
+                <Field
+                  label={
+                    <>
+                      BOM <span className="text-destructive">*</span>
+                    </>
+                  }
+                >
                   {selectedBom ? (
                     <div className="flex items-center gap-3 p-3 rounded-lg bg-fill">
                       <Layers className="w-5 h-5 text-primary shrink-0" />
@@ -425,9 +430,8 @@ export function AddEcoItemDialog({ open, onOpenChange, ecoId, onAdded }: AddEcoI
                       ))}
                     </div>
                   )}
-                </div>
-                <div className="space-y-2">
-                  <Label>New revision</Label>
+                </Field>
+                <Field label="New revision">
                   <Input
                     value={removing ? "" : toRevision}
                     onChange={(e) => setToRevision(e.target.value)}
@@ -443,14 +447,17 @@ export function AddEcoItemDialog({ open, onOpenChange, ecoId, onAdded }: AddEcoI
                     — use <span className="font-medium">Create next revision</span> on the released
                     BOM.
                   </p>
-                </div>
+                </Field>
               </TabsContent>
 
               <TabsContent value="file" className="space-y-4 mt-4">
-                <div className="space-y-2">
-                  <Label>
-                    File <span className="text-destructive">*</span>
-                  </Label>
+                <Field
+                  label={
+                    <>
+                      File <span className="text-destructive">*</span>
+                    </>
+                  }
+                >
                   {selectedFile ? (
                     <div className="flex items-center gap-3 p-3 rounded-lg bg-fill">
                       <FileText className="w-5 h-5 text-primary shrink-0" />
@@ -549,14 +556,17 @@ export function AddEcoItemDialog({ open, onOpenChange, ecoId, onAdded }: AddEcoI
                         )}
                     </div>
                   )}
-                </div>
+                </Field>
               </TabsContent>
             </Tabs>
 
-            <div className="space-y-2">
-              <Label>
-                Change Type <span className="text-destructive">*</span>
-              </Label>
+            <Field
+              label={
+                <>
+                  Change Type <span className="text-destructive">*</span>
+                </>
+              }
+            >
               <Select value={changeType} onValueChange={(v) => setChangeType(v ?? "MODIFY")}>
                 <SelectTrigger>
                   <SelectValue />
@@ -576,17 +586,16 @@ export function AddEcoItemDialog({ open, onOpenChange, ecoId, onAdded }: AddEcoI
                   {target === "bom" && " Only a released BOM can be removed this way."}
                 </p>
               )}
-            </div>
+            </Field>
 
-            <div className="space-y-2">
-              <Label>Reason</Label>
+            <Field label="Reason">
               <Textarea
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 placeholder="Why is this item affected by the change?"
                 rows={2}
               />
-            </div>
+            </Field>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={close}>

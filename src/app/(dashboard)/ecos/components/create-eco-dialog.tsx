@@ -5,7 +5,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -141,8 +141,7 @@ export function CreateEcoDialog({
         </DialogHeader>
         <form onSubmit={handleSubmit}>
           <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="eco-title">Title</Label>
+            <Field label="Title" htmlFor="eco-title">
               <Input
                 id="eco-title"
                 value={form.title}
@@ -150,9 +149,8 @@ export function CreateEcoDialog({
                 placeholder="e.g., Update Housing Assembly tolerance"
                 required
               />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="eco-description">Description</Label>
+            </Field>
+            <Field label="Description" htmlFor="eco-description">
               <Textarea
                 id="eco-description"
                 value={form.description}
@@ -160,9 +158,8 @@ export function CreateEcoDialog({
                 placeholder="Describe the change and the reason for it..."
                 rows={3}
               />
-            </div>
-            <div className="space-y-2">
-              <Label>Reason for Change</Label>
+            </Field>
+            <Field label="Reason for Change">
               <Select value={form.reason} onValueChange={(v) => setField("reason", v ?? "")}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select reason...">
@@ -177,10 +174,9 @@ export function CreateEcoDialog({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-2">
-                <Label>Change Type</Label>
+            </Field>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="Change Type">
                 <Select
                   value={form.changeType}
                   onValueChange={(v) => setField("changeType", v ?? "")}
@@ -201,9 +197,8 @@ export function CreateEcoDialog({
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-              <div className="space-y-2">
-                <Label>Priority</Label>
+              </Field>
+              <Field label="Priority">
                 <Select
                   value={form.priority}
                   onValueChange={(v) => setField("priority", v ?? "MEDIUM")}
@@ -229,7 +224,7 @@ export function CreateEcoDialog({
                     <SelectItem value="CRITICAL">Critical</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
+              </Field>
             </div>
           </div>
           <DialogFooter>

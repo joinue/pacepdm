@@ -4,7 +4,7 @@ import React, { useState, useEffect } from "react";
 import { useFetch } from "@/hooks/use-fetch";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import {
   Dialog,
   DialogContent,
@@ -104,8 +104,7 @@ export function LinkFileDialog({
           <DialogDescription>Search for a vault file to link to this part.</DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-4">
-          <div className="space-y-1">
-            <Label className="text-xs">File Role</Label>
+          <Field label="File Role">
             <Select value={fileRole} onValueChange={(v) => setFileRole(v ?? "DRAWING")}>
               <SelectTrigger className="h-8 text-sm">
                 <SelectValue>{(v) => FILE_ROLE_LABELS[v as string] ?? ""}</SelectValue>
@@ -118,9 +117,8 @@ export function LinkFileDialog({
                 <SelectItem value="OTHER">Other</SelectItem>
               </SelectContent>
             </Select>
-          </div>
-          <div className="space-y-1">
-            <Label className="text-xs">Search Files</Label>
+          </Field>
+          <Field label="Search Files">
             <div className="relative">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
               <Input
@@ -128,7 +126,7 @@ export function LinkFileDialog({
                 value={fileSearch}
                 onChange={(e) => setFileSearch(e.target.value)}
                 placeholder="Search vault files..."
-                className="pl-8 h-8 text-sm"
+                className="pl-8 h-8"
               />
             </div>
             {fileSearching && (
@@ -156,7 +154,7 @@ export function LinkFileDialog({
             {fileSearch.length >= 2 && !fileSearching && fileResults.length === 0 && (
               <p className="text-xs text-muted-foreground text-center py-2">No files found</p>
             )}
-          </div>
+          </Field>
         </div>
       </DialogContent>
     </Dialog>

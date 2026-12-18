@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import {
   CATEGORY_LABELS,
@@ -483,19 +483,17 @@ export function UploadFileDialog({
               {/* Asked only when the file is not being linked to a part.
                   Linked, the part's number is the file's. */}
               {!linkToPart && (
-                <div className="space-y-2">
-                  <Label htmlFor="partNumber">Part Number (optional)</Label>
+                <Field label="Part Number (optional)" htmlFor="partNumber">
                   <Input
                     id="partNumber"
                     value={partNumber}
                     onChange={(e) => setPartNumber(e.target.value)}
                     placeholder="e.g., 1001-A"
                   />
-                </div>
+                </Field>
               )}
 
-              <div className="space-y-2">
-                <Label>Category</Label>
+              <Field label="Category">
                 <Select value={category} onValueChange={(v) => setCategory(v ?? "")}>
                   <SelectTrigger>
                     {/* The placeholder names the category auto-detect will
@@ -523,10 +521,9 @@ export function UploadFileDialog({
                     label will not match the file.
                   </p>
                 )}
-              </div>
+              </Field>
 
-              <div className="space-y-2">
-                <Label htmlFor="description">Description (optional)</Label>
+              <Field label="Description (optional)" htmlFor="description">
                 <Textarea
                   id="description"
                   value={description}
@@ -534,10 +531,9 @@ export function UploadFileDialog({
                   placeholder="Brief description of this file"
                   rows={2}
                 />
-              </div>
+              </Field>
 
-              <div className="space-y-2">
-                <Label htmlFor="upload-revision">Revision</Label>
+              <Field label="Revision" htmlFor="upload-revision">
                 <Input
                   id="upload-revision"
                   value={revision}
@@ -555,11 +551,10 @@ export function UploadFileDialog({
                     {startingRevisionProblem(revision)}
                   </p>
                 )}
-              </div>
+              </Field>
 
               {isAdmin && lifecycleStates.length > 0 && (
-                <div className="space-y-2">
-                  <Label>Initial State</Label>
+                <Field label="Initial State">
                   <Select value={lifecycleState} onValueChange={(v) => setLifecycleState(v ?? "")}>
                     <SelectTrigger>
                       <SelectValue placeholder="Default (WIP)" />
@@ -577,7 +572,7 @@ export function UploadFileDialog({
                     stores this file as released, with no approval. Leave it on the default for new
                     work. The choice is recorded in the audit log.
                   </p>
-                </div>
+                </Field>
               )}
 
               {/* Link to Part section */}
@@ -667,15 +662,19 @@ export function UploadFileDialog({
                       </div>
                     ) : (
                       <div className="space-y-2">
-                        <div className="space-y-1">
-                          <Label htmlFor="newPartNumber">
-                            Part Number
-                            {!newPartNumberRequired && (
-                              <span className="ml-1 font-normal text-muted-foreground">
-                                (optional)
-                              </span>
-                            )}
-                          </Label>
+                        <Field
+                          label={
+                            <>
+                              Part Number
+                              {!newPartNumberRequired && (
+                                <span className="ml-1 font-normal text-muted-foreground">
+                                  (optional)
+                                </span>
+                              )}
+                            </>
+                          }
+                          htmlFor="newPartNumber"
+                        >
                           <Input
                             id="newPartNumber"
                             value={newPartNumber}
@@ -683,9 +682,8 @@ export function UploadFileDialog({
                             placeholder={newPartNumberRequired ? "e.g., 2001-A" : "Auto-generated"}
                             required={newPartNumberRequired}
                           />
-                        </div>
-                        <div className="space-y-1">
-                          <Label htmlFor="newPartName">Part Name</Label>
+                        </Field>
+                        <Field label="Part Name" htmlFor="newPartName">
                           <Input
                             id="newPartName"
                             value={newPartName}
@@ -693,13 +691,12 @@ export function UploadFileDialog({
                             placeholder="e.g., Main Housing"
                             required={linkToPart && linkMode === "new"}
                           />
-                        </div>
+                        </Field>
                       </div>
                     )}
 
                     {/* File role select */}
-                    <div className="space-y-1">
-                      <Label>File Role</Label>
+                    <Field label="File Role">
                       <Select value={fileRole} onValueChange={(v) => setFileRole(v ?? "DRAWING")}>
                         <SelectTrigger>
                           <SelectValue>{(v) => fileRoleLabel(v as string)}</SelectValue>
@@ -712,7 +709,7 @@ export function UploadFileDialog({
                           <SelectItem value="OTHER">Other</SelectItem>
                         </SelectContent>
                       </Select>
-                    </div>
+                    </Field>
                   </div>
                 )}
               </div>

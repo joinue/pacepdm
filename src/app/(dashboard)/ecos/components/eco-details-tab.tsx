@@ -4,7 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Separator } from "@/components/ui/separator";
@@ -129,22 +129,19 @@ export function EcoDetailsTab({ eco, onUpdated }: EcoDetailsTabProps) {
     <ScrollArea className="h-[calc(100vh-22rem)]">
       {editing ? (
         <div className="space-y-4 pr-1">
-          <div className="space-y-2">
-            <Label>Title</Label>
+          <Field label="Title">
             <Input value={title} onChange={(e) => setTitle(e.target.value)} />
-          </div>
-          <div className="space-y-2">
-            <Label>Description</Label>
+          </Field>
+          <Field label="Description">
             <Textarea
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               rows={4}
               placeholder="Describe the change and reason..."
             />
-          </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label>Priority</Label>
+          </Field>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Priority">
               <Select value={priority} onValueChange={(v) => setPriority(v ?? priority)}>
                 <SelectTrigger>
                   <SelectValue>
@@ -167,9 +164,8 @@ export function EcoDetailsTab({ eco, onUpdated }: EcoDetailsTabProps) {
                   <SelectItem value="CRITICAL">Critical</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Reason for Change</Label>
+            </Field>
+            <Field label="Reason for Change">
               <Select value={reason} onValueChange={(v) => setReason(v ?? "")}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select reason...">
@@ -184,11 +180,10 @@ export function EcoDetailsTab({ eco, onUpdated }: EcoDetailsTabProps) {
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label>Change Type</Label>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Change Type">
               <Select value={changeType} onValueChange={(v) => setChangeType(v ?? "")}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select type...">
@@ -205,9 +200,8 @@ export function EcoDetailsTab({ eco, onUpdated }: EcoDetailsTabProps) {
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Cost Impact</Label>
+            </Field>
+            <Field label="Cost Impact">
               <Select value={costImpact} onValueChange={(v) => setCostImpact(v ?? "")}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select impact...">
@@ -224,11 +218,10 @@ export function EcoDetailsTab({ eco, onUpdated }: EcoDetailsTabProps) {
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
           </div>
-          <div className="grid grid-cols-2 gap-4">
-            <div className="space-y-2">
-              <Label>Disposition</Label>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="Disposition">
               <Select value={disposition} onValueChange={(v) => setDisposition(v ?? "")}>
                 <SelectTrigger>
                   <SelectValue placeholder="Select disposition...">
@@ -246,9 +239,8 @@ export function EcoDetailsTab({ eco, onUpdated }: EcoDetailsTabProps) {
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="space-y-2">
-              <Label>Effectivity</Label>
+            </Field>
+            <Field label="Effectivity">
               <Select
                 value={effectivityType}
                 onValueChange={(v) => setEffectivityType((v as EffectivityType) ?? "")}
@@ -292,15 +284,14 @@ export function EcoDetailsTab({ eco, onUpdated }: EcoDetailsTabProps) {
                   {deferralNote({ effectivityType: effectivityType || null })}
                 </p>
               )}
-            </div>
-            <div className="space-y-2">
-              <Label>Effectivity notes</Label>
+            </Field>
+            <Field label="Effectivity notes" className="sm:col-span-2">
               <Input
                 value={effectivity}
                 onChange={(e) => setEffectivity(e.target.value)}
                 placeholder="e.g., after existing stock is consumed"
               />
-            </div>
+            </Field>
           </div>
           <div className="flex gap-2 pt-1">
             <Button size="sm" onClick={handleSave} disabled={saving || !title.trim()}>

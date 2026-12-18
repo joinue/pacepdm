@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { DataToolbar } from "@/components/ui/data-toolbar";
 import { sortRows, useTableSort } from "@/hooks/use-table-sort";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
 import {
@@ -701,63 +701,56 @@ export function VendorsView() {
                     setLogoCleared(true);
                   }}
                 />
-                <div className="flex-1 min-w-0 space-y-1">
-                  <Label className="text-xs">Logo</Label>
+                <Field label="Logo" className="flex-1 min-w-0">
                   <p className="text-2xs text-muted-foreground">
                     Click the tile to {logoPreview ? "replace" : "upload"}. Saved when you save the
                     vendor.
                   </p>
-                </div>
+                </Field>
               </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Name</Label>
+              <Field label="Name">
                 <Input
                   value={form.name}
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   placeholder="McMaster-Carr"
                   required
                 />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Website</Label>
+              </Field>
+              <Field label="Website">
                 <Input
                   value={form.website}
                   onChange={(e) => setForm({ ...form, website: e.target.value })}
                   placeholder="https://..."
                 />
-              </div>
-              <div className="grid grid-cols-2 gap-3">
-                <div className="space-y-1">
-                  <Label className="text-xs">Contact Name</Label>
+              </Field>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <Field label="Contact Name">
                   <Input
                     value={form.contactName}
                     onChange={(e) => setForm({ ...form, contactName: e.target.value })}
                   />
-                </div>
-                <div className="space-y-1">
-                  <Label className="text-xs">Contact Email</Label>
+                </Field>
+                <Field label="Contact Email">
                   <Input
                     type="email"
                     value={form.contactEmail}
                     onChange={(e) => setForm({ ...form, contactEmail: e.target.value })}
                   />
-                </div>
+                </Field>
               </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Contact Phone</Label>
+              <Field label="Contact Phone">
                 <Input
                   value={form.contactPhone}
                   onChange={(e) => setForm({ ...form, contactPhone: e.target.value })}
                 />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Notes</Label>
+              </Field>
+              <Field label="Notes">
                 <Input
                   value={form.notes}
                   onChange={(e) => setForm({ ...form, notes: e.target.value })}
                   placeholder="Optional notes..."
                 />
-              </div>
+              </Field>
             </div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setShowDialog(false)}>

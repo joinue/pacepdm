@@ -14,7 +14,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import {
   Select,
   SelectContent,
@@ -170,8 +170,7 @@ export function ReportIssueDialog({
         </DialogHeader>
         <form onSubmit={submit}>
           <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="issue-title">What is wrong, in a line</Label>
+            <Field label="What is wrong, in a line" htmlFor="issue-title">
               <Input
                 id="issue-title"
                 value={title}
@@ -180,9 +179,8 @@ export function ReportIssueDialog({
                 placeholder="e.g., Bracket cracks at the weld"
                 required
               />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="issue-body">What happened</Label>
+            </Field>
+            <Field label="What happened" htmlFor="issue-body">
               <Textarea
                 id="issue-body"
                 value={body}
@@ -193,22 +191,20 @@ export function ReportIssueDialog({
                 required
               />
               {overBy > 0 && <p className="text-xs text-destructive">{overBy} over the limit</p>}
-            </div>
+            </Field>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {askCustomer && (
-                <div className="space-y-2">
-                  <Label htmlFor="issue-customer">Customer, if it came from one</Label>
+                <Field label="Customer, if it came from one" htmlFor="issue-customer">
                   <Input
                     id="issue-customer"
                     value={customer}
                     maxLength={ISSUE_CUSTOMER_MAX}
                     onChange={(e) => setCustomer(e.target.value)}
                   />
-                </div>
+                </Field>
               )}
               {severities.length > 0 && (
-                <div className="space-y-2">
-                  <Label>Severity</Label>
+                <Field label="Severity">
                   <Select value={severity} onValueChange={(v) => setSeverity(v ?? NO_SEVERITY)}>
                     <SelectTrigger aria-label="Severity" className="w-full">
                       <SelectValue>
@@ -224,7 +220,7 @@ export function ReportIssueDialog({
                       ))}
                     </SelectContent>
                   </Select>
-                </div>
+                </Field>
               )}
             </div>
             <CustomFieldInputs
@@ -234,15 +230,14 @@ export function ReportIssueDialog({
               idPrefix="issue"
             />
 
-            <div className="space-y-2">
-              <Label>What it is about, if you know</Label>
+            <Field label="What it is about, if you know">
               <RecordPicker
                 kinds={ISSUE_RECORD_KINDS}
                 value={about}
                 onChange={setAbout}
                 label="Part, file or release"
               />
-            </div>
+            </Field>
 
             <div className="space-y-2">
               <input

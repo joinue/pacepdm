@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import {
   Select,
   SelectContent,
@@ -124,8 +125,7 @@ export function ReminderPauseCard() {
                 if (untilValue) void save(untilValue, coverValue === NO_COVER ? null : coverValue);
               }}
             >
-              <div className="space-y-1.5">
-                <Label htmlFor="pause-until">Pause until</Label>
+              <Field label="Pause until" htmlFor="pause-until">
                 <Input
                   id="pause-until"
                   type="date"
@@ -136,7 +136,7 @@ export function ReminderPauseCard() {
                   onChange={(e) => setUntil(e.target.value)}
                   required
                 />
-              </div>
+              </Field>
               <div className="space-y-1.5">
                 <Label id="pause-cover">Cover (optional)</Label>
                 <Select value={coverValue} onValueChange={(value) => value && setCover(value)}>

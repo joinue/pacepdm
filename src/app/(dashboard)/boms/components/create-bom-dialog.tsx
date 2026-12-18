@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { PartsIcon, X } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import {
   Dialog,
   DialogContent,
@@ -106,8 +106,7 @@ export function CreateBomDialog({ open, onOpenChange, onCreated }: CreateBomDial
         </DialogHeader>
         <form onSubmit={handleSubmit}>
           <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label>Part it builds</Label>
+            <Field label="Part it builds">
               {part ? (
                 <div className="flex items-center gap-3 rounded-lg bg-primary-tint px-3 py-2">
                   <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md bg-background">
@@ -140,9 +139,8 @@ export function CreateBomDialog({ open, onOpenChange, onCreated }: CreateBomDial
                   </p>
                 </>
               )}
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="bom-name">Name</Label>
+            </Field>
+            <Field label="Name" htmlFor="bom-name">
               <Input
                 id="bom-name"
                 value={name}
@@ -151,7 +149,7 @@ export function CreateBomDialog({ open, onOpenChange, onCreated }: CreateBomDial
                 required
                 autoFocus
               />
-            </div>
+            </Field>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={close}>

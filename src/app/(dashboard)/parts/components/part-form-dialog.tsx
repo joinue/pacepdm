@@ -5,6 +5,7 @@ import React, { useState, useRef, useCallback, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Dialog,
@@ -316,7 +317,7 @@ export function PartFormDialog({
         }
       }}
     >
-      <DialogContent>
+      <DialogContent className="sm:max-w-lg">
         <DialogHeader>
           <div className="flex items-center gap-1.5">
             <DialogTitle>{editingPart ? "Edit Part" : "New Part"}</DialogTitle>
@@ -338,24 +339,27 @@ export function PartFormDialog({
                 onSelect={handleThumbnailPick}
                 onRemove={handleThumbnailRemove}
               />
-              <div className="flex-1 min-w-0 space-y-1">
-                <Label className="text-xs">Thumbnail</Label>
+              <Field label="Thumbnail" className="flex-1 min-w-0">
                 <p className="text-2xs text-muted-foreground">
                   Click the image to {previewSrc ? "replace" : "upload"}. It is kept when you save
                   the part.
                 </p>
-              </div>
+              </Field>
             </div>
 
             {/* Core fields */}
-            <div className="grid grid-cols-2 gap-3">
-              <div className="space-y-1">
-                <Label htmlFor="part-number" className="text-xs">
-                  Part Number
-                  {!editingPart && partNumberMode === "AUTO" && (
-                    <span className="ml-1 text-muted-foreground font-normal">(optional)</span>
-                  )}
-                </Label>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field
+                label={
+                  <>
+                    Part Number
+                    {!editingPart && partNumberMode === "AUTO" && (
+                      <span className="ml-1 text-muted-foreground font-normal">(optional)</span>
+                    )}
+                  </>
+                }
+                htmlFor="part-number"
+              >
                 <Input
                   id="part-number"
                   value={formData.partNumber}
@@ -363,12 +367,10 @@ export function PartFormDialog({
                   placeholder={
                     !editingPart && partNumberMode === "AUTO" ? "Auto-generated" : "PACE-1001"
                   }
-                  className="h-8 text-sm"
                   required={editingPart != null || partNumberMode === "MANUAL"}
                 />
-              </div>
-              <div className="space-y-1">
-                <Label className="text-xs">Category</Label>
+              </Field>
+              <Field label="Category">
                 <Select
                   value={formData.category}
                   onValueChange={(v) => setFormData({ ...formData, category: v ?? "MANUFACTURED" })}
@@ -386,73 +388,81 @@ export function PartFormDialog({
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
+              </Field>
             </div>
-            <div className="space-y-1">
-              <Label htmlFor="part-name" className="text-xs">
-                Name
-              </Label>
+            <Field label="Name" htmlFor="part-name">
               <Input
                 id="part-name"
                 value={formData.name}
                 onChange={(e) => setFormData({ ...formData, name: e.target.value })}
                 placeholder="Motor Housing"
-                className="h-8 text-sm"
                 required
               />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="part-description" className="text-xs">
-                Description
-              </Label>
+            </Field>
+            <Field label="Description" htmlFor="part-description">
               <Textarea
                 id="part-description"
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                 placeholder="Optional description..."
-                className="text-sm"
                 rows={2}
               />
-            </div>
-            <div className="grid grid-cols-3 gap-3">
-              <div className="space-y-1">
-                <Label htmlFor="part-material" className="text-xs">
-                  Material
-                </Label>
+            </Field>
+            {/* What it is, then what it costs: two short rows rather than five
+                fields in three columns. On a phone Material takes a full row. */}
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+              <Field
+                label="Material"
+                htmlFor="part-material"
+                className={editingPart ? "col-span-2 sm:col-span-3" : "col-span-2"}
+              >
                 <Input
                   id="part-material"
                   value={formData.material}
                   onChange={(e) => setFormData({ ...formData, material: e.target.value })}
                   placeholder="304 SS"
-                  className="h-8 text-sm"
                 />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="part-estimated-cost" className="text-xs">
-                  Est. Cost ($)
-                </Label>
+              </Field>
+              <Field label="Unit" htmlFor="part-unit">
+                <Input
+                  id="part-unit"
+                  value={formData.unit}
+                  onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
+                  placeholder="EA"
+                />
+              </Field>
+              {!editingPart && (
+                <Field label="Revision" htmlFor="part-revision">
+                  <Input
+                    id="part-revision"
+                    value={startingRevision}
+                    onChange={(e) => setStartingRevision(e.target.value)}
+                    placeholder="A"
+                    title="Where this part's revisions start. Leave it at A for a new part; type the revision it already has if it exists elsewhere."
+                    className="h-8 font-mono"
+                  />
+                </Field>
+              )}
+            </div>
+            <div className="grid grid-cols-2 items-start gap-3">
+              <Field label="Est. Cost ($)" htmlFor="part-estimated-cost">
                 <Input
                   id="part-estimated-cost"
                   type="number"
                   value={formData.estimatedCost}
                   onChange={(e) => setFormData({ ...formData, estimatedCost: e.target.value })}
                   placeholder="0.00"
-                  className="h-8 text-sm"
                   min="0"
                   step="0.01"
                 />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="part-unit-cost" className="text-xs">
-                  Unit Cost ($)
-                </Label>
+              </Field>
+              <Field label="Unit Cost ($)" htmlFor="part-unit-cost">
                 <Input
                   id="part-unit-cost"
                   type="number"
                   value={formData.unitCost}
                   onChange={(e) => setFormData({ ...formData, unitCost: e.target.value })}
                   placeholder={costLocked ? "Set by cost system" : "0.00"}
-                  className="h-8 text-sm"
                   min="0"
                   step="0.01"
                   disabled={costLocked}
@@ -462,34 +472,7 @@ export function PartFormDialog({
                     Locked — set by the connected cost system. Put your own figure in Est. Cost.
                   </p>
                 )}
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="part-unit" className="text-xs">
-                  Unit
-                </Label>
-                <Input
-                  id="part-unit"
-                  value={formData.unit}
-                  onChange={(e) => setFormData({ ...formData, unit: e.target.value })}
-                  placeholder="EA"
-                  className="h-8 text-sm"
-                />
-              </div>
-              {!editingPart && (
-                <div className="space-y-1">
-                  <Label htmlFor="part-revision" className="text-xs">
-                    Revision
-                  </Label>
-                  <Input
-                    id="part-revision"
-                    value={startingRevision}
-                    onChange={(e) => setStartingRevision(e.target.value)}
-                    placeholder="A"
-                    title="Where this part's revisions start. Leave it at A for a new part; type the revision it already has if it exists elsewhere."
-                    className="h-8 text-sm font-mono"
-                  />
-                </div>
-              )}
+              </Field>
             </div>
             {!editingPart && startingRevisionProblem(startingRevision, { allowReserved: true }) && (
               <p role="alert" className="text-2xs text-destructive">
@@ -501,19 +484,15 @@ export function PartFormDialog({
                 {reservedLetterWarning(startingRevision)}
               </p>
             )}
-            <div className="space-y-1">
-              <Label htmlFor="part-notes" className="text-xs">
-                Notes
-              </Label>
+            <Field label="Notes" htmlFor="part-notes">
               <Textarea
                 id="part-notes"
                 value={formData.notes}
                 onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                 placeholder="Internal notes..."
-                className="text-sm"
                 rows={2}
               />
-            </div>
+            </Field>
 
             {/* Attach file on create */}
             {!editingPart && (
@@ -660,7 +639,7 @@ export function PartFormDialog({
                                 debouncedAttachLinkSearch(e.target.value);
                               }}
                               placeholder="Search vault files..."
-                              className="pl-8 h-8 text-sm"
+                              className="pl-8 h-8"
                             />
                           </div>
                           {attachLinkSearching && (

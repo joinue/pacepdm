@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { RecordPicker } from "@/components/records/record-picker";
 import { fetchJson, errorMessage } from "@/lib/api-client";
@@ -99,8 +99,7 @@ export function EditIssueDialog({
         </DialogHeader>
         <form onSubmit={submit}>
           <div className="space-y-4 py-4">
-            <div className="space-y-2">
-              <Label htmlFor="edit-issue-title">What is wrong, in a line</Label>
+            <Field label="What is wrong, in a line" htmlFor="edit-issue-title">
               <Input
                 id="edit-issue-title"
                 value={title}
@@ -108,9 +107,8 @@ export function EditIssueDialog({
                 onChange={(e) => setTitle(e.target.value)}
                 required
               />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="edit-issue-body">What happened</Label>
+            </Field>
+            <Field label="What happened" htmlFor="edit-issue-body">
               <Textarea
                 id="edit-issue-body"
                 value={body}
@@ -120,18 +118,17 @@ export function EditIssueDialog({
                 required
               />
               {overBy > 0 && <p className="text-xs text-destructive">{overBy} over the limit</p>}
-            </div>
+            </Field>
             {/* Kept while the issue has a customer, so it can still be cleared. */}
             {(askCustomer || issue.customer) && (
-              <div className="space-y-2">
-                <Label htmlFor="edit-issue-customer">Customer, if it came from one</Label>
+              <Field label="Customer, if it came from one" htmlFor="edit-issue-customer">
                 <Input
                   id="edit-issue-customer"
                   value={customer}
                   maxLength={ISSUE_CUSTOMER_MAX}
                   onChange={(e) => setCustomer(e.target.value)}
                 />
-              </div>
+              </Field>
             )}
             <CustomFieldInputs
               fields={customFields}
@@ -139,15 +136,14 @@ export function EditIssueDialog({
               onChange={setFieldValues}
               idPrefix="edit-issue"
             />
-            <div className="space-y-2">
-              <Label>What it is about</Label>
+            <Field label="What it is about">
               <RecordPicker
                 kinds={ISSUE_RECORD_KINDS}
                 value={about}
                 onChange={setAbout}
                 label="Part, file or release"
               />
-            </div>
+            </Field>
           </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { Badge } from "@/components/ui/badge";
 import {
   Table,
@@ -170,8 +170,7 @@ export function CompareBomDialog({
         </DialogHeader>
         <div className="space-y-4 py-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1">
-              <Label className="text-xs">BOM A (baseline)</Label>
+            <Field label="BOM A (baseline)">
               <select
                 className="w-full h-8 rounded-control bg-fill px-2 text-sm"
                 value={compareA}
@@ -179,9 +178,8 @@ export function CompareBomDialog({
               >
                 {options}
               </select>
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs">BOM B (compare to)</Label>
+            </Field>
+            <Field label="BOM B (compare to)">
               <select
                 className="w-full h-8 rounded-control bg-fill px-2 text-sm"
                 value={compareB}
@@ -189,7 +187,7 @@ export function CompareBomDialog({
               >
                 {options}
               </select>
-            </div>
+            </Field>
           </div>
           {nothingToCompare && (
             <p className="text-sm text-muted-foreground">

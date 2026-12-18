@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
@@ -26,7 +26,6 @@ import {
 import { Package, PartsIcon, Search, X } from "@/components/icons";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { PART_CATEGORIES } from "@/lib/part-categories";
-import { cn } from "@/lib/utils";
 import { PartPicker } from "./part-picker";
 import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { parseOverrideCost, parseQuantity } from "./bom-items-table";
@@ -343,14 +342,14 @@ export function AddItemDialog({
               ))}
 
             {mode === "new" && (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <Field label="Part number" htmlFor="np-number">
                   <Input
                     id="np-number"
                     value={newPart.partNumber}
                     onChange={(e) => setNewPart({ ...newPart, partNumber: e.target.value })}
                     placeholder="Next number"
-                    className="h-8 font-mono text-sm"
+                    className="h-8 font-mono"
                   />
                 </Field>
                 <Field label="Category" htmlFor="np-category">
@@ -372,22 +371,20 @@ export function AddItemDialog({
                     </SelectContent>
                   </Select>
                 </Field>
-                <Field label="Name" htmlFor="np-name" className="col-span-2">
+                <Field label="Name" htmlFor="np-name" className="sm:col-span-2">
                   <Input
                     id="np-name"
                     value={newPart.name}
                     onChange={(e) => setNewPart({ ...newPart, name: e.target.value })}
                     placeholder="e.g. M6 × 20 socket head cap screw"
-                    className="h-8 text-sm"
                     autoFocus
                   />
                 </Field>
-                <Field label="Description" htmlFor="np-description" className="col-span-2">
+                <Field label="Description" htmlFor="np-description" className="sm:col-span-2">
                   <Input
                     id="np-description"
                     value={newPart.description}
                     onChange={(e) => setNewPart({ ...newPart, description: e.target.value })}
-                    className="h-8 text-sm"
                   />
                 </Field>
                 <Field label="Material" htmlFor="np-material">
@@ -395,7 +392,6 @@ export function AddItemDialog({
                     id="np-material"
                     value={newPart.material}
                     onChange={(e) => setNewPart({ ...newPart, material: e.target.value })}
-                    className="h-8 text-sm"
                   />
                 </Field>
                 <div className="grid grid-cols-2 gap-3">
@@ -404,7 +400,6 @@ export function AddItemDialog({
                       id="np-unit"
                       value={newPart.unit}
                       onChange={(e) => setNewPart({ ...newPart, unit: e.target.value })}
-                      className="h-8 text-sm"
                     />
                   </Field>
                   <Field label="Est. cost" htmlFor="np-estimate">
@@ -414,11 +409,10 @@ export function AddItemDialog({
                       value={newPart.estimatedCost}
                       onChange={(e) => setNewPart({ ...newPart, estimatedCost: e.target.value })}
                       placeholder="0.00"
-                      className="h-8 text-sm"
                     />
                   </Field>
                 </div>
-                <p className="col-span-2 text-xs text-muted-foreground">
+                <p className="text-xs text-muted-foreground sm:col-span-2">
                   The part is created in the library as work in progress, then added here.
                 </p>
               </div>
@@ -453,7 +447,7 @@ export function AddItemDialog({
                       onChange={(e) => setSubSearch(e.target.value)}
                       placeholder="Search BOMs by name or part number"
                       aria-label="Search BOMs"
-                      className="h-8 pl-8 text-sm"
+                      className="h-8 pl-8"
                       autoFocus
                     />
                   </div>
@@ -503,13 +497,13 @@ export function AddItemDialog({
               ))}
 
             {/* What belongs to the line, whichever way it came in. */}
-            <div className="grid grid-cols-4 gap-3 rounded-lg bg-fill p-3">
+            <div className="grid grid-cols-2 gap-3 rounded-lg bg-fill p-3 sm:grid-cols-6">
               <Field label="Item #" htmlFor="line-number">
                 <Input
                   id="line-number"
                   value={itemNumber}
                   onChange={(e) => setItemNumber(e.target.value)}
-                  className="h-8 bg-background font-mono text-sm"
+                  className="h-8 bg-background font-mono"
                 />
               </Field>
               <Field label="Qty" htmlFor="line-qty">
@@ -519,10 +513,10 @@ export function AddItemDialog({
                   value={quantity}
                   onChange={(e) => setQuantity(e.target.value)}
                   aria-invalid={parsedQty === null}
-                  className="h-8 bg-background text-sm"
+                  className="h-8 bg-background"
                 />
               </Field>
-              <Field label="Cost override" htmlFor="line-cost">
+              <Field label="Cost override" htmlFor="line-cost" className="sm:col-span-2">
                 <Input
                   id="line-cost"
                   inputMode="decimal"
@@ -532,20 +526,20 @@ export function AddItemDialog({
                   placeholder={
                     mode === "part" && partCost !== null ? partCost.toFixed(2) : "Part's cost"
                   }
-                  className="h-8 bg-background text-sm"
+                  className="h-8 bg-background"
                 />
               </Field>
-              <Field label="Vendor override" htmlFor="line-vendor">
+              <Field label="Vendor override" htmlFor="line-vendor" className="sm:col-span-2">
                 <Input
                   id="line-vendor"
                   value={vendorOverride}
                   onChange={(e) => setVendorOverride(e.target.value)}
                   placeholder="Part's vendor"
-                  className="h-8 bg-background text-sm"
+                  className="h-8 bg-background"
                 />
               </Field>
               {parsedQty === null && (
-                <p className="col-span-4 text-xs text-destructive">
+                <p className="col-span-full text-xs text-destructive">
                   Quantity must be zero or more.
                 </p>
               )}
@@ -568,27 +562,6 @@ export function AddItemDialog({
         </form>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function Field({
-  label,
-  htmlFor,
-  className,
-  children,
-}: {
-  label: string;
-  htmlFor: string;
-  className?: string;
-  children: React.ReactNode;
-}) {
-  return (
-    <div className={cn("space-y-1", className)}>
-      <Label htmlFor={htmlFor} className="text-xs text-muted-foreground">
-        {label}
-      </Label>
-      {children}
-    </div>
   );
 }
 

@@ -7,6 +7,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Separator } from "@/components/ui/separator";
@@ -1157,8 +1158,7 @@ export function FileDetailPanel({
           <Separator />
 
           <div className="space-y-3">
-            <div className="space-y-1">
-              <Label className="text-xs">Category</Label>
+            <Field label="Category">
               <Select
                 value={draft.category}
                 onValueChange={(v) => updateDraft((d) => ({ ...d, category: v ?? "" }))}
@@ -1175,7 +1175,7 @@ export function FileDetailPanel({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
 
             {/* Linked Parts */}
             <div>
@@ -1224,7 +1224,7 @@ export function FileDetailPanel({
                         void doLinkPartSearch(e.target.value);
                       }}
                       placeholder="Search parts..."
-                      className="pl-7 h-7 text-xs"
+                      className="pl-7 h-7 md:text-xs"
                     />
                   </div>
                   {linkPartSearching && (
@@ -1288,10 +1288,7 @@ export function FileDetailPanel({
               )}
             </div>
 
-            <div className="space-y-1">
-              <Label htmlFor="pn" className="text-xs">
-                Part Number
-              </Label>
+            <Field label="Part Number" htmlFor="pn">
               <Input
                 id="pn"
                 value={draft.partNumber}
@@ -1299,14 +1296,10 @@ export function FileDetailPanel({
                   const partNumber = e.target.value;
                   updateDraft((d) => ({ ...d, partNumber }));
                 }}
-                className="h-8 text-sm"
                 disabled={editDisabled}
               />
-            </div>
-            <div className="space-y-1">
-              <Label htmlFor="desc" className="text-xs">
-                Description
-              </Label>
+            </Field>
+            <Field label="Description" htmlFor="desc">
               <Textarea
                 id="desc"
                 value={draft.description}
@@ -1314,11 +1307,10 @@ export function FileDetailPanel({
                   const description = e.target.value;
                   updateDraft((d) => ({ ...d, description }));
                 }}
-                className="text-sm"
                 rows={2}
                 disabled={editDisabled}
               />
-            </div>
+            </Field>
           </div>
 
           <Separator />
@@ -1363,7 +1355,6 @@ export function FileDetailPanel({
                         metadata: { ...d.metadata, [field.id]: value },
                       }));
                     }}
-                    className="h-8 text-sm"
                   />
                 )}
               </div>

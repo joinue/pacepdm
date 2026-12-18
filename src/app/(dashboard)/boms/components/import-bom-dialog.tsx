@@ -5,7 +5,7 @@ import { useRef, useState } from "react";
 import { toast } from "sonner";
 import { AlertTriangle, CheckCircle, FileWarning, Upload } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import {
   Dialog,
   DialogContent,
@@ -173,8 +173,7 @@ export function ImportBomDialog({ open, onOpenChange, onImported }: ImportBomDia
 
         <div className="space-y-4 py-2">
           {!summary && (
-            <div className="space-y-2">
-              <Label htmlFor="build-list-file">Build list CSV</Label>
+            <Field label="Build list CSV" htmlFor="build-list-file">
               <input
                 ref={inputRef}
                 id="build-list-file"
@@ -184,7 +183,7 @@ export function ImportBomDialog({ open, onOpenChange, onImported }: ImportBomDia
                 disabled={importing}
                 className="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-control file:border-0 file:bg-fill file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-foreground hover:file:bg-fill-hover disabled:opacity-50"
               />
-            </div>
+            </Field>
           )}
 
           {readError && (

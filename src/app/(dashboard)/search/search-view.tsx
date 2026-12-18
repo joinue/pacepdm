@@ -549,7 +549,7 @@ export function SearchView() {
             placeholder="Name this search..."
             value={saveName}
             onChange={(e) => setSaveName(e.target.value)}
-            className="h-7 text-xs flex-1"
+            className="h-7 md:text-xs flex-1"
             autoFocus
             onKeyDown={(e) => {
               if (e.key === "Enter") {

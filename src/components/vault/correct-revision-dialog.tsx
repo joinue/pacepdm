@@ -4,7 +4,7 @@ import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import {
   Dialog,
   DialogContent,
@@ -73,8 +73,7 @@ export function CorrectRevisionDialog({
             is only possible before the file is first released.
           </DialogDescription>
         </DialogHeader>
-        <div className="space-y-2 py-2">
-          <Label htmlFor="correct-revision">Revision</Label>
+        <Field label="Revision" htmlFor="correct-revision" className="py-2">
           <Input
             id="correct-revision"
             value={revision}
@@ -87,7 +86,7 @@ export function CorrectRevisionDialog({
               {problem}
             </p>
           )}
-        </div>
+        </Field>
         <DialogFooter>
           <Button variant="outline" onClick={onClose} disabled={saving}>
             Cancel

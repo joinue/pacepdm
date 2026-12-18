@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
@@ -104,8 +105,7 @@ export function UpdateForm({
         if (changed.trim() && !blockedByReason) void post(false);
       }}
     >
-      <div className="space-y-1.5">
-        <Label htmlFor="update-changed">What changed this week</Label>
+      <Field label="What changed this week" htmlFor="update-changed">
         <Textarea
           id="update-changed"
           value={changed}
@@ -113,9 +113,8 @@ export function UpdateForm({
           maxLength={UPDATE_FIELD_MAX}
           rows={3}
         />
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="update-next">What happens next</Label>
+      </Field>
+      <Field label="What happens next" htmlFor="update-next">
         <Textarea
           id="update-next"
           value={next}
@@ -123,9 +122,8 @@ export function UpdateForm({
           maxLength={UPDATE_FIELD_MAX}
           rows={2}
         />
-      </div>
-      <div className="space-y-1.5">
-        <Label htmlFor="update-blocked">What is blocking it, or what decision is needed</Label>
+      </Field>
+      <Field label="What is blocking it, or what decision is needed" htmlFor="update-blocked">
         <Textarea
           id="update-blocked"
           value={blocked}
@@ -133,7 +131,7 @@ export function UpdateForm({
           maxLength={UPDATE_FIELD_MAX}
           rows={2}
         />
-      </div>
+      </Field>
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="space-y-1.5">
@@ -151,20 +149,18 @@ export function UpdateForm({
             </SelectContent>
           </Select>
         </div>
-        <div className="space-y-1.5">
-          <Label htmlFor="update-target">Target date</Label>
+        <Field label="Target date" htmlFor="update-target">
           <Input
             id="update-target"
             type="date"
             value={targetDate}
             onChange={(e) => setTargetDate(e.target.value)}
           />
-        </div>
+        </Field>
       </div>
 
       {needsReason && (
-        <div className="space-y-1.5">
-          <Label htmlFor="update-reason">Why the date is moving</Label>
+        <Field label="Why the date is moving" htmlFor="update-reason">
           <Input
             id="update-reason"
             value={reason}
@@ -172,7 +168,7 @@ export function UpdateForm({
             maxLength={DATE_REASON_MAX}
             placeholder="One line"
           />
-        </div>
+        </Field>
       )}
 
       <div className="flex flex-wrap items-center gap-2">

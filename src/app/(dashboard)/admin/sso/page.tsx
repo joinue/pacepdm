@@ -7,7 +7,7 @@ import { CardStackSkeleton } from "@/components/ui/page-skeleton";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import {
@@ -154,8 +154,7 @@ export default function SsoAdminPage() {
         </CardHeader>
         <CardContent>
           <form onSubmit={handleAdd} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="domain">Email domain</Label>
+            <Field label="Email domain" htmlFor="domain">
               <Input
                 id="domain"
                 type="text"
@@ -167,9 +166,8 @@ export default function SsoAdminPage() {
               <p className="text-xs text-muted-foreground">
                 Plain domain only — no https://, no path. Case-insensitive.
               </p>
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="role">Default role for new users</Label>
+            </Field>
+            <Field label="Default role for new users" htmlFor="role">
               <Select value={newRoleId} onValueChange={(v) => setNewRoleId(v || "")}>
                 <SelectTrigger id="role">
                   <SelectValue placeholder="Select a role">
@@ -195,7 +193,7 @@ export default function SsoAdminPage() {
                   will be able to change roles, settings and approvals.
                 </p>
               )}
-            </div>
+            </Field>
             <Button type="submit" disabled={adding || !newDomain.trim() || !newRoleId}>
               {adding ? "Adding…" : "Add domain"}
             </Button>
@@ -452,10 +450,7 @@ function DomainCard({ domain, onChange }: { domain: SsoDomain; onChange: () => v
                 </div>
               )}
               <div className="space-y-3">
-                <div className="space-y-1.5">
-                  <Label htmlFor={`metadata-url-${domain.id}`} className="text-xs">
-                    Metadata URL
-                  </Label>
+                <Field label="Metadata URL" htmlFor={`metadata-url-${domain.id}`}>
                   <Input
                     id={`metadata-url-${domain.id}`}
                     type="url"
@@ -463,20 +458,17 @@ function DomainCard({ domain, onChange }: { domain: SsoDomain; onChange: () => v
                     value={metadataUrl}
                     onChange={(e) => setMetadataUrl(e.target.value)}
                   />
-                </div>
+                </Field>
                 <div className="text-center text-xs text-muted-foreground">or</div>
-                <div className="space-y-1.5">
-                  <Label htmlFor={`metadata-xml-${domain.id}`} className="text-xs">
-                    Metadata XML
-                  </Label>
+                <Field label="Metadata XML" htmlFor={`metadata-xml-${domain.id}`}>
                   <Textarea
                     id={`metadata-xml-${domain.id}`}
                     placeholder="<EntityDescriptor xmlns=..."
                     value={metadataXml}
                     onChange={(e) => setMetadataXml(e.target.value)}
-                    className="font-mono text-xs min-h-30"
+                    className="font-mono md:text-xs min-h-30"
                   />
-                </div>
+                </Field>
               </div>
             </div>
             <Button onClick={handleActivate} disabled={busy === "activate"}>

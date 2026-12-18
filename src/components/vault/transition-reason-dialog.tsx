@@ -3,7 +3,7 @@ import { HelpButton } from "@/components/help/help-button";
 
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -101,8 +101,7 @@ export function TransitionReasonDialog({
             </p>
           )}
           {!blockedByEcoRule && (
-            <div className="space-y-2">
-              <Label htmlFor="transition-reason">Reason</Label>
+            <Field label="Reason" htmlFor="transition-reason">
               <Textarea
                 id="transition-reason"
                 value={reason}
@@ -118,7 +117,7 @@ export function TransitionReasonDialog({
               <p className="text-xs text-muted-foreground">
                 Recorded in the file&apos;s history and sent to everyone who can see it.
               </p>
-            </div>
+            </Field>
           )}
         </div>
         <DialogFooter>

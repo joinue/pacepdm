@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
   Select,
@@ -461,11 +462,8 @@ export function ShareDialog({
           <div className="space-y-3">
             <Label className="text-xs font-semibold text-muted-foreground">Create a new link</Label>
 
-            <div className="grid grid-cols-2 gap-3">
-              <div className="col-span-2">
-                <Label htmlFor="share-label" className="text-xs">
-                  Label (optional)
-                </Label>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <Field label="Label (optional)" htmlFor="share-label" className="sm:col-span-2">
                 <Input
                   id="share-label"
                   value={label}
@@ -473,12 +471,9 @@ export function ShareDialog({
                   placeholder="e.g. CM handoff — rev B"
                   maxLength={200}
                 />
-              </div>
+              </Field>
 
-              <div>
-                <Label htmlFor="share-expiry" className="text-xs">
-                  Expiry
-                </Label>
+              <Field label="Expiry" htmlFor="share-expiry">
                 <Select value={expiry} onValueChange={(v) => setExpiry(v as ExpiryOption)}>
                   <SelectTrigger id="share-expiry">
                     <SelectValue />
@@ -491,12 +486,9 @@ export function ShareDialog({
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
+              </Field>
 
-              <div>
-                <Label htmlFor="share-password" className="text-xs">
-                  Password (optional)
-                </Label>
+              <Field label="Password (optional)" htmlFor="share-password">
                 <Input
                   id="share-password"
                   type="password"
@@ -506,9 +498,9 @@ export function ShareDialog({
                   maxLength={200}
                   autoComplete="new-password"
                 />
-              </div>
+              </Field>
 
-              <div className="col-span-2 space-y-1">
+              <div className="space-y-1 sm:col-span-2">
                 <div className="flex items-center gap-2">
                   <Checkbox
                     id="share-download"

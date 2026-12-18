@@ -113,7 +113,7 @@ export function PartPicker({
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={onKeyDown}
           placeholder={placeholder}
-          className="h-8 pl-8 text-sm"
+          className="h-8 pl-8"
           autoFocus={autoFocus}
           role="combobox"
           aria-expanded={results.length > 0}

@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { WorkspaceLogo } from "@/components/ui/workspace-logo";
 import { errorMessage, fetchJson, uploadFile } from "@/lib/api-client";
 import {
@@ -74,8 +74,7 @@ export function WorkspaceLogoField({
   }
 
   return (
-    <div className="space-y-2">
-      <Label>Logo</Label>
+    <Field label="Logo">
       <div className="flex items-center gap-4">
         <WorkspaceLogo name={name} logoUrl={logoUrl} size="xl" />
         <div className="space-y-2">
@@ -112,6 +111,6 @@ export function WorkspaceLogoField({
           if (file) void handleSelect(file);
         }}
       />
-    </div>
+    </Field>
   );
 }

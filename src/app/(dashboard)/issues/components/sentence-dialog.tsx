@@ -11,7 +11,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 
 /**
@@ -67,8 +67,7 @@ export function SentenceDialog({
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <form onSubmit={submit}>
-          <div className="space-y-2 py-4">
-            <Label htmlFor="issue-sentence">{label}</Label>
+          <Field label={<>{label}</>} htmlFor="issue-sentence" className="py-4">
             <Textarea
               id="issue-sentence"
               value={text}
@@ -79,7 +78,7 @@ export function SentenceDialog({
               required
             />
             {overBy > 0 && <p className="text-xs text-destructive">{overBy} over the limit</p>}
-          </div>
+          </Field>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={close}>
               Cancel
