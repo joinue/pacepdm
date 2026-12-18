@@ -12,6 +12,8 @@ import { GETTING_STARTED_COOKIE } from "./components/getting-started-cookie";
 import { arrangeHomeSections, isPinnedHomeSection, type HomeSectionId } from "@/lib/home-sections";
 import * as startSomething from "./components/home/start-something";
 import { CustomizeHome } from "./components/home/customize-home";
+import { HomeShapeCookie } from "./components/home/home-shape-cookie";
+import { encodeHomeShape } from "./components/home/home-shape";
 import * as needsYou from "./components/home/needs-you";
 import * as teamQueues from "./components/home/team-queues";
 import * as yourReports from "./components/home/your-reports";
@@ -177,6 +179,14 @@ export default async function HomePage({
         </Suspense>
       )}
 
+      <HomeShapeCookie
+        value={encodeHomeShape({
+          gettingStarted: !gettingStartedDismissed,
+          startActions: showStart ? startSomething.startActions(tenantUser, sections).length : 0,
+          needsYou: lead === "needs-you",
+          activity: activityShown,
+        })}
+      />
       <CustomizeHome
         shown={canHave}
         hidden={preferences.homeHidden}

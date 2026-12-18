@@ -23,6 +23,17 @@ export function NeedsYouSkeleton() {
   );
 }
 
+/** The Start something row: one button-sized block per action. */
+export function StartSomethingSkeleton({ count }: { count: number }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {Array.from({ length: count }).map((_, i) => (
+        <Skeleton key={i} className="h-8 w-32" />
+      ))}
+    </div>
+  );
+}
+
 export function ActivitySkeleton() {
   return (
     <div className="space-y-2">

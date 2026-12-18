@@ -244,6 +244,11 @@ folder check.
      someone who has saved an order.
    - **Streaming keeps its shape** when Needs you leads. When the person has
      moved or hidden it, everything arrives at once under one placeholder.
+   - **The route's `loading.tsx` draws the shape Home last had** for this
+     person: the page writes it to a cookie (`home-shape.ts`,
+     `HomeShapeCookie`), since reading their preferences is the slow step
+     the placeholder covers. No cookie draws Home as it comes. Checked on a
+     production build with a held navigation.
    - **Start something** (`start-something.tsx`) is pinned at the top: it can
      be hidden, not moved. Upload files (`file.upload`, `/vault?upload=1`),
      New ECO (`eco.create`, `/ecos?new=1`) and Report an issue (Issues on,
