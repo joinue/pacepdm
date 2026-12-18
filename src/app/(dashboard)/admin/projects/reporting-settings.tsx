@@ -27,6 +27,8 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { fetchJson, errorMessage } from "@/lib/api-client";
+import { UnsavedChangesBar } from "@/components/ui/unsaved-changes-bar";
+import { useUnsavedChangesGuard } from "@/hooks/use-unsaved-changes-guard";
 import { TimeZoneInput } from "@/components/timezone/time-zone-input";
 import {
   ESCALATE_WEEKS_MAX,
@@ -217,7 +219,9 @@ function Recipients({
  * Rows are told apart by spacing, not rules (docs/decisions/ios-design.md).
  *
  * Nothing is saved until Save, and the server's reason is shown if it
- * refuses: switching on without a timezone is the usual one.
+ * refuses: switching on without a timezone is the usual one. Save sits in a
+ * bar that appears once something changes and stays in view: the form runs
+ * well past one screen, and its button used to be at the foot of it.
  *
  * The timezone is the workspace's, not this form's (docs/plans/timezones.md).
  * Someone who may change Admin → Settings picks it here too; Save writes it
@@ -245,6 +249,7 @@ export function ReportingSettings({
   const turningOn = values.reportingEnabled && !saved.reportingEnabled;
   const unsaved = !sameValues(values, valuesOf(saved));
   const needsTimezone = values.reportingEnabled && !values.timezone.trim();
+  useUnsavedChangesGuard(unsaved || saving);
 
   async function save(event: React.FormEvent) {
     event.preventDefault();
@@ -564,14 +569,12 @@ export function ReportingSettings({
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3">
-                <Button type="submit" disabled={saving || !unsaved}>
-                  {saving ? "Saving…" : turningOn ? "Save and switch on" : "Save"}
-                </Button>
-                <p className="text-xs text-muted-foreground">
-                  {unsaved ? "Unsaved changes. Nothing changes until you save." : "All saved."}
-                </p>
-              </div>
+              <UnsavedChangesBar
+                dirty={unsaved}
+                saving={saving}
+                saveLabel={turningOn ? "Save and switch on" : "Save changes"}
+                onDiscard={() => setValues(valuesOf(saved))}
+              />
             </form>
           </CardContent>
         </Card>

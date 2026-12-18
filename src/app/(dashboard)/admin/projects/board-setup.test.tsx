@@ -424,7 +424,7 @@ describe("weekly reporting", () => {
 
     expect(within(section()).getByText("Off")).toBeInTheDocument();
     // Nothing has changed yet, so there is nothing to save.
-    expect(button("Save")).toBeDisabled();
+    expect(within(section()).queryByRole("region", { name: "Unsaved changes" })).toBeNull();
 
     await user.click(within(section()).getByRole("switch", { name: /Send reminders and digests/ }));
 
@@ -459,7 +459,7 @@ describe("weekly reporting", () => {
       },
     ]);
     expect(within(section()).getByText(/^On\s+since/)).toBeInTheDocument();
-    expect(button("Save")).toBeDisabled();
+    expect(within(section()).queryByRole("region", { name: "Unsaved changes" })).toBeNull();
   });
 
   it("stays off and gives the server's reason when switching on is refused", async () => {
@@ -503,7 +503,7 @@ describe("weekly reporting", () => {
     await user.click(within(section()).getByRole("combobox", { name: "Timezone" }));
     await user.keyboard("Berlin");
     await user.click(await screen.findByRole("option", { name: /Berlin/ }));
-    await user.click(button("Save"));
+    await user.click(button("Save changes"));
 
     await waitFor(() => expect(toastCalls.success).toHaveBeenCalled());
     expect(sent().map(({ url }) => url)).toEqual([
@@ -511,6 +511,20 @@ describe("weekly reporting", () => {
       "/api/project-settings",
     ]);
     expect(sent()[0].body).toEqual({ timezone: "Europe/Berlin" });
+  });
+
+  it("Discard puts the form back as it was saved", async () => {
+    const user = userEvent.setup();
+    show();
+
+    await user.click(within(section()).getByRole("switch", { name: /Send reminders and digests/ }));
+    await user.click(button("Discard"));
+
+    expect(
+      within(section()).getByRole("switch", { name: /Send reminders and digests/ })
+    ).not.toBeChecked();
+    expect(within(section()).queryByRole("region", { name: "Unsaved changes" })).toBeNull();
+    expect(sent()).toEqual([]);
   });
 
   it("shows the timezone read-only to someone who cannot change workspace settings", () => {
@@ -564,7 +578,7 @@ describe("weekly reporting", () => {
 
     await user.click(button("Remove Mo Salah from Weekly digest"));
     await pick(user, "Weekly digest", "Raul Gomez");
-    await user.click(button("Save"));
+    await user.click(button("Save changes"));
 
     await waitFor(() => expect(sent()).toHaveLength(1));
     expect((sent()[0].body as ReportingFormState).digestUserIds).toEqual(["u-raul"]);
@@ -577,7 +591,7 @@ describe("weekly reporting", () => {
     show({ chaseUserIds: ["u-left"] });
 
     await user.click(button("Remove someone who can no longer see the board from Chase list"));
-    await user.click(button("Save"));
+    await user.click(button("Save changes"));
 
     await waitFor(() => expect(sent()).toHaveLength(1));
     expect((sent()[0].body as ReportingFormState).chaseUserIds).toEqual([]);
