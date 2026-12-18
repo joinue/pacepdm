@@ -172,6 +172,18 @@ const METRICS = {
       join(ROOT, "src/app/api"),
       (p) => isRoute(p) && p.replace(/\\/g, "/").includes("/two-factor/")
     ),
+  /** Route files for the SolidWorks add-in (docs/plans/solidworks-add-in.md). 0 until Stage 1. */
+  "desktop-routes": () => {
+    const dir = join(ROOT, "src/app/api/desktop");
+    return existsSync(dir) ? countFiles(dir, isRoute) : 0;
+  },
+  /** Files under src/ (tests aside) that name `file_references`. 2 today: the scoping map and purge. */
+  "file-reference-users": () =>
+    grepCountFiles(
+      join(ROOT, "src"),
+      /\bfile_references\b/,
+      (p) => /\.tsx?$/.test(p) && !/\.test\.tsx?$/.test(p)
+    ),
   // ── File viewing (docs/plans/file-viewing.md) ──
   // The first two count what is left OUTSIDE the one module that should hold
   // it, so they reach 0 however that module is written.
