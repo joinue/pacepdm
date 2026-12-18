@@ -52,5 +52,5 @@ Available metrics live in `METRICS` at the top of [`../../scripts/lint-plans.mjs
 | [`mobile-native-feel.md`](mobile-native-feel.md)     | Shell, panels and dialogs done; device checks, then gestures                       |
 | [`long-text.md`](long-text.md)                       | Shared components and MiddleTruncate done; four stages of call sites left          |
 | [`mrp-netsuite.md`](mrp-netsuite.md)                 | Proposal — MRP against released BOMs, NetSuite as first data source; nothing built |
-| [`share-packages.md`](share-packages.md)             | Steps 1–2 built (checks, notice, Shared page, supplier per link); packages next    |
+| [`share-packages.md`](share-packages.md)             | Steps 1-3 built; Step 4 (a BOM's parts' drawings in a package) is a proposal       |
 | [`instant-navigation.md`](instant-navigation.md)     | Stage 0 done (sign-in checked locally); Cache Components next                      |

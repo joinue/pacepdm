@@ -1,7 +1,8 @@
 # Supplier sharing: checks before sending, a Shared page, then packages
 
 **Started:** 2026-12-18 · **Last updated:** 2026-12-18 · **Status:** Steps 1
-to 3 built. What is left is optional and waits on sourcing.
+to 3 built. Step 4 (a BOM's parts' drawings) is a proposal; the rest waits
+on sourcing.
 
 <!-- plan-metrics
 share-package-modules: 2-->
@@ -146,13 +147,133 @@ Built (migration 096; standing rules in `supplier-access.md`, "Consequences"):
 Not done, on purpose:
 
 - **BOM lines are not expanded into the package.** Adding a BOM shows its
-  table; its parts' drawings are not added for you. Completeness (below)
-  would do it.
+  table; its parts' drawings are not added for you. Step 4 plans it.
+- **No screen adds a BOM to a package yet.** The routes take BOM items; Step
+  4 adds the entry point.
 - **A BOM inside a package still renders its own `h1`** on the recipient's
   page. Cosmetic.
 - **Each item runs its own check**, so the pre-send check and the page do one
   set of reads per item. Fine at RFQ sizes; the 200-item cap bounds it. Load
   facts in bulk if packages grow.
+
+## Step 4: a BOM's parts' drawings in a package — proposal
+
+**Status:** proposal, 2026-12-18. Nothing built. About half a day, plus a
+migration the owner pastes.
+
+**Why.** A supplier quoting an assembly needs the drawing of every part they
+will make, not just the BOM table. Today a BOM in a package shows the table
+only, and the sender has to add each part by hand and keep the list in step
+with the BOM. Worth building if sourcing sends whole assemblies to one shop;
+if they split assemblies across shops, ticking parts in the Parts Library
+already covers it (see the open question below).
+
+### Decisions
+
+- **A choice made per BOM item, not automatic.** When a BOM is added to a
+  package, the sender picks what goes with it:
+
+  | Choice                      | What the supplier gets                                         |
+  | --------------------------- | -------------------------------------------------------------- |
+  | The table only              | Today's behaviour                                              |
+  | The parts we make (default) | Table, plus each Manufactured or Sub-Assembly part's documents |
+  | Every part                  | Table, plus every part's documents                             |
+
+  "Parts we make" is by part category: `MANUFACTURED` and `SUB_ASSEMBLY` in,
+  `PURCHASED`, `STANDARD_HARDWARE` and `RAW_MATERIAL` out. One constant in
+  `src/lib/share-package.ts`, so the rule is not written twice. A shop quoting
+  machined parts does not need the fastener catalogue pages, and a purchased
+  part's drawing is often the vendor's, not ours to send.
+
+- **Live, like everything else in a package.** The expansion is worked out on
+  every request from the BOM revision the link shows (`pickSharedBom`), so a
+  revision that adds a part puts its drawing on every link, and one that drops
+  a part takes it off. That is the point of packages. The cost, accepted: a
+  supplier can be sent a new part without anyone choosing to send it. The
+  revision notice and "Needs attention" already flag the link when the BOM is
+  released, which is when that happens.
+- **Every level, each part once.** Sub-assemblies are followed through
+  `bom_items.linkedBomId` (docs/decisions/bom-structure.md), each child BOM at
+  its own released revision in effect. A part used in three places appears
+  once. A cycle stops the walk, as `bom-rollup.ts` does (`BomCycleError`). A
+  free-text line with no part has no documents and is skipped.
+- **A part also added on its own is shown once,** at the top level, and the
+  BOM's list says it is above.
+- **Each part's documents follow the part's own link rule**
+  (`buildPartPackage`: released versions, the creator's folder access,
+  PRELIMINARY with work in progress). That can disagree with the BOM: a BOM
+  released with RVW-1001 at Rev B, while the part is now released at Rev C,
+  shows the Rev C drawing under a table that says B. This is a currency
+  problem, so it is shown, not hidden:
+  - the pre-send check adds a **confirm** warning, "BOM Frame lists RVW-1001
+    at Rev B; its released drawing is Rev C";
+  - the supplier's page says it on the part: "This BOM was released with
+    Rev B. The documents here are Rev C, the current release."
+- **A cap on what a package resolves to, not just what it stores.** The 200
+  stored items stay; the expanded parts count toward a new cap of 300 parts
+  per package. Adding a BOM whose expansion would pass it is refused with the
+  count. If a BOM later grows past it, the page shows the first 300, and the
+  pre-send check, the package sheet and "Needs attention" say so. The
+  recipient is not told.
+
+### Changes
+
+1. **Migration** (next free number, checked against `origin/main` before
+   committing): `share_package_items."bomParts"` text, nullable, CHECK in
+   (`'none'`, `'made'`, `'all'`). Null reads as `'none'`, so existing BOM
+   items keep today's behaviour. Idempotent. No new table, so no new RLS.
+2. **`src/lib/share-package.ts`:** `expandBomParts(db, tenantId, bomId,
+mode, includeWip)` walks the lines of the revision the link shows and
+   returns part ids in BOM order, with the revision each line was released
+   with (the `bom-as-released.ts` baseline) and the BOM path for display.
+   `resolveSharePackageItems` adds `parts: PartPackage[]` to a BOM item.
+   `packageDocuments`, `packageSnapshot` and the zip include them; the zip
+   puts them in a folder per part inside the BOM's folder.
+3. **Bulk part packages.** Expansion makes "one `buildPartPackage` per part"
+   too slow for a page view. Add `buildPartPackages(db, tenantId, partIds,
+options)`, the same rule over batched reads, and have the single-part
+   function call it. Its existing tests are the contract.
+4. **Check** (`share-check-server.ts`): run each expanded part's own checks,
+   named "BOM Frame › RVW-1001", plus the revision-mismatch warning and the
+   cap warning. Load facts in bulk here too: per-item checks over 100 parts
+   would be hundreds of reads.
+5. **Standing and notices:** a package link's standing includes the expanded
+   parts. The release notice reaches a package link when a released part is
+   on a BOM it expands: part → `bom_items` → the BOMs carrying it → package
+   items with `bomParts` set.
+6. **Routes:** `POST /api/share-packages` and `PATCH` accept `bomParts` on a
+   BOM item, and `PATCH` can change it on an existing one (checked like an
+   addition when links are out). The cap is enforced in both.
+7. **Screens:**
+   - "Add to package…" in a BOM's ⋯ menu and on the BOM page, with the
+     choice above (default "The parts we make"). No screen adds a BOM to a
+     package today.
+   - `AddToPackageDialog` shows the choice whenever a BOM is among the items.
+   - The package sheet shows a BOM item as "Frame, with 12 parts we make",
+     and lets the choice be changed.
+   - The supplier's page: under the BOM's table, each part as it shows on a
+     part link, a heading level down, with the mismatch note where it
+     applies. The BOM's own heading stops being an `h1` inside a package.
+8. **Help** ("Share outside your workspace"), `supplier-access.md`
+   (expansion is live; the mismatch rule), and this plan.
+
+### Tests
+
+- `expandBomParts`: made, all and none; nested BOMs at their own released
+  revision; a part used twice; a cycle; a free-text line; another
+  workspace's linked BOM ignored; a part in a closed folder leaves out its
+  documents only.
+- The mismatch warning and the supplier's note, both directions.
+- The cap: refused at add, truncated at view, said to the sender only.
+- The notice reaching a package through a BOM it expands.
+- Route tests for `bomParts` on create and change; the dialog offering the
+  choice only when a BOM is among the items.
+
+### Open question for sourcing
+
+Do they send a whole assembly to one shop, or split it by process
+(machined, sheet metal, purchased)? Whole assemblies: build this. Split: the
+Parts Library's tick-and-share already does the job, and this can wait.
 
 ## Left out until someone asks
 
@@ -161,7 +282,6 @@ Not done, on purpose:
   sourcing ties quotes to a revision on paper.
 - **Workspace settings for strictness** (for instance, an approved ECO blocks
   sending outright). Two levels is enough until a team wants a third.
-- **Completeness:** an assembly in a package that uses parts not in it.
 - **A notice when a new ECO is opened** against something already shared.
   Useful and noisy.
 
