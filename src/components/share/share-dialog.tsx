@@ -67,6 +67,8 @@ const RESOURCE_LABELS: Record<ShareDialogProps["resourceType"], string> = {
 interface PartPackageSummary {
   files: Array<{ fileName: string; isPreliminary: boolean }>;
   filesWithheld: number;
+  /** Linked files in folders the person making the link cannot open. */
+  filesHidden: number;
   preliminaryCount: number;
 }
 
@@ -394,6 +396,14 @@ export function ShareDialog({
                           {" · "}
                           <span className="text-destructive">
                             {pkg.filesWithheld} withheld (not released, or obsolete)
+                          </span>
+                        </>
+                      )}
+                      {pkg.filesHidden > 0 && (
+                        <>
+                          {" · "}
+                          <span className="text-muted-foreground">
+                            {pkg.filesHidden} in folders you cannot open, not included
                           </span>
                         </>
                       )}

@@ -961,7 +961,7 @@ offsets as valid streams.
 - Rough edge: if the zip POST itself fails after prepare succeeded (a session
   expiring in between), the browser shows the JSON error page.
 - Release and part zips have no prepare step, so they rely on the in-stream
-  limits. Their folder-ACL gap is ACL-1, Stage 3.
+  limits. Their folder-ACL gap (ACL-1) is closed, see "ACL-1–3" in Stage 3.
 
 **Small fixes — done 2026-09-15.**
 
@@ -1189,9 +1189,10 @@ the sheet left unchanged gets no row.
   still decided by whoever holds "Approve ECOs". Not covered: a transition
   can still be added with no approval into Released; whether that should be
   allowed is a product call; ~~implemented ECOs are deletable (CHG-6)~~ done 2026-12-17,
-  see "CHG-6" below the list; folder ACLs are skipped
+  see "CHG-6" below the list; ~~folder ACLs are skipped
   by part and release zips, part and release shares, and direct PostgREST
-  reads under tenant-only RLS (ACL-1–3); ~~removing a user nulls them out of
+  reads under tenant-only RLS (ACL-1–3)~~ done 2026-12-17, see "ACL-1–3" below
+  the list; ~~removing a user nulls them out of
   the audit log and every signature (AUD-1)~~ done 2026-12-17, above; ~~the
   audit viewer shows only 200 rows (AUD-2)~~ done 2026-12-16: it pages and
   searches on the server, `src/lib/audit-log.ts`; ~~governance changes logged
@@ -1203,6 +1204,28 @@ the sheet left unchanged gets no row.
   before being invited can never join)~~ done, see the fourth pass; MFA,
   CAPTCHA and rate limits; share-link admin and expiry; storage backups; dead
   settings and misleading permission copy.
+
+**ACL-1–3, done 2026-12-17.**
+
+- **ACL-1, the app's own zips and pages.** A part package and zip
+  (`buildPartPackage`, whose `canView` is now required, so every caller says
+  whose access applies), a release's page, API, zip and the ECO's release tab
+  (`hideReleaseFiles` in `releases.ts`) leave out files in folders the reader
+  cannot open, and say how many. A release record itself is not changed.
+- **ACL-2, share links.** Part and release links serve only what the link's
+  creator can open, checked on every request (`shareFolderFilter` in
+  `src/lib/share-scope.ts`), so a file moved into a restricted folder later
+  drops out. A creator who is deactivated, removed or unknown holds no grants:
+  their links serve only unrestricted folders. The guest is not told anything
+  was left out; the share dialog tells the creator. File links already checked
+  the creator at creation. BOM links serve no files.
+- **ACL-3, direct reads.** Migration 093 adds `app_viewable_folder_ids()` and
+  puts it in the `files` and `folders` SELECT policies, so a signed-in session
+  reading PostgREST directly, or subscribed to realtime, sees only the folders
+  the app would show it. `file_versions` follows through its EXISTS on files.
+  **093 must be pasted for ACL-3 to be closed**; its header has the check to
+  run afterwards. Until then the app code above is in force and direct reads
+  are as they were.
 
 **CHG-6, done 2026-12-17.** Only a DRAFT or REJECTED ECO with no
 `implementedAt` can be deleted (`ecoCanBeDeleted` in `status-flows.ts`, used by

@@ -172,6 +172,17 @@ export function filterViewable<T>(
 }
 
 /**
+ * A folder predicate for code that decides file by file whether to include
+ * one: a package, a zip, a release. A file with no folder is shown only when
+ * nothing in the workspace is restricted, since its access cannot be checked.
+ */
+export type FolderFilter = (folderId: string | null | undefined) => boolean;
+
+export function folderFilter(scope: FolderAccessScope): FolderFilter {
+  return (folderId) => canViewFolder(scope, folderId ?? "");
+}
+
+/**
  * Public-tenant scope — everything allowed, no restrictions. Useful as
  * a default in tests and in code paths where the resolver is not yet
  * wired up.

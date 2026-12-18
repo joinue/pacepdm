@@ -1,6 +1,7 @@
 import { withTenant, notFound, conflict, serverError } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
-import { createReleaseFromEco, getReleaseForEco } from "@/lib/releases";
+import { createReleaseFromEco, getReleaseForEco, hideReleaseFiles } from "@/lib/releases";
+import { folderFilter, getFolderAccessScope } from "@/lib/folder-access";
 import { auditReleaseCreated } from "@/lib/release-audit";
 import { z, uuid } from "@/lib/validation";
 
@@ -14,13 +15,19 @@ const ParamsSchema = z.object({ ecoId: uuid });
  * link once implementation has happened.
  */
 export const GET = withTenant({ params: ParamsSchema }, async ({ db, tenantUser, params }) => {
-  const release = await getReleaseForEco(
-    db.unscoped("releases helper takes a raw client and scopes by the tenantId passed in"),
-    tenantUser.tenantId,
-    params.ecoId
+  const raw = db.unscoped(
+    "releases helper takes a raw client and scopes by the tenantId passed in"
   );
-  if (!release) throw notFound("No release for this ECO");
-  return release;
+  const loaded = await getReleaseForEco(raw, tenantUser.tenantId, params.ecoId);
+  if (!loaded) throw notFound("No release for this ECO");
+  // Files in folders the caller cannot open are left out (AUD-003 ACL-1).
+  const { release, filesHidden } = await hideReleaseFiles(
+    raw,
+    tenantUser.tenantId,
+    loaded,
+    folderFilter(await getFolderAccessScope(tenantUser))
+  );
+  return { ...release, filesHidden };
 });
 
 /**

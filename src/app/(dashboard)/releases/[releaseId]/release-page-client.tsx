@@ -19,7 +19,14 @@ import { ShareDialog } from "@/components/share/share-dialog";
 import type { ReleaseRow } from "@/lib/releases";
 import { ReleaseReason } from "@/components/releases/release-reason";
 
-export function ReleasePageClient({ release }: { release: ReleaseRow }) {
+export function ReleasePageClient({
+  release,
+  filesHidden = 0,
+}: {
+  release: ReleaseRow;
+  /** Files of this release in folders the reader cannot open, left out. */
+  filesHidden?: number;
+}) {
   const [shareOpen, setShareOpen] = useState(false);
   const { manifest } = release;
 
@@ -119,6 +126,12 @@ export function ReleasePageClient({ release }: { release: ReleaseRow }) {
           <h2 className="text-sm font-semibold tracking-tight text-muted-foreground flex items-center gap-1.5">
             <FileText className="w-4 h-4" /> Files ({manifest.files.length})
           </h2>
+          {filesHidden > 0 && (
+            <p className="text-xs text-muted-foreground">
+              {filesHidden} more {filesHidden === 1 ? "file is" : "files are"} in folders you cannot
+              open, and {filesHidden === 1 ? "is" : "are"} not listed or in the ZIP.
+            </p>
+          )}
           {manifest.files.length === 0 ? (
             <div className="text-xs text-muted-foreground py-4 text-center rounded-lg bg-fill">
               No files in this release.

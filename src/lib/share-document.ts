@@ -2,7 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { isObsoleteState } from "@/lib/lifecycle-states";
 import { buildPartPackage } from "@/lib/part-package";
 import { pickSharedFileVersion } from "@/lib/released-version";
-import { getReleaseById } from "@/lib/releases";
+import { getReleaseById, hideReleaseFiles } from "@/lib/releases";
+import { shareFolderFilter } from "@/lib/share-scope";
 import type { ShareTokenRow } from "@/lib/share-tokens";
 
 /**
@@ -101,8 +102,10 @@ export async function resolveSharedDocument(
 
   if (row.resourceType === "part") {
     if (!fileId) return { ok: false, reason: "not_found" };
+    // Only what the link's creator can open now (AUD-003 ACL-2).
     const pkg = await buildPartPackage(db, row.tenantId, row.resourceId, {
       includeWip: row.includeWip,
+      canView: await shareFolderFilter(db, row),
     });
     const found = pkg?.files.find((f) => f.fileId === fileId);
     if (!found) return { ok: false, reason: "not_found" };
@@ -122,7 +125,10 @@ export async function resolveSharedDocument(
 
   if (row.resourceType === "release") {
     if (!fileId) return { ok: false, reason: "not_found" };
-    const release = await getReleaseById(db, row.tenantId, row.resourceId);
+    const loaded = await getReleaseById(db, row.tenantId, row.resourceId);
+    const release = loaded
+      ? (await hideReleaseFiles(db, row.tenantId, loaded, await shareFolderFilter(db, row))).release
+      : null;
     const found = release?.manifest.files.find((f) => f.fileId === fileId);
     if (!found) return { ok: false, reason: "not_found" };
     return {

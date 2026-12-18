@@ -10,10 +10,12 @@ import {
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   getReleaseById,
+  hideReleaseFiles,
   buildReleaseZipStream,
   loadReleaseBomLines,
   releaseZipFilename,
 } from "@/lib/releases";
+import { shareFolderFilter } from "@/lib/share-scope";
 import { buildPartPackage, buildPartZipStream, partZipFilename } from "@/lib/part-package";
 
 /**
@@ -71,6 +73,7 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
   if (row.resourceType === "part") {
     const pkg = await buildPartPackage(db, row.tenantId, row.resourceId, {
       includeWip: row.includeWip,
+      canView: await shareFolderFilter(db, row),
     });
     if (!pkg) {
       return NextResponse.json({ error: "Part not found" }, { status: 404, headers: NO_INDEX });
@@ -78,10 +81,16 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
     stream = buildPartZipStream(pkg, db);
     filename = partZipFilename(pkg);
   } else {
-    const release = await getReleaseById(db, row.tenantId, row.resourceId);
-    if (!release) {
+    const loaded = await getReleaseById(db, row.tenantId, row.resourceId);
+    if (!loaded) {
       return NextResponse.json({ error: "Release not found" }, { status: 404, headers: NO_INDEX });
     }
+    const { release } = await hideReleaseFiles(
+      db,
+      row.tenantId,
+      loaded,
+      await shareFolderFilter(db, row)
+    );
     const bomLines = await loadReleaseBomLines(db, row.tenantId, release);
     stream = buildReleaseZipStream(release, db, { bomLines });
     filename = releaseZipFilename(release);

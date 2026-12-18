@@ -14,10 +14,12 @@ import { isObsoleteState } from "@/lib/lifecycle-states";
 import { enforceRateLimit, getClientIp } from "@/lib/rate-limit";
 import {
   getReleaseById,
+  hideReleaseFiles,
   loadReleaseBomLines,
   publicReleaseManifest,
   type PublicReleaseManifest,
 } from "@/lib/releases";
+import { shareFolderFilter } from "@/lib/share-scope";
 import { buildPartPackage, type PartPackageBom } from "@/lib/part-package";
 import { sharedDocumentPath } from "@/lib/share-document";
 import {
@@ -349,10 +351,18 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
   }
 
   if (row.resourceType === "release") {
-    const release = await getReleaseById(db, row.tenantId, row.resourceId);
-    if (!release) {
+    const loaded = await getReleaseById(db, row.tenantId, row.resourceId);
+    if (!loaded) {
       return NextResponse.json({ error: "not_found" }, { status: 404, headers: NO_INDEX });
     }
+    // Only files the link's creator can open now (AUD-003 ACL-2). The guest
+    // is not told how many were left out.
+    const { release } = await hideReleaseFiles(
+      db,
+      row.tenantId,
+      loaded,
+      await shareFolderFilter(db, row)
+    );
     const manifest = publicReleaseManifest(
       release,
       await loadReleaseBomLines(db, row.tenantId, release)
@@ -394,6 +404,7 @@ export const GET = withPublicRoute({}, async ({ request, params, db }) => {
     // current revision. See src/lib/part-package.ts.
     const pkg = await buildPartPackage(db, row.tenantId, row.resourceId, {
       includeWip: row.includeWip,
+      canView: await shareFolderFilter(db, row),
     });
     if (!pkg) {
       return NextResponse.json({ error: "not_found" }, { status: 404, headers: NO_INDEX });

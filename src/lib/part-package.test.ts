@@ -67,6 +67,9 @@ const PART = {
   deletedAt: null,
 };
 
+/** Every folder open: what these tests mean when they say nothing of access. */
+const ALL = { canView: () => true };
+
 function fixture() {
   return {
     parts: [PART],
@@ -78,6 +81,7 @@ function fixture() {
         file: {
           id: "file-released",
           name: "DWG-001.pdf",
+          folderId: "folder-open",
           fileType: "pdf",
           currentVersion: 3,
           revision: "B",
@@ -93,6 +97,7 @@ function fixture() {
         file: {
           id: "file-wip",
           name: "MODEL-001.step",
+          folderId: "folder-open",
           fileType: "step",
           currentVersion: 1,
           revision: "A",
@@ -110,9 +115,30 @@ function fixture() {
   };
 }
 
+describe("buildPartPackage folder access", () => {
+  /** AUD-003 ACL-1, ACL-2: a package carried every linked file, whatever its folder. */
+  it("leaves out a file in a folder the reader cannot open, and counts it apart", async () => {
+    const fx = fixture();
+    (fx.part_files[0].file as { folderId: string }).folderId = "folder-restricted";
+    const pkg = await buildPartPackage(makeDb(fx), TENANT, "part-1", {
+      includeWip: true,
+      canView: (folderId) => folderId !== "folder-restricted",
+    });
+    expect(pkg!.files.map((f) => f.fileName)).toEqual(["MODEL-001.step"]);
+    expect(pkg!.filesHidden).toBe(1);
+    // Not counted as withheld: that count is about release state.
+    expect(pkg!.filesWithheld).toBe(0);
+  });
+
+  it("hides nothing when every folder is open", async () => {
+    const pkg = await buildPartPackage(makeDb(fixture()), TENANT, "part-1", ALL);
+    expect(pkg!.filesHidden).toBe(0);
+  });
+});
+
 describe("buildPartPackage lifecycle filter", () => {
   it("withholds unreleased files by default", async () => {
-    const pkg = await buildPartPackage(makeDb(fixture()), TENANT, "part-1");
+    const pkg = await buildPartPackage(makeDb(fixture()), TENANT, "part-1", ALL);
     expect(pkg).not.toBeNull();
     expect(pkg!.files.map((f) => f.fileName)).toEqual(["DWG-001.pdf"]);
     expect(pkg!.filesWithheld).toBe(1);
@@ -122,6 +148,7 @@ describe("buildPartPackage lifecycle filter", () => {
 
   it("includes unreleased files when opted in, flagged rather than hidden", async () => {
     const pkg = await buildPartPackage(makeDb(fixture()), TENANT, "part-1", {
+      ...ALL,
       includeWip: true,
     });
     expect(pkg!.files).toHaveLength(2);
@@ -140,7 +167,7 @@ describe("buildPartPackage lifecycle filter", () => {
     const fx = fixture();
     fx.part_files[0].isPrimary = false;
     fx.part_files[1].isPrimary = true;
-    const pkg = await buildPartPackage(makeDb(fx), TENANT, "part-1", { includeWip: true });
+    const pkg = await buildPartPackage(makeDb(fx), TENANT, "part-1", { ...ALL, includeWip: true });
     expect(pkg!.files[0].isPreliminary).toBe(false);
     expect(pkg!.files[1].isPreliminary).toBe(true);
   });
@@ -148,19 +175,19 @@ describe("buildPartPackage lifecycle filter", () => {
   it("does not leak a file belonging to another tenant through the link row", async () => {
     const fx = fixture();
     (fx.part_files[0].file as Record<string, unknown>).tenantId = "tenant-2";
-    const pkg = await buildPartPackage(makeDb(fx), TENANT, "part-1", { includeWip: true });
+    const pkg = await buildPartPackage(makeDb(fx), TENANT, "part-1", { ...ALL, includeWip: true });
     expect(pkg!.files.map((f) => f.fileId)).toEqual(["file-wip"]);
   });
 
   it("returns null for a part in another tenant", async () => {
-    const pkg = await buildPartPackage(makeDb(fixture()), "tenant-2", "part-1");
+    const pkg = await buildPartPackage(makeDb(fixture()), "tenant-2", "part-1", ALL);
     expect(pkg).toBeNull();
   });
 
   it("skips a file whose current version row is missing without calling it withheld", async () => {
     const fx = fixture();
     fx.file_versions = fx.file_versions.filter((v) => v.fileId !== "file-released");
-    const pkg = await buildPartPackage(makeDb(fx), TENANT, "part-1");
+    const pkg = await buildPartPackage(makeDb(fx), TENANT, "part-1", ALL);
     expect(pkg!.files).toHaveLength(0);
     // The released file is broken, not suppressed — reporting it as withheld
     // would tell the sender to go release something that already is.
@@ -237,7 +264,7 @@ describe("buildPartPackage — which version of each document", () => {
     Object.fromEntries(pkg!.files.map((f) => [f.fileId, f]));
 
   it("a released-only package hands over each file's released version", async () => {
-    const pkg = await buildPartPackage(db(), TENANT, "part-1");
+    const pkg = await buildPartPackage(db(), TENANT, "part-1", ALL);
     const files = byId(pkg);
 
     expect(Object.keys(files).sort()).toEqual(["released", "reopened"]);
@@ -254,12 +281,12 @@ describe("buildPartPackage — which version of each document", () => {
   });
 
   it("withholds a file that was never released, and an obsolete one", async () => {
-    const pkg = await buildPartPackage(db(), TENANT, "part-1");
+    const pkg = await buildPartPackage(db(), TENANT, "part-1", ALL);
     expect(pkg!.filesWithheld).toBe(2);
   });
 
   it("a package that includes work in progress hands over the current version, stamped", async () => {
-    const pkg = await buildPartPackage(db(), TENANT, "part-1", { includeWip: true });
+    const pkg = await buildPartPackage(db(), TENANT, "part-1", { ...ALL, includeWip: true });
     const files = byId(pkg);
 
     expect(files.released).toMatchObject({ version: 2, isPreliminary: false });
@@ -276,13 +303,13 @@ describe("buildPartPackage — which version of each document", () => {
 
   /** "Preliminary" is the wrong label for a withdrawn drawing, so it is left out instead. */
   it("never includes an obsolete file, even with work in progress included", async () => {
-    const pkg = await buildPartPackage(db(), TENANT, "part-1", { includeWip: true });
+    const pkg = await buildPartPackage(db(), TENANT, "part-1", { ...ALL, includeWip: true });
     expect(byId(pkg)).not.toHaveProperty("obsolete");
     expect(pkg!.filesWithheld).toBe(1);
   });
 
   it("puts the released version's letter in the zip manifest", async () => {
-    const pkg = await buildPartPackage(db(), TENANT, "part-1");
+    const pkg = await buildPartPackage(db(), TENANT, "part-1", ALL);
     const vault = createFakeVault();
     vi.stubGlobal("fetch", vault.fetch);
     for (const f of pkg!.files) vault.blobs.set(f.storageKey, strToU8("x"));
@@ -323,7 +350,10 @@ describe("buildPartZipStream", () => {
 
   it("names a file it could not fetch in MISSING.txt, and marks it not included", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    const pkg = await buildPartPackage(makeDb(fixture()), TENANT, "part-1", { includeWip: true });
+    const pkg = await buildPartPackage(makeDb(fixture()), TENANT, "part-1", {
+      ...ALL,
+      includeWip: true,
+    });
     vault.blobs.set("vault/dwg-001.pdf", strToU8("drawing"));
     // vault/model-001.step is gone from storage.
 
@@ -344,7 +374,7 @@ describe("buildPartZipStream", () => {
 
 describe("partZipFilename", () => {
   it("is filesystem-safe and carries the revision", async () => {
-    const pkg = await buildPartPackage(makeDb(fixture()), TENANT, "part-1");
+    const pkg = await buildPartPackage(makeDb(fixture()), TENANT, "part-1", ALL);
     expect(partZipFilename(pkg!)).toBe("N1S-M-001-R2.zip");
   });
 

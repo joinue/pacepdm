@@ -4,6 +4,7 @@ import {
   buildReleaseZipStream,
   createReleaseFromEco,
   getReleaseById,
+  hideReleaseFiles,
   loadReleaseBomLines,
   publicReleaseManifest,
   type ReleaseRow,
@@ -376,5 +377,61 @@ describe("what a release package ships", () => {
     expect(JSON.parse(files["manifest.json"]).files).toEqual([
       expect.objectContaining({ fileName: "bracket.SLDDRW", lifecycleState: "Released" }),
     ]);
+  });
+});
+
+describe("hideReleaseFiles", () => {
+  const files = [
+    { id: "f-open", tenantId: "tenant-1", folderId: "folder-open" },
+    { id: "f-secret", tenantId: "tenant-1", folderId: "folder-secret" },
+  ];
+  const canView = (folderId: string | null | undefined) => folderId !== "folder-secret";
+
+  /** AUD-003 ACL-1, ACL-2: every reader got every file the release shipped. */
+  it("takes out a file in a folder the reader cannot open, and counts it", async () => {
+    const fake = createFakeSupabase({ files });
+    const rel = release([releaseFile("f-open", "a.pdf"), releaseFile("f-secret", "b.pdf")]);
+    const { release: seen, filesHidden } = await hideReleaseFiles(
+      fake.client as never,
+      "tenant-1",
+      rel,
+      canView
+    );
+    expect(seen.manifest.files.map((f) => f.fileId)).toEqual(["f-open"]);
+    expect(filesHidden).toBe(1);
+    // The record is not touched: a copy is returned.
+    expect(rel.manifest.files).toHaveLength(2);
+  });
+
+  it("leaves out a file whose row is gone, since its folder cannot be checked", async () => {
+    const fake = createFakeSupabase({ files });
+    const { release: seen, filesHidden } = await hideReleaseFiles(
+      fake.client as never,
+      "tenant-1",
+      release([releaseFile("f-open", "a.pdf"), releaseFile("f-purged", "c.pdf")]),
+      () => true
+    );
+    expect(seen.manifest.files.map((f) => f.fileId)).toEqual(["f-open"]);
+    expect(filesHidden).toBe(1);
+  });
+
+  it("does not read another tenant's file row to decide", async () => {
+    const fake = createFakeSupabase({
+      files: [{ id: "f-open", tenantId: "tenant-2", folderId: "folder-open" }],
+    });
+    const { filesHidden } = await hideReleaseFiles(
+      fake.client as never,
+      "tenant-1",
+      release([releaseFile("f-open", "a.pdf")]),
+      () => true
+    );
+    expect(filesHidden).toBe(1);
+  });
+
+  it("returns the release unchanged when every file is visible", async () => {
+    const fake = createFakeSupabase({ files });
+    const rel = release([releaseFile("f-open", "a.pdf")]);
+    const result = await hideReleaseFiles(fake.client as never, "tenant-1", rel, canView);
+    expect(result).toEqual({ release: rel, filesHidden: 0 });
   });
 });

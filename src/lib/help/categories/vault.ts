@@ -416,7 +416,7 @@ export const vault: HelpCategory = {
         { type: "h2", text: "What people see" },
         {
           type: "p",
-          text: "A restricted folder shows a lock on its icon. People without access do not see the folder or its files at all. The Admin role sees every folder regardless of rules.",
+          text: "A restricted folder shows a lock on its icon. People without access do not see the folder or its files at all, in the vault, in a part's documents, in a release or in a ZIP. The Admin role sees every folder regardless of rules. A share link carries only what the person who made it can open (see [Share outside your workspace](/help/releases/share-outside-your-workspace)).",
         },
         {
           type: "p",

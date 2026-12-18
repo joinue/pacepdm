@@ -72,8 +72,32 @@ vi.mock("@/lib/db", () => ({
     rpc: () => Promise.resolve({ data: null, error: null }),
   }),
 }));
+// The link creator's folder access (src/lib/share-scope.ts). Allows every
+// folder unless a test narrows it. In these tests a release file's "folder"
+// is its fileId, so a test can hide one file by id.
+const creatorCanView = vi.hoisted(() => ({ current: (() => true) as (folderId: string) => boolean }));
+vi.mock("@/lib/share-scope", () => ({
+  shareFolderFilter: vi.fn(async () => (folderId: string) => creatorCanView.current(folderId)),
+}));
+const hideReleaseFilesMock = vi.hoisted(
+  () =>
+    async (
+      _db: unknown,
+      _tenantId: string,
+      release: { manifest: { files: { fileId: string }[] } },
+      canView: (folderId: string) => boolean
+    ) => {
+      const files = release.manifest.files.filter((f) => canView(f.fileId));
+      return {
+        release: { ...release, manifest: { ...release.manifest, files } },
+        filesHidden: release.manifest.files.length - files.length,
+      };
+    }
+);
+
 vi.mock("@/lib/releases", () => ({
   getReleaseById: vi.fn(async () => releaseResult.current),
+  hideReleaseFiles: vi.fn(hideReleaseFilesMock),
 }));
 vi.mock("@/lib/part-package", () => ({
   buildPartPackage: vi.fn(async () => packageResult.current),
@@ -142,6 +166,7 @@ async function logged(): Promise<string[]> {
 }
 
 beforeEach(() => {
+  creatorCanView.current = () => true;
   vi.clearAllMocks();
   for (const key of Object.keys(tableResults)) delete tableResults[key];
   signed.result = { data: { signedUrl: "https://storage.test/signed?x=1" }, error: null };
@@ -363,6 +388,13 @@ describe("a release link", () => {
 
   it("does not serve a file that is not in the release", async () => {
     expect((await GET(request("?id=file-1&download=1"), { params })).status).toBe(404);
+  });
+
+  /** AUD-003 ACL-2: a link carries no more than its creator can open now. */
+  it("does not serve a released file in a folder the link's creator cannot open", async () => {
+    creatorCanView.current = (folderId) => folderId !== "file-9";
+    expect((await GET(request("?id=file-9&download=1"), { params })).status).toBe(404);
+    expect(signed.calls).toEqual([]);
   });
 });
 

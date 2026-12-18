@@ -1,5 +1,6 @@
 import { withTenant, notFound } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
+import { folderFilter, getFolderAccessScope } from "@/lib/folder-access";
 import { z, uuid } from "@/lib/validation";
 import { buildPartPackage } from "@/lib/part-package";
 
@@ -37,7 +38,12 @@ export const GET = withTenant(
       db.unscoped("buildPartPackage takes a raw client and scopes by the tenantId passed in"),
       tenantUser.tenantId,
       params.partId,
-      { includeWip: query.includeWip }
+      // The caller's own folder access: a linked file in a folder they cannot
+      // open is left out of what they download (AUD-003 ACL-1).
+      {
+        includeWip: query.includeWip,
+        canView: folderFilter(await getFolderAccessScope(tenantUser)),
+      }
     );
     if (!pkg) throw notFound("Part not found");
 
@@ -58,6 +64,7 @@ export const GET = withTenant(
       })),
       boms: pkg.boms,
       filesWithheld: pkg.filesWithheld,
+      filesHidden: pkg.filesHidden,
       preliminaryCount: pkg.preliminaryCount,
     };
   }

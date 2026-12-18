@@ -1,8 +1,10 @@
 import { withTenant, notFound } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
+import { folderFilter, getFolderAccessScope } from "@/lib/folder-access";
 import { z, nonEmptyString } from "@/lib/validation";
 import {
   getReleaseById,
+  hideReleaseFiles,
   buildReleaseZipStream,
   loadReleaseBomLines,
   releaseZipFilename,
@@ -25,14 +27,20 @@ const ParamsSchema = z.object({ releaseId: nonEmptyString });
 export const GET = withTenant(
   { permission: PERMISSIONS.FILE_VIEW, params: ParamsSchema },
   async ({ db, tenantUser, params }) => {
-    const release = await getReleaseById(
-      // getReleaseById takes a raw client and filters by the tenantId it is
-      // handed — the caller's own.
-      db.unscoped("getReleaseById takes a raw client and scopes by the tenantId passed in"),
-      tenantUser.tenantId,
-      params.releaseId
+    // getReleaseById takes a raw client and filters by the tenantId it is
+    // handed — the caller's own.
+    const raw = db.unscoped(
+      "getReleaseById takes a raw client and scopes by the tenantId passed in"
     );
-    if (!release) throw notFound("Release not found");
+    const loaded = await getReleaseById(raw, tenantUser.tenantId, params.releaseId);
+    if (!loaded) throw notFound("Release not found");
+    // Files in folders the caller cannot open are left out (AUD-003 ACL-1).
+    const { release } = await hideReleaseFiles(
+      raw,
+      tenantUser.tenantId,
+      loaded,
+      folderFilter(await getFolderAccessScope(tenantUser))
+    );
 
     const bomLines = await loadReleaseBomLines(
       db.unscoped("loadReleaseBomLines takes a raw client and scopes by the tenantId passed in"),

@@ -54,8 +54,32 @@ vi.mock("@/lib/db", () => ({
   }),
 }));
 
+// The link creator's folder access (src/lib/share-scope.ts). Allows every
+// folder unless a test narrows it. In these tests a release file's "folder"
+// is its fileId, so a test can hide one file by id.
+const creatorCanView = vi.hoisted(() => ({ current: (() => true) as (folderId: string) => boolean }));
+vi.mock("@/lib/share-scope", () => ({
+  shareFolderFilter: vi.fn(async () => (folderId: string) => creatorCanView.current(folderId)),
+}));
+const hideReleaseFilesMock = vi.hoisted(
+  () =>
+    async (
+      _db: unknown,
+      _tenantId: string,
+      release: { manifest: { files: { fileId: string }[] } },
+      canView: (folderId: string) => boolean
+    ) => {
+      const files = release.manifest.files.filter((f) => canView(f.fileId));
+      return {
+        release: { ...release, manifest: { ...release.manifest, files } },
+        filesHidden: release.manifest.files.length - files.length,
+      };
+    }
+);
+
 vi.mock("@/lib/releases", () => ({
   getReleaseById: vi.fn(async () => releaseResult.current),
+  hideReleaseFiles: vi.fn(hideReleaseFilesMock),
   buildReleaseZipStream: vi.fn(
     () =>
       new ReadableStream<Uint8Array>({
@@ -134,6 +158,7 @@ const release = {
 const pkg = { partNumber: "PN-1042", revision: "C", files: [], boms: [] };
 
 beforeEach(() => {
+  creatorCanView.current = () => true;
   vi.clearAllMocks();
   for (const key of Object.keys(tableResults)) delete tableResults[key];
   accessInserts.length = 0;
@@ -236,9 +261,23 @@ describe("GET /api/public/share/[token]/zip", () => {
     const { buildPartPackage } = await import("@/lib/part-package");
     givenToken({ resourceType: "part", resourceId: "part-1", includeWip: true });
     await GET(makeRequest(), { params });
-    expect(buildPartPackage).toHaveBeenCalledWith(expect.anything(), "tenant-1", "part-1", {
-      includeWip: true,
-    });
+    expect(buildPartPackage).toHaveBeenCalledWith(
+      expect.anything(),
+      "tenant-1",
+      "part-1",
+      expect.objectContaining({ includeWip: true })
+    );
+  });
+
+  /** AUD-003 ACL-2: the zip is limited to what the link's creator can open. */
+  it("builds the part zip with the link creator's folder access", async () => {
+    const { buildPartPackage } = await import("@/lib/part-package");
+    creatorCanView.current = (folderId) => folderId !== "restricted-folder";
+    givenToken({ resourceType: "part", resourceId: "part-1" });
+    await GET(makeRequest(), { params });
+    const options = vi.mocked(buildPartPackage).mock.calls.at(-1)![3];
+    expect(options.canView("restricted-folder")).toBe(false);
+    expect(options.canView("open-folder")).toBe(true);
   });
 
   it("404s when the release cannot be resolved in the token's tenant", async () => {

@@ -120,11 +120,35 @@ vi.mock("@/lib/db", () => ({
   }),
 }));
 
+// The link creator's folder access (src/lib/share-scope.ts). Allows every
+// folder unless a test narrows it. In these tests a release file's "folder"
+// is its fileId, so a test can hide one file by id.
+const creatorCanView = vi.hoisted(() => ({ current: (() => true) as (folderId: string) => boolean }));
+vi.mock("@/lib/share-scope", () => ({
+  shareFolderFilter: vi.fn(async () => (folderId: string) => creatorCanView.current(folderId)),
+}));
+const hideReleaseFilesMock = vi.hoisted(
+  () =>
+    async (
+      _db: unknown,
+      _tenantId: string,
+      release: { manifest: { files: { fileId: string }[] } },
+      canView: (folderId: string) => boolean
+    ) => {
+      const files = release.manifest.files.filter((f) => canView(f.fileId));
+      return {
+        release: { ...release, manifest: { ...release.manifest, files } },
+        filesHidden: release.manifest.files.length - files.length,
+      };
+    }
+);
+
 vi.mock("@/lib/releases", async (importOriginal) => ({
   // The real shaping of what a recipient is shown; only the reads are stubbed.
   publicReleaseManifest: (await importOriginal<typeof import("@/lib/releases")>())
     .publicReleaseManifest,
   getReleaseById: vi.fn(async () => releaseResult.current),
+  hideReleaseFiles: vi.fn(hideReleaseFilesMock),
   loadReleaseBomLines: vi.fn(async () => releaseBomLines.current),
 }));
 
@@ -203,6 +227,7 @@ function givenFile(row: Record<string, unknown>, ownerTenant = "tenant-1") {
 }
 
 beforeEach(() => {
+  creatorCanView.current = () => true;
   vi.clearAllMocks();
   for (const key of Object.keys(tableResults)) delete tableResults[key];
   signedUrls.result = { data: { signedUrl: "https://storage.test/signed" }, error: null };
@@ -824,6 +849,36 @@ describe("release shares", () => {
     expect((await GET(makeRequest(), { params })).status).toBe(404);
   });
 
+  /** AUD-003 ACL-2: a link carries no more than its creator can open now. */
+  it("lists only the files the link's creator can open, and says nothing of the rest", async () => {
+    releaseResult.current = {
+      name: "R2026.03",
+      ecoNumber: "ECO-0043",
+      releasedAt: "2026-03-01T00:00:00.000Z",
+      note: null,
+      manifest: {
+        parts: [],
+        boms: [],
+        files: ["file-open", "file-secret"].map((fileId) => ({
+          fileId,
+          fileName: `${fileId}.pdf`,
+          fileType: "pdf",
+          versionId: `ver-${fileId}`,
+          version: 1,
+          revision: "A",
+          storageKey: `vault/tenant-1/${fileId}/v1`,
+          lifecycleState: "Released",
+        })),
+      },
+    };
+    creatorCanView.current = (folderId) => folderId !== "file-secret";
+    const res = await GET(makeRequest(), { params });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.manifest.files.map((f: { fileId: string }) => f.fileId)).toEqual(["file-open"]);
+    expect(JSON.stringify(body)).not.toMatch(/file-secret|filesHidden/);
+  });
+
   const release = {
     name: "R2026.02",
     ecoNumber: "ECO-0042",
@@ -1032,8 +1087,18 @@ describe("part shares", () => {
       expect.anything(),
       "tenant-1",
       "part-1",
-      { includeWip: true }
+      expect.objectContaining({ includeWip: true })
     );
+  });
+
+  /** AUD-003 ACL-2: the package is limited to what the link's creator can open. */
+  it("builds the package with the link creator's folder access", async () => {
+    creatorCanView.current = (folderId) => folderId !== "restricted-folder";
+    givenToken({ resourceType: "part", resourceId: "part-1" });
+    await GET(makeRequest(), { params });
+    const options = vi.mocked(buildPartPackage).mock.calls.at(-1)![3];
+    expect(options.canView("restricted-folder")).toBe(false);
+    expect(options.canView("open-folder")).toBe(true);
   });
 });
 

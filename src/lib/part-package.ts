@@ -49,6 +49,7 @@ import {
   type ZipTextEntry,
 } from "@/lib/vault-zip";
 import { selectAll } from "@/lib/paged-query";
+import type { FolderFilter } from "@/lib/folder-access";
 // Which version of each file a supplier may be handed. Shared with file
 // links and with the part's own sheet, which apply the same rule.
 import { pickPartDocumentVersion } from "@/lib/released-version";
@@ -102,6 +103,12 @@ export interface PartPackage {
    * only — never send this to a guest.
    */
   filesWithheld: number;
+  /**
+   * How many linked files were left out because they are in a folder the
+   * reader cannot open (`canView`). For the internal share dialog and the
+   * part page only: a guest is not told that restricted files exist.
+   */
+  filesHidden: number;
   /** True when this package was built with the WIP opt-in. */
   includesWip: boolean;
   /** How many of `files` are preliminary. 0 unless `includeWip`. */
@@ -109,6 +116,14 @@ export interface PartPackage {
 }
 
 export interface BuildPartPackageOptions {
+  /**
+   * Which folders the reader can open. Required, so every caller decides
+   * whose access applies: the signed-in user's for the app's own zip and
+   * package, the link creator's for a share link (`shareFolderFilter`). A
+   * package used to include every linked file whatever its folder's rules
+   * (AUD-003 ACL-1, ACL-2).
+   */
+  canView: FolderFilter;
   /**
    * Include files that are not in a released state, flagged
    * `isPreliminary`. Off by default, and it must stay that way: this is
@@ -133,7 +148,7 @@ export async function buildPartPackage(
   db: SupabaseClient,
   tenantId: string,
   partId: string,
-  options: BuildPartPackageOptions = {}
+  options: BuildPartPackageOptions
 ): Promise<PartPackage | null> {
   const includeWip = options.includeWip === true;
   const { data: part } = await db
@@ -156,7 +171,7 @@ export async function buildPartPackage(
       .from("part_files")
       .select(
         `id, role, isPrimary,
-       file:files!part_files_fileId_fkey(id, name, fileType, currentVersion, releasedVersion, revision, lifecycleState, tenantId, deletedAt)`
+       file:files!part_files_fileId_fkey(id, name, fileType, folderId, currentVersion, releasedVersion, revision, lifecycleState, tenantId, deletedAt)`
       )
       .eq("partId", partId)
       .order("id")
@@ -172,11 +187,13 @@ export async function buildPartPackage(
     revision: string | null;
     lifecycleState: string | null;
     tenantId: string;
+    folderId: string | null;
     deletedAt: string | null;
   };
 
   const files: PartPackageFile[] = [];
   let filesWithheld = 0;
+  let filesHidden = 0;
 
   for (const row of linkRows ?? []) {
     const file = row.file as unknown as LinkedFile | null;
@@ -184,6 +201,10 @@ export async function buildPartPackage(
     // Defence in depth: part_files is joined, not tenant-filtered, so a
     // corrupted link row must not become a cross-tenant read.
     if (file.tenantId !== tenantId) continue;
+    if (!options.canView(file.folderId)) {
+      filesHidden++;
+      continue;
+    }
 
     // The rule file links use. A file under revision keeps its place in the
     // package at the version that was released.
@@ -264,6 +285,7 @@ export async function buildPartPackage(
     files,
     boms,
     filesWithheld,
+    filesHidden,
     includesWip: includeWip,
     preliminaryCount: files.filter((f) => f.isPreliminary).length,
   };

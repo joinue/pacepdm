@@ -22,6 +22,7 @@ import { toCsv } from "@/lib/csv";
 import { selectAll, selectAllIn } from "@/lib/paged-query";
 import { releaseChangeFromEco, releaseNote, type ReleaseChange } from "@/lib/release-change";
 import { isReleasedState } from "@/lib/lifecycle-states";
+import type { FolderFilter } from "@/lib/folder-access";
 
 // ─── Manifest shapes ──────────────────────────────────────────────────────
 
@@ -516,6 +517,49 @@ export async function getReleaseById(
     .eq("tenantId", tenantId)
     .maybeSingle();
   return withChange(db, (data as ReleaseRow | null) ?? null);
+}
+
+/**
+ * The release as a reader may see it: files in folders they cannot open are
+ * taken out, and counted.
+ *
+ * A release is frozen, but who may see its files is not: each file is
+ * checked against its folder now, the same rule the vault applies. Every
+ * reader of a release (its page, its zip, the ECO's release tab, a share
+ * link) used to get every file it shipped, whatever folder it was in (AUD-003
+ * ACL-1, ACL-2). A file whose row is gone cannot be checked and is left out.
+ *
+ * The record itself is not changed: capture and rebuild do not call this.
+ */
+export async function hideReleaseFiles(
+  db: SupabaseClient,
+  tenantId: string,
+  release: ReleaseRow,
+  canView: FolderFilter
+): Promise<{ release: ReleaseRow; filesHidden: number }> {
+  const listed = release.manifest?.files ?? [];
+  if (listed.length === 0) return { release, filesHidden: 0 };
+
+  const rows = await selectAllIn(
+    listed.map((f) => f.fileId),
+    (chunk, from, to) =>
+      db
+        .from("files")
+        .select("id, folderId")
+        .eq("tenantId", tenantId)
+        .in("id", chunk)
+        .order("id")
+        .range(from, to)
+  );
+  const folderOf = new Map(
+    (rows as { id: string; folderId: string | null }[]).map((r) => [r.id, r.folderId])
+  );
+  const files = listed.filter((f) => folderOf.has(f.fileId) && canView(folderOf.get(f.fileId)));
+  if (files.length === listed.length) return { release, filesHidden: 0 };
+  return {
+    release: { ...release, manifest: { ...release.manifest, files } },
+    filesHidden: listed.length - files.length,
+  };
 }
 
 /**

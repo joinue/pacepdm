@@ -177,6 +177,11 @@ export const releases: HelpCategory = {
             'Click "Create link". It is copied to your clipboard.',
           ],
         },
+        { type: "h2", text: "Restricted folders" },
+        {
+          type: "p",
+          text: "A link never carries more than you can open. A part or release link leaves out any document in a folder you do not have access to, and the share dialog for a part says how many. This is checked every time the link is opened: if a document later moves into a folder you cannot open, the link stops showing it. If you leave the workspace or are deactivated, your links show only documents in folders without access rules.",
+        },
         { type: "h2", text: "Work in progress" },
         {
           type: "p",
