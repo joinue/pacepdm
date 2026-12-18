@@ -21,7 +21,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { ArrowRight, GitBranch } from "@/components/icons";
-import { BomPanelRowsSkeleton } from "./bom-skeletons";
+import { BomRevisionsSkeleton } from "./bom-skeletons";
 import { bomRevisionsUrl } from "../initial-requests";
 
 interface RevisionRow {
@@ -46,13 +46,24 @@ interface RevisionRow {
   } | null;
 }
 
-export function BomRevisionsPanel({ bomId }: { bomId: string }) {
+export function BomRevisionsPanel({
+  bomId,
+  hasOtherRevisions = false,
+}: {
+  bomId: string;
+  /**
+   * Whether the BOM's own row links it to another revision, so the
+   * placeholder can take the shape of what will replace it: the one line
+   * saying this is the first, or a chain of cards.
+   */
+  hasOtherRevisions?: boolean;
+}) {
   const router = useRouter();
   const { data, loading, error } = useFetch<RevisionRow[]>(bomRevisionsUrl(bomId));
   const revisions = data ?? [];
 
   if (loading) {
-    return <BomPanelRowsSkeleton rows={1} />;
+    return <BomRevisionsSkeleton chain={hasOtherRevisions} />;
   }
 
   if (error) {

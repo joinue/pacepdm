@@ -1,4 +1,5 @@
 import { DataToolbarSkeleton } from "@/components/ui/page-skeleton";
+import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
@@ -126,6 +127,37 @@ export function BomPanelRowsSkeleton({ rows = 2 }: { rows?: number }) {
     <div className="space-y-1 py-2" aria-busy="true">
       {Array.from({ length: rows }).map((_, i) => (
         <Skeleton key={i} className="h-9 w-full rounded-lg" />
+      ))}
+    </div>
+  );
+}
+
+/**
+ * The revision history while it loads. A BOM never revised gets the one line
+ * that says so; one with a chain gets two of its cards (a chain is at least
+ * two), built on the same `Card` so they are as tall as the real ones.
+ */
+export function BomRevisionsSkeleton({ chain }: { chain: boolean }) {
+  if (!chain) {
+    return (
+      <div className="flex h-10 items-center" aria-busy="true">
+        <Skeleton className="h-3 w-56 max-w-full" />
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-1.5" aria-busy="true">
+      {[0, 1].map((i) => (
+        <Card key={i} size="sm">
+          <CardContent className="flex items-center gap-3">
+            <Skeleton className="h-4 w-14 shrink-0" />
+            <div className="min-w-0 flex-1">
+              <Skeleton className="h-4 w-20 rounded-full" />
+              <Skeleton className="mt-1 h-3 w-48 max-w-full" />
+              <Skeleton className="mt-1.5 h-3 w-32 max-w-full" />
+            </div>
+          </CardContent>
+        </Card>
       ))}
     </div>
   );

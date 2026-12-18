@@ -1345,7 +1345,17 @@ export function BomsView() {
                   rather than showing an empty section. */}
                   <div>
                     <SectionLabel>Revision history</SectionLabel>
-                    <BomRevisionsPanel bomId={selectedBomId} />
+                    <BomRevisionsPanel
+                      bomId={selectedBomId}
+                      hasOtherRevisions={
+                        !!selectedBomData &&
+                        !!(
+                          selectedBomData.previousRevisionId ||
+                          selectedBomData.supersededById ||
+                          selectedBomData.pendingRevision
+                        )
+                      }
+                    />
                   </div>
 
                   {/* This BOM's own record: who moved it through its statuses, who
