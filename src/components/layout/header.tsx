@@ -79,6 +79,8 @@ const breadcrumbLabels: Record<string, string> = {
   sso: "SSO",
 };
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 const pageLabels = new Map(
   [...navGroups.flatMap((group) => group.items), ...adminItems].map((item) => [
     item.href,
@@ -145,7 +147,6 @@ export function Header({
   // "BOMs > Widget Frame" instead of "BOMs > 3f2a...". Keyed by the parent
   // segment so we only fetch for routes we know how to resolve.
   const dynamicSegment = useMemo(() => {
-    const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
     const segs = pathname.split("/").filter(Boolean);
     if (segs.length < 2) return null;
     const last = segs[segs.length - 1];
@@ -154,6 +155,7 @@ export function Header({
     if (parent === "boms") return { id: last, endpoint: `/api/boms/${last}` };
     if (parent === "ecos") return { id: last, endpoint: `/api/ecos/${last}` };
     if (parent === "issues") return { id: last, endpoint: `/api/issues/${last}` };
+    if (parent === "releases") return { id: last, endpoint: `/api/releases/${last}` };
     return null;
   }, [pathname]);
 
@@ -184,10 +186,13 @@ export function Header({
     // "projects".
     // A record's crumb is its name. Until that has loaded it is an ellipsis,
     // never the record's id: a 36-character id in the trail read as a fault.
+    // An id with no resolver above is still never shown raw.
     const isRecord = isLast && dynamicSegment?.id === seg;
     const label = isRecord
       ? (dynamicLabel ?? "…")
-      : (pageLabels.get(href) ?? breadcrumbLabels[seg] ?? seg);
+      : UUID_RE.test(seg)
+        ? "…"
+        : (pageLabels.get(href) ?? breadcrumbLabels[seg] ?? seg);
     return {
       label,
       href,
