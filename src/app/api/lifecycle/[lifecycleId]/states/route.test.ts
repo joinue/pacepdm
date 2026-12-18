@@ -94,6 +94,7 @@ beforeEach(() => {
       },
     ],
     files: [],
+    parts: [],
   });
 });
 
@@ -179,6 +180,62 @@ describe("PUT /api/lifecycle/[lifecycleId]/states", () => {
         }),
       }),
     ]);
+  });
+
+  describe("renaming", () => {
+    it("refuses to rename a state the app matches on by name, and writes nothing", async () => {
+      const res = await call(PUT, "PUT", { stateId: S_WIP, name: "Draft", isInitial: false });
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toMatch(/^"WIP" cannot be renamed: PACE PDM relies on/);
+      expect(stateRow(S_WIP)).toMatchObject({ name: "WIP", isInitial: true });
+      expect(state.fake.rows("audit_logs")).toEqual([]);
+    });
+
+    it("still lets a system state's colour change, and a no-op rename through", async () => {
+      const res = await call(PUT, "PUT", { stateId: S_WIP, name: "WIP", color: "plum" });
+      expect(res.status).toBe(200);
+      expect(stateRow(S_WIP)).toMatchObject({ name: "WIP", color: "plum" });
+    });
+
+    it("refuses while files of this lifecycle are in the state, the trash included", async () => {
+      state.fake.tables.files.push(
+        { id: "f-1", tenantId: T1, lifecycleId: LC, lifecycleState: "Spare", deletedAt: null },
+        {
+          id: "f-2",
+          tenantId: T1,
+          lifecycleId: LC,
+          lifecycleState: "Spare",
+          deletedAt: "2026-12-01T00:00:00Z",
+        }
+      );
+      const res = await call(PUT, "PUT", { stateId: S_SPARE, name: "Parked" });
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toBe(
+        '"Spare" cannot be renamed while 2 files are in it. Move them to another state first, or add a new state instead.'
+      );
+      expect(stateRow(S_SPARE)?.name).toBe("Spare");
+    });
+
+    it("refuses while a part of the workspace carries the name", async () => {
+      state.fake.tables.parts.push({ id: "p-1", tenantId: T1, lifecycleState: "Spare" });
+      const res = await call(PUT, "PUT", { stateId: S_SPARE, name: "Parked" });
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toMatch(/while 1 part is in it/);
+    });
+
+    it("ignores files of another lifecycle and parts of another tenant", async () => {
+      state.fake.tables.files.push({
+        id: "f-3",
+        tenantId: T1,
+        lifecycleId: LC_THEIRS,
+        lifecycleState: "Spare",
+        deletedAt: null,
+      });
+      state.fake.tables.parts.push({ id: "p-2", tenantId: T2, lifecycleState: "Spare" });
+      const res = await call(PUT, "PUT", { stateId: S_SPARE, name: "Parked" });
+      expect(res.status).toBe(200);
+      expect(stateRow(S_SPARE)?.name).toBe("Parked");
+    });
   });
 });
 

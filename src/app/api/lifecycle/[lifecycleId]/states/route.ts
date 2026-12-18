@@ -4,6 +4,7 @@ import { conflict, notFound, serverError, withTenant } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { fieldChanges } from "@/lib/audit-changes";
+import { isSystemStateName } from "@/lib/lifecycle-states";
 import type { ScopedDb } from "@/lib/tenant-db";
 import { z, nonEmptyString, uuid } from "@/lib/validation";
 
@@ -58,6 +59,51 @@ async function loadState(db: ScopedDb, lifecycleId: string, stateId: string) {
     isInitial: boolean;
     isFinal: boolean;
   };
+}
+
+/**
+ * Refuse to rename a state the app or the data depends on by name.
+ *
+ * Files and parts record their state as its name, not its id, and code and
+ * database functions match on "WIP", "Released" and "Obsolete". A rename
+ * changed only the state row, so everything in that state matched no
+ * transition afterwards, and renaming "Released" switched off the release
+ * freeze and supplier links. A state nothing is in can still be renamed.
+ *
+ * Counts include the trash, since a restored file comes back in the state it
+ * left in. Parts have no lifecycle of their own, so any part of the workspace
+ * carrying the name counts.
+ */
+async function refuseRenameInUse(db: ScopedDb, lifecycleId: string, stateName: string) {
+  if (isSystemStateName(stateName)) {
+    throw conflict(
+      `"${stateName}" cannot be renamed: PACE PDM relies on that name for releasing, reopening and obsoleting. Add a new state instead.`
+    );
+  }
+
+  const [files, parts] = await Promise.all([
+    db
+      .from("files")
+      .select("id", { count: "exact", head: true })
+      .eq("lifecycleId", lifecycleId)
+      .eq("lifecycleState", stateName),
+    db.from("parts").select("id", { count: "exact", head: true }).eq("lifecycleState", stateName),
+  ]);
+  const failed = files.error ?? parts.error;
+  if (failed) {
+    throw serverError("Could not check what is in this state. Nothing was changed.", failed);
+  }
+
+  const inUse = [
+    files.count ? `${files.count} file${files.count === 1 ? "" : "s"}` : null,
+    parts.count ? `${parts.count} part${parts.count === 1 ? "" : "s"}` : null,
+  ].filter(Boolean);
+  const total = (files.count ?? 0) + (parts.count ?? 0);
+  if (total > 0) {
+    throw conflict(
+      `"${stateName}" cannot be renamed while ${inUse.join(" and ")} ${total === 1 ? "is" : "are"} in it. Move them to another state first, or add a new state instead.`
+    );
+  }
 }
 
 /** POST /api/lifecycle/[lifecycleId]/states: add a state to the lifecycle. */
@@ -144,6 +190,10 @@ export const PUT = withTenant(
     // What it was, for the audit row's before and after; and a state of some
     // other lifecycle is not found here before anything is written.
     const before = await loadState(db, lifecycleId, stateId);
+
+    if (name !== undefined && name !== before.name) {
+      await refuseRenameInUse(db, lifecycleId, before.name);
+    }
 
     // If marking as initial, unset other initial states
     if (isInitial) {

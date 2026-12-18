@@ -40,6 +40,41 @@ async function loadWorkflow(db: ScopedDb, workflowId: string): Promise<{ id: str
   return data;
 }
 
+/**
+ * Request statuses still walking this workflow's steps. A REWORK request is
+ * resubmitted onto the decisions it already has, each tied to its step.
+ */
+const IN_FLIGHT_STATUSES = ["PENDING", "REWORK"];
+
+/**
+ * Refuse to change a workflow's steps while a request is on it.
+ *
+ * A request walks the steps by their order, and its decisions point at them.
+ * Removing a step cleared that link on the decisions (`ON DELETE SET NULL`),
+ * so the request could stall or skip a sign-off, and a resubmitted rework
+ * failed on the missing step. Adding one changed the rules partway through:
+ * a request near its end gained a sign-off it was not started with. Changes
+ * wait until the requests on the workflow are decided or recalled.
+ */
+async function refuseWhileInFlight(db: ScopedDb, workflowId: string) {
+  const { count, error } = await db
+    .from("approval_requests")
+    .select("id", { count: "exact", head: true })
+    .eq("workflowId", workflowId)
+    .in("status", IN_FLIGHT_STATUSES);
+  if (error) {
+    throw serverError(
+      "Could not check for approvals on this workflow. Nothing was changed.",
+      error
+    );
+  }
+  if (count && count > 0) {
+    throw conflict(
+      `${count} approval request${count === 1 ? " is" : "s are"} in progress on this workflow, so its steps cannot change until ${count === 1 ? "it is" : "they are"} decided or recalled. To use different steps now, create a new workflow.`
+    );
+  }
+}
+
 async function audit(
   tenantUser: TenantUser,
   action: string,
@@ -77,6 +112,7 @@ export const POST = withTenant(
     if (groupError) throw groupError;
     if (!group) throw notFound("Group not found");
     if (!group.isActive) throw badRequest("Cannot add an archived group to a workflow");
+    await refuseWhileInFlight(db, workflow.id);
 
     // Next step order.
     // lint-conventions-allow: child-table-direct-query — keyed on a workflow
@@ -134,10 +170,10 @@ export const DELETE = withTenant(
       .maybeSingle();
     if (stepError) throw stepError;
     if (!step) throw notFound("Step not found");
+    await refuseWhileInFlight(db, workflow.id);
 
-    // A decision row on an in-flight request references this step, so a step
-    // can be pinned. Bailing here beats the re-ordering below running against
-    // a step that is still present.
+    // No request is on the workflow now (checked above). A decided one's
+    // decisions keep their history; the foreign key is the backstop.
     // lint-conventions-allow: child-table-direct-query — scoped to the
     // workflow loaded above.
     const { error: deleteError } = await db

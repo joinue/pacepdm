@@ -66,8 +66,22 @@ beforeEach(() => {
       { id: STEP_3, workflowId: WF, groupId: GROUP, stepOrder: 3 },
       { id: STEP_THEIRS, workflowId: WF_THEIRS, groupId: GROUP_THEIRS, stepOrder: 1 },
     ],
+    // Decided requests: history, not in flight. They never block a change.
+    approval_requests: [
+      { id: "r-approved", tenantId: T, workflowId: WF, status: "APPROVED" },
+      { id: "r-rejected", tenantId: T, workflowId: WF, status: "REJECTED" },
+      { id: "r-recalled", tenantId: T, workflowId: WF, status: "RECALLED" },
+    ],
   });
 });
+
+const putOnWorkflow = (status: string, workflowId = WF, tenantId = T) =>
+  state.fake.tables.approval_requests.push({
+    id: `r-${status}-${workflowId}`,
+    tenantId,
+    workflowId,
+    status,
+  });
 
 describe("POST /api/workflows/[workflowId]/steps", () => {
   it("is a 401 without a session and a 403 without admin.settings", async () => {
@@ -162,5 +176,38 @@ describe("DELETE /api/workflows/[workflowId]/steps", () => {
     const { error } = await res.json();
     expect(error).toMatch(/could not be renumbered/);
     expect(error).not.toMatch(/deadlock/);
+  });
+});
+
+describe("while a request is on the workflow", () => {
+  it("refuses to add a step while one is pending, and adds nothing", async () => {
+    putOnWorkflow("PENDING");
+    const res = await post(WF, { groupId: GROUP });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe(
+      "1 approval request is in progress on this workflow, so its steps cannot change until it is decided or recalled. To use different steps now, create a new workflow."
+    );
+    expect(stepsOf(WF)).toHaveLength(3);
+    expect(state.fake.rows("audit_logs")).toEqual([]);
+  });
+
+  it("refuses to remove a step while one is back for rework, and keeps the order", async () => {
+    putOnWorkflow("REWORK");
+    putOnWorkflow("PENDING");
+    const res = await del(WF, { stepId: STEP_2 });
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/^2 approval requests are in progress/);
+    expect(stepsOf(WF).map((s) => [s.id, s.stepOrder])).toEqual([
+      [STEP_1, 1],
+      [STEP_2, 2],
+      [STEP_3, 3],
+    ]);
+  });
+
+  it("is not held up by requests on another workflow or another tenant", async () => {
+    putOnWorkflow("PENDING", WF_THEIRS, OTHER);
+    putOnWorkflow("PENDING", WF_THEIRS, T);
+    expect((await post(WF, { groupId: GROUP })).status).toBe(200);
+    expect((await del(WF, { stepId: STEP_1 })).status).toBe(200);
   });
 });

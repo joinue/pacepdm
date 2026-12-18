@@ -235,11 +235,26 @@ go through `db.unscoped(reason)`: the proved-SSO-domain claim and the
 - `GET /api/lifecycle` and `GET /api/approval-groups` made two queries per
   row; each is now two queries in total, paged.
 
-Left open, each a product decision: **renaming a lifecycle state orphans the
-files in it** (files hold the name), **a workflow step can be removed while a
-request is on it** (the decision's `stepId` is `ON DELETE SET NULL`), two
-simultaneous SSO activations can each create an upstream provider, and a
-lifecycle delete is three statements, not one.
+Two of the product questions this raised are settled (2026-12-17):
+
+- **A lifecycle state is not renamed while anything depends on its name.**
+  Files and parts record their state as a name, and code and SQL match on
+  `WIP`, `Released` and `Obsolete` (`SYSTEM_STATE_NAMES` in
+  `src/lib/lifecycle-states.ts`). Renaming one of those three is refused
+  outright, and any other state is refused while a file of its lifecycle
+  (trash included) or a part of the workspace is in it. The proper fix is a
+  fixed kind per state that code matches on instead of the name; only worth
+  it if someone needs to rename the system states.
+- **A workflow's steps do not change while a request is on it.** Adding or
+  removing a step is refused while a request on the workflow is `PENDING` or
+  `REWORK` (a rework is resubmitted onto the decisions it has). Versioned
+  workflows would let in-flight requests finish on the old steps; not needed
+  yet.
+
+Still open, both low priority: two simultaneous SSO activations can each
+create an upstream provider (fix: claim the row with an update conditional on
+`providerId is null` before calling Supabase), and a lifecycle delete is three
+statements, not one (fix: one RPC, like `implement_eco`).
 
 **`files` is done (2026-12-16)**: the last eleven file routes (download,
 metadata, move, parts, preview, rename, restore, both thumbnail routes,
