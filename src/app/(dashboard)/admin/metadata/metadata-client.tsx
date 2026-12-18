@@ -47,7 +47,7 @@ import { toast } from "sonner";
 import { HeaderAction, PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 
-/** What the create dialog calls each type, so the table says the same. */
+/** What each type is called: in the table, the create menu, and the closed select. */
 const FIELD_TYPE_LABELS: Record<string, string> = {
   TEXT: "Text",
   NUMBER: "Number",
@@ -226,17 +226,20 @@ export function MetadataClient({ fields: initialFields }: { fields: Field[] }) {
               </div>
               <div className="space-y-2">
                 <Label>Type</Label>
-                <Select value={fieldType} onValueChange={(v) => setFieldType(v ?? "TEXT")}>
+                <Select
+                  items={FIELD_TYPE_LABELS}
+                  value={fieldType}
+                  onValueChange={(v) => setFieldType(v ?? "TEXT")}
+                >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value="TEXT">Text</SelectItem>
-                    <SelectItem value="NUMBER">Number</SelectItem>
-                    <SelectItem value="DATE">Date</SelectItem>
-                    <SelectItem value="BOOLEAN">Yes/No</SelectItem>
-                    <SelectItem value="SELECT">Dropdown</SelectItem>
-                    <SelectItem value="URL">URL</SelectItem>
+                    {Object.entries(FIELD_TYPE_LABELS).map(([value, label]) => (
+                      <SelectItem key={value} value={value}>
+                        {label}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>

@@ -49,6 +49,13 @@ interface AddEcoItemDialogProps {
   onAdded: () => void;
 }
 
+/** What each option reads as, in the menu and on the closed select. */
+const CHANGE_TYPE_LABELS: Record<string, string> = {
+  ADD: "Add — Newly introduced",
+  MODIFY: "Modify — Existing item being changed",
+  REMOVE: "Remove — Item being obsoleted",
+};
+
 /**
  * Adds an affected item to an ECO. Three tabs:
  *
@@ -567,14 +574,20 @@ export function AddEcoItemDialog({ open, onOpenChange, ecoId, onAdded }: AddEcoI
                 </>
               }
             >
-              <Select value={changeType} onValueChange={(v) => setChangeType(v ?? "MODIFY")}>
+              <Select
+                items={CHANGE_TYPE_LABELS}
+                value={changeType}
+                onValueChange={(v) => setChangeType(v ?? "MODIFY")}
+              >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="ADD">Add — Newly introduced</SelectItem>
-                  <SelectItem value="MODIFY">Modify — Existing item being changed</SelectItem>
-                  <SelectItem value="REMOVE">Remove — Item being obsoleted</SelectItem>
+                  {Object.entries(CHANGE_TYPE_LABELS).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
               {removing && (

@@ -123,4 +123,11 @@ describe("SettingsClient save bar", () => {
     expect(confirm).toHaveBeenCalledTimes(1);
     expect(followed).toHaveBeenCalledTimes(1);
   });
+  it("names each choice in words on the closed select, not by its stored code", () => {
+    renderPage();
+    expect(screen.getByText("PACE — unit cost is edited here")).toBeInTheDocument();
+    expect(screen.getByText("Auto (server assigns next number)")).toBeInTheDocument();
+    expect(screen.queryByText("OPEN")).not.toBeInTheDocument();
+    expect(screen.queryByText("AUTO")).not.toBeInTheDocument();
+  });
 });

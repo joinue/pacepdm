@@ -524,7 +524,11 @@ export function ShareDialog({
               </Field>
 
               <Field label="Expiry" htmlFor="share-expiry">
-                <Select value={expiry} onValueChange={(v) => setExpiry(v as ExpiryOption)}>
+                <Select
+                  value={expiry}
+                  items={EXPIRY_LABELS}
+                  onValueChange={(v) => setExpiry(v as ExpiryOption)}
+                >
                   <SelectTrigger id="share-expiry">
                     <SelectValue />
                   </SelectTrigger>

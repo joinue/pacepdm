@@ -39,6 +39,18 @@ import { PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { WorkspaceLogoField } from "./workspace-logo-field";
 
+/** What each option reads as, in the menu and on the closed select. */
+const COST_SOURCE_LABELS: Record<string, string> = {
+  OPEN: "PACE — unit cost is edited here",
+  LOCKED: "External system — unit cost is read-only here",
+};
+
+/** What each option reads as, in the menu and on the closed select. */
+const NUMBERING_MODE_LABELS: Record<string, string> = {
+  AUTO: "Auto (server assigns next number)",
+  MANUAL: "Manual (user types each number)",
+};
+
 export interface TenantSettings {
   /** MB; null is no limit beyond the platform's 5 GB. */
   maxUploadSizeMb: number | null;
@@ -346,6 +358,7 @@ export function SettingsClient({
             <Separator />
             <Field label="Cost source">
               <Select
+                items={COST_SOURCE_LABELS}
                 value={settings.costSource}
                 onValueChange={(v) =>
                   updateSetting("costSource", (v ?? "OPEN") as "OPEN" | "LOCKED")
@@ -355,10 +368,11 @@ export function SettingsClient({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="OPEN">PACE — unit cost is edited here</SelectItem>
-                  <SelectItem value="LOCKED">
-                    External system — unit cost is read-only here
-                  </SelectItem>
+                  {Object.entries(COST_SOURCE_LABELS).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground">
@@ -382,6 +396,7 @@ export function SettingsClient({
           <CardContent className="space-y-4">
             <Field label="Numbering Mode">
               <Select
+                items={NUMBERING_MODE_LABELS}
                 value={settings.partNumberMode}
                 onValueChange={(v) => updateSetting("partNumberMode", v as "AUTO" | "MANUAL")}
               >
@@ -389,8 +404,11 @@ export function SettingsClient({
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="AUTO">Auto (server assigns next number)</SelectItem>
-                  <SelectItem value="MANUAL">Manual (user types each number)</SelectItem>
+                  {Object.entries(NUMBERING_MODE_LABELS).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </Field>
