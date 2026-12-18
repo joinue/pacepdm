@@ -50,3 +50,4 @@ Available metrics live in `METRICS` at the top of [`../../scripts/lint-plans.mjs
 | [`erp-export.md`](erp-export.md)                     | Proposal — items and released BOMs to the ERP, NetSuite first; nothing built     |
 | [`solidworks-add-in.md`](solidworks-add-in.md)       | Proposal — minimum add-in: check-out/in from SolidWorks, files locked on disk    |
 | [`mobile-native-feel.md`](mobile-native-feel.md)     | Shell, panels and dialogs done; device checks, then gestures                     |
+| [`long-text.md`](long-text.md)                       | Shared components and MiddleTruncate done; four stages of call sites left        |

@@ -372,6 +372,9 @@ const METRICS = {
     )
       ? 1
       : 0,
+  /** Files that cut identifiers in the middle (docs/plans/long-text.md). Goes up. */
+  "middle-truncate-users": () =>
+    grepCountFiles(join(ROOT, "src"), /from "@\/components\/ui\/middle-truncate"/, isTsx),
 };
 
 // ─── Scan ───────────────────────────────────────────────────────────────────
