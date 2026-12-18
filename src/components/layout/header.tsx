@@ -253,7 +253,7 @@ export function Header({
     // instead and turns into an icon when it gets too narrow to read as a
     // field. Below that width, and on a phone, search is an icon beside the bell.
     <header className="@container/header h-12 shrink-0 flex items-center gap-0.5 px-3 sm:gap-3 sm:px-4">
-      <div className="flex flex-auto items-center gap-1.5 min-w-0 @2xl/header:basis-0 @2xl/header:min-w-max">
+      <div className="flex flex-auto items-center gap-1.5 min-w-0 @2xl/header:basis-0 @2xl/header:min-w-max @2xl/header:pr-3">
         {/* Mobile menu button */}
         <Button
           variant="ghost"
@@ -307,7 +307,12 @@ export function Header({
             {user.tenantLogoUrl && (
               <WorkspaceLogo name={user.tenantName} logoUrl={user.tenantLogoUrl} size="sm" />
             )}
-            {user.tenantName}
+            {/* On a tight bar a workspace with a logo is shown by the logo
+                alone: the page's title says where you are, and the search
+                keeps its width. Without a logo the name stays. */}
+            <span className={user.tenantLogoUrl ? "sr-only @4xl/header:not-sr-only" : undefined}>
+              {user.tenantName}
+            </span>
           </Link>
           {crumbs.map((crumb, i) => (
             <span
@@ -479,7 +484,7 @@ export function Header({
             render={
               <Button
                 variant="ghost"
-                className="flex items-center gap-2 h-8 rounded-full px-1.5 sm:pr-3"
+                className="flex items-center gap-2 h-8 rounded-full px-1.5 @5xl/header:pr-3"
               >
                 <UserAvatar
                   userId={user.id}
@@ -487,7 +492,9 @@ export function Header({
                   className="w-6 h-6"
                   fallbackClassName="text-3xs bg-foreground/8 text-foreground font-medium"
                 />
-                <span className="text-sm hidden sm:inline">{user.fullName}</span>
+                {/* Your own name is the first thing to go on a narrower bar: the
+                    avatar says who you are, and the menu names you. */}
+                <span className="text-sm hidden @5xl/header:inline">{user.fullName}</span>
               </Button>
             }
           />

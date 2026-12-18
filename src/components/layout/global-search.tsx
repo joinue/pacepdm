@@ -109,7 +109,9 @@ export function GlobalSearch({ className }: { className?: string }) {
           aria-haspopup="dialog"
           aria-expanded={open}
           // Reads as a field: the main way of getting around, not a small chip.
-          className="flex items-center gap-2 h-8 w-full pl-3 pr-1.5 rounded-full bg-fill text-muted-foreground text-sm hover:bg-fill-hover hover:text-foreground transition-colors duration-160 cursor-pointer @max-3xs/search:size-8 @max-3xs/search:justify-center @max-3xs/search:p-0 @max-3xs/search:bg-transparent @max-3xs/search:hover:bg-fill"
+          // As an icon it closes up to the bell, at the spacing the bell keeps
+          // from the avatar, so the three read as one group.
+          className="flex items-center gap-2 h-8 w-full pl-3 pr-1.5 rounded-full bg-fill text-muted-foreground text-sm hover:bg-fill-hover hover:text-foreground transition-colors duration-160 cursor-pointer @max-3xs/search:size-8 @max-3xs/search:justify-center @max-3xs/search:p-0 @max-3xs/search:bg-transparent @max-3xs/search:hover:bg-fill sm:@max-3xs/search:-mr-1.5"
         >
           <Search className="size-3.5 shrink-0" aria-hidden />
           <span
