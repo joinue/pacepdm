@@ -230,6 +230,21 @@ export function BomItemsTable({
       body.unit = editValues.unit.trim() || "EA";
       body.material = editValues.material.trim() || null;
     }
+    // Saving a line nobody changed is just closing the editor.
+    const current: Record<string, unknown> = {
+      itemNumber: item.itemNumber,
+      quantity: item.quantity,
+      unitCost: item.unitCost ?? null,
+      vendor: item.vendor || null,
+      name: item.name,
+      partNumber: item.partNumber || null,
+      unit: item.unit,
+      material: item.material || null,
+    };
+    if (Object.entries(body).every(([key, value]) => current[key] === value)) {
+      setEditingItemId(null);
+      return;
+    }
     setSaving(true);
     const ok = await putLine(item, body, {
       itemNumber: body.itemNumber as string,

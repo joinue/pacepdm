@@ -125,6 +125,14 @@ function useBoardList(config: ListConfig, initial: BoardListItem[]) {
       setItems((prev) => [...prev, created]);
       toast.success(`${created.name} added`);
     } else {
+      // Saving with nothing changed is just closing the dialog.
+      const current = target as unknown as Record<string, unknown>;
+      if (
+        Object.entries(values).every(([key, value]) => (current[key] ?? null) === (value ?? null))
+      ) {
+        setEditing(null);
+        return;
+      }
       const updated = await fetchJson<BoardListItem>(`${config.endpoint}/${target.id}`, {
         method: "PATCH",
         body: values,

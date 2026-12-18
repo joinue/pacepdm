@@ -84,11 +84,24 @@ describe("UpdateEntry", () => {
     expect(screen.queryByRole("button", { name: "Save correction" })).toBeNull();
   });
 
+  it("closes without saving when nothing was changed", async () => {
+    const onCorrected = renderEntry();
+
+    await userEvent.click(screen.getByRole("button", { name: /correct/i }));
+    await userEvent.click(screen.getByRole("button", { name: "Save correction" }));
+
+    expect(fetchJson).not.toHaveBeenCalled();
+    expect(toastCalls.success).not.toHaveBeenCalled();
+    expect(onCorrected).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: "Save correction" })).toBeNull();
+  });
+
   it("shows the server's reason when the correction is refused, and keeps the form open", async () => {
     fetchJson.mockRejectedValue(new Error("That week's deadline has passed"));
     const onCorrected = renderEntry();
 
     await userEvent.click(screen.getByRole("button", { name: /correct/i }));
+    await userEvent.type(screen.getByLabelText("What changed this week"), " again");
     await userEvent.click(screen.getByRole("button", { name: "Save correction" }));
 
     expect(toastCalls.error).toHaveBeenCalledWith("That week's deadline has passed");

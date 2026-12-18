@@ -115,6 +115,11 @@ export function useFileActions({
   const handleRename = useCallback(async () => {
     if (!renameTarget || !newName.trim()) return;
     const trimmed = newName.trim();
+    // Enter on an unchanged name just closes the dialog.
+    if (trimmed === renameTarget.name) {
+      setRenameTarget(null);
+      return;
+    }
     const isFile = renameTarget.type === "file";
     const url = isFile ? `/api/files/${renameTarget.id}/rename` : `/api/folders/${renameTarget.id}`;
 

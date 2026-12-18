@@ -50,6 +50,15 @@ export function UpdateEntry({
   }
 
   async function save() {
+    // Saving with nothing changed is just closing the editor.
+    if (
+      changed.trim() === update.changed.trim() &&
+      (next.trim() || null) === (update.next?.trim() || null) &&
+      (blocked.trim() || null) === (update.blockedOrDecision?.trim() || null)
+    ) {
+      setEditing(false);
+      return;
+    }
     setSaving(true);
     try {
       const saved = await fetchJson<ProjectUpdate>(

@@ -125,6 +125,11 @@ export function CommentThread<C extends ThreadComment>({
 
   async function saveEdit() {
     if (!editing || !editing.body.trim()) return;
+    // Saving an unchanged reply would mark it edited for nothing.
+    if (editing.body.trim() === comments.find((c) => c.id === editing.id)?.body.trim()) {
+      setEditing(null);
+      return;
+    }
     setBusyId(editing.id);
     onLocalWrite();
     try {

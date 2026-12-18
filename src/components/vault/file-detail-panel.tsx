@@ -1427,7 +1427,7 @@ export function FileDetailPanel({
 
           <Button
             onClick={handleSaveMetadata}
-            disabled={saving || editDisabled}
+            disabled={saving || editDisabled || !dirty}
             className="w-full"
             size="sm"
           >

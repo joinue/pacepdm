@@ -95,25 +95,49 @@ export function EcoDetailsTab({ eco, onUpdated }: EcoDetailsTabProps) {
       return;
     }
 
+    const body = {
+      title,
+      description,
+      priority,
+      reason: reason || null,
+      changeType: changeType || null,
+      costImpact: costImpact || null,
+      disposition: disposition || null,
+      effectivity: effectivity || null,
+      effectivityType: effectivityType || null,
+      // Only send the field the chosen type uses. Leaving a stale serial
+      // on a DATE ECO would make the row contradict itself.
+      effectiveFrom: effectivityType === "DATE" ? fromDateInputValue(effectiveFrom) : null,
+      effectiveSerial: effectivityType === "SERIAL" ? effectiveSerial.trim() || null : null,
+    };
+    // Saving with nothing changed is just closing the editor. Compared as the
+    // form shows the ECO, so a stored date's time of day is not a change.
+    const shown: Record<string, unknown> = {
+      title: eco.title,
+      description: eco.description || "",
+      priority: eco.priority,
+      reason: eco.reason || null,
+      changeType: eco.changeType || null,
+      costImpact: eco.costImpact || null,
+      disposition: eco.disposition || null,
+      effectivity: eco.effectivity || null,
+      effectivityType: eco.effectivityType || null,
+      effectiveFrom:
+        eco.effectivityType === "DATE"
+          ? fromDateInputValue(toDateInputValue(eco.effectiveFrom))
+          : null,
+      effectiveSerial: eco.effectivityType === "SERIAL" ? eco.effectiveSerial || null : null,
+    };
+    if (Object.entries(body).every(([key, value]) => (shown[key] ?? null) === (value ?? null))) {
+      setEditing(false);
+      return;
+    }
+
     setSaving(true);
     try {
       const updated = await fetchJson<ECO>(`/api/ecos/${eco.id}`, {
         method: "PUT",
-        body: {
-          title,
-          description,
-          priority,
-          reason: reason || null,
-          changeType: changeType || null,
-          costImpact: costImpact || null,
-          disposition: disposition || null,
-          effectivity: effectivity || null,
-          effectivityType: effectivityType || null,
-          // Only send the field the chosen type uses. Leaving a stale serial
-          // on a DATE ECO would make the row contradict itself.
-          effectiveFrom: effectivityType === "DATE" ? fromDateInputValue(effectiveFrom) : null,
-          effectiveSerial: effectivityType === "SERIAL" ? effectiveSerial.trim() || null : null,
-        },
+        body,
       });
       onUpdated(updated);
       setEditing(false);
