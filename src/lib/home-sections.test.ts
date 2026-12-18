@@ -19,6 +19,14 @@ describe("arrangeHomeSections", () => {
 });
 
 describe("withRearranged", () => {
+  it("saves no order when nothing was moved, so later sections land where they belong", () => {
+    const shown = arrangeHomeSections([]).filter((id) => id !== "start-something");
+    expect(withRearranged(arrangeHomeSections([]), shown)).toEqual([]);
+    // Moved back to the default by hand: also none.
+    const moved = withRearranged(arrangeHomeSections([]), ["activity", "needs-you"]);
+    expect(withRearranged(moved, ["needs-you", "activity"])).toEqual([]);
+  });
+
   it("fills the shown sections' places in their new order, and leaves the rest where they were", () => {
     // They can see three sections, and moved Recent activity to the top.
     const next = withRearranged(arrangeHomeSections([]), ["activity", "needs-you", "whats-new"]);

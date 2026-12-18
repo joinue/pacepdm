@@ -56,6 +56,10 @@ export function arrangeHomeSections(order: readonly HomeSectionId[]): HomeSectio
  * The full order to save after someone rearranged the sections they can see.
  * Sections they cannot see (an area switched off, a permission they lack)
  * keep their places, so turning one back on finds it where it was.
+ *
+ * An order that comes out as the default is saved as none at all. Saving
+ * without moving anything must not pin today's order: a section added later
+ * would land at the end for that person instead of where it belongs.
  */
 export function withRearranged(
   fullOrder: readonly HomeSectionId[],
@@ -63,7 +67,11 @@ export function withRearranged(
 ): HomeSectionId[] {
   const shown = new Set(shownOrder);
   const next = [...shownOrder];
-  return arrangeHomeSections(fullOrder)
+  const order = arrangeHomeSections(fullOrder)
     .filter((id) => !PINNED.has(id))
     .map((id) => (shown.has(id) ? next.shift()! : id));
+  const isDefault = order.every((id, i) => id === DEFAULT_MOVABLE[i]);
+  return isDefault ? [] : order;
 }
+
+const DEFAULT_MOVABLE = HOME_SECTION_IDS.filter((id) => !PINNED.has(id));
