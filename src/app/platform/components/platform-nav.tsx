@@ -9,6 +9,7 @@ const LINKS = [
   { href: "/platform/bugs", label: "Bug reports" },
   { href: "/platform/features", label: "Feature requests" },
   { href: "/platform/help", label: "Help feedback" },
+  { href: "/platform/kitchen-sink", label: "Kitchen sink" },
 ];
 
 /** The portal's pages. On admin.<domain> `/` shows the first. */

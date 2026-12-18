@@ -16,7 +16,6 @@ import {
   HomeIcon,
   type IconType,
   IssuesIcon,
-  KitchenSinkIcon,
   LeadTimesIcon,
   LifecycleIcon,
   MetadataIcon,
@@ -49,12 +48,7 @@ export type NavItem = {
 };
 
 /** The hub's headings, in the order they render. */
-export const ADMIN_SECTIONS = [
-  "People & access",
-  "Change control",
-  "Workspace",
-  "Development",
-] as const;
+export const ADMIN_SECTIONS = ["People & access", "Change control", "Workspace"] as const;
 export type AdminSection = (typeof ADMIN_SECTIONS)[number];
 
 export type AdminNavItem = NavItem & {
@@ -253,20 +247,6 @@ export const adminItems: AdminNavItem[] = [
     permission: PERMISSIONS.AUDIT_VIEW,
     description: "Every change to the workspace, who made it, and when.",
   },
-  // Development aid, not a product surface: the primitive gallery. Hidden in
-  // production so it does not read as a feature.
-  ...(process.env.NODE_ENV === "development"
-    ? ([
-        {
-          name: "Kitchen sink",
-          href: "/admin/kitchen-sink",
-          section: "Development",
-          icon: KitchenSinkIcon,
-          permission: PERMISSIONS.ADMIN_SETTINGS,
-          description: "Every UI primitive, for development.",
-        },
-      ] satisfies AdminNavItem[])
-    : []),
 ];
 
 /** The admin pages these permissions can open. Empty means no Admin entry. */

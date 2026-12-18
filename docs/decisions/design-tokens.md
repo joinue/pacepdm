@@ -23,7 +23,7 @@ The tokens live in `src/app/globals.css` under `@theme inline`, and they are alr
 
 Four semantic tokens carry every state colour in the product: `--success`, `--warning`, `--info`, `--neutral`, alongside the existing `--destructive`. Each is defined once per theme, so a status is theme-correct without a `dark:` override at the call site.
 
-Do not reach for them directly to render a status. Use [`StatusBadge`](../../src/components/ui/status-badge.tsx), which maps a domain status to a tone in one place — see the "Status" section of `/admin/kitchen-sink`.
+Do not reach for them directly to render a status. Use [`StatusBadge`](../../src/components/ui/status-badge.tsx), which maps a domain status to a tone in one place — see the "Status" section of `/platform/kitchen-sink`.
 
 ## The sub-`xs` type scale
 

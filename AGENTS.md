@@ -107,7 +107,7 @@ The app's slowness was never query time. Full rationale in [`docs/decisions/perc
 
 ## Layout primitives
 
-Compose these instead of re-deriving page chrome (see them all at `/admin/kitchen-sink`, dev only):
+Compose these instead of re-deriving page chrome (see them all at `/platform/kitchen-sink`, in platform admin):
 
 - `PageContainer` — the page's max width, padding, and vertical rhythm.
 - `PageHeader` — title, description, and action slot. Every dashboard page uses it; no page hand-rolls an `<h1 className="text-2xl font-semibold">`.

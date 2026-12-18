@@ -12,6 +12,7 @@ import { Switch } from "@/components/ui/switch";
 import { FolderOpen, Plus } from "@/components/icons";
 import { IconGallery } from "./icon-gallery";
 import { BOM_STATUS_FLOW, ECO_STATUS_FLOW } from "@/lib/status-flows";
+import { platformPageMetadata } from "@/lib/platform-admin";
 
 /**
  * The kitchen sink: every shared primitive, rendered.
@@ -20,9 +21,11 @@ import { BOM_STATUS_FLOW, ECO_STATUS_FLOW } from "@/lib/status-flows";
  * answer by looking, rather than by grepping and guessing. A component that is
  * hard to find gets rebuilt, and a rebuilt component is one that drifts.
  *
- * Development only, and admin-gated, by the layout above. Add a section whenever you add a primitive.
+ * In the platform admin portal, so only PACE's operators see it, in
+ * production as well as locally: no workspace's Admin can open it. Add a
+ * section whenever you add a primitive.
  */
-export const metadata = { title: "Kitchen sink" };
+export const generateMetadata = platformPageMetadata("Kitchen sink");
 
 function Swatch({ name, className }: { name: string; className: string }) {
   return (
@@ -48,10 +51,6 @@ export default function KitchenSinkPage() {
       <PageHeader
         title="Kitchen sink"
         description="Every shared primitive, rendered. Compose these instead of re-rolling their class recipes."
-        badge={<Badge variant="outline">development only</Badge>}
-        actions={
-          <Button variant="outline" render={<a href="/admin/settings">Back to settings</a>} />
-        }
       />
 
       <Card>
