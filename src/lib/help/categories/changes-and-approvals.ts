@@ -157,7 +157,7 @@ export const changesAndApprovals: HelpCategory = {
         },
         {
           type: "p",
-          text: 'On an approved ECO, "Release changes" lists the parts (with the revision each becomes), files and BOMs it will release. Confirming moves them to Released, records a release, and marks the ECO "Implemented". It cannot be undone: changing a released revision again takes a new revision and a new ECO. Click "Close" when you are finished with it.',
+          text: 'On an approved ECO, "Release changes" lists the parts (with the revision each becomes), files and BOMs it will release. Confirming moves them to Released, records a release, and marks the ECO "Implemented". It cannot be undone: changing a released revision again takes a new revision and a new ECO. The release holds only Released files: a drawing linked to a part but still in work, or obsolete, is left out. If the release record could not be built, the changes are still released and a warning says so; "Rebuild release" at the top of the ECO builds it from the files as they are now. Click "Close" when you are finished with it.',
         },
       ],
       related: [

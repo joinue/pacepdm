@@ -25,9 +25,9 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { ArrowRight, Loader2, Package, Plus, Trash2, X } from "@/components/icons";
+import { ArrowRight, Loader2, Package, Plus, RotateCw, Trash2, X } from "@/components/icons";
 import Link from "next/link";
-import { fetchJson, errorMessage } from "@/lib/api-client";
+import { fetchJson, errorMessage, ApiError } from "@/lib/api-client";
 import { usePermissions } from "@/hooks/use-permissions";
 import { useRealtimeTable } from "@/hooks/use-realtime-table";
 import { useTenantUser } from "@/components/providers/tenant-provider";
@@ -151,6 +151,10 @@ export function EcosView() {
   // performTransition). Null means "no release captured" — either the
   // ECO isn't implemented yet or the capture failed (rare, non-fatal).
   const [releaseIdForSelected, setReleaseIdForSelected] = useState<string | null>(null);
+  // The ECO whose release is known not to exist: implemented, but capturing
+  // its release failed (AUD-003 AUD-5). Only then is "Rebuild release" offered.
+  const [releaseMissingFor, setReleaseMissingFor] = useState<string | null>(null);
+  const [rebuildingRelease, setRebuildingRelease] = useState(false);
 
   // Dialogs
   const [showCreate, setShowCreate] = useState(false);
@@ -223,8 +227,10 @@ export function EcosView() {
     try {
       const data = await fetchJson<{ id: string }>(`/api/ecos/${ecoId}/release`);
       if (wantedRef.current === ecoId) setReleaseIdForSelected(data?.id ?? null);
-    } catch {
-      if (wantedRef.current === ecoId) setReleaseIdForSelected(null);
+    } catch (err) {
+      if (wantedRef.current !== ecoId) return;
+      setReleaseIdForSelected(null);
+      if (err instanceof ApiError && err.status === 404) setReleaseMissingFor(ecoId);
     }
   }, []);
 
@@ -267,6 +273,7 @@ export function EcosView() {
     setApproval(null);
     setSignOff(null);
     setReleaseIdForSelected(null);
+    setReleaseMissingFor(null);
     void loadItems(selectedEcoId);
     void loadApproval(selectedEcoId);
     void loadRelease(selectedEcoId);
@@ -365,6 +372,32 @@ export function EcosView() {
   // this an Engineer sees "Approve", clicks it, and gets a 403 for a
   // control they were shown.
   const canApprove = can(PERMISSIONS.ECO_APPROVE);
+  const canRebuildRelease =
+    !!selectedEco &&
+    can(PERMISSIONS.ECO_EDIT) &&
+    (selectedEco.status === "IMPLEMENTED" || selectedEco.status === "CLOSED") &&
+    releaseMissingFor === selectedEco.id &&
+    !releaseIdForSelected;
+
+  async function rebuildRelease() {
+    if (!selectedEco) return;
+    const ecoId = selectedEco.id;
+    setRebuildingRelease(true);
+    try {
+      const release = await fetchJson<{ id: string }>(`/api/ecos/${ecoId}/release`, {
+        method: "POST",
+      });
+      if (wantedRef.current === ecoId) {
+        setReleaseIdForSelected(release.id);
+        setReleaseMissingFor(null);
+      }
+      toast.success(`Release for ${selectedEco.ecoNumber} built`);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setRebuildingRelease(false);
+    }
+  }
   // What the route would refuse is not offered: see availableTransitions.
   const workflowGoverns = !!signOff?.workflow;
   const requestPending =
@@ -449,6 +482,7 @@ export function EcosView() {
           filesTransitioned: number;
           filesStamped: number;
           releaseId?: string | null;
+          releaseFailed?: boolean;
         }>(`/api/ecos/${selectedEco.id}/implement`, { method: "POST" });
         const parts = result.partsReleased ?? 0;
         const files = result.filesTransitioned;
@@ -463,6 +497,14 @@ export function EcosView() {
         // Capture the release id so the detail header can show the
         // "View release" link immediately, without waiting for a refetch.
         if (result.releaseId) setReleaseIdForSelected(result.releaseId);
+        // The changes are released either way; only the record of what
+        // shipped is missing, and the header offers to build it.
+        if (result.releaseFailed) {
+          setReleaseMissingFor(selectedEco.id);
+          toast.warning(
+            `${selectedEco.ecoNumber} is Implemented, but its release record could not be built. Use Rebuild release to try again.`
+          );
+        }
         setBlocked(null);
         // Refresh the list so the derived selectedEco picks up the new status
         await refreshEcos();
@@ -636,6 +678,21 @@ export function EcosView() {
                 >
                   <Package className="w-3.5 h-3.5" /> View release
                 </Link>
+              )}
+              {canRebuildRelease && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={rebuildingRelease}
+                  onClick={rebuildRelease}
+                >
+                  {rebuildingRelease ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <RotateCw className="w-3.5 h-3.5" />
+                  )}
+                  Rebuild release
+                </Button>
               )}
               {canDelete && (
                 <Button

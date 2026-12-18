@@ -1,6 +1,6 @@
 # Functional audit — what was broken, and what it says about the codebase
 
-**Started:** 2026-08-05 · **Last updated:** 2026-12-17 · **Status:** items 1, 2 and 4–6 closed; item 3 open by nature; second pass items A–G fixed; third pass Stages 1–2 done (Stage 2 not yet verified in a browser); Stage 3 in progress (CHG-1 to CHG-4, AUD-1 to AUD-3 done)
+**Started:** 2026-08-05 · **Last updated:** 2026-12-17 · **Status:** items 1, 2 and 4–6 closed; item 3 open by nature; second pass items A–G fixed; third pass Stages 1–2 done (Stage 2 not yet verified in a browser); Stage 3 in progress (CHG-1 to CHG-4, AUD-1 to AUD-5 done)
 
 <!-- plan-metrics
 unchecked-delete: 0
@@ -1155,7 +1155,7 @@ inserts in batches of 500 so a 6,000-row export stays a dozen writes. A part
 the sheet left unchanged gets no row.
 
 **AUD-4 and AUD-5, what a release ships and whether it exists — done
-2026-12-17, except the ECO page.** No migration.
+2026-12-17.** No migration.
 
 - **AUD-4.** `createReleaseFromEco` keeps only Released files. A part can still
   be linked to its WIP rework or an obsolete drawing, and those went to the
@@ -1171,10 +1171,9 @@ the sheet left unchanged gets no row.
   Already done before this pass: zips name a file they could not fetch in
   `MISSING.txt` and `manifest.json`, and release pages, shares and zips show
   the BOM snapshot's lines.
-- **Still to do, on the ECO page** (`ecos/ecos-view.tsx`): say so when
-  implement returns `releaseFailed` instead of only "Implemented", and offer a
-  "Rebuild release" button on an implemented ECO with no release. The endpoint
-  is ready.
+- **The ECO page** warns when implement returns `releaseFailed`, and offers
+  "Rebuild release" on an implemented or closed ECO whose release is missing
+  (a 404, not merely still loading).
 
 ### Stages 3–4 — still to do
 
@@ -1198,9 +1197,8 @@ the sheet left unchanged gets no row.
   searches on the server, `src/lib/audit-log.ts`; ~~governance changes logged
   without before-and-after values (AUD-3)~~ done 2026-12-17, above; ~~release
   packages listing files the ECO never released (AUD-4)~~ and ~~a failed
-  release invisible and not rebuildable (AUD-5)~~ done 2026-12-17 on the
-  server, above, with the ECO page's half still to do; no error monitoring
-  (OPS-2).
+  release invisible and not rebuildable (AUD-5)~~ done 2026-12-17, above; no
+  error monitoring (OPS-2).
 - **Stage 4, first 90 days.** Row caps; ~~onboarding (a teammate who signs up
   before being invited can never join)~~ done, see the fourth pass; MFA,
   CAPTCHA and rate limits; share-link admin and expiry; storage backups; dead
