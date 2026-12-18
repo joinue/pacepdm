@@ -45,6 +45,7 @@ const { tableResults, readFilters, ops, storage, mockFrom, mockStorage } = vi.ho
       const deleteFilters: Record<string, unknown> = {};
       const d: Record<string, (...a: unknown[]) => unknown> = {};
       d.eq = (col: unknown, val: unknown) => ((deleteFilters[`eq:${col as string}`] = val), d);
+      d.in = (col: unknown, val: unknown) => ((deleteFilters[`in:${col as string}`] = val), d);
       d.not = (col: unknown, ...rest: unknown[]) => (
         (deleteFilters[`not:${col as string}`] = rest),
         d
@@ -227,6 +228,25 @@ describe("DELETE /api/files/[fileId]/purge — what refuses it, before anything 
     expect(error).toMatch(/nothing was deleted/i);
     expect(ops).toHaveLength(0);
     expect(logAudit).not.toHaveBeenCalled();
+  });
+
+  it("still refuses when a live ECO lists it beside a deleted one", async () => {
+    tableResults.eco_items = { data: [{ ecoId: "eco-12" }, { ecoId: "eco-31" }], error: null };
+    tableResults.ecos = {
+      data: [
+        { id: "eco-12", ecoNumber: "ECO-0012", deletedAt: null },
+        { id: "eco-31", ecoNumber: "ECO-0031", deletedAt: "2026-12-18T00:00:00Z" },
+      ],
+      error: null,
+    };
+
+    const res = await DELETE(req(), { params });
+
+    expect(res.status).toBe(409);
+    const { error } = await res.json();
+    expect(error).toContain("listed on ECO-0012");
+    expect(error).not.toContain("ECO-0031");
+    expect(ops).toHaveLength(0);
   });
 
   /**
@@ -445,5 +465,65 @@ describe("DELETE /api/files/[fileId]/purge — the record that outlives the file
   it("returns the name so the UI can confirm what went", async () => {
     const body = await (await DELETE(req(), { params })).json();
     expect(body).toEqual({ success: true, name: "bracket.sldprt" });
+  });
+});
+
+/**
+ * Only a draft or rejected ECO can be deleted, and the delete is soft: its
+ * item rows stay. Nothing in the app can take an item off a deleted ECO, so
+ * those rows held a trashed file forever.
+ */
+describe("DELETE /api/files/[fileId]/purge — a file listed only on deleted ECOs", () => {
+  beforeEach(() => {
+    tableResults.eco_items = { data: [{ ecoId: "eco-31" }], error: null };
+    tableResults.ecos = {
+      data: [{ id: "eco-31", ecoNumber: "ECO-0031", deletedAt: "2026-12-18T00:00:00Z" }],
+      error: null,
+    };
+  });
+
+  it("purges it, taking it off the deleted ECO first", async () => {
+    const res = await DELETE(req(), { params });
+
+    expect(res.status).toBe(200);
+    expect(ops).toEqual(["delete:eco_items", "delete:files", "storage:remove"]);
+    expect(readFilters["eco_items:delete"]).toEqual({
+      "eq:fileId": FILE_ID,
+      "in:ecoId": ["eco-31"],
+    });
+  });
+
+  it("records which deleted ECOs it was taken off", async () => {
+    await DELETE(req(), { params });
+    expect(logAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "file.purge",
+        details: expect.objectContaining({ removedFromDeletedEcos: "ECO-0031" }),
+      })
+    );
+  });
+
+  it("touches nothing when those rows cannot be removed", async () => {
+    tableResults["eco_items:delete"] = { data: null, error: { message: "boom" } };
+
+    const res = await DELETE(req(), { params });
+
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toMatch(/nothing was deleted/i);
+    expect(ops).toEqual(["delete:eco_items"]);
+    expect(storage.removed).toHaveLength(0);
+  });
+
+  it("still refuses one that a deleted ECO's version stamp says was released", async () => {
+    tableResults.file_versions = {
+      data: [{ id: "v1", storageKey: "vault/t1/f1/v1", ecoId: "eco-31" }],
+      error: null,
+    };
+
+    const res = await DELETE(req(), { params });
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toContain("released under ECO-0031");
+    expect(ops).toHaveLength(0);
   });
 });

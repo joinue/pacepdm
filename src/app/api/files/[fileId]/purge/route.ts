@@ -36,6 +36,13 @@ import { selectAll, selectAllIn } from "@/lib/paged-query";
  * to is not on `eco_items` at all, so the release stamp on its versions and the
  * release manifests are checked too. All of it before anything is touched.
  *
+ * Except an ECO that was deleted. Only a draft or rejected ECO can be, so it
+ * released nothing and is no longer a record anyone works from; its item rows
+ * stay behind only because the delete is soft. Those rows used to hold a
+ * trashed file forever: nothing in the app can take an item off a deleted
+ * ECO. Now the rows of deleted ECOs that name this file are removed just
+ * before the file row, and counted on the audit row.
+ *
  * ## Order of operations
  *
  * Database first, storage last. The `files` row goes in one statement, and
@@ -121,22 +128,35 @@ export const DELETE = withTenant(
       ),
     ]);
 
-    const listedEcoIds = ecoItems.map((i) => i.ecoId);
     const releasedEcoIds = versionRows.map((v) => v.ecoId).filter((id): id is string => !!id);
+    const ecoIds = Array.from(new Set([...ecoItems.map((i) => i.ecoId), ...releasedEcoIds]));
+    const ecos =
+      ecoIds.length > 0
+        ? await unchecked(
+            "the ECOs naming this file",
+            selectAllIn<{ id: string; ecoNumber: string; deletedAt: string | null }>(
+              ecoIds,
+              (chunk, from, to) =>
+                db
+                  .from("ecos")
+                  .select("id, ecoNumber, deletedAt")
+                  .in("id", chunk)
+                  .order("id")
+                  .range(from, to)
+            )
+          )
+        : [];
+    // An ECO not found is treated as live: a purge fails closed.
+    const deletedEcoIds = new Set(ecos.filter((e) => e.deletedAt).map((e) => e.id));
+    const listedEcoIds = ecoItems.map((i) => i.ecoId).filter((id) => !deletedEcoIds.has(id));
+    const leftoverEcoIds = [...new Set(ecoItems.map((i) => i.ecoId))].filter((id) =>
+      deletedEcoIds.has(id)
+    );
 
     if (listedEcoIds.length > 0 || releasedEcoIds.length > 0 || releaseRows.length > 0) {
-      const ecoIds = Array.from(new Set([...listedEcoIds, ...releasedEcoIds]));
       const numberById = new Map(releaseRows.map((r) => [r.ecoId, r.ecoNumber]));
-      if (ecoIds.length > 0) {
-        const ecos = await unchecked(
-          "the ECOs naming this file",
-          selectAllIn<{ id: string; ecoNumber: string }>(ecoIds, (chunk, from, to) =>
-            db.from("ecos").select("id, ecoNumber").in("id", chunk).order("id").range(from, to)
-          )
-        );
-        for (const eco of ecos) {
-          numberById.set(eco.id, eco.ecoNumber);
-        }
+      for (const eco of ecos) {
+        numberById.set(eco.id, eco.ecoNumber);
       }
       const names = (ids: string[]) =>
         Array.from(new Set(ids.map((id) => numberById.get(id) ?? "an ECO"))).join(", ");
@@ -152,6 +172,26 @@ export const DELETE = withTenant(
           `and purging would leave that record pointing at nothing. Nothing was ` +
           `deleted: the file is still in the trash.`
       );
+    }
+
+    // The deleted ECOs' rows naming this file, which the RESTRICT key would
+    // otherwise refuse the row delete over. If the file delete below then
+    // fails, a deleted draft has lost a line it no longer showed anyone.
+    // lint-conventions-allow: child-table-direct-query — eco_items has no
+    // tenantId; keyed on the file resolved through the scoped client and on
+    // ECOs read through it.
+    if (leftoverEcoIds.length > 0) {
+      const { error: itemError } = await db
+        .from("eco_items")
+        .delete()
+        .eq("fileId", params.fileId)
+        .in("ecoId", leftoverEcoIds);
+      if (itemError) {
+        throw serverError(
+          "Could not take the file off its deleted ECOs before purging. Nothing was deleted.",
+          itemError
+        );
+      }
     }
 
     // One statement, so the record goes whole or not at all — the version rows
@@ -214,6 +254,14 @@ export const DELETE = withTenant(
         name: file.name,
         folderId: file.folderId,
         versionsDestroyed: versionRows.length,
+        ...(leftoverEcoIds.length > 0
+          ? {
+              removedFromDeletedEcos: ecos
+                .filter((e) => leftoverEcoIds.includes(e.id))
+                .map((e) => e.ecoNumber)
+                .join(", "),
+            }
+          : {}),
         storageObjectsDestroyed: storageRemovalError ? 0 : storageKeys.length,
         // Audit details hold scalars, so the orphaned keys go as a JSON array.
         ...(storageRemovalError

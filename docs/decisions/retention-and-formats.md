@@ -21,7 +21,11 @@ Manager, who can move files to the trash, does not.
 
 A file an ECO lists (`eco_items_fileId_fkey` is ON DELETE RESTRICT) or an ECO
 released (a version stamped with `ecoId`, or a release manifest naming it) is
-refused before anything is touched. The `files` row then goes first, in one
+refused before anything is touched. An ECO that was deleted does not count:
+only a draft or rejected one can be, so it released nothing, and its leftover
+item row naming the file is removed just before the file (2026-12-18; until
+then a file once listed on a deleted draft could never be purged). The `files`
+row then goes first, in one
 statement that cascades its versions, and storage blobs are removed only once
 that delete has provably happened. This was originally the other way round,
 reasoning that orphaned blobs are unrecoverable _and_ invisible — but a row
