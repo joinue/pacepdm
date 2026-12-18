@@ -1,11 +1,10 @@
 # Timezones — a clock for each person, a clock for the workspace
 
-**Started:** 2026-12-17 · **Last updated:** 2026-12-17 · **Status:** proposal, reviewed against the code and rewritten once; nothing built
+**Started:** 2026-12-17 · **Last updated:** 2026-12-17 · **Status:** Stage 1 built; Stages 2–4 not started
 
 <!-- plan-metrics
-utc-today-reads: 4
-timezone-module: 0
--->
+utc-today-reads: 0
+timezone-module: 1-->
 
 > These numbers are verified by `npm run lint:plans`, which recomputes them
 > from the codebase and fails the build if this plan has drifted.
@@ -102,7 +101,20 @@ first deploy to the last.
 
 ### Stage 1 — one toolkit, and the server knows both clocks
 
-No settings page yet. After this stage "today" is right everywhere.
+**Built 2026-12-17.** No settings page yet; after this stage "today" is right
+everywhere. What landed, and where it differs from the bullets below:
+
+- `src/lib/timezone.ts` holds the moved helpers and their tests
+  (`timezone.test.ts`); `project-reminders.ts` imports them.
+- The server helpers are in **`src/lib/timezone-server.ts`**, not `auth.ts`:
+  `workspaceTimeZone()`, `readerTimeZone()`, and the two a caller usually
+  wants, `workspaceToday()` and `readerToday()`.
+- `preferences.timezone` is read (an unknown zone reads as Automatic); nothing
+  writes it until Stage 3.
+- The cookie writer is `components/providers/time-zone-cookie.tsx`.
+- `loadNeedsYou` takes `{ now, today }`: the loader reads no clock of its own
+  for dates. A route test that reaches `readerToday()` mocks
+  `@/lib/timezone-server`, since `cookies()` needs a real request.
 
 - **`src/lib/timezone.ts`, by moving what exists.** `isTimeZone`,
   `localMoment`, `addDays` and `zonedInstant` are already written and tested

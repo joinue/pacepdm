@@ -4,6 +4,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { FormQoL } from "@/components/providers/form-qol";
+import { TimeZoneCookie } from "@/components/providers/time-zone-cookie";
 import "./globals.css";
 
 const inter = Inter({
@@ -51,6 +52,7 @@ export default function RootLayout({
           <TooltipProvider>{children}</TooltipProvider>
           <Toaster />
           <FormQoL />
+          <TimeZoneCookie />
         </ThemeProvider>
       </body>
     </html>

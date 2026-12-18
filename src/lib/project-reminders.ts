@@ -14,6 +14,8 @@
 //
 // See docs/plans/project-board.md, section 5.
 
+import { addDays, isTimeZone, localMoment, zonedInstant, type LocalMoment } from "./timezone";
+
 export interface ReportingSchedule {
   /** IANA zone the deadline is a wall-clock time in. */
   timezone: string;
@@ -36,17 +38,6 @@ export const DEFAULT_SCHEDULE: ReportingSchedule = {
   updateDueMinutes: 12 * 60,
   newCardGraceDays: 2,
 };
-
-/** Whether the runtime knows this IANA zone. */
-export function isTimeZone(value: unknown): value is string {
-  if (typeof value !== "string" || value.trim() === "") return false;
-  try {
-    new Intl.DateTimeFormat("en-US", { timeZone: value });
-    return true;
-  } catch {
-    return false;
-  }
-}
 
 /** "12:00", or "12:00:00" as Postgres returns a `time`, as minutes after midnight. */
 export function minutesOf(time: unknown): number | null {
@@ -78,43 +69,6 @@ export function scheduleFrom(row: Record<string, unknown> | null | undefined): R
     newCardGraceDays:
       wholeNumber(row.newCardGraceDays, 0, 365) ?? DEFAULT_SCHEDULE.newCardGraceDays,
   };
-}
-
-/** An instant as people in one timezone would read it off a wall clock. */
-interface LocalMoment {
-  /** Calendar date there, `YYYY-MM-DD`. */
-  date: string;
-  /** 0 (Sunday) to 6 (Saturday). */
-  dow: number;
-  /** Minutes after local midnight. */
-  minutes: number;
-}
-
-const WEEKDAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
-
-export function localMoment(instant: Date, timeZone: string): LocalMoment {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    hourCycle: "h23",
-    weekday: "short",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).formatToParts(instant);
-  const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "";
-  return {
-    date: `${part("year")}-${part("month")}-${part("day")}`,
-    dow: WEEKDAYS.indexOf(part("weekday")),
-    minutes: Number(part("hour")) * 60 + Number(part("minute")),
-  };
-}
-
-/** A calendar date some days later (or earlier). Dates only, so no timezone is involved. */
-export function addDays(date: string, days: number): string {
-  const [year, month, day] = date.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, day + days)).toISOString().slice(0, 10);
 }
 
 function deadlineFrom(local: LocalMoment, schedule: ReportingSchedule): string {
@@ -157,25 +111,6 @@ export function deadlinePassed(dueFor: string, now: Date, schedule: ReportingSch
   const local = localMoment(now, schedule.timezone);
   if (local.date !== dueFor) return local.date > dueFor;
   return local.minutes > schedule.updateDueMinutes;
-}
-
-/**
- * The instant a wall-clock time on a calendar date happens in a timezone.
- *
- * Start from the same reading in UTC and correct by however far that is from
- * the zone's own reading of it. Twice, because the first correction can cross
- * a clock change and land an hour out.
- */
-export function zonedInstant(date: string, minutes: number, timeZone: string): Date {
-  const [year, month, day] = date.split("-").map(Number);
-  const wanted = Date.UTC(year, month - 1, day, 0, minutes);
-  let guess = wanted;
-  for (let pass = 0; pass < 2; pass++) {
-    const local = localMoment(new Date(guess), timeZone);
-    const [y, m, d] = local.date.split("-").map(Number);
-    guess += wanted - Date.UTC(y, m - 1, d, 0, local.minutes);
-  }
-  return new Date(guess);
 }
 
 // ─── What the reminder job sends, and when ──────────────────────────────────

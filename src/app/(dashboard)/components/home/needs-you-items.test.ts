@@ -23,6 +23,8 @@ import {
 import { fakeScopedDb } from "./fake-scoped-db";
 
 const NOW = new Date("2026-12-17T12:00:00Z");
+/** The workspace's today is passed in: the loader reads no clock of its own for dates. */
+const CLOCK = { now: NOW, today: "2026-12-17" };
 const ALL_ON: SectionSwitches = { projects: true, changeLog: true, leadTimes: true, issues: true };
 const ALL_OFF: SectionSwitches = {
   projects: false,
@@ -117,7 +119,7 @@ describe("loadNeedsYou", () => {
         ],
       },
     });
-    const { items } = await loadNeedsYou(db, caller([]), ALL_OFF, NOW);
+    const { items } = await loadNeedsYou(db, caller([]), ALL_OFF, CLOCK);
     expect(items.filter((i) => i.kind === "approval").map((i) => i.title)).toEqual([
       "Release bracket",
     ]);
@@ -142,7 +144,7 @@ describe("loadNeedsYou", () => {
         ],
       },
     });
-    const { items } = await loadNeedsYou(db, caller([]), ALL_OFF, NOW);
+    const { items } = await loadNeedsYou(db, caller([]), ALL_OFF, CLOCK);
     expect(items.map((i) => i.kind)).toEqual(["approval"]);
   });
 
@@ -151,7 +153,7 @@ describe("loadNeedsYou", () => {
       { id: "e9", ecoNumber: "ECO-0024", title: "Swap fastener", updatedAt: "2026-12-05" } as never,
     ]);
     const { db } = fakeDb({});
-    const { items } = await loadNeedsYou(db, caller(["eco.approve"]), ALL_OFF, NOW);
+    const { items } = await loadNeedsYou(db, caller(["eco.approve"]), ALL_OFF, CLOCK);
     expect(items).toEqual([
       expect.objectContaining({ kind: "approval", title: "Swap fastener", href: "/ecos/e9" }),
     ]);
@@ -163,30 +165,30 @@ describe("loadNeedsYou", () => {
       data: [{ id: "e1", ecoNumber: "ECO-1", title: "Mine", updatedAt: "2026-12-01" }],
     };
     const without = fakeDb({ ecos });
-    await loadNeedsYou(without.db, caller(["eco.create"]), ALL_OFF, NOW);
+    await loadNeedsYou(without.db, caller(["eco.create"]), ALL_OFF, CLOCK);
     expect(without.tablesRead()).not.toContain("ecos");
 
     const withEdit = fakeDb({ ecos });
-    const { items } = await loadNeedsYou(withEdit.db, caller(["eco.edit"]), ALL_OFF, NOW);
+    const { items } = await loadNeedsYou(withEdit.db, caller(["eco.edit"]), ALL_OFF, CLOCK);
     expect(items.map((i) => i.kind)).toEqual(["eco-rejected", "eco-approved"]);
   });
 
   it("treats the * permission as holding eco.edit and project.view", async () => {
     const f = fakeDb({});
-    await loadNeedsYou(f.db, caller(["*"]), ALL_ON, NOW);
+    await loadNeedsYou(f.db, caller(["*"]), ALL_ON, CLOCK);
     expect(f.tablesRead()).toEqual(expect.arrayContaining(["ecos", "issues", "projects"]));
   });
 
   it("reads nothing about issues or projects when the workspace has them switched off", async () => {
     const f = fakeDb({});
-    await loadNeedsYou(f.db, caller(["*"]), ALL_OFF, NOW);
+    await loadNeedsYou(f.db, caller(["*"]), ALL_OFF, CLOCK);
     expect(f.tablesRead()).not.toContain("issues");
     expect(f.tablesRead()).not.toContain("projects");
   });
 
   it("needs project.view for projects you lead, even with Projects on", async () => {
     const f = fakeDb({});
-    await loadNeedsYou(f.db, caller(["eco.edit"]), ALL_ON, NOW);
+    await loadNeedsYou(f.db, caller(["eco.edit"]), ALL_ON, CLOCK);
     expect(f.tablesRead()).not.toContain("projects");
   });
 
@@ -206,11 +208,27 @@ describe("loadNeedsYou", () => {
         ],
       },
     });
-    const { items } = await loadNeedsYou(db, caller(["project.view"]), ALL_ON, NOW);
+    const { items } = await loadNeedsYou(db, caller(["project.view"]), ALL_ON, CLOCK);
     expect(items.map((i) => [i.kind, i.title])).toEqual([
       ["project-overdue", "Late"],
       ["project-due", "Soon"],
     ]);
+  });
+
+  it("judges a project late on the workspace's today, not UTC's", async () => {
+    // 18:00 in Phoenix on the 16th is already the 17th in UTC. A project due
+    // on the 16th is due today there, not a day late.
+    const { db, reads } = fakeDb({
+      projects: { data: [{ id: "p1", name: "Gen 3", targetDate: "2026-12-16", stageId: "s" }] },
+      project_stages: { data: [{ id: "s", name: "Build", isDone: false }] },
+    });
+    const { items } = await loadNeedsYou(db, caller(["project.view"]), ALL_ON, {
+      now: new Date("2026-12-17T01:00:00Z"),
+      today: "2026-12-16",
+    });
+    expect(items.map((i) => i.kind)).toEqual(["project-due"]);
+    const read = reads.find((r) => r.table === "projects")!;
+    expect(read.calls).toContainEqual(["lte", ["targetDate", "2026-12-30"]]);
   });
 
   it("lists only checkouts held a week or more, and does not name one in a folder you cannot open", async () => {
@@ -235,7 +253,7 @@ describe("loadNeedsYou", () => {
         count: 2,
       },
     });
-    const { items, more } = await loadNeedsYou(f.db, caller([]), ALL_OFF, NOW);
+    const { items, more } = await loadNeedsYou(f.db, caller([]), ALL_OFF, CLOCK);
     expect(items.map((i) => i.title)).toEqual(["bracket.sldprt"]);
     expect(more.checkout).toBe(1);
     const files = f.reads.find((r) => r.table === "files")!;
@@ -249,7 +267,7 @@ describe("loadNeedsYou", () => {
         data: [{ id: "i1", number: 4, title: "Hole misaligned", createdAt: "2026-12-01" }],
       },
     });
-    const { items } = await loadNeedsYou(f.db, caller([]), ALL_ON, NOW);
+    const { items } = await loadNeedsYou(f.db, caller([]), ALL_ON, CLOCK);
     expect(items.map((i) => i.title)).toEqual(["Hole misaligned"]);
     const issues = f.reads.find((r) => r.table === "issues")!;
     expect(issues.calls).toContainEqual(["eq", ["ownerId", "u1"]]);
@@ -258,13 +276,13 @@ describe("loadNeedsYou", () => {
 
   it("throws when a read fails, rather than saying nothing is waiting", async () => {
     const { db } = fakeDb({ files: { data: [], error: { message: "column does not exist" } } });
-    await expect(loadNeedsYou(db, caller([]), ALL_OFF, NOW)).rejects.toThrow(
+    await expect(loadNeedsYou(db, caller([]), ALL_OFF, CLOCK)).rejects.toThrow(
       "Home could not read your checked-out files: column does not exist"
     );
   });
 
   it("gives a session with no permissions and nothing of its own an empty list, not an error", async () => {
     const { db } = fakeDb({});
-    expect(await loadNeedsYou(db, caller([]), ALL_OFF, NOW)).toEqual({ items: [], more: {} });
+    expect(await loadNeedsYou(db, caller([]), ALL_OFF, CLOCK)).toEqual({ items: [], more: {} });
   });
 });

@@ -2,7 +2,7 @@ import { withTenant, badRequest } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { REMINDER_PAUSE_DAYS_MAX, isIsoDate } from "@/lib/projects";
-import { addDays, localMoment } from "@/lib/project-reminders";
+import { addDays, localMoment } from "@/lib/timezone";
 import { eligiblePeople, loadSettings } from "@/lib/project-store";
 import type { ScopedDb } from "@/lib/tenant-db";
 import { z, nonEmptyString } from "@/lib/validation";

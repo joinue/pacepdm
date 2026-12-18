@@ -6,6 +6,7 @@ import { canViewFolder, getFolderAccessScope, type TenantUserForAccess } from "@
 import { ISSUE_CLOSED_STATUSES } from "@/lib/status-flows";
 import { ecosAwaitingDirectDecision } from "@/lib/eco-sign-off";
 import { mustRead } from "./must-read";
+import { addDays } from "@/lib/timezone";
 import type { SectionSwitches } from "@/lib/workspace-sections";
 
 /**
@@ -300,7 +301,7 @@ async function dueProjects(
   caller: NeedsYouCaller,
   permissions: string[],
   sections: SectionSwitches,
-  now: Date
+  today: string
 ): Promise<Loaded> {
   if (!sections.projects || !hasPermission(permissions, PERMISSIONS.PROJECT_VIEW)) return none;
   const [{ data }, { data: stageRows }] = (
@@ -310,7 +311,7 @@ async function dueProjects(
         .select("id, name, targetDate, stageId")
         .eq("leadId", caller.id)
         .is("archivedAt", null)
-        .lte("targetDate", daysFromNow(PROJECT_DUE_DAYS, now).slice(0, 10))
+        .lte("targetDate", addDays(today, PROJECT_DUE_DAYS))
         .order("targetDate", { ascending: true })
         .limit(50),
       // A workspace's stage list is a board's columns: a handful, never near the cap.
@@ -320,7 +321,6 @@ async function dueProjects(
   type Row = { id: string; name: string; targetDate: string; stageId: string };
   type Stage = { id: string; name: string; isDone: boolean };
   const stages = new Map(((stageRows ?? []) as Stage[]).map((s) => [s.id, s]));
-  const today = now.toISOString().slice(0, 10);
   const items = ((data ?? []) as Row[])
     .map((p) => ({ ...p, stage: stages.get(p.stageId) }))
     .filter((p) => !p.stage?.isDone)
@@ -340,11 +340,16 @@ async function dueProjects(
   return { items, totals: {} };
 }
 
+/**
+ * `today` is the workspace's (docs/plans/timezones.md, rule 3): whether a
+ * project is late is the same answer for everyone and for the digest email.
+ * `now` is the moment, for how long something has waited.
+ */
 export async function loadNeedsYou(
   db: ScopedDb,
   caller: NeedsYouCaller,
   sections: SectionSwitches,
-  now = new Date()
+  { now, today }: { now: Date; today: string }
 ): Promise<NeedsYouList> {
   const permissions = (caller.role.permissions as string[]) ?? [];
   const parts = await Promise.all([
@@ -353,7 +358,7 @@ export async function loadNeedsYou(
     ownEcos(db, caller, permissions),
     staleCheckouts(db, caller, now),
     ownIssues(db, caller, sections),
-    dueProjects(db, caller, permissions, sections, now),
+    dueProjects(db, caller, permissions, sections, today),
   ]);
   // Two sources feed some kinds (approvals: workflow decisions and direct
   // ECO decisions), so totals add up rather than overwrite.

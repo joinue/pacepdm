@@ -4,6 +4,7 @@ import {
   type NotificationType,
 } from "./notification-types";
 
+import { isTimeZone } from "./timezone";
 /**
  * The small choices a person makes about their own account, as stored in
  * `tenant_users.preferences` (migration 076).
@@ -31,11 +32,17 @@ export interface UserPreferences {
    * a cookie, so it stays closed on their other browser too.
    */
   gettingStartedDismissed: boolean;
+  /**
+   * The zone the person chose (Settings → Profile), or null for "Automatic":
+   * this browser's zone, then the workspace's (docs/plans/timezones.md).
+   */
+  timezone: string | null;
 }
 
 export const DEFAULT_PREFERENCES: UserPreferences = {
   mutedInApp: [],
   gettingStartedDismissed: false,
+  timezone: null,
 };
 
 /** The stored object as it is, or empty when it is anything else. */
@@ -53,5 +60,7 @@ export function readPreferences(stored: unknown): UserPreferences {
   return {
     mutedInApp: NOTIFICATION_TYPES.filter((type) => muted.includes(type)),
     gettingStartedDismissed: raw.gettingStartedDismissed === true,
+    // A zone this runtime does not know reads as Automatic, not as UTC.
+    timezone: isTimeZone(raw.timezone) ? raw.timezone : null,
   };
 }

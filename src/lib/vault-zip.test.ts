@@ -356,6 +356,7 @@ describe("planVaultZip — a selection of files", () => {
     const plan = await planVaultZip(vault.client, TENANT, deny(["open"]), {
       kind: "files",
       fileIds: ["f1", "f2", "f3", "f4"],
+      today: "2026-12-17",
     });
 
     expect(plan).toMatchObject({
@@ -363,12 +364,18 @@ describe("planVaultZip — a selection of files", () => {
       entries: [{ entryName: "a.pdf", storageKey: `${TENANT}/f1/v2`, sizeBytes: 20 }],
       totalBytes: 20,
       skipped: 3,
+      // Named for the reader's today, which the route passes in.
+      zipName: "vault-2026-12-17",
     });
   });
 
   it("refuses more files than one zip can hold before reading anything", async () => {
     const fileIds = Array.from({ length: MAX_DOWNLOAD_FILES + 1 }, (_, i) => `f${i}`);
-    const plan = await planVaultZip(vault.client, TENANT, openScope(), { kind: "files", fileIds });
+    const plan = await planVaultZip(vault.client, TENANT, openScope(), {
+      kind: "files",
+      fileIds,
+      today: "2026-12-17",
+    });
 
     expect(plan).toMatchObject({ ok: false, status: 413 });
     if (plan.ok) throw new Error("unreachable");
@@ -390,6 +397,7 @@ describe("planVaultZip — a selection of files", () => {
     const plan = await planVaultZip(vault.client, TENANT, openScope(), {
       kind: "files",
       fileIds: ["f1", "f2", "f3"],
+      today: "2026-12-17",
     });
 
     expect(plan).toMatchObject({
@@ -409,6 +417,7 @@ describe("planVaultZip — a selection of files", () => {
     const plan = await planVaultZip(vault.client, TENANT, deny([]), {
       kind: "files",
       fileIds: ["f1"],
+      today: "2026-12-17",
     });
     expect(plan).toMatchObject({ ok: false, status: 404 });
   });
@@ -423,6 +432,7 @@ describe("planVaultZip — a selection of files", () => {
     const plan = await planVaultZip(vault.client, TENANT, openScope(), {
       kind: "files",
       fileIds: ids,
+      today: "2026-12-17",
     });
 
     expect(plan.ok && plan.entries).toHaveLength(500);
@@ -440,6 +450,7 @@ describe("planVaultZip — a selection of files", () => {
     const plan = await planVaultZip(vault.client, TENANT, openScope(), {
       kind: "files",
       fileIds: ids,
+      today: "2026-12-17",
     });
 
     expect(plan.ok && plan.entries).toHaveLength(100);

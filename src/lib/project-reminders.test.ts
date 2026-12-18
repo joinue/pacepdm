@@ -1,13 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
   DEFAULT_SCHEDULE,
-  addDays,
   deadlineAtOrAfter,
   deadlinePassed,
   firstDueFor,
-  isTimeZone,
   latestPassedDeadline,
-  localMoment,
   minutesOf,
   missedDeadline,
   planNotices,
@@ -16,7 +13,6 @@ import {
   updateOverdue,
   updatesNeededAfter,
   withinWorkHours,
-  zonedInstant,
   type ReportingCard,
   type ReportingPerson,
   type ReportingSchedule,
@@ -37,43 +33,6 @@ const phoenix: ReportingSchedule = {
 };
 
 const at = (iso: string) => new Date(iso);
-
-describe("localMoment", () => {
-  it("reads an instant off the wall clock of the given timezone", () => {
-    expect(localMoment(at("2027-01-08T19:00:00Z"), "America/Phoenix")).toEqual({
-      date: "2027-01-08",
-      dow: 5,
-      minutes: 720,
-    });
-  });
-
-  it("puts the same instant on a different day somewhere else", () => {
-    // 06:00 UTC on Friday is still Thursday night in Phoenix.
-    expect(localMoment(at("2027-01-08T06:00:00Z"), "America/Phoenix")).toMatchObject({
-      date: "2027-01-07",
-      dow: 4,
-    });
-    expect(localMoment(at("2027-01-08T06:00:00Z"), "Asia/Tokyo")).toMatchObject({
-      date: "2027-01-08",
-      dow: 5,
-    });
-  });
-
-  it("reads midnight as 0, not 24", () => {
-    expect(localMoment(at("2027-01-08T07:00:00Z"), "America/Phoenix").minutes).toBe(0);
-  });
-});
-
-describe("addDays", () => {
-  it("crosses a month end", () => {
-    expect(addDays("2027-01-30", 3)).toBe("2027-02-02");
-  });
-
-  it("knows a leap year", () => {
-    expect(addDays("2028-02-28", 1)).toBe("2028-02-29");
-    expect(addDays("2027-02-28", 1)).toBe("2027-03-01");
-  });
-});
 
 describe("deadlineAtOrAfter — which deadline an update counts toward", () => {
   it("counts a midweek update toward that week's Friday", () => {
@@ -208,37 +167,6 @@ describe("minutesOf", () => {
     expect(minutesOf("24:00")).toBeNull();
     expect(minutesOf("12:60")).toBeNull();
     expect(minutesOf(720)).toBeNull();
-  });
-});
-
-describe("isTimeZone", () => {
-  it("accepts a real IANA zone and refuses anything else", () => {
-    expect(isTimeZone("America/Phoenix")).toBe(true);
-    expect(isTimeZone("UTC")).toBe(true);
-    expect(isTimeZone("Arizona time")).toBe(false);
-    expect(isTimeZone("")).toBe(false);
-    expect(isTimeZone(null)).toBe(false);
-  });
-});
-
-describe("zonedInstant", () => {
-  it("turns a wall-clock time in a timezone into the instant it happens", () => {
-    expect(zonedInstant("2027-01-11", 9 * 60, "America/Phoenix").toISOString()).toBe(
-      "2027-01-11T16:00:00.000Z"
-    );
-    expect(zonedInstant("2027-01-11", 9 * 60, "Asia/Shanghai").toISOString()).toBe(
-      "2027-01-11T01:00:00.000Z"
-    );
-  });
-
-  it("follows a zone across its clock change", () => {
-    // New York is UTC-5 on Saturday 13 March 2027 and UTC-4 the day after.
-    expect(zonedInstant("2027-03-13", 12 * 60, "America/New_York").toISOString()).toBe(
-      "2027-03-13T17:00:00.000Z"
-    );
-    expect(zonedInstant("2027-03-14", 12 * 60, "America/New_York").toISOString()).toBe(
-      "2027-03-14T16:00:00.000Z"
-    );
   });
 });
 

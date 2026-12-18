@@ -53,7 +53,7 @@ describe("GET /api/profile/preferences", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      preferences: { mutedInApp: ["system"], gettingStartedDismissed: false },
+      preferences: { mutedInApp: ["system"], gettingStartedDismissed: false, timezone: null },
     });
   });
 
@@ -61,7 +61,7 @@ describe("GET /api/profile/preferences", () => {
     state.user = { ...pat, id: "u-sam" };
 
     expect(await (await get()).json()).toEqual({
-      preferences: { mutedInApp: [], gettingStartedDismissed: false },
+      preferences: { mutedInApp: [], gettingStartedDismissed: false, timezone: null },
     });
   });
 
@@ -78,7 +78,11 @@ describe("PATCH /api/profile/preferences", () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
-      preferences: { mutedInApp: ["changelog", "leadtime"], gettingStartedDismissed: false },
+      preferences: {
+        mutedInApp: ["changelog", "leadtime"],
+        gettingStartedDismissed: false,
+        timezone: null,
+      },
     });
     expect(row(0).preferences).toEqual({
       mutedInApp: ["changelog", "leadtime"],

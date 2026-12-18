@@ -38,8 +38,6 @@ import { selectAll, selectAllIn } from "@/lib/paged-query";
 import type { EmailSection } from "@/lib/email/templates";
 import {
   firstDueFor,
-  isTimeZone,
-  localMoment,
   planNotices,
   remindersPaused,
   reportingSettingsFrom,
@@ -51,6 +49,7 @@ import {
   type ReportingPerson,
   type ReportingSettings,
 } from "@/lib/project-reminders";
+import { isTimeZone, localMoment } from "@/lib/timezone";
 import {
   CHANGE_COLUMNS,
   PROJECT_COLUMNS,

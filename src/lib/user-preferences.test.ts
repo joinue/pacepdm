@@ -13,10 +13,16 @@ describe("readPreferences", () => {
     expect(readPreferences(null)).toEqual(DEFAULT_PREFERENCES);
   });
 
+  it("reads a chosen timezone, and an unknown one as Automatic", () => {
+    expect(readPreferences({ timezone: "Asia/Kolkata" }).timezone).toBe("Asia/Kolkata");
+    expect(readPreferences({ timezone: "Arizona time" }).timezone).toBeNull();
+  });
+
   it("reads the muted types that are stored", () => {
     expect(readPreferences({ mutedInApp: ["changelog", "system"] })).toEqual({
       gettingStartedDismissed: false,
       mutedInApp: ["changelog", "system"],
+      timezone: null,
     });
   });
 

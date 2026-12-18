@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { readerToday } from "@/lib/timezone-server";
 import { withTenant } from "@/lib/api-route";
 import { toCsv } from "@/lib/csv";
 import { z, ilikeContains } from "@/lib/validation";
@@ -75,8 +76,9 @@ export const GET = withTenant({ query: QuerySchema }, async ({ db, query: params
   );
 
   // Filename includes an ISO date stamp so repeated exports don't
-  // overwrite each other in the user's Downloads folder.
-  const stamp = new Date().toISOString().slice(0, 10);
+  // overwrite each other in the user's Downloads folder. The date is the
+  // reader's (docs/plans/timezones.md): UTC's turns over at 5 pm in Arizona.
+  const stamp = await readerToday();
   return new NextResponse(csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",

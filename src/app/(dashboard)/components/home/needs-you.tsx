@@ -22,6 +22,8 @@ import {
   type NeedsYouItem,
   type NeedsYouKind,
 } from "./needs-you-items";
+import { daysBetween } from "@/lib/timezone";
+import { workspaceToday } from "@/lib/timezone-server";
 
 /** Every person has this section: what is in it is decided per item. */
 export function available(): boolean {
@@ -48,12 +50,13 @@ function plural(n: number, word: string) {
   return `${n} ${word}${n === 1 ? "" : "s"}`;
 }
 
-/** How long it has waited, or for a project how far its date is. */
-function timing(item: NeedsYouItem, now: Date): { label: string; urgent: boolean } {
+/**
+ * How long it has waited, or for a project how far its date is from the
+ * workspace's today. A target date is a calendar date: never converted.
+ */
+function timing(item: NeedsYouItem, now: Date, today: string): { label: string; urgent: boolean } {
   if (item.kind === "project-due" || item.kind === "project-overdue") {
-    // Target dates are calendar days; compare dates, not instants.
-    const today = new Date(`${now.toISOString().slice(0, 10)}T00:00:00Z`);
-    const days = wholeDays(`${item.since}T00:00:00Z`, today);
+    const days = daysBetween(item.since, today);
     if (days > 0) return { label: `${plural(days, "day")} late`, urgent: true };
     if (days === 0) return { label: "Due today", urgent: true };
     return { label: `Due in ${plural(-days, "day")}`, urgent: false };
@@ -74,7 +77,8 @@ export async function NeedsYou({
   sections: SectionSwitches;
 }) {
   const now = new Date();
-  const { items, more } = await loadNeedsYou(db, caller, sections, now);
+  const today = await workspaceToday(now);
+  const { items, more } = await loadNeedsYou(db, caller, sections, { now, today });
   const moreKinds = KIND_ORDER.filter((k) => (more[k] ?? 0) > 0);
 
   return (
@@ -90,7 +94,7 @@ export async function NeedsYou({
           <div className="divide-y">
             {items.map((item) => {
               const Icon = ICONS[item.kind];
-              const { label, urgent } = timing(item, now);
+              const { label, urgent } = timing(item, now, today);
               return (
                 <Link
                   key={item.key}

@@ -1,7 +1,8 @@
 import { withTenant, badRequest } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { previewForTenant } from "@/lib/project-notices";
-import { isTimeZone, minutesOf, zonedInstant } from "@/lib/project-reminders";
+import { minutesOf } from "@/lib/project-reminders";
+import { isTimeZone, zonedInstant } from "@/lib/timezone";
 import { isIsoDate } from "@/lib/projects";
 import { z } from "@/lib/validation";
 

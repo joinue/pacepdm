@@ -18,7 +18,9 @@ import {
  * not show them, so a save here carries the stored value forward rather than
  * wiping it — the save replaces the whole settings object.
  */
-const KEPT_KEYS = [LEAD_TIME_OPTIONS_KEY] as const;
+// `timezone` is kept until this page has a field for it (Stage 3 of
+// docs/plans/timezones.md): reporting stops when a workspace loses its zone.
+const KEPT_KEYS = [LEAD_TIME_OPTIONS_KEY, "timezone"] as const;
 
 const SETTINGS_KEYS = [
   // Checked before every upload and new version (lib/upload-limits.ts).

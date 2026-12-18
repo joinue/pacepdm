@@ -12,6 +12,7 @@ const state: { fake: FakeSupabase; user: unknown } = { fake: createFakeSupabase(
 
 vi.mock("@/lib/db", () => ({ getServiceClient: () => state.fake.client }));
 vi.mock("@/lib/auth", () => ({ getApiTenantUser: () => Promise.resolve(state.user) }));
+vi.mock("@/lib/timezone-server", () => ({ readerToday: () => Promise.resolve("2026-12-17") }));
 
 import { GET } from "./route";
 
@@ -44,6 +45,8 @@ describe("GET /api/parts/export", () => {
     });
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/csv");
+    // Named for the reader's today, not UTC's.
+    expect(res.headers.get("content-disposition")).toContain('filename="parts-2026-12-17.csv"');
     const csv = await res.text();
     expect(csv).toContain("P-1");
     expect(csv).not.toContain("P-2");

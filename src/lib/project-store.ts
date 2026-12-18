@@ -40,11 +40,8 @@ import {
   type ReportingFormValues,
 } from "@/lib/projects";
 import {
-  addDays,
   firstDueFor,
-  isTimeZone,
   latestPassedDeadline,
-  localMoment,
   minutesOf,
   remindersPaused,
   reportingSettingsFrom,
@@ -53,6 +50,7 @@ import {
   type ReportingSchedule,
   type ReportingSettings,
 } from "@/lib/project-reminders";
+import { addDays, isTimeZone, localMoment } from "@/lib/timezone";
 
 // ─── Shapes ─────────────────────────────────────────────────────────────────
 

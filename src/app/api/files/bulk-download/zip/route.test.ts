@@ -20,6 +20,7 @@ const { state } = vi.hoisted(() => ({
 
 vi.mock("@/lib/db", () => ({ getServiceClient: () => state.client }));
 vi.mock("@/lib/auth", () => ({ getApiTenantUser: () => Promise.resolve(state.tenantUser) }));
+vi.mock("@/lib/timezone-server", () => ({ readerToday: () => Promise.resolve("2026-12-17") }));
 vi.mock("@/lib/audit", () => ({ logAudit: vi.fn().mockResolvedValue(undefined) }));
 vi.mock("@/lib/folder-access", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/folder-access")>()),

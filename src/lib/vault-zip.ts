@@ -481,7 +481,8 @@ interface VersionRow {
 }
 
 export type VaultZipRequest =
-  { kind: "files"; fileIds: string[] } | { kind: "folder"; folderId: string };
+  /** `today` names the zip, on the reader's calendar (docs/plans/timezones.md). */
+  { kind: "files"; fileIds: string[]; today: string } | { kind: "folder"; folderId: string };
 
 export type VaultZipPlan =
   | {
@@ -627,7 +628,8 @@ async function planFiles(
   db: SupabaseClient,
   tenantId: string,
   requested: string[],
-  scope: FolderAccessScope
+  scope: FolderAccessScope,
+  today: string
 ): Promise<VaultZipPlan> {
   const fileIds = [...new Set(requested)];
 
@@ -691,7 +693,7 @@ async function planFiles(
     ok: true,
     entries,
     totalBytes,
-    zipName: `vault-${new Date().toISOString().slice(0, 10)}`,
+    zipName: `vault-${today}`,
     skipped: fileIds.length - entries.length,
   };
 }
@@ -824,7 +826,7 @@ export function planVaultZip(
   request: VaultZipRequest
 ): Promise<VaultZipPlan> {
   return request.kind === "files"
-    ? planFiles(db, tenantId, request.fileIds, scope)
+    ? planFiles(db, tenantId, request.fileIds, scope, request.today)
     : planFolder(db, tenantId, request.folderId, scope);
 }
 

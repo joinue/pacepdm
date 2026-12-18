@@ -1,4 +1,5 @@
 import { withTenant, ApiFailure } from "@/lib/api-route";
+import { readerToday } from "@/lib/timezone-server";
 import { PERMISSIONS } from "@/lib/permissions";
 import { z, nonEmptyString } from "@/lib/validation";
 import { getFolderAccessScope } from "@/lib/folder-access";
@@ -25,7 +26,7 @@ export const POST = withTenant(
       db.unscoped("planVaultZip scopes every query by the tenantId passed in"),
       tenantUser.tenantId,
       await getFolderAccessScope(tenantUser),
-      { kind: "files", fileIds: body.fileIds }
+      { kind: "files", fileIds: body.fileIds, today: await readerToday() }
     );
     if (!plan.ok) throw new ApiFailure(plan.message, plan.status, plan.details);
 
