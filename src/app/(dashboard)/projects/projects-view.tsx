@@ -235,6 +235,11 @@ export function ProjectsView({
 
   const openProject = data?.projects.find((project) => project.id === openId);
   const canCreate = canEdit && lines.length > 0 && liveStages.length > 0;
+  // An empty board offers New project in its middle, so the header leaves
+  // its copy out (see EmptyState). The page knows from the server whether
+  // there are any before the board loads, so the header never changes shape
+  // when it lands.
+  const boardEmpty = data ? !error && shownLines.length === 0 : !hasProjects;
   // Sent here from an issue to start a project, on a board that cannot take
   // one yet. Without this the person lands on an empty board and the form
   // they came for never opens, with nothing to say why.
@@ -263,7 +268,7 @@ export function ProjectsView({
                 Board setup
               </Link>
             )}
-            {canCreate && (
+            {canCreate && !boardEmpty && (
               <Button size="sm" onClick={() => setForm({ project: null })}>
                 <Plus />
                 New project

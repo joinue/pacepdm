@@ -477,6 +477,16 @@ export function PartsView() {
 
   // --- Render ---
 
+  // No parts at all: New Part waits in the empty state instead of the header
+  // (see EmptyState). A search that matches nothing keeps it up top.
+  const noParts =
+    !!partsData &&
+    !partsError &&
+    parts.length === 0 &&
+    !searchQuery &&
+    categoryFilter === "all" &&
+    stateFilter === "all";
+
   return (
     <PageContainer>
       <PageHeader
@@ -514,10 +524,12 @@ export function PartsView() {
                   className="hidden"
                   onChange={handleImportCsv}
                 />
-                <Button size="sm" onClick={openCreateDialog}>
-                  <Plus className="w-4 h-4 mr-2" />
-                  New Part
-                </Button>
+                {!noParts && (
+                  <Button size="sm" onClick={openCreateDialog}>
+                    <Plus className="w-4 h-4 mr-2" />
+                    New Part
+                  </Button>
+                )}
               </>
             )}
           </>

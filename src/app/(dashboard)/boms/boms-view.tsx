@@ -790,7 +790,9 @@ export function BomsView() {
                     Import
                   </Button>
                 )}
-                {canEdit && (
+                {/* With no BOMs the empty state offers it instead (see
+                    EmptyState). */}
+                {canEdit && !(bomsLoaded && !bomsError && boms.length === 0) && (
                   <Button size="sm" onClick={() => setShowCreate(true)}>
                     <Plus className="w-4 h-4 mr-2" />
                     New BOM

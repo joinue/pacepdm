@@ -583,7 +583,9 @@ export function EcosView() {
           description="Track and manage engineering changes"
           actions={
             <>
-              {canCreate && (
+              {/* With no ECOs at all the list's empty state offers it instead
+                  (see EmptyState). */}
+              {canCreate && (loading || ecos.length > 0) && (
                 <Button size="sm" onClick={() => setShowCreate(true)}>
                   <Plus className="w-4 h-4 mr-2" />
                   New ECO

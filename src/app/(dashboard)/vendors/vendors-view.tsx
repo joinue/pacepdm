@@ -298,6 +298,8 @@ export function VendorsView() {
     }
   }
 
+  const noVendors = !!vendorData && !error && vendors.length === 0 && !debouncedQuery;
+
   return (
     <PageContainer>
       <PageHeader
@@ -307,10 +309,13 @@ export function VendorsView() {
         actions={
           <>
             <ImportVendorsButton onImported={() => void loadVendors()} />
-            <Button size="sm" onClick={openCreate}>
-              <Plus className="w-4 h-4 mr-2" />
-              New Vendor
-            </Button>
+            {/* Left to the empty state while there are none (see EmptyState). */}
+            {!noVendors && (
+              <Button size="sm" onClick={openCreate}>
+                <Plus className="w-4 h-4 mr-2" />
+                New Vendor
+              </Button>
+            )}
           </>
         }
       />

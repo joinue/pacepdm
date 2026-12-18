@@ -229,7 +229,8 @@ export function IssuesView({
                 ? "Report one and this is where you follow what happens to it."
                 : undefined
           }
-          action={tab === "reported" ? reportButton : undefined}
+          // The header's Report button serves every tab, so it stays there
+          // rather than appearing twice on this one.
           help={
             <HelpArticleLink article="changes-and-approvals/issues">
               How issues work
