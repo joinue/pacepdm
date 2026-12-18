@@ -136,15 +136,60 @@ describe("DELETE /api/lifecycle/[lifecycleId]", () => {
     expect((await res.json()).error).toBe("Cannot delete: 1 file(s) use this lifecycle");
   });
 
-  it("deletes the lifecycle with its states and transitions", async () => {
+  it("asks the database to delete it in one call, for the caller's tenant, and records it", async () => {
     const res = await del(LC_ALT);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true });
-    expect(state.fake.rows("lifecycles").map((l) => l.id)).toEqual([LC_STD, LC_THEIRS]);
-    expect(state.fake.rows("lifecycle_states").map((s) => s.id)).toEqual([S_THEIRS]);
-    expect(state.fake.rows("lifecycle_transitions")).toEqual([]);
+    expect(state.fake.rpcCalls).toEqual([
+      { fn: "delete_lifecycle", args: { p_tenant_id: T1, p_lifecycle_id: LC_ALT } },
+    ]);
     expect(state.fake.rows("audit_logs")).toEqual([
       expect.objectContaining({ action: "lifecycle.delete", entityId: LC_ALT }),
     ]);
+  });
+
+  it("never calls the function for a refused, foreign or in-use lifecycle", async () => {
+    state.user = viewer;
+    await del(LC_ALT);
+    state.user = admin;
+    await del(LC_THEIRS);
+    await del(LC_STD);
+    expect(state.fake.rpcCalls).toEqual([]);
+  });
+
+  it("is a 409 when files arrived between the count and the delete", async () => {
+    state.fake.rpcResults.delete_lifecycle = {
+      data: null,
+      error: { code: "55006", message: "Cannot delete: 1 file(s) use this lifecycle" },
+    };
+    const res = await del(LC_ALT);
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe(
+      "Files were added to this lifecycle while it was being deleted, so nothing was deleted."
+    );
+    expect(state.fake.rows("audit_logs")).toEqual([]);
+  });
+
+  it("is a 404 when the function does not find it for this tenant", async () => {
+    state.fake.rpcResults.delete_lifecycle = {
+      data: null,
+      error: { code: "P0002", message: "Lifecycle not found" },
+    };
+    expect((await del(LC_ALT)).status).toBe(404);
+  });
+
+  it("says nothing was deleted on any other failure, without the database's text", async () => {
+    state.fake.rpcResults.delete_lifecycle = {
+      data: null,
+      error: { code: "57014", message: "canceling statement due to statement timeout" },
+    };
+    const spy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const res = await del(LC_ALT);
+    spy.mockRestore();
+    expect(res.status).toBe(500);
+    const { error } = await res.json();
+    expect(error).toMatch(/Nothing was deleted/);
+    expect(error).not.toMatch(/timeout/);
+    expect(state.fake.rows("audit_logs")).toEqual([]);
   });
 });

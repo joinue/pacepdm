@@ -16,15 +16,6 @@ const UpdateLifecycleSchema = z
     message: "At least one field is required",
   });
 
-/**
- * A step of the teardown that failed. Something still pointing at the row
- * (23503) is a conflict the person can resolve; anything else is ours, and
- * its cause goes to the log rather than into the sentence.
- */
-function teardownFailure(sentence: string, cause: { code?: string }) {
-  return cause.code === "23503" ? conflict(sentence) : serverError(sentence, cause);
-}
-
 /** PUT /api/lifecycle/[lifecycleId]: rename it, or make it (or stop it being) the default. */
 export const PUT = withTenant(
   { permission: PERMISSIONS.ADMIN_LIFECYCLE, body: UpdateLifecycleSchema, params: Params },
@@ -121,43 +112,27 @@ export const DELETE = withTenant(
       throw conflict(`Cannot delete: ${count} file(s) use this lifecycle`);
     }
 
-    // Delete transitions, states, then lifecycle — children first, because
-    // states are RESTRICT against the transitions that name them. Each step is
-    // checked and bails on failure: a partial teardown that reported success
-    // would leave a lifecycle with no states, which renders as an empty state
-    // dropdown rather than as an error anyone could act on.
-    // lint-conventions-allow: child-table-direct-query — keyed on a
-    // lifecycle just loaded through the scoped client.
-    const { error: transitionsError } = await db
-      .from("lifecycle_transitions")
-      .delete()
-      .eq("lifecycleId", lifecycleId);
-    if (transitionsError) {
-      throw teardownFailure(
-        "Could not delete this lifecycle's transitions. Nothing was deleted.",
-        transitionsError
-      );
-    }
-
-    // lint-conventions-allow: child-table-direct-query — keyed on a
-    // lifecycle just loaded through the scoped client.
-    const { error: statesError } = await db
-      .from("lifecycle_states")
-      .delete()
-      .eq("lifecycleId", lifecycleId);
-    if (statesError) {
-      throw teardownFailure(
-        "Could not delete this lifecycle's states. Its transitions were removed; the lifecycle and its states remain.",
-        statesError
-      );
-    }
-
-    const { error: lifecycleError } = await db.from("lifecycles").delete().eq("id", lifecycleId);
-    if (lifecycleError) {
-      throw teardownFailure(
-        "Could not delete the lifecycle. Its states and transitions were removed; the lifecycle itself remains.",
-        lifecycleError
-      );
+    // Transitions, states and the lifecycle go in one database call
+    // (migration 092), so a failure partway leaves everything in place. It
+    // was three statements from here, and a failure between them left a
+    // lifecycle with no transitions, or no states, that nothing could repair.
+    // The function re-checks the workspace and the files under a row lock:
+    // a file created into the lifecycle since the count above refuses it.
+    const { error: deleteError } = await db.rpc("delete_lifecycle", {
+      p_tenant_id: tenantUser.tenantId,
+      p_lifecycle_id: lifecycleId,
+    });
+    if (deleteError) {
+      if (deleteError.code === "P0002") throw notFound("Lifecycle not found");
+      if (deleteError.code === "55006") {
+        throw conflict(
+          "Files were added to this lifecycle while it was being deleted, so nothing was deleted."
+        );
+      }
+      if (deleteError.code === "23503") {
+        throw conflict("Something still refers to this lifecycle, so nothing was deleted.");
+      }
+      throw serverError("Could not delete the lifecycle. Nothing was deleted.", deleteError);
     }
 
     await logAudit({

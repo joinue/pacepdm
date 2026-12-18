@@ -36,6 +36,8 @@ const activate = (id: string, body: unknown = metadata) =>
     { params: Promise.resolve({ id }) }
   );
 
+const READ_AT = "2026-12-17T09:00:00.123456+00:00";
+
 const row = (id: string) => state.fake.rows("tenant_sso_domains").find((r) => r.id === id);
 
 beforeEach(() => {
@@ -44,13 +46,21 @@ beforeEach(() => {
   state.user = admin;
   state.fake = createFakeSupabase({
     tenant_sso_domains: [
-      { id: VERIFIED, tenantId: T, domain: "acme.com", status: "verified", providerId: null },
+      {
+        id: VERIFIED,
+        tenantId: T,
+        domain: "acme.com",
+        status: "verified",
+        providerId: null,
+        updatedAt: READ_AT,
+      },
       {
         id: PENDING,
         tenantId: T,
         domain: "pending.com",
         status: "pending_verification",
         providerId: null,
+        updatedAt: READ_AT,
       },
       { id: ACTIVE, tenantId: T, domain: "live.com", status: "error", providerId: "prov-old" },
       {
@@ -59,6 +69,7 @@ beforeEach(() => {
         domain: "other.com",
         status: "verified",
         providerId: null,
+        updatedAt: READ_AT,
       },
     ],
   });
@@ -127,10 +138,15 @@ describe("POST /api/admin/sso/[id]/activate", () => {
   });
 
   it("says the provider exists when the row cannot be marked active", async () => {
-    state.fake.failNext.update.tenant_sso_domains = {
-      code: "XX000",
-      message: "relation tenant_sso_domains is broken",
-    };
+    // Fail the update that records the provider: armed once the provider
+    // exists, so the claim before it goes through.
+    sso.createSupabaseSamlProvider.mockImplementationOnce(async () => {
+      state.fake.failNext.update.tenant_sso_domains = {
+        code: "XX000",
+        message: "relation tenant_sso_domains is broken",
+      };
+      return { id: "prov-new" };
+    });
     const spy = vi.spyOn(console, "error").mockImplementation(() => {});
     const res = await activate(VERIFIED);
     spy.mockRestore();
@@ -139,5 +155,14 @@ describe("POST /api/admin/sso/[id]/activate", () => {
     expect(error).toMatch(/prov-new/);
     expect(error).toMatch(/Do not retry/);
     expect(error).not.toMatch(/relation/);
+  });
+
+  it("lets only one of two simultaneous activations reach Supabase", async () => {
+    const [a, b] = await Promise.all([activate(VERIFIED), activate(VERIFIED)]);
+    expect([a.status, b.status].sort()).toEqual([200, 409]);
+    const refused = a.status === 409 ? a : b;
+    expect((await refused.json()).error).toMatch(/already being activated/);
+    expect(sso.createSupabaseSamlProvider).toHaveBeenCalledTimes(1);
+    expect(row(VERIFIED)).toMatchObject({ status: "active", providerId: "prov-new" });
   });
 });

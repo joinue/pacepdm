@@ -37,7 +37,7 @@ export const POST = withTenant(
   async ({ db, tenantUser, body, params: { id } }) => {
     const { data: row, error: readError } = await db
       .from("tenant_sso_domains")
-      .select("id, domain, status, providerId")
+      .select("id, domain, status, providerId, updatedAt")
       .eq("id", id)
       .maybeSingle();
     if (readError) throw readError;
@@ -50,6 +50,27 @@ export const POST = withTenant(
       // admin can delete and re-add to change metadata.
       throw conflict(
         "This domain already has a registered provider. Remove and re-add it to change the metadata."
+      );
+    }
+
+    // Claim the row before calling Supabase. Two activations at once (a
+    // double-click, two admins) both passed the checks above and each created
+    // a provider upstream, leaving one nobody here knew about. The claim only
+    // matches the row as it was read, so the second request finds it changed
+    // and stops before reaching Supabase. No status means "activating", so
+    // the read's updatedAt is the version the claim must still see.
+    const { data: claimed, error: claimError } = await db
+      .from("tenant_sso_domains")
+      .update({ updatedAt: new Date().toISOString() })
+      .eq("id", id)
+      .eq("updatedAt", row.updatedAt)
+      .is("providerId", null)
+      .in("status", ["verified", "error"])
+      .select("id");
+    if (claimError) throw claimError;
+    if (!claimed || claimed.length === 0) {
+      throw conflict(
+        "This domain is already being activated. Wait a moment, then refresh to see the result."
       );
     }
 

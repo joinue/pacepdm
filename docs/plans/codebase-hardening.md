@@ -251,10 +251,17 @@ Two of the product questions this raised are settled (2026-12-17):
   workflows would let in-flight requests finish on the old steps; not needed
   yet.
 
-Still open, both low priority: two simultaneous SSO activations can each
-create an upstream provider (fix: claim the row with an update conditional on
-`providerId is null` before calling Supabase), and a lifecycle delete is three
-statements, not one (fix: one RPC, like `implement_eco`).
+The last two are done too (2026-12-17):
+
+- **SSO activation claims the domain row before calling Supabase.** The claim
+  is an update conditional on the row still being as it was read (its
+  `updatedAt`, no `providerId`, status `verified` or `error`), so of two
+  activations at once only one reaches Supabase and the other is a 409. No
+  status means "activating", and adding one would need a migration for the
+  check constraint; the version check needs none.
+- **A lifecycle is deleted in one transaction** by `delete_lifecycle`
+  (migration 092), which also re-checks the workspace and the live files
+  under a row lock. 092 is live (applied 2026-12-17).
 
 **`files` is done (2026-12-16)**: the last eleven file routes (download,
 metadata, move, parts, preview, rename, restore, both thumbnail routes,
