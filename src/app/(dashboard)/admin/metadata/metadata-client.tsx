@@ -6,7 +6,7 @@ import { useState } from "react";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Field } from "@/components/ui/field";
 import {
   Table,
   TableBody,
@@ -15,7 +15,6 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
   DialogContent,
@@ -31,96 +30,59 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
-import { Plus, Tag, Trash2 } from "@/components/icons";
+import { useConfirm } from "@/components/ui/confirm-dialog";
+import { Pencil, Plus, Tag, Trash2, X } from "@/components/icons";
 import { EmptyState } from "@/components/ui/empty-state";
 import { toast } from "sonner";
 import { HeaderAction, PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
+import {
+  METADATA_FIELD_TYPES,
+  METADATA_FIELD_TYPE_HINTS,
+  METADATA_FIELD_TYPE_LABELS,
+  metadataFieldTypeLabel,
+  planOptionEdit,
+  type MetadataFieldType,
+} from "@/lib/metadata-fields";
+import { UnitPicker } from "./unit-picker";
 
-/** What each type is called: in the table, the create menu, and the closed select. */
-const FIELD_TYPE_LABELS: Record<string, string> = {
-  TEXT: "Text",
-  NUMBER: "Number",
-  DATE: "Date",
-  BOOLEAN: "Yes/No",
-  SELECT: "Dropdown",
-  URL: "URL",
-};
-
-interface Field {
+interface MetadataField {
   id: string;
   name: string;
   fieldType: string;
   options: string[] | null;
-  isRequired: boolean;
-  isSystem: boolean;
+  unit: string | null;
   sortOrder: number;
 }
 
-export function MetadataClient({ fields: initialFields }: { fields: Field[] }) {
+/** One row of the options editor: what it says now, and what it started as. */
+interface OptionRow {
+  key: number;
+  from: string | null;
+  to: string;
+}
+
+/** What the dialog is doing: adding a field, or editing one. */
+type Editing = { kind: "create" } | { kind: "edit"; field: MetadataField };
+
+export function MetadataClient({ fields: initialFields }: { fields: MetadataField[] }) {
   const [fields, setFields] = useState(initialFields);
-  const [showCreate, setShowCreate] = useState(false);
-  const [deleteId, setDeleteId] = useState<string | null>(null);
-  const [name, setName] = useState("");
-  const [fieldType, setFieldType] = useState("TEXT");
-  const [options, setOptions] = useState("");
-  const [loading, setLoading] = useState(false);
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [confirm, confirmDialog] = useConfirm();
 
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
-    setLoading(true);
-
-    // No "required" here: nothing enforces it, so the screen does not offer
-    // it (the column stays in the table, unused).
-    const body: Record<string, unknown> = { name, fieldType };
-    if (fieldType === "SELECT" && options.trim()) {
-      body.options = options
-        .split(",")
-        .map((o) => o.trim())
-        .filter(Boolean);
-    }
-
+  async function handleDelete(field: MetadataField) {
+    const ok = await confirm({
+      title: `Delete ${field.name}?`,
+      description: "The field and every file's value in it are removed. This cannot be undone.",
+      confirmLabel: "Delete",
+    });
+    if (!ok) return;
     try {
-      const field = await fetchJson<Field>("/api/metadata-fields", {
-        method: "POST",
-        body,
-      });
-      setFields((prev) => [...prev, field]);
-      toast.success("Field created");
-      setShowCreate(false);
-      setName("");
-      setFieldType("TEXT");
-      setOptions("");
+      await fetchJson("/api/metadata-fields", { method: "DELETE", body: { fieldId: field.id } });
+      setFields((prev) => prev.filter((f) => f.id !== field.id));
+      toast.success(`${field.name} deleted`);
     } catch (err) {
       toast.error(errorMessage(err));
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  async function handleDelete() {
-    if (!deleteId) return;
-    try {
-      await fetchJson("/api/metadata-fields", {
-        method: "DELETE",
-        body: { fieldId: deleteId },
-      });
-      setFields((prev) => prev.filter((f) => f.id !== deleteId));
-      toast.success("Field deleted");
-    } catch (err) {
-      toast.error(errorMessage(err));
-    } finally {
-      setDeleteId(null);
     }
   }
 
@@ -133,14 +95,12 @@ export function MetadataClient({ fields: initialFields }: { fields: Field[] }) {
         title="Metadata Fields"
         description="Properties every file carries, filled in on its Properties tab. Issues have their own fields, set in Settings."
         actions={
-          <>
-            <HeaderAction
-              icon={Plus}
-              label="Add Field"
-              shortLabel="Add"
-              onClick={() => setShowCreate(true)}
-            />
-          </>
+          <HeaderAction
+            icon={Plus}
+            label="Add Field"
+            shortLabel="Add"
+            onClick={() => setEditing({ kind: "create" })}
+          />
         }
       />
 
@@ -161,130 +121,275 @@ export function MetadataClient({ fields: initialFields }: { fields: Field[] }) {
             <TableRow>
               <TableHead>Name</TableHead>
               <TableHead className="w-28 sm:w-36">Type</TableHead>
-              <TableHead className="hidden md:table-cell">Options</TableHead>
-              <TableHead className="w-10">
+              <TableHead className="hidden md:table-cell">Options or unit</TableHead>
+              <TableHead className="w-20">
                 <span className="sr-only">Actions</span>
               </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
-            {fields.map((field) => (
-              <TableRow key={field.id}>
-                <TableCell>
-                  <div className="flex min-w-0 items-center gap-2">
-                    <span className="truncate font-medium" title={field.name}>
+            {fields.map((field) => {
+              const detail =
+                field.fieldType === "SELECT"
+                  ? (field.options ?? []).join(", ")
+                  : field.fieldType === "NUMBER"
+                    ? field.unit || "No unit"
+                    : "—";
+              return (
+                <TableRow key={field.id}>
+                  <TableCell>
+                    <span className="block truncate font-medium" title={field.name}>
                       {field.name}
                     </span>
-                    {field.isSystem && <Badge variant="secondary">System</Badge>}
-                  </div>
-                </TableCell>
-                <TableCell>{FIELD_TYPE_LABELS[field.fieldType] ?? field.fieldType}</TableCell>
-                <TableCell className="hidden text-muted-foreground md:table-cell">
-                  <span
-                    className="block truncate"
-                    title={field.options ? (field.options as string[]).join(", ") : undefined}
-                  >
-                    {field.options ? (field.options as string[]).join(", ") : "—"}
-                  </span>
-                </TableCell>
-                <TableCell className="text-right">
-                  {!field.isSystem && (
-                    <Button
-                      variant="ghost"
-                      size="icon-xs"
-                      className="text-destructive"
-                      aria-label={`Delete ${field.name}`}
-                      title="Delete field"
-                      onClick={() => setDeleteId(field.id)}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </Button>
-                  )}
-                </TableCell>
-              </TableRow>
-            ))}
+                  </TableCell>
+                  <TableCell>{metadataFieldTypeLabel(field.fieldType)}</TableCell>
+                  <TableCell className="hidden text-muted-foreground md:table-cell">
+                    <span className="block truncate" title={detail}>
+                      {detail}
+                    </span>
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex justify-end gap-1">
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={`Edit ${field.name}`}
+                        title="Edit field"
+                        onClick={() => setEditing({ kind: "edit", field })}
+                      >
+                        <Pencil className="w-3.5 h-3.5" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        className="text-destructive"
+                        aria-label={`Delete ${field.name}`}
+                        title="Delete field"
+                        onClick={() => void handleDelete(field)}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              );
+            })}
           </TableBody>
         </Table>
       )}
 
-      <Dialog open={showCreate} onOpenChange={setShowCreate}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>Add Metadata Field</DialogTitle>
-            <DialogDescription>Create a new custom property for files.</DialogDescription>
-          </DialogHeader>
-          <form onSubmit={handleCreate}>
-            <div className="space-y-4 py-4">
-              <div className="space-y-2">
-                <Label>Field Name</Label>
-                <Input
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g., Heat Treatment"
-                  required
-                />
-              </div>
-              <div className="space-y-2">
-                <Label>Type</Label>
-                <Select
-                  items={FIELD_TYPE_LABELS}
-                  value={fieldType}
-                  onValueChange={(v) => setFieldType(v ?? "TEXT")}
-                >
-                  <SelectTrigger>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {Object.entries(FIELD_TYPE_LABELS).map(([value, label]) => (
-                      <SelectItem key={value} value={value}>
-                        {label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              {fieldType === "SELECT" && (
-                <div className="space-y-2">
-                  <Label>Options (comma-separated)</Label>
-                  <Input
-                    value={options}
-                    onChange={(e) => setOptions(e.target.value)}
-                    placeholder="Option 1, Option 2, Option 3"
-                  />
-                </div>
-              )}
-            </div>
-            <DialogFooter>
-              <Button type="button" variant="outline" onClick={() => setShowCreate(false)}>
-                Cancel
-              </Button>
-              <Button type="submit" disabled={loading || !name.trim()}>
-                {loading ? "Creating..." : "Create"}
-              </Button>
-            </DialogFooter>
-          </form>
-        </DialogContent>
-      </Dialog>
+      {editing && (
+        <FieldDialog
+          key={editing.kind === "edit" ? editing.field.id : "create"}
+          editing={editing}
+          onClose={() => setEditing(null)}
+          onSaved={(saved) => {
+            setFields((prev) =>
+              prev.some((f) => f.id === saved.id)
+                ? prev.map((f) => (f.id === saved.id ? saved : f))
+                : [...prev, saved]
+            );
+            setEditing(null);
+          }}
+        />
+      )}
 
-      <AlertDialog open={!!deleteId} onOpenChange={(open) => !open && setDeleteId(null)}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>Delete field?</AlertDialogTitle>
-            <AlertDialogDescription>
-              This will remove the field and all its values from every file. This cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              onClick={handleDelete}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-            >
-              Delete
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      {confirmDialog}
     </PageContainer>
+  );
+}
+
+let nextKey = 0;
+const optionRow = (from: string | null): OptionRow => ({ key: nextKey++, from, to: from ?? "" });
+
+/**
+ * Add a field, or edit one. A field's type is fixed once it exists: every
+ * file's value was written for it. Renaming a dropdown option carries the
+ * files that chose it; removing one leaves it on those files until changed.
+ */
+function FieldDialog({
+  editing,
+  onClose,
+  onSaved,
+}: {
+  editing: Editing;
+  onClose: () => void;
+  onSaved: (field: MetadataField) => void;
+}) {
+  const existing = editing.kind === "edit" ? editing.field : null;
+  const [name, setName] = useState(existing?.name ?? "");
+  const [fieldType, setFieldType] = useState<MetadataFieldType>(
+    (existing?.fieldType as MetadataFieldType | undefined) ?? "TEXT"
+  );
+  const [options, setOptions] = useState<OptionRow[]>(() =>
+    existing ? (existing.options ?? []).map(optionRow) : [optionRow(null)]
+  );
+  const [unit, setUnit] = useState(existing?.unit ?? "");
+  const [saving, setSaving] = useState(false);
+
+  const plan = fieldType === "SELECT" ? planOptionEdit(options) : null;
+  // Options taken out (not renamed): the files that chose one keep it.
+  const removed =
+    existing?.fieldType === "SELECT"
+      ? (existing.options ?? []).filter(
+          (o) => !options.some((row) => row.from === o && row.to.trim() !== "")
+        )
+      : [];
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    if (plan && !plan.ok) {
+      toast.error(plan.error);
+      return;
+    }
+    setSaving(true);
+    try {
+      const saved = existing
+        ? await fetchJson<MetadataField>(`/api/metadata-fields/${existing.id}`, {
+            method: "PATCH",
+            body: {
+              name: name.trim(),
+              ...(fieldType === "SELECT" ? { options } : {}),
+              ...(fieldType === "NUMBER" ? { unit: unit || null } : {}),
+            },
+          })
+        : await fetchJson<MetadataField>("/api/metadata-fields", {
+            method: "POST",
+            body: {
+              name: name.trim(),
+              fieldType,
+              ...(plan?.ok ? { options: plan.options } : {}),
+              ...(fieldType === "NUMBER" ? { unit: unit || null } : {}),
+            },
+          });
+      toast.success(existing ? "Field saved" : "Field created");
+      onSaved(saved);
+    } catch (err) {
+      toast.error(errorMessage(err));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Dialog open onOpenChange={(open) => !open && onClose()}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>{existing ? `Edit ${existing.name}` : "Add Metadata Field"}</DialogTitle>
+          <DialogDescription>
+            {existing
+              ? "Changes show on every file at once."
+              : "A new property on every file, filled in on its Properties tab."}
+          </DialogDescription>
+        </DialogHeader>
+        <form onSubmit={save} className="space-y-4">
+          <Field label="Field name" htmlFor="field-name">
+            <Input
+              id="field-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="e.g., Heat Treatment"
+              required
+            />
+          </Field>
+
+          {existing ? (
+            <Field
+              label="Type"
+              hint="A field's type cannot change once it exists. To change it, delete the field and add it again."
+            >
+              <p className="text-sm">{metadataFieldTypeLabel(fieldType)}</p>
+            </Field>
+          ) : (
+            <Field label="Type" htmlFor="field-type" hint={METADATA_FIELD_TYPE_HINTS[fieldType]}>
+              <Select
+                items={METADATA_FIELD_TYPE_LABELS}
+                value={fieldType}
+                onValueChange={(v) => setFieldType((v as MetadataFieldType | null) ?? "TEXT")}
+              >
+                <SelectTrigger id="field-type">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {METADATA_FIELD_TYPES.map((type) => (
+                    <SelectItem key={type} value={type}>
+                      {METADATA_FIELD_TYPE_LABELS[type]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </Field>
+          )}
+
+          {fieldType === "NUMBER" && (
+            <Field
+              label="Unit"
+              htmlFor="field-unit"
+              hint="Shown beside every value, such as 0.35 kg. Once a file has a value, the unit is fixed: changing it would change what every value means."
+            >
+              <UnitPicker id="field-unit" value={unit} onChange={setUnit} />
+            </Field>
+          )}
+
+          {fieldType === "SELECT" && (
+            <Field
+              label="Options"
+              hint={
+                removed.length > 0
+                  ? `Files that chose ${removed.map((r) => `"${r}"`).join(", ")} keep it until someone changes it.`
+                  : existing
+                    ? "Renaming an option moves the files that chose it."
+                    : undefined
+              }
+            >
+              <div className="space-y-2">
+                {options.map((row, index) => (
+                  <div key={row.key} className="flex items-center gap-2">
+                    <Input
+                      aria-label={`Option ${index + 1}`}
+                      value={row.to}
+                      onChange={(e) => {
+                        const to = e.target.value;
+                        setOptions((prev) =>
+                          prev.map((r) => (r.key === row.key ? { ...r, to } : r))
+                        );
+                      }}
+                      placeholder={`Option ${index + 1}`}
+                    />
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Remove option ${index + 1}`}
+                      onClick={() => setOptions((prev) => prev.filter((r) => r.key !== row.key))}
+                    >
+                      <X />
+                    </Button>
+                  </div>
+                ))}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setOptions((prev) => [...prev, optionRow(null)])}
+                >
+                  <Plus />
+                  Add option
+                </Button>
+              </div>
+            </Field>
+          )}
+
+          <DialogFooter>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" disabled={saving || !name.trim() || (plan !== null && !plan.ok)}>
+              {saving ? "Saving..." : existing ? "Save" : "Create"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
   );
 }

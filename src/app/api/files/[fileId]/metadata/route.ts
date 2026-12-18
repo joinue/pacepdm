@@ -1,11 +1,20 @@
 import { v4 as uuid } from "uuid";
-import { withTenant, ApiFailure, conflict, notFound, serverError } from "@/lib/api-route";
+import {
+  withTenant,
+  ApiFailure,
+  badRequest,
+  conflict,
+  notFound,
+  serverError,
+} from "@/lib/api-route";
+import type { ScopedDb } from "@/lib/tenant-db";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { fieldChanges, type AuditChanges } from "@/lib/audit-changes";
 import { z, uuid as uuidSchema, optionalString } from "@/lib/validation";
 import { loadFile } from "@/lib/folder-access-guards";
 import { fileChangeRefusal } from "@/lib/eco-content-lock";
+import { normalizeMetadataValue } from "@/lib/metadata-fields";
 
 const ParamsSchema = z.object({ fileId: uuidSchema });
 
@@ -68,20 +77,59 @@ export const PUT = withTenant(
 
     // Every custom field must be this tenant's before anything is written;
     // otherwise metadata_values could reference another tenant's fields.
-    // Their names label the audit row's changes.
+    // Each value is then checked against its field's type, and a vendor or
+    // project against this workspace, so a bad value is refused before any is
+    // stored. Their names label the audit row's changes.
     const fieldNames = new Map<string, string>();
+    const values: Array<{ fieldId: string; value: string }> = [];
+    // Vendor and project ids, by name, so the audit row reads "Acme", not an id.
+    const refNames = new Map<string, string>();
     if (metadata && metadata.length > 0) {
       const fieldIds = Array.from(new Set(metadata.map((m) => m.fieldId)));
       const { data: ownedFields } = await db
         .from("metadata_fields")
-        .select("id, name")
+        .select("id, name, fieldType, options")
         .in("id", fieldIds);
-      for (const f of (ownedFields ?? []) as Array<{ id: string; name: string }>) {
-        fieldNames.set(f.id, f.name);
-      }
-      const ownedIds = new Set(fieldNames.keys());
-      if (fieldIds.some((id) => !ownedIds.has(id))) {
+      const fields = new Map(
+        (
+          (ownedFields ?? []) as Array<{
+            id: string;
+            name: string;
+            fieldType: string;
+            options: string[] | null;
+          }>
+        ).map((f) => [f.id, f])
+      );
+      for (const f of fields.values()) fieldNames.set(f.id, f.name);
+      if (fieldIds.some((id) => !fields.has(id))) {
         throw notFound("One or more metadata fields not found");
+      }
+
+      const refs = { VENDOR: new Set<string>(), PROJECT: new Set<string>() };
+      for (const { fieldId, value } of metadata) {
+        const field = fields.get(fieldId)!;
+        const result = normalizeMetadataValue(field, value);
+        if (!result.ok) throw badRequest(result.error);
+        values.push({ fieldId, value: result.value });
+        if (result.value && (field.fieldType === "VENDOR" || field.fieldType === "PROJECT")) {
+          refs[field.fieldType].add(result.value);
+        }
+      }
+      for (const [id, name] of [
+        ...(await requireOwned(
+          db,
+          "vendors",
+          refs.VENDOR,
+          "That vendor is not in this workspace."
+        )),
+        ...(await requireOwned(
+          db,
+          "projects",
+          refs.PROJECT,
+          "That project is not in this workspace."
+        )),
+      ]) {
+        refNames.set(id, name);
       }
     }
 
@@ -103,7 +151,7 @@ export const PUT = withTenant(
       "description",
       "category",
     ]);
-    for (const { fieldId, value } of metadata ?? []) {
+    for (const { fieldId, value } of values) {
       // lint-conventions-allow: child-table-direct-query — keyed on the file
       // loadFile resolved, and on a field checked against the tenant above.
       const { data: existing } = await db
@@ -112,20 +160,23 @@ export const PUT = withTenant(
         .eq("fileId", fileId)
         .eq("fieldId", fieldId)
         .maybeSingle();
+      const label = fieldNames.get(fieldId) ?? fieldId;
+      const shown = (v: string | null) => (v ? (refNames.get(v) ?? v) : null);
       Object.assign(
         changes,
-        fieldChanges(
-          { [fieldNames.get(fieldId) ?? fieldId]: existing?.value ?? null },
-          { [fieldNames.get(fieldId) ?? fieldId]: String(value) }
-        )
+        fieldChanges({ [label]: shown(existing?.value ?? null) }, { [label]: shown(value) })
       );
 
-      if (existing) {
+      if (value === "") {
+        // Cleared: the row goes, so an empty field reads as never set.
+        if (existing) {
+          // lint-conventions-allow: child-table-direct-query — the row just read.
+          const { error } = await db.from("metadata_values").delete().eq("id", existing.id);
+          if (error) unsaved.push(fieldId);
+        }
+      } else if (existing) {
         // lint-conventions-allow: child-table-direct-query — the row just read.
-        const { error } = await db
-          .from("metadata_values")
-          .update({ value: String(value) })
-          .eq("id", existing.id);
+        const { error } = await db.from("metadata_values").update({ value }).eq("id", existing.id);
         if (error) unsaved.push(fieldId);
       } else {
         // lint-conventions-allow: child-table-direct-query — as above.
@@ -133,7 +184,7 @@ export const PUT = withTenant(
           id: uuid(),
           fileId,
           fieldId,
-          value: String(value),
+          value,
         });
         if (error) unsaved.push(fieldId);
       }
@@ -157,3 +208,26 @@ export const PUT = withTenant(
     return { success: true };
   }
 );
+
+/**
+ * The names of these vendors or projects, refusing the request if any is not
+ * in the caller's workspace (the scoped client filters to it).
+ */
+async function requireOwned(
+  db: ScopedDb,
+  table: "vendors" | "projects",
+  ids: ReadonlySet<string>,
+  refusal: string
+): Promise<Map<string, string>> {
+  if (ids.size === 0) return new Map();
+  const { data } = await db
+    .from(table)
+    .select("id, name")
+    .in("id", [...ids])
+    .limit(ids.size);
+  const found = new Map(
+    ((data ?? []) as Array<{ id: string; name: string }>).map((row) => [row.id, row.name])
+  );
+  if ([...ids].some((id) => !found.has(id))) throw badRequest(refusal);
+  return found;
+}

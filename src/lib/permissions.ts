@@ -328,7 +328,20 @@ export const DEFAULT_ROLES = {
   },
 };
 
-export const DEFAULT_METADATA_FIELDS = [
+/**
+ * The fields a new workspace starts with. None is locked: an admin can rename,
+ * edit or delete any of them under Admin → Metadata.
+ *
+ * Weight has no unit on purpose. Whether a team weighs in grams or pounds is
+ * theirs to say, and a guessed unit beside every value is worse than none.
+ */
+export const DEFAULT_METADATA_FIELDS: ReadonlyArray<{
+  name: string;
+  fieldType: string;
+  options?: string[];
+  unit?: string;
+  sortOrder: number;
+}> = [
   { name: "Material", fieldType: "TEXT", sortOrder: 1 },
   { name: "Weight", fieldType: "NUMBER", sortOrder: 2 },
   { name: "Surface Finish", fieldType: "TEXT", sortOrder: 3 },
@@ -344,8 +357,9 @@ export const DEFAULT_METADATA_FIELDS = [
   // here too, which put four fields on every file that a part already holds
   // (its vendors, their part numbers and lead times, its cost). Two places
   // for one fact is how they come to disagree. A workspace created before
-  // this still has them; an admin can remove them under Admin → Metadata.
-  { name: "Project", fieldType: "TEXT", sortOrder: 11 },
+  // this still has them (migration 095 made Vendor a vendor picker); an admin
+  // can delete them, or add a Vendor field, under Admin → Metadata.
+  { name: "Project", fieldType: "PROJECT", sortOrder: 11 },
   {
     name: "Department",
     fieldType: "SELECT",

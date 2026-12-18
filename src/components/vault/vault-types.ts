@@ -57,13 +57,7 @@ export interface FileItem {
   }[];
 }
 
-export interface MetadataFieldDef {
-  id: string;
-  name: string;
-  fieldType: string;
-  options: string[] | null;
-  isRequired: boolean;
-}
+export type { MetadataFieldDef } from "@/lib/metadata-fields";
 
 export interface BreadcrumbEntry {
   id: string;

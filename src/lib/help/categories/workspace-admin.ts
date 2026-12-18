@@ -290,37 +290,48 @@ export const workspaceAdmin: HelpCategory = {
         "dropdown",
         "material",
         "finish",
-        "system field",
+        "units",
+        "vendor",
+        "project",
       ],
       body: [
         {
           type: "p",
-          text: 'Open your avatar menu, choose "Admin", then "Metadata". The page needs the "Manage metadata fields" permission. It lists every field with its type and options. Metadata fields are for files only. Issues have up to two text fields of their own, such as a serial number, named in Admin, Settings, under "Issues".',
+          text: 'Open your avatar menu, choose "Admin", then "Metadata". The page needs the "Manage metadata fields" permission. It lists every field with its type, and a dropdown\'s options or a number\'s unit. Metadata fields are for files only. Issues have up to two text fields of their own, such as a serial number, named in Admin, Settings, under "Issues".',
         },
         { type: "h2", text: "Add a field" },
         {
           type: "steps",
           items: [
             'Click "Add Field".',
-            'Type a "Field Name", for example Heat Treatment. Names are unique within the workspace.',
-            'Choose a "Type": "Text", "Number", "Date", "Yes/No", "Dropdown" or "URL".',
-            'For "Dropdown", list the choices in "Options (comma-separated)".',
+            'Type a "Field name", for example Heat Treatment. Names are unique within the workspace.',
+            'Choose a "Type": "Text", "Number", "Date", "Yes/No", "Dropdown", "Link", "Vendor" or "Project".',
+            'For "Number", pick a "Unit" such as kg, mm or days, or type one the list lacks. It is shown beside every value.',
+            'For "Dropdown", type each choice under "Options", using "Add option" for more.',
             'Click "Create".',
           ],
         },
         {
           type: "p",
-          text: 'A new workspace starts with a set of fields marked "System", among them Material, Weight, Surface Finish, Make/Buy, Vendor and Unit Cost. System fields cannot be deleted.',
+          text: '"Vendor" picks from your Vendors list, and a vendor not on it yet can be added from the file by typing its name and choosing "Add". "Project" picks a project on the project board; someone who cannot open the board sees that a project is set, not which.',
+        },
+        {
+          type: "p",
+          text: "A new workspace starts with Material, Weight, Surface Finish, Tolerance Class, Drawing Number, Make/Buy, Project, Department and Notes. Each can be edited or deleted like any other field. Weight starts with no unit, so set the one your team uses.",
         },
         { type: "h2", text: "Fill them in" },
         {
           type: "p",
-          text: 'Every field appears on each file in the vault, on the file panel\'s "Properties" tab under "Custom properties". Enter values and click "Save properties" in the bar that appears at the bottom of the panel. Saving needs the "Edit files, BOMs, parts, and vendors" permission, and the values lock while the file is released or under review, or checked out by someone else.',
+          text: 'Every field appears on each file in the vault, on the file panel\'s "Properties" tab under "Custom properties". Enter values and click "Save Properties". To clear a dropdown, vendor or project, choose "Not set" or "Clear". A value that does not fit its field, such as words in a number, is refused with a reason. Saving needs the "Edit files, BOMs, parts, and vendors" permission, and the values lock while the file is released or under review, or checked out by someone else.',
         },
         { type: "h2", text: "Change or delete a field" },
         {
           type: "p",
-          text: "A field cannot be edited once it exists. To change one, delete it with the bin in its row and add it again. Deleting a field removes it and its values from every file, and cannot be undone.",
+          text: "Click the pencil in a field's row to rename it, change a number's unit, or edit a dropdown's options. Renaming an option moves every file that chose it to the new name. Removing an option leaves it on the files that chose it until someone changes them. A number field with no unit can be given one at any time, but once a file holds a value in a unit, that unit is fixed: changing kg to lb would change what every value means. Add a new field in the new unit instead.",
+        },
+        {
+          type: "p",
+          text: "A field's type cannot change once it exists. To change it, delete the field with the bin in its row and add it again. Deleting a field removes it and its values from every file, and cannot be undone.",
         },
       ],
       related: [

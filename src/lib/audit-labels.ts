@@ -133,6 +133,7 @@ const ACTION_LABELS: Record<string, string> = {
   "transition_rule.create": "Rule Create",
   "transition_rule.delete": "Rule Delete",
   "metadata_field.create": "Field Create",
+  "metadata_field.update": "Field Update",
   "metadata_field.delete": "Field Delete",
   "settings.update": "Settings Update",
   "tenant.create": "Workspace Created",

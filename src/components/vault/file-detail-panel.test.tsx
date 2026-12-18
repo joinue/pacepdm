@@ -215,11 +215,23 @@ describe("FileDetailPanel — unsaved state", () => {
         partNumber: "PN-1",
         description: "Bracket v2",
         category: "PART",
-        metadata: [{ fieldId: "material", value: "AL6061" }],
+        // Only properties that changed: Material was not touched.
+        metadata: [],
       },
     ]);
     expect(screen.queryByRole("region", { name: "Unsaved changes" })).not.toBeInTheDocument();
     expect(onRefresh).toHaveBeenCalled();
+  });
+
+  it("sends a cleared property as empty, so the server removes it", async () => {
+    const user = userEvent.setup();
+    await renderPanel();
+
+    await user.clear(screen.getByLabelText("Material"));
+    await user.click(screen.getByRole("button", { name: /save properties/i }));
+
+    await waitFor(() => expect(server.saves).toHaveLength(1));
+    expect(server.saves[0].metadata).toEqual([{ fieldId: "material", value: "" }]);
   });
 
   it("shows no Save until there is an edit, and Discard puts the saved values back", async () => {

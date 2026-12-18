@@ -81,6 +81,8 @@ import type { FileWhereUsed } from "@/lib/where-used";
 import { FileViewer } from "@/components/vault/file-viewer";
 import { NeutralCopyNotice, type FileCopy } from "@/components/vault/neutral-copy-notice";
 import { useFetch } from "@/hooks/use-fetch";
+import type { MetadataFieldDef } from "@/lib/metadata-fields";
+import { MetadataValueInput, type MetadataRefs } from "./metadata-value-input";
 import {
   isSolidWorks as isSolidWorksExt,
   isUnreadableDrawing,
@@ -426,14 +428,6 @@ function FilePreview({
 
 // --- Types ---
 
-interface MetadataFieldDef {
-  id: string;
-  name: string;
-  fieldType: string;
-  options: string[] | null;
-  isRequired: boolean;
-}
-
 /** What the panel hands its caller about the file it is showing. */
 export interface PanelFile {
   id: string;
@@ -481,6 +475,8 @@ interface FileDetail {
     value: string;
     field: { name: string; fieldType: string };
   }[];
+  /** Names of the Vendor and Project values above, by id. */
+  refs?: MetadataRefs;
 }
 
 // --- Main component ---
@@ -737,8 +733,11 @@ export function FileDetailPanel({
     const sent = form.draft;
     setSaving(true);
     try {
+      // Only what changed, cleared fields included: "" removes the value.
+      // Sending untouched ones would re-check values an admin has since made
+      // invalid (an option removed) and refuse the whole save over them.
       const metadata = Object.entries(sent.metadata)
-        .filter(([, value]) => value !== "")
+        .filter(([fieldId, value]) => value !== (form.baseline.metadata[fieldId] ?? ""))
         .map(([fieldId, value]) => ({ fieldId, value }));
 
       await fetchJson(`/api/files/${fileId}/metadata`, {
@@ -1370,42 +1369,19 @@ export function FileDetailPanel({
                 <Label htmlFor={`meta-${field.id}`} className="text-xs">
                   {field.name}
                 </Label>
-                {field.fieldType === "SELECT" && field.options ? (
-                  <Select
-                    items={field.options.map((opt) => ({ value: opt, label: opt }))}
-                    value={draft.metadata[field.id] || ""}
-                    onValueChange={(v) =>
-                      updateDraft((d) => ({
-                        ...d,
-                        metadata: { ...d.metadata, [field.id]: v ?? "" },
-                      }))
-                    }
-                  >
-                    <SelectTrigger id={`meta-${field.id}`} className="h-8 text-sm">
-                      <SelectValue placeholder="Select..." />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {field.options.map((opt) => (
-                        <SelectItem key={opt} value={opt}>
-                          {opt}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                ) : (
-                  <Input
-                    id={`meta-${field.id}`}
-                    type={field.fieldType === "NUMBER" ? "number" : "text"}
-                    value={draft.metadata[field.id] || ""}
-                    onChange={(e) => {
-                      const value = e.target.value;
-                      updateDraft((d) => ({
-                        ...d,
-                        metadata: { ...d.metadata, [field.id]: value },
-                      }));
-                    }}
-                  />
-                )}
+                <MetadataValueInput
+                  id={`meta-${field.id}`}
+                  field={field}
+                  value={draft.metadata[field.id] ?? ""}
+                  onChange={(value) =>
+                    updateDraft((d) => ({
+                      ...d,
+                      metadata: { ...d.metadata, [field.id]: value },
+                    }))
+                  }
+                  refs={file.refs ?? {}}
+                  disabled={editDisabled}
+                />
               </div>
             ))}
           </div>

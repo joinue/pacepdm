@@ -46,7 +46,7 @@ export default async function VaultPage({
   const [{ data: metadataFields }, initialBreadcrumbs] = await Promise.all([
     db
       .from("metadata_fields")
-      .select("id, name, fieldType, options, isRequired")
+      .select("id, name, fieldType, options, isRequired, unit")
       .eq("tenantId", tenantUser.tenantId)
       .order("sortOrder"),
     resolveInitialTrail(db, tenantUser, location, rootFolderId),
@@ -62,6 +62,7 @@ export default async function VaultPage({
         fieldType: f.fieldType,
         options: f.options as string[] | null,
         isRequired: f.isRequired,
+        unit: f.unit as string | null,
       }))}
     />
   );

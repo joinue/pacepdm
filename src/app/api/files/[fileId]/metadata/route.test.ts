@@ -240,4 +240,39 @@ describe("PUT /api/files/[fileId]/metadata", () => {
       description: "test",
     });
   });
+
+  it("refuses a value that does not fit its field's type, and writes nothing", async () => {
+    mockTenantUser.current = editor;
+    tableResults["files"] = { data: { ...wipFile }, error: null };
+    tableResults["metadata_fields"] = {
+      data: [{ id: "weight", name: "Weight", fieldType: "NUMBER", options: null }],
+      error: null,
+    };
+    const res = await PUT(makeRequest({ metadata: [{ fieldId: "weight", value: "heavy" }] }), {
+      params,
+    });
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe("Weight must be a number.");
+    expect(updateCalls).toHaveLength(0);
+  });
+
+  it("refuses a vendor that is not in the workspace, and writes nothing", async () => {
+    mockTenantUser.current = editor;
+    tableResults["files"] = { data: { ...wipFile }, error: null };
+    tableResults["metadata_fields"] = {
+      data: [{ id: "vendor", name: "Vendor", fieldType: "VENDOR", options: null }],
+      error: null,
+    };
+    // The scoped client filters vendors to the caller's workspace: another
+    // workspace's id comes back as no row.
+    tableResults["vendors"] = { data: [], error: null };
+    const res = await PUT(
+      makeRequest({
+        metadata: [{ fieldId: "vendor", value: "22222222-2222-4222-8222-222222222222" }],
+      }),
+      { params }
+    );
+    expect(res.status).toBe(400);
+    expect(updateCalls).toHaveLength(0);
+  });
 });

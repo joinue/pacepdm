@@ -729,8 +729,10 @@ roughly this order within an area.
   `file_versions.fileSize` is INTEGER. See "Next up" below.
 - ~~`GET /api/share-tokens` lists links to files in folders the caller cannot
   see.~~ Fixed 2026-12-16: it runs the same `loadFile(…, "view")` as minting.
-- Custom metadata values cannot be cleared; the Rejected badge outlives a later
-  release; a desktop drop uploads only the first file.
+- ~~Custom metadata values cannot be cleared~~ Fixed 2026-12-18: the panel
+  sends what changed, empty included, and the route deletes the value. Still
+  open: the Rejected badge outlives a later release; a desktop drop uploads
+  only the first file.
 
 ### Next up (planned 2026-12-16, revised after review 2026-12-17)
 

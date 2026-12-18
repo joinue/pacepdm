@@ -330,7 +330,9 @@ added to that table would appear on every file form until each reader was
 found and filtered.
 
 - `part_fields` (tenant-scoped): `name`, `fieldType` (`TEXT`, `NUMBER`,
-  `DATE`, `BOOLEAN`, `SELECT`, `URL`, the same six as files), `options`,
+  `DATE`, `BOOLEAN`, `SELECT`, `URL`; files also have `VENDOR` and `PROJECT`
+  since migration 095, and `src/lib/metadata-fields.ts` holds the types, the
+  unit list and the value checks to reuse), `options`,
   **`unit`** (text, for a number: "cP", "µm", "days"), `sortOrder`,
   `archivedAt`. **A field's type and unit cannot change once any part holds a
   value for it**: changing "cP" to "Pa·s" would silently reinterpret every
