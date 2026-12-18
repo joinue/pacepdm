@@ -49,3 +49,4 @@ Available metrics live in `METRICS` at the top of [`../../scripts/lint-plans.mjs
 | [`process-products.md`](process-products.md)         | Proposal, reviewed against the code — categories, part fields, formula BOMs      |
 | [`erp-export.md`](erp-export.md)                     | Proposal — items and released BOMs to the ERP, NetSuite first; nothing built     |
 | [`solidworks-add-in.md`](solidworks-add-in.md)       | Proposal — minimum add-in: check-out/in from SolidWorks, files locked on disk    |
+| [`mobile-native-feel.md`](mobile-native-feel.md)     | Shell, panels and dialogs done; device checks, then gestures                     |
