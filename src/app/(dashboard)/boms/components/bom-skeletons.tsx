@@ -62,14 +62,60 @@ export function BomHeaderSkeleton() {
   return (
     <div className="flex items-start gap-3" aria-busy="true">
       <Skeleton className="h-14 w-14 shrink-0 rounded-lg" />
-      <div className="min-w-0 flex-1 space-y-2">
-        <Skeleton className="h-6 w-48 max-w-full" />
-        <Skeleton className="h-4 w-56 max-w-full" />
+      {/* Three rows as tall as the real ones: the name (text-lg), the
+          status/revision/items/cost line, and the part line under it. */}
+      <div className="min-w-0 flex-1">
+        <div className="flex h-7 items-center">
+          <Skeleton className="h-5 w-56 max-w-full" />
+        </div>
+        <div className="mt-1 flex h-5 items-center gap-2">
+          <Skeleton className="h-5 w-20 rounded-full" />
+          <Skeleton className="h-4 w-40 max-w-full" />
+        </div>
+        <div className="mt-1.5 flex h-4 items-center">
+          <Skeleton className="h-3 w-32 max-w-full" />
+        </div>
       </div>
       <div className="flex shrink-0 items-center gap-1.5">
         <Skeleton className="h-7 w-24 rounded-control @max-lg:w-7 @max-lg:rounded-full" />
         <Skeleton className="size-7 rounded-full" />
       </div>
+    </div>
+  );
+}
+
+/**
+ * The items table: its header row, then lines as tall as the real ones (the
+ * name over its part number). How many lines the BOM has is not known until
+ * they arrive, which is why the view holds everything below the table until
+ * then: only the table's own bottom edge can move.
+ */
+export function BomItemsSkeleton({ rows = 6 }: { rows?: number }) {
+  return (
+    <div className="rounded-card bg-card shadow-soft" aria-busy="true" aria-label="Loading items">
+      <div className="flex h-10 items-center gap-4 border-b px-2">
+        <Skeleton className="h-3 w-12 shrink-0" />
+        <Skeleton className="h-3 flex-[3]" />
+        <Skeleton className="h-3 w-10 shrink-0" />
+        <Skeleton className="h-3 w-10 shrink-0" />
+        <Skeleton className="h-3 flex-[2]" />
+        <Skeleton className="h-3 w-16 shrink-0" />
+        <Skeleton className="h-3 w-16 shrink-0" />
+      </div>
+      {Array.from({ length: rows }).map((_, i) => (
+        <div key={i} className="flex h-13 items-center gap-4 border-b px-2 last:border-0">
+          <Skeleton className="h-4 w-12 shrink-0" />
+          <div className="flex-[3] space-y-1.5">
+            <Skeleton className="h-4 w-3/4" />
+            <Skeleton className="h-3 w-1/3" />
+          </div>
+          <Skeleton className="h-4 w-10 shrink-0" />
+          <Skeleton className="h-4 w-10 shrink-0" />
+          <Skeleton className="h-4 flex-[2]" />
+          <Skeleton className="h-4 w-16 shrink-0" />
+          <Skeleton className="h-4 w-16 shrink-0" />
+        </div>
+      ))}
     </div>
   );
 }

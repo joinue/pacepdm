@@ -6,9 +6,8 @@ import { useOpenOnQuery } from "@/hooks/use-open-on-query";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import { useFetch } from "@/hooks/use-fetch";
 import { usePathname } from "next/navigation";
-import { TableSkeleton } from "@/components/ui/page-skeleton";
 import { Skeleton } from "@/components/ui/skeleton";
-import { BomListSkeleton, BomHeaderSkeleton } from "./components/bom-skeletons";
+import { BomListSkeleton, BomHeaderSkeleton, BomItemsSkeleton } from "./components/bom-skeletons";
 import { BOMS_LIST_URL, BOM_UNREAD_URL, bomItemsUrl, selectedBomIdFrom } from "./initial-requests";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Button } from "@/components/ui/button";
@@ -1300,7 +1299,7 @@ export function BomsView() {
                   </CardContent>
                 </Card>
               ) : itemsData === null ? (
-                <TableSkeleton rows={6} columns={11} />
+                <BomItemsSkeleton />
               ) : (
                 <div
                   aria-busy={itemsStale}
@@ -1319,37 +1318,47 @@ export function BomsView() {
                 </div>
               )}
 
-              {/* Rollup panel — walks linkedBomId to compute true totals.
+              {/* Everything below the table waits for its lines. Until they
+                  arrive the table's height is a guess, and these panels drew
+                  under the guess and then jumped by the difference when the
+                  real lines landed. History is keyed on the line count, so it
+                  also loaded twice. Appearing under a settled table moves
+                  nothing already on screen. */}
+              {(itemsData !== null || itemsError) && (
+                <>
+                  {/* Rollup panel — walks linkedBomId to compute true totals.
                   Only when there is something to roll up: on a flat BOM it
                   repeated the table and the header's total. (The flat-total
                   pill that sat here was a third copy of that figure.) */}
-              {items.some((i) => i.linkedBomId) && (
-                <BomRollupPanel bomId={selectedBomId} refreshKey={items.length} />
-              )}
+                  {items.some((i) => i.linkedBomId) && (
+                    <BomRollupPanel bomId={selectedBomId} refreshKey={items.length} />
+                  )}
 
-              {/* Baselines panel — immutable snapshots captured on release
+                  {/* Baselines panel — immutable snapshots captured on release
                   or manually. Rendered for every BOM (even empty ones) so
                   the user can see the "no baselines yet" hint and trigger
                   a manual snapshot before the first release. */}
-              <BomBaselinesPanel bomId={selectedBomId} canCapture={canEdit} />
+                  <BomBaselinesPanel bomId={selectedBomId} canCapture={canEdit} />
 
-              {/* Revision history — the lineage this BOM belongs to. Rendered
+                  {/* Revision history — the lineage this BOM belongs to. Rendered
                   for every BOM; the panel itself says "this is the first"
                   rather than showing an empty section. */}
-              <div>
-                <SectionLabel>Revision history</SectionLabel>
-                <BomRevisionsPanel bomId={selectedBomId} />
-              </div>
+                  <div>
+                    <SectionLabel>Revision history</SectionLabel>
+                    <BomRevisionsPanel bomId={selectedBomId} />
+                  </div>
 
-              {/* This BOM's own record: who moved it through its statuses, who
+                  {/* This BOM's own record: who moved it through its statuses, who
                   changed which line, which ECO released it. */}
-              <div>
-                <SectionLabel>History</SectionLabel>
-                <RecordHistory
-                  key={`${selectedBomId}:${selectedBomData?.status ?? ""}:${items.length}`}
-                  url={`/api/boms/${selectedBomId}/history`}
-                />
-              </div>
+                  <div>
+                    <SectionLabel>History</SectionLabel>
+                    <RecordHistory
+                      key={`${selectedBomId}:${selectedBomData?.status ?? ""}:${items.length}`}
+                      url={`/api/boms/${selectedBomId}/history`}
+                    />
+                  </div>
+                </>
+              )}
             </div>
           )}
         </div>
