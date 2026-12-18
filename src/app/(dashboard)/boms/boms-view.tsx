@@ -73,7 +73,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { buildBomTree, visibleRows, type BomTreeNode } from "./bom-hierarchy";
+import { buildBomTree, nameUnderParent, visibleRows, type BomTreeNode } from "./bom-hierarchy";
 import {
   parseBomLinesCsv,
   describeSkippedRows,
@@ -1455,8 +1455,9 @@ function BomTreeRow({
    *  placeholders tells the rows apart no better than nothing. */
   showImage: boolean;
 }) {
-  const { bom, depth, children, descendantCount } = node;
+  const { bom, depth, children, descendantCount, parentName } = node;
   const hasChildren = children.length > 0;
+  const shownName = nameUnderParent(bom.name, parentName);
   // Indent by depth. Kept modest in the sidebar, where 14rem has to hold a
   // 48-character name as well.
   const indent = depth * (compact ? 10 : 20);
@@ -1519,8 +1520,18 @@ function BomTreeRow({
             )}
             <div className="min-w-0 flex-1">
               <div className="flex items-start gap-1.5 min-w-0">
-                <p className={`text-sm min-w-0 ${compact ? "truncate flex-1" : "truncate"}`}>
-                  {bom.name}
+                {/* A tooltip is no answer on a phone, which has no hover:
+                    there the name gets a second line before it is cut. */}
+                <p
+                  className={`text-sm min-w-0 ${
+                    compact ? "truncate flex-1" : "line-clamp-2 break-words sm:line-clamp-1"
+                  }`}
+                >
+                  {/* Screen readers still hear the whole name. */}
+                  <span className="sr-only">
+                    {bom.name.slice(0, bom.name.length - shownName.length)}
+                  </span>
+                  {shownName}
                 </p>
                 {unread > 0 && (
                   <span

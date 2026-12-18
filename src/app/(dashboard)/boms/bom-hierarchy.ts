@@ -21,6 +21,9 @@ export interface BomTreeNode {
   children: BomTreeNode[];
   /** Nesting level from the root, 0 for a product. Drives indentation. */
   depth: number;
+  /** The name of the BOM this node sits under here, null at the root. A BOM
+   *  used in two places is two nodes, each with its own parent. */
+  parentName: string | null;
   /** Every BOM at or below this node, counted once each. */
   descendantCount: number;
 }
@@ -95,15 +98,20 @@ export function buildBomTree(all: BOM[]): BomTree {
    * API creating one, but a row written before that guard existed — or by
    * hand in SQL — must not hang the page.
    */
-  const build = (bom: BOM, depth: number, path: Set<string>): BomTreeNode => {
+  const build = (
+    bom: BOM,
+    depth: number,
+    path: Set<string>,
+    parentName: string | null = null
+  ): BomTreeNode => {
     if (path.has(bom.id)) {
-      return { bom, children: [], depth, descendantCount: 0 };
+      return { bom, children: [], depth, parentName, descendantCount: 0 };
     }
     const nextPath = new Set(path).add(bom.id);
     const children = (childrenOf.get(bom.id) ?? [])
       .map((child) => {
         subAssemblies.add(child.id);
-        return build(child, depth + 1, nextPath);
+        return build(child, depth + 1, nextPath, bom.name);
       })
       .sort(byName);
 
@@ -111,6 +119,7 @@ export function buildBomTree(all: BOM[]): BomTree {
       bom,
       children,
       depth,
+      parentName,
       descendantCount: children.reduce((n, c) => n + 1 + c.descendantCount, 0),
     };
   };
@@ -150,4 +159,25 @@ export function visibleRows(nodes: BomTreeNode[], expanded: Set<string>): BomTre
   };
   walk(nodes);
   return out;
+}
+
+/**
+ * The name to show on a row, minus the parent's name when it leads with it.
+ *
+ * An import names every group after its machine — "NANO-1000S Casting-
+ * Components", "NANO-1000S Electrical-…" — so on a phone 25 rows truncated to
+ * the same prefix and nothing told them apart. Under the parent's row the
+ * prefix says nothing the indentation does not, so it goes.
+ *
+ * Only at a word break: "NANO-1000S_2000S Assembly" is shared by two machines,
+ * and showing it as "_2000S Assembly" under one of them would mislead. The
+ * full name stays on the row's tooltip and accessible label.
+ */
+export function nameUnderParent(name: string, parentName: string | null): string {
+  if (!parentName || !name.startsWith(parentName)) return name;
+  const rest = name.slice(parentName.length);
+  const match = /^\s+(?:[-–—:/]\s*)?/.exec(rest);
+  if (!match) return name;
+  const short = rest.slice(match[0].length);
+  return short.length > 0 ? short : name;
 }
