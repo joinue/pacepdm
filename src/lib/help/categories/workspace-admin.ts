@@ -50,7 +50,7 @@ export const workspaceAdmin: HelpCategory = {
         },
         {
           type: "p",
-          text: '"Remove from workspace", in the row\'s ⋯ menu, is permanent. Their check-outs are released and their work is kept, but its author shows as unknown. To give them access again you invite them again. For someone who has not accepted yet, the same menu item reads "Revoke invitation". Someone who signs in through your single sign-on cannot be removed, because their next sign-in would add them straight back: deactivate them instead.',
+          text: '"Remove from workspace", in the row\'s ⋯ menu, takes away their access, releases their check-outs, takes them out of approval groups and drops them from the user list. Their name stays on everything they did: files, parts, BOMs, ECOs, approvals and the audit log. To give them access again, invite them again; their earlier work is still theirs. For someone who has not accepted yet, the same menu item reads "Revoke invitation".',
         },
         { type: "h2", text: "The default roles" },
         {
@@ -129,7 +129,7 @@ export const workspaceAdmin: HelpCategory = {
         { type: "h2", text: "Delete a role" },
         {
           type: "p",
-          text: "Click the bin on the role's card and confirm. A role that anyone holds, including deactivated users, cannot be deleted: reassign them first. Role names are unique within the workspace.",
+          text: "Click the bin on the role's card and confirm. A role that anyone holds, including deactivated users, cannot be deleted: reassign them first. Nor can a role someone held when they were removed from the workspace, because their record keeps it. Role names are unique within the workspace.",
         },
       ],
       related: [

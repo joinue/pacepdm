@@ -1,6 +1,6 @@
 # Functional audit — what was broken, and what it says about the codebase
 
-**Started:** 2026-08-05 · **Last updated:** 2026-12-16 · **Status:** items 1, 2 and 4–6 closed; item 3 open by nature; second pass items A–G fixed; third pass Stages 1–2 done (Stage 2 not yet verified in a browser); Stage 3 in progress (CHG-1 to CHG-4 done)
+**Started:** 2026-08-05 · **Last updated:** 2026-12-17 · **Status:** items 1, 2 and 4–6 closed; item 3 open by nature; second pass items A–G fixed; third pass Stages 1–2 done (Stage 2 not yet verified in a browser); Stage 3 in progress (CHG-1 to CHG-4, AUD-1 and AUD-2 done)
 
 <!-- plan-metrics
 unchecked-delete: 0
@@ -1115,16 +1115,40 @@ done 2026-09-15.** No migration.
   hand-rolled auth). Converting it is queued in `codebase-hardening.md`, not
   here — this change touched three of those routes and left their shape alone.
 
+**AUD-1, removing a user erased them from the record — done 2026-12-17.**
+Needs migration 091, applied before the deploy.
+
+- Removal keeps the `tenant_users` row: inactive, `removedAt` and
+  `removedById` stamped, out of approval groups, hidden from the Users page.
+  Inviting the address again revives the row (`user.rejoin`). Only a pending
+  invitation is still deleted (`user.invite_revoke`), falling back to a removal
+  if the database refuses because the row has history.
+- Migration 091 recreates the eight who-did-it foreign keys (audit log,
+  approval decisions, history and requests, ECO author and implementer,
+  releases, file versions) as NO ACTION instead of SET NULL, and stamps the
+  actor's name and email on every audit row by trigger. The audit log reader
+  falls back to the stamped name.
+- The SSO refusal on removal is gone: the kept row is inactive, and sign-in and
+  SSO provisioning both find it rather than creating a new one.
+- **Not recoverable:** two removals before the fix nulled 14 audit rows, 7
+  approval history rows and 2 approval requests in production. The ids are
+  gone.
+- The rule, for later work: [`../decisions/member-removal.md`](../decisions/member-removal.md).
+
 ### Stages 3–4 — still to do
 
 - **Stage 3, before the product is the release record.** Lifecycle edits
   silently remove approval gates, and the gate fails
   open (CHG-5); implemented ECOs are deletable (CHG-6); folder ACLs are skipped
   by part and release zips, part and release shares, and direct PostgREST
-  reads under tenant-only RLS (ACL-1–3); removing a user nulls them out of the
-  audit log and every signature (AUD-1–5; ~~the audit viewer shows only 200
-  rows~~ done 2026-12-16: it pages and searches on the server,
-  `src/lib/audit-log.ts`); no error monitoring (OPS-2).
+  reads under tenant-only RLS (ACL-1–3); ~~removing a user nulls them out of
+  the audit log and every signature (AUD-1)~~ done 2026-12-17, above; ~~the
+  audit viewer shows only 200 rows (AUD-2)~~ done 2026-12-16: it pages and
+  searches on the server, `src/lib/audit-log.ts`; governance changes logged
+  without before-and-after values (AUD-3); release packages listing files the
+  ECO never released, with no state in `manifest.json` (AUD-4); a failed or
+  partial release invisible and not rebuildable, zips skipping files silently,
+  the BOM snapshot never shown (AUD-5); no error monitoring (OPS-2).
 - **Stage 4, first 90 days.** Row caps; ~~onboarding (a teammate who signs up
   before being invited can never join)~~ done, see the fourth pass; MFA,
   CAPTCHA and rate limits; share-link admin and expiry; storage backups; dead

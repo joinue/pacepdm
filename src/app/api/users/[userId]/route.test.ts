@@ -6,8 +6,8 @@ import { createFakeSupabase, type FakeSupabase } from "@/lib/__mocks__/fake-supa
  * Changing and removing a member: who may, to what role, and what must hold
  * first. Pinned here: the privilege ceiling both on the role handed out and on
  * the person changed, the last-admin guards, one active membership per account
- * on reactivation, the SSO refusal on removal, and that another tenant's user
- * or role reads as not there.
+ * on reactivation, that removal keeps the row its history points at, and that
+ * another tenant's user or role reads as not there.
  */
 
 const state: { fake: FakeSupabase; user: unknown } = { fake: createFakeSupabase(), user: null };
@@ -319,7 +319,7 @@ describe("DELETE /api/users/[userId]", () => {
     expect(row("tenant_users", STRANGER)).toBeDefined();
   });
 
-  it("removes the member, releases their checkouts and audits both", async () => {
+  it("keeps the member's row, so their history still names them", async () => {
     state.fake.tables.files = [
       {
         id: FILE_1,
@@ -330,17 +330,53 @@ describe("DELETE /api/users/[userId]", () => {
         deletedAt: null,
       },
     ];
+    state.fake.tables.approval_group_members = [
+      { id: "g1", groupId: "group-1", userId: BOB },
+      { id: "g2", groupId: "group-1", userId: MANAGER },
+    ];
 
     const res = await remove(BOB);
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, releasedCheckouts: 1 });
-    expect(row("tenant_users", BOB)).toBeUndefined();
+    expect(row("tenant_users", BOB)).toMatchObject({ isActive: false, removedById: ALICE });
+    expect(row("tenant_users", BOB)?.removedAt).toEqual(expect.any(String));
     expect(row("files", FILE_1)?.isCheckedOut).toBe(false);
+    expect(state.fake.rows("approval_group_members").map((m) => m.userId)).toEqual([MANAGER]);
     expect(audit.logAudit.mock.calls.map(([a]) => a.action)).toEqual([
       "file.undo_checkout",
       "user.remove",
     ]);
+  });
+
+  it("is a 404 for someone already removed, and cannot reactivate them", async () => {
+    Object.assign(row("tenant_users", BOB)!, {
+      isActive: false,
+      removedAt: "2026-12-01T00:00:00Z",
+    });
+    expect((await remove(BOB)).status).toBe(404);
+    expect((await patch(BOB, { isActive: true })).status).toBe(404);
+    expect(row("tenant_users", BOB)?.isActive).toBe(false);
+  });
+
+  it("deletes a pending invitation outright: there is no history to keep", async () => {
+    row("tenant_users", BOB)!.acceptedAt = null;
+
+    expect((await remove(BOB)).status).toBe(200);
+    expect(row("tenant_users", BOB)).toBeUndefined();
+    expect(audit.logAudit.mock.calls.map(([a]) => a.action)).toEqual(["user.invite_revoke"]);
+  });
+
+  it("removes a pending invitation like a member when the database keeps it for its history", async () => {
+    row("tenant_users", BOB)!.acceptedAt = null;
+    state.fake.failNext.delete.tenant_users = {
+      code: "23503",
+      message: 'violates foreign key constraint "audit_logs_userId_fkey"',
+    };
+
+    expect((await remove(BOB)).status).toBe(200);
+    expect(row("tenant_users", BOB)).toMatchObject({ isActive: false, removedById: ALICE });
+    expect(audit.logAudit.mock.calls.map(([a]) => a.action)).toEqual(["user.remove"]);
   });
 
   it("refuses to remove someone who outranks the caller", async () => {
@@ -357,7 +393,7 @@ describe("DELETE /api/users/[userId]", () => {
     expect(row("tenant_users", CAROL)).toBeDefined();
   });
 
-  it("refuses someone on an SSO domain, because their next sign-in would provision them again", async () => {
+  it("removes someone on an SSO domain: the row stays, inactive, so signing in does not let them back", async () => {
     row("tenant_users", BOB)!.email = "bob@acme.com";
     state.fake.tables.tenant_sso_domains = [
       {
@@ -368,23 +404,7 @@ describe("DELETE /api/users/[userId]", () => {
       },
     ];
 
-    const res = await remove(BOB);
-
-    expect(res.status).toBe(409);
-    expect((await res.json()).error).toContain("Deactivate them instead");
-    expect(row("tenant_users", BOB)).toBeDefined();
-  });
-
-  it("ignores another workspace's SSO domain", async () => {
-    row("tenant_users", BOB)!.email = "bob@acme.com";
-    state.fake.tables.tenant_sso_domains = [
-      {
-        id: "e0000000-0000-4000-8000-000000000001",
-        tenantId: OTHER,
-        domain: "acme.com",
-        status: "active",
-      },
-    ];
     expect((await remove(BOB)).status).toBe(200);
+    expect(row("tenant_users", BOB)).toMatchObject({ isActive: false, email: "bob@acme.com" });
   });
 });

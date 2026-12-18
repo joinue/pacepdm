@@ -152,9 +152,14 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}) {
   const signedUploadKeys: string[] = [];
   const removedKeys: string[] = [];
   /** Make the next write of this kind to this table fail with this error. */
-  const failNext: { insert: Record<string, DbError>; update: Record<string, DbError> } = {
+  const failNext: {
+    insert: Record<string, DbError>;
+    update: Record<string, DbError>;
+    delete: Record<string, DbError>;
+  } = {
     insert: {},
     update: {},
+    delete: {},
   };
   /**
    * Run once, just before the next write of this kind to this table — for
@@ -284,6 +289,11 @@ export function createFakeSupabase(initial: Record<string, Row[]> = {}) {
       }
 
       if (op === "delete") {
+        const pending = failNext.delete[table];
+        if (pending) {
+          delete failNext.delete[table];
+          return { data: null, error: pending };
+        }
         tables[table] = rows.filter((row) => !matched.includes(row));
         return { data: null, error: null };
       }

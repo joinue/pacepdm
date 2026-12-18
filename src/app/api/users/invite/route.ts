@@ -68,14 +68,19 @@ export const POST = withTenant(
     // makes its creator an Admin.
     const { data: existing, error: existingError } = await db
       .from("tenant_users")
-      .select("id, authUserId, isActive, acceptedAt")
+      .select("id, authUserId, isActive, acceptedAt, removedAt")
       .ilike("email", ilikeExact(email))
       .limit(1)
       .maybeSingle();
     if (existingError) throw existingError;
 
-    if (existing && existing.acceptedAt !== null) throw conflict(ALREADY_MEMBER);
-    if (existing && !existing.isActive) {
+    // Someone removed from the workspace keeps their row, because their
+    // history points at it (migration 091). Inviting them again revives that
+    // row, so what they did before is still theirs.
+    const rejoining = !!existing?.removedAt;
+
+    if (existing && !rejoining && existing.acceptedAt !== null) throw conflict(ALREADY_MEMBER);
+    if (existing && !rejoining && !existing.isActive) {
       throw conflict(
         "This person was invited and then deactivated. Reactivate them to send the invitation again."
       );
@@ -150,7 +155,7 @@ export const POST = withTenant(
     // "Added" is for an account that works today. A pending invitee whose
     // account is confirmed — they clicked Continue once and never set a
     // password — is still being invited, and gets the invitation wording.
-    const addedExisting = invitation.existingAccount && !existing;
+    const addedExisting = invitation.existingAccount && (!existing || rejoining);
 
     const tenant = tenantUser.tenant as { name?: string; settings?: Record<string, unknown> };
     const replyTo = tenant?.settings?.emailReplyTo;
@@ -169,6 +174,36 @@ export const POST = withTenant(
     // Nothing was added to the workspace when the email did not go out, so the
     // admin can simply retry: the link is reissued for an invitee who has not
     // accepted yet.
+
+    if (existing && rejoining) {
+      const { data: revived, error: reviveError } = await db
+        .from("tenant_users")
+        .update({
+          fullName,
+          roleId,
+          authUserId: invitation.authUserId,
+          isActive: true,
+          removedAt: null,
+          removedById: null,
+          acceptedAt: addedExisting ? now : null,
+          updatedAt: now,
+        })
+        .eq("id", existing.id)
+        .select()
+        .single();
+      if (reviveError) throw membershipConflict(reviveError) ?? reviveError;
+
+      await logAudit({
+        tenantId: tenantUser.tenantId,
+        userId: tenantUser.id,
+        action: "user.rejoin",
+        entityType: "user",
+        entityId: existing.id,
+        details: { email, fullName, role: roleId, existingAccount: addedExisting },
+      });
+
+      return { user: revived, alreadyExisted: addedExisting, resent: false };
+    }
 
     if (existing) {
       // A pending invitation, sent again. The admin has restated the name and

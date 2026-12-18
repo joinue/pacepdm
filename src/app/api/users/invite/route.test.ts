@@ -431,6 +431,65 @@ describe("a pending invitation", () => {
 });
 
 /**
+ * Someone removed from the workspace keeps their row, because the audit log,
+ * their approvals and their ECOs point at it (migration 091). Inviting them
+ * again brings that row back rather than refusing or starting a new one.
+ */
+describe("someone removed from the workspace", () => {
+  const removed = {
+    id: "tu-pat",
+    tenantId: "tenant-1",
+    authUserId: "auth-pat",
+    email: "pat@example.com",
+    fullName: "Pat",
+    roleId: "role-admin",
+    isActive: false,
+    acceptedAt: "2026-09-01T00:00:00Z",
+    removedAt: "2026-12-01T00:00:00Z",
+    removedById: "user-1",
+  };
+
+  beforeEach(() => {
+    linksFor({ invite: alreadyRegistered, recovery: recoveryFor("auth-pat") });
+  });
+
+  it("revives their row, with the role given now, so their history is still theirs", async () => {
+    state.fake.rows("tenant_users").push({ ...removed });
+
+    const res = await invite({ fullName: "Pat Lee" });
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ alreadyExisted: true, resent: false });
+    expect(memberships()).toHaveLength(1);
+    expect(memberships()[0]).toMatchObject({
+      id: "tu-pat",
+      fullName: "Pat Lee",
+      roleId: "role-eng",
+      isActive: true,
+      removedAt: null,
+      removedById: null,
+    });
+    expect(memberships()[0].acceptedAt).not.toBe(removed.acceptedAt);
+    expect(sentEmails()[0]).toMatchObject({ to: "pat@example.com", existingAccount: true });
+  });
+
+  it("still refuses while they are active in another workspace", async () => {
+    state.fake
+      .rows("tenant_users")
+      .push(
+        { ...removed },
+        { ...removed, id: "tu-pat-2", tenantId: "tenant-2", isActive: true, removedAt: null }
+      );
+
+    const res = await invite();
+
+    expect(res.status).toBe(409);
+    expect(memberships().find((m) => m.id === "tu-pat")?.isActive).toBe(false);
+    expect(sentEmails()).toHaveLength(0);
+  });
+});
+
+/**
  * One active membership per account.
  *
  * Sign-in resolves the caller with `.single()` over their active memberships,

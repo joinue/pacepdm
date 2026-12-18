@@ -166,7 +166,7 @@ export async function loadAuditLog(db: ScopedDb, query: AuditLogQuery): Promise<
   let read = db
     .from("audit_logs")
     .select(
-      "id, action, entityType, entityId, userId, details, createdAt, user:tenant_users!audit_logs_userId_fkey(fullName, email)"
+      "id, action, entityType, entityId, userId, details, createdAt, actorName, actorEmail, user:tenant_users!audit_logs_userId_fkey(fullName, email)"
     )
     .order("createdAt", { ascending: false })
     .order("id", { ascending: false })
@@ -201,7 +201,11 @@ export async function loadAuditLog(db: ScopedDb, query: AuditLogQuery): Promise<
   const { data, error } = await read;
   if (error) throw new Error(`Could not read the audit log: ${error.message}`);
 
-  type Fetched = AuditRow & { user: { fullName: string | null; email: string | null } | null };
+  type Fetched = AuditRow & {
+    user: { fullName: string | null; email: string | null } | null;
+    actorName?: string | null;
+    actorEmail?: string | null;
+  };
   const fetched = (data ?? []) as unknown as Fetched[];
   const page = fetched.slice(0, limit);
   const last = page[page.length - 1];
@@ -224,7 +228,11 @@ export async function loadAuditLog(db: ScopedDb, query: AuditLogQuery): Promise<
       action: row.action,
       entityType: row.entityType,
       entityId: row.entityId,
-      user: row.user ?? null,
+      // The member's current name, or the one stamped on the row when it was
+      // written (migration 091), should the member row ever be gone.
+      user:
+        row.user ??
+        (row.actorName ? { fullName: row.actorName, email: row.actorEmail ?? null } : null),
       record,
       summary:
         described?.text ??

@@ -96,8 +96,8 @@ export function UsersClient({
   // Deactivation confirmation
   const [deactivateTarget, setDeactivateTarget] = useState<User | null>(null);
 
-  // Removal confirmation — distinct from deactivation. Hard-deletes the
-  // tenant_users row and is irreversible (the admin has to re-invite).
+  // Removal confirmation — distinct from deactivation. The row is kept for
+  // their history but hidden; inviting them again brings it back.
   const [removeTarget, setRemoveTarget] = useState<User | null>(null);
   const [removing, setRemoving] = useState(false);
 
@@ -572,8 +572,8 @@ export function UsersClient({
         </DialogContent>
       </Dialog>
 
-      {/* Removal confirmation — irreversible. Distinct copy from
-          deactivation so admins don't conflate the two. */}
+      {/* Removal confirmation. Distinct copy from deactivation so admins
+          don't conflate the two. */}
       <Dialog
         open={!!removeTarget}
         onOpenChange={(open) => {
@@ -604,17 +604,18 @@ export function UsersClient({
                   <AlertTriangle className="h-4 w-4 text-destructive shrink-0 mt-0.5" />
                   <div className="text-sm space-y-1">
                     <p>
-                      This permanently removes their access to this workspace and cannot be undone.
+                      They lose access to this workspace and leave the user list and their approval
+                      groups.
                     </p>
                     <p>
-                      Any files they have checked out will be released. To restore access,
-                      you&apos;ll need to invite them again.
+                      Any files they have checked out will be released. To restore access, invite
+                      them again.
                     </p>
                   </div>
                 </div>
                 <p className="text-sm text-muted-foreground">
-                  Their authored data (files, parts, BOMs, ECOs, approval decisions) is preserved,
-                  but the author field will show as unknown.
+                  Their name stays on everything they did here: files, parts, BOMs, ECOs, approvals
+                  and the audit log.
                 </p>
               </>
             )}

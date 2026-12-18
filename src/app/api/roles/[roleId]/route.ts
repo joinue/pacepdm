@@ -100,12 +100,27 @@ export const DELETE = withTenant(
     }
 
     // Check if anyone is using this role
-    const { count } = await db
+    const { count, error: countError } = await db
       .from("tenant_users")
       .select("*", { count: "exact", head: true })
-      .eq("roleId", params.roleId);
+      .eq("roleId", params.roleId)
+      .is("removedAt", null);
+    if (countError) throw countError;
     if (count && count > 0) {
       throw conflict("Cannot delete a role that has users assigned to it");
+    }
+    // Removed members keep their row, and with it their role (migration 091).
+    // The Users page does not list them, so say why the role is still held.
+    const { count: removedCount, error: removedError } = await db
+      .from("tenant_users")
+      .select("*", { count: "exact", head: true })
+      .eq("roleId", params.roleId)
+      .not("removedAt", "is", null);
+    if (removedError) throw removedError;
+    if (removedCount && removedCount > 0) {
+      throw conflict(
+        "Someone removed from the workspace held this role, and their record keeps it, so it cannot be deleted."
+      );
     }
 
     // The count above is the real guard, but `tenant_users_roleId_fkey` is

@@ -338,15 +338,17 @@ point at. Each kind has **one server function that writes it**
 (`changeTargetDate`, `setHealth`, `changeStage` in `src/lib/project-store.ts`).
 Routes call those, and nothing else writes `targetDate`, `health` or `stageId`.
 
-**What happens when a user is removed.** PACE can hard-delete a user
-(`DELETE /api/users/[userId]`), so every reference says what happens:
+**What happens when a user is removed.** Since migration 091 a removed
+member's row is kept, inactive ([`../decisions/member-removal.md`](../decisions/member-removal.md)),
+so none of the SET NULL keys below fire on removal any more:
 
-- Authors, approvers and "changed by": SET NULL, as the change log does. The
-  record stays and shows "removed user".
-- The lead: SET NULL. A card with no lead, or whose lead is deactivated, shows
-  "No lead" and is listed in the chase digest (5.2) until someone takes it.
-- Contributors: the membership row goes with the user. The audit log keeps
-  who was on the card.
+- Authors, approvers and "changed by" keep naming the person.
+- The lead stays set to someone inactive. A card whose lead is deactivated
+  shows "No lead" and is listed in the chase digest (5.2) until someone takes it.
+- Contributors keep their membership row.
+
+The SET NULL keys remain only for a pending invitation, which is still deleted
+when revoked and has authored nothing.
 
 **`tone` holds a named tone or a custom colour.** A named tone is a key into
 the shared status tone map, which the theme draws correctly in light and

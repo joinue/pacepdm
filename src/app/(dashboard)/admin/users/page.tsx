@@ -11,6 +11,8 @@ export default async function UsersPage() {
       .from("tenant_users")
       .select("*, role:roles!tenant_users_roleId_fkey(id, name)")
       .eq("tenantId", tenantUser.tenantId)
+      // Removed members keep their row for the history that points at it.
+      .is("removedAt", null)
       .order("createdAt"),
     db.from("roles").select("id, name").eq("tenantId", tenantUser.tenantId).order("name"),
   ]);

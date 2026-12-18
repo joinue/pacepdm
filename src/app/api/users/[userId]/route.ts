@@ -10,7 +10,6 @@ import { permissionsExceedingActor, PERMISSIONS } from "@/lib/auth";
 import { logAudit } from "@/lib/audit";
 import { z, uuid } from "@/lib/validation";
 import { selectAll } from "@/lib/paged-query";
-import { emailDomain } from "@/lib/sso-jit";
 import type { ScopedDb } from "@/lib/tenant-db";
 
 const Params = z.object({ userId: uuid });
@@ -43,11 +42,12 @@ export const PATCH = withTenant(
 
     const { data: targetUser, error: targetError } = await db
       .from("tenant_users")
-      .select("id, fullName, roleId, authUserId")
+      .select("id, fullName, roleId, authUserId, removedAt")
       .eq("id", userId)
       .maybeSingle();
     if (targetError) throw targetError;
-    if (!targetUser) throw notFound("User not found");
+    // A removed member comes back by being invited again, not reactivated.
+    if (!targetUser || targetUser.removedAt) throw notFound("User not found");
 
     // Privilege ceiling on the person, not only on the role they get. Holding
     // "Manage users" must not let a custom role deactivate, demote or
@@ -189,16 +189,22 @@ export const PATCH = withTenant(
 );
 
 /**
- * Hard-remove a tenant user. The auth.users row is preserved (the same
- * person may belong to other workspaces), but the tenant_users
- * membership row is deleted. Authored data — files, parts, BOMs, ECOs,
- * approval decisions — survives with NULL author thanks to the
- * SET NULL FKs established in migrations 035 and 038.
+ * Remove someone from the workspace.
  *
- * Distinct from PATCH { isActive: false }: deactivation is reversible
- * and keeps the user listed in the admin UI; remove is permanent and
- * makes the row vanish. Both flows release the user's checkouts so
- * other team members aren't blocked.
+ * A member is never deleted: their row is what every audit entry, approval
+ * signature, ECO and release they were part of points at, and deleting it
+ * used to erase them from all of those (AUD-003 AUD-1; migration 091 now
+ * refuses such a delete). Removal deactivates the row, stamps `removedAt`,
+ * releases their checkouts and takes them out of approval groups. The Users
+ * page stops listing them; inviting the address again brings the row back.
+ *
+ * A pending invitation is the exception. Nobody has signed in on it, so there
+ * is no history to keep and revoking it deletes the row. Should it somehow
+ * have history, the delete is refused by the foreign keys and the row is
+ * removed like any other instead.
+ *
+ * Distinct from PATCH { isActive: false }: a deactivated member stays listed
+ * and can be reactivated in place.
  */
 export const DELETE = withTenant(
   { permission: PERMISSIONS.ADMIN_USERS, params: Params },
@@ -209,33 +215,13 @@ export const DELETE = withTenant(
 
     const { data: targetUser, error: targetError } = await db
       .from("tenant_users")
-      .select("id, fullName, email, roleId, isActive")
+      .select("id, fullName, email, roleId, isActive, acceptedAt, removedAt")
       .eq("id", userId)
       .maybeSingle();
     if (targetError) throw targetError;
-    if (!targetUser) throw notFound("User not found");
+    if (!targetUser || targetUser.removedAt) throw notFound("User not found");
 
     await refuseIfTargetOutranksActor(db, targetUser.roleId, permissions);
-
-    // On a domain with active SSO, removing the row does not remove the
-    // person: their next sign-in through the IdP provisions a fresh row
-    // (src/lib/sso-jit.ts). Deactivating keeps the row, and an inactive row
-    // is never re-provisioned, so that is the way to take their access away.
-    const domain = targetUser.email ? emailDomain(targetUser.email) : null;
-    if (domain) {
-      const { data: sso, error: ssoError } = await db
-        .from("tenant_sso_domains")
-        .select("id")
-        .eq("domain", domain)
-        .eq("status", "active")
-        .maybeSingle();
-      if (ssoError) throw ssoError;
-      if (sso) {
-        throw conflict(
-          `${targetUser.fullName} signs in through SSO for ${domain}, so removing them would let them straight back in. Deactivate them instead.`
-        );
-      }
-    }
 
     // Last-admin guard — same reasoning as deactivate. Removing the only "*"
     // holder strands the tenant.
@@ -246,19 +232,45 @@ export const DELETE = withTenant(
       }
     }
 
-    // Release checkouts before delete. files.checkedOutById is SET NULL, so
-    // the FK alone wouldn't block the delete — but leaving isCheckedOut=true
-    // with a null owner produces a row nobody can check in. Clear the flag and
-    // audit the release the same way deactivate does.
+    // Release checkouts first: a file left checked out to someone who can no
+    // longer sign in is one nobody can check in. Audited the same way
+    // deactivate does it.
     const releasedCheckouts = await releaseCheckouts(db, tenantUser, userId, "user_removed");
 
-    const { error: deleteError } = await db.from("tenant_users").delete().eq("id", userId);
-    if (deleteError) throw deleteError;
+    const now = new Date().toISOString();
+    let revoked = false;
+    if (targetUser.acceptedAt === null) {
+      const { error: deleteError } = await db.from("tenant_users").delete().eq("id", userId);
+      // 23503: the row has history after all, and the foreign keys keep it.
+      if (deleteError && deleteError.code !== "23503") throw deleteError;
+      revoked = !deleteError;
+    }
+
+    if (!revoked) {
+      // Out of approval groups, so they hold no seat on requests started from
+      // now on. Deleting the row used to do this by cascade.
+      const { error: groupsError } = await db
+        .from("approval_group_members")
+        .delete()
+        .eq("userId", userId);
+      if (groupsError) {
+        throw serverError(
+          "Could not take this user out of their approval groups, so they were not removed.",
+          groupsError
+        );
+      }
+
+      const { error: removeError } = await db
+        .from("tenant_users")
+        .update({ isActive: false, removedAt: now, removedById: tenantUser.id, updatedAt: now })
+        .eq("id", userId);
+      if (removeError) throw removeError;
+    }
 
     await logAudit({
       tenantId: tenantUser.tenantId,
       userId: tenantUser.id,
-      action: "user.remove",
+      action: revoked ? "user.invite_revoke" : "user.remove",
       entityType: "user",
       entityId: userId,
       details: { targetUser: targetUser.fullName, releasedCheckouts },

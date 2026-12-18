@@ -29,3 +29,4 @@ One file per decision that constrains future work. Each explains the context, th
 | [`revisions.md`](revisions.md)                             | A file's letter moves at the first check-in after a release, never at the reopen; a part's first release keeps its revision.           |
 | [`eco-items.md`](eco-items.md)                             | An ECO item's Remove makes it obsolete; a part item carries the design fields it changes; a submitted ECO is decided where it stands.  |
 | [`help-center.md`](help-center.md)                         | Help articles are typed data, public at one address, dated by fingerprint, pictured by a script, and checked by tests.                 |
+| [`member-removal.md`](member-removal.md)                   | Removing someone keeps their member row, hidden and inactive, so the audit log and every signature still name them.                    |
