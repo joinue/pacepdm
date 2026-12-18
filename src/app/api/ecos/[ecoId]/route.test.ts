@@ -103,7 +103,7 @@ vi.mock("@/lib/approval-engine", () => ({
   startWorkflow: vi.fn().mockResolvedValue({ success: true }),
 }));
 
-import { PUT } from "./route";
+import { PUT, DELETE } from "./route";
 import {
   findEcoApprovalWorkflow,
   findWorkflowForTrigger,
@@ -812,5 +812,66 @@ describe("submitting an ECO tells the people who can decide it", () => {
     tableResults.ecos = { data: { ...inReviewEco, status: "SUBMITTED" }, error: null };
     await PUT(req({ status: "IN_REVIEW" }), { params });
     expect(notifyPermissionHolders).not.toHaveBeenCalled();
+  });
+});
+
+describe("deleting an ECO", () => {
+  const del = () =>
+    DELETE(new NextRequest(`http://localhost/api/ecos/${ECO_ID}`, { method: "DELETE" }), {
+      params,
+    });
+  const withEco = (patch: Record<string, unknown>) => {
+    tableResults.ecos = { data: { ...inReviewEco, implementedAt: null, ...patch }, error: null };
+  };
+  const softDeletes = () =>
+    updateCalls.filter(
+      (c) => c.table === "ecos" && (c.data as Record<string, unknown>).deletedAt !== undefined
+    );
+
+  beforeEach(() => {
+    mockTenantUser.current = engineer;
+  });
+
+  /**
+   * AUD-003 CHG-6: CLOSED was deletable, and CLOSED is only reached through
+   * IMPLEMENTED, so the change record behind a release could be deleted.
+   */
+  it.each(["IMPLEMENTED", "CLOSED"])(
+    "refuses an ECO that is %s, and changes nothing",
+    async (status) => {
+      withEco({ status, implementedAt: "2026-12-01T10:00:00Z" });
+      const res = await del();
+      expect(res.status).toBe(409);
+      expect((await res.json()).error).toBe(
+        "ECO-001 was implemented, so it stays: it is the change record behind what it released. Close it instead."
+      );
+      expect(softDeletes()).toEqual([]);
+      expect(logAudit).not.toHaveBeenCalled();
+    }
+  );
+
+  it("refuses any ECO stamped as implemented, whatever its status says", async () => {
+    withEco({ status: "DRAFT", implementedAt: "2026-12-01T10:00:00Z" });
+    expect((await del()).status).toBe(409);
+    expect(softDeletes()).toEqual([]);
+  });
+
+  it("refuses an ECO still in review, and says which ones can go", async () => {
+    withEco({ status: "IN_REVIEW" });
+    const res = await del();
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe(
+      "ECO-001 cannot be deleted while it is in review. Only a draft or rejected ECO can be deleted."
+    );
+  });
+
+  it.each(["DRAFT", "REJECTED"])("deletes a %s ECO, softly, and records it", async (status) => {
+    withEco({ status });
+    const res = await del();
+    expect(res.status).toBe(200);
+    expect(softDeletes()).toHaveLength(1);
+    expect(logAudit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "eco.delete", entityId: ECO_ID })
+    );
   });
 });

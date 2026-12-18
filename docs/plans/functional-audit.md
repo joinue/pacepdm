@@ -1168,7 +1168,8 @@ the sheet left unchanged gets no row.
   approval. ECO triggers are unchanged: with no active workflow an ECO is
   still decided by whoever holds "Approve ECOs". Not covered: a transition
   can still be added with no approval into Released; whether that should be
-  allowed is a product call; implemented ECOs are deletable (CHG-6); folder ACLs are skipped
+  allowed is a product call; ~~implemented ECOs are deletable (CHG-6)~~ done 2026-12-17,
+  see "CHG-6" below the list; folder ACLs are skipped
   by part and release zips, part and release shares, and direct PostgREST
   reads under tenant-only RLS (ACL-1–3); ~~removing a user nulls them out of
   the audit log and every signature (AUD-1)~~ done 2026-12-17, above; ~~the
@@ -1182,6 +1183,21 @@ the sheet left unchanged gets no row.
   before being invited can never join)~~ done, see the fourth pass; MFA,
   CAPTCHA and rate limits; share-link admin and expiry; storage backups; dead
   settings and misleading permission copy.
+
+**CHG-6, done 2026-12-17.** Only a DRAFT or REJECTED ECO with no
+`implementedAt` can be deleted (`ecoCanBeDeleted` in `status-flows.ts`, used by
+the route and by the Delete button). CLOSED had been deletable, and CLOSED is
+only reached through IMPLEMENTED, so the change record behind a release could
+be deleted. Implemented ECOs deleted before the fix stay hidden. This
+read-only query lists them; restoring one (`"deletedAt" = null`) is a
+judgement for whoever owns the record:
+
+```sql
+select "ecoNumber", status, "implementedAt", "deletedAt"
+  from ecos
+ where "deletedAt" is not null
+   and ("implementedAt" is not null or status in ('IMPLEMENTED', 'CLOSED'));
+```
 
 ## Fourth pass — how people get in (2026-09-23)
 

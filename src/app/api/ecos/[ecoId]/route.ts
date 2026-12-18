@@ -15,7 +15,12 @@ import {
   findWorkflowForTrigger,
   findEcoApprovalWorkflow,
 } from "@/lib/approval-engine";
-import { ECO_STATUS_FLOW as VALID_TRANSITIONS, ecoAwaitsApproval } from "@/lib/status-flows";
+import {
+  ECO_STATUS_FLOW as VALID_TRANSITIONS,
+  ECO_STATUS_LABELS,
+  ecoAwaitsApproval,
+  ecoCanBeDeleted,
+} from "@/lib/status-flows";
 import { z, optionalString, uuid } from "@/lib/validation";
 import { blocksSelfApproval, selfApprovalRefusal } from "@/lib/self-approval";
 import { checkEcoRelease, describeBlockers, fillPartRevisions } from "@/lib/eco-release-check";
@@ -545,14 +550,22 @@ export const DELETE = withTenant(
 
     const { data: eco } = await db
       .from("ecos")
-      .select("id, status, ecoNumber")
+      .select("id, status, ecoNumber, implementedAt")
       .eq("id", ecoId)
       .is("deletedAt", null)
       .maybeSingle();
     if (!eco) throw notFound("ECO not found");
 
-    if (eco.status !== "DRAFT" && eco.status !== "REJECTED" && eco.status !== "CLOSED") {
-      throw badRequest("Can only delete ECOs in DRAFT, REJECTED, or CLOSED status");
+    // An implemented ECO is the record of what it released (AUD-003 CHG-6).
+    if (!ecoCanBeDeleted(eco)) {
+      throw conflict(
+        eco.implementedAt || eco.status === "IMPLEMENTED" || eco.status === "CLOSED"
+          ? `${eco.ecoNumber} was implemented, so it stays: it is the change record behind ` +
+              `what it released. Close it instead.`
+          : `${eco.ecoNumber} cannot be deleted while it is ` +
+              `${(ECO_STATUS_LABELS[eco.status] ?? eco.status).toLowerCase()}. Only a draft or ` +
+              `rejected ECO can be deleted.`
+      );
     }
 
     // Soft-delete: mark as deleted instead of removing the row.
@@ -561,7 +574,7 @@ export const DELETE = withTenant(
       .from("ecos")
       .update({ deletedAt: new Date().toISOString() })
       .eq("id", ecoId);
-    if (error) throw new Error(error.message);
+    if (error) throw serverError("Could not delete the ECO. Nothing was changed.", error);
 
     await logAudit({
       tenantId: tenantUser.tenantId,

@@ -152,7 +152,7 @@ export const changesAndApprovals: HelpCategory = {
             '"Approved": ready to release. Nothing has changed in the vault yet.',
             '"Rejected": sent back. "Reopen as Draft" makes it editable again, or you can delete it.',
             '"Implemented": its changes are released.',
-            '"Closed": done. A closed ECO can be deleted.',
+            '"Closed": done. A closed ECO stays as the record of what it released, so it cannot be deleted. A draft or a rejected ECO can be.',
           ],
         },
         {

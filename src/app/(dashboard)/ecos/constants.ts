@@ -119,7 +119,8 @@ export const dispositionLabels: Record<string, string> = {
   NOT_APPLICABLE: "N/A",
 };
 
-export const DELETABLE_STATUSES = ["DRAFT", "REJECTED", "CLOSED"];
+/** When the Delete button shows. The rule lives in status-flows, beside the route's. */
+export { ECO_DELETABLE_STATUSES as DELETABLE_STATUSES } from "@/lib/status-flows";
 
 export const approvalStatusConfig: Record<
   string,

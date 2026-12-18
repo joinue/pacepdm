@@ -90,6 +90,22 @@ export function ecoCanTransition(from: string, to: string): boolean {
 }
 
 /**
+ * The ECO statuses from which an ECO can be deleted: a draft, or one sent
+ * back. Neither has released anything.
+ *
+ * CLOSED used to be on this list. CLOSED is only reached through IMPLEMENTED,
+ * so every closed ECO is the change record behind the files, parts and BOMs
+ * it released, and deleting it hid that record from every list (AUD-003
+ * CHG-6). An implemented ECO is closed, not deleted. The route also refuses
+ * any ECO stamped `implementedAt`, whatever its status says.
+ */
+export const ECO_DELETABLE_STATUSES: readonly string[] = ["DRAFT", "REJECTED"];
+
+export function ecoCanBeDeleted(eco: { status: string; implementedAt?: string | null }): boolean {
+  return ECO_DELETABLE_STATUSES.includes(eco.status) && !eco.implementedAt;
+}
+
+/**
  * ECO statuses during which a BOM the ECO carries (`eco_items.bomId`) is
  * locked against edits to its lines, name and revision.
  *

@@ -7,6 +7,8 @@ import {
   bomCanBeReleasedByEco,
   bomCanTransition,
   ecoCanTransition,
+  ecoCanBeDeleted,
+  ECO_STATUS_FLOW,
 } from "./status-flows";
 
 const migration = (name: string) =>
@@ -48,6 +50,34 @@ describe("ECO status flow", () => {
 
   it("cannot take an implemented ECO back", () => {
     expect(ecoCanTransition("IMPLEMENTED", "REJECTED")).toBe(false);
+  });
+});
+
+describe("which ECOs can be deleted", () => {
+  it("allows a draft or a rejected ECO that released nothing", () => {
+    expect(ecoCanBeDeleted({ status: "DRAFT" })).toBe(true);
+    expect(ecoCanBeDeleted({ status: "REJECTED", implementedAt: null })).toBe(true);
+  });
+
+  /** AUD-003 CHG-6: the change record behind a release could be deleted. */
+  it("never allows one that was implemented", () => {
+    expect(ecoCanBeDeleted({ status: "IMPLEMENTED" })).toBe(false);
+    expect(ecoCanBeDeleted({ status: "CLOSED" })).toBe(false);
+    expect(ecoCanBeDeleted({ status: "DRAFT", implementedAt: "2026-12-01T10:00:00Z" })).toBe(false);
+  });
+
+  it("refuses everything in between", () => {
+    for (const status of ["SUBMITTED", "IN_REVIEW", "APPROVED"]) {
+      expect(ecoCanBeDeleted({ status })).toBe(false);
+    }
+  });
+
+  it("holds because CLOSED is only reached through IMPLEMENTED", () => {
+    const into = (to: string) =>
+      Object.entries(ECO_STATUS_FLOW)
+        .filter(([, next]) => next.includes(to))
+        .map(([from]) => from);
+    expect(into("CLOSED")).toEqual(["IMPLEMENTED"]);
   });
 });
 
