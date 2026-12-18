@@ -426,9 +426,7 @@ describe("weekly reporting", () => {
     // Nothing has changed yet, so there is nothing to save.
     expect(button("Save")).toBeDisabled();
 
-    await user.click(
-      within(section()).getByRole("checkbox", { name: /Send reminders and digests/ })
-    );
+    await user.click(within(section()).getByRole("switch", { name: /Send reminders and digests/ }));
 
     expect(within(section()).getByText(/The clock starts when you save/)).toBeInTheDocument();
     expect(button("Save and switch on")).toBeEnabled();
@@ -446,9 +444,7 @@ describe("weekly reporting", () => {
     fetchJson.mockResolvedValue(on);
     show();
 
-    await user.click(
-      within(section()).getByRole("checkbox", { name: /Send reminders and digests/ })
-    );
+    await user.click(within(section()).getByRole("switch", { name: /Send reminders and digests/ }));
     await pick(user, "Chase list", "Raul Gomez");
     await user.click(button("Save and switch on"));
 
@@ -471,9 +467,7 @@ describe("weekly reporting", () => {
     fetchJson.mockRejectedValue(new Error("Choose a timezone before switching reporting on."));
     show({ timezone: "" });
 
-    await user.click(
-      within(section()).getByRole("checkbox", { name: /Send reminders and digests/ })
-    );
+    await user.click(within(section()).getByRole("switch", { name: /Send reminders and digests/ }));
     // Said beside the field before the server has to.
     expect(within(section()).getByLabelText("Timezone")).toBeInvalid();
     await user.click(button("Save and switch on"));

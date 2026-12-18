@@ -8,6 +8,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Separator } from "@/components/ui/separator";
+import { Switch } from "@/components/ui/switch";
 import { FolderOpen, Plus } from "@/components/icons";
 import { IconGallery } from "./icon-gallery";
 import { BOM_STATUS_FLOW, ECO_STATUS_FLOW } from "@/lib/status-flows";
@@ -216,6 +217,20 @@ export default function KitchenSinkPage() {
             <Button variant="outline" disabled>
               Disabled
             </Button>
+          </Row>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Switch</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <Row label="state">
+            <Switch aria-label="Off" />
+            <Switch aria-label="On" defaultChecked />
+            <Switch aria-label="Disabled" disabled />
+            <Switch aria-label="Disabled and on" disabled defaultChecked />
           </Row>
         </CardContent>
       </Card>

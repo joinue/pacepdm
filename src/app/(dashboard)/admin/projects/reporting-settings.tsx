@@ -7,7 +7,6 @@ import { Plus, X } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
-import { Checkbox } from "@/components/ui/checkbox";
 import {
   DropdownMenu,
   DropdownMenuCheckboxItem,
@@ -19,6 +18,7 @@ import { FormattedDate } from "@/components/ui/formatted-date";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SectionLabel } from "@/components/ui/section-label";
+import { Switch } from "@/components/ui/switch";
 import {
   Select,
   SelectContent,
@@ -352,12 +352,7 @@ export function ReportingSettings({
         <Card>
           <CardContent>
             <form onSubmit={save} className="space-y-6">
-              <label className="flex items-start gap-2.5 rounded-lg bg-fill p-3">
-                <Checkbox
-                  checked={values.reportingEnabled}
-                  onCheckedChange={(checked) => set("reportingEnabled", checked === true)}
-                  className="mt-0.5"
-                />
+              <label className="flex items-center justify-between gap-4 rounded-lg bg-fill p-3">
                 <span className="space-y-0.5">
                   <span className="block text-sm font-medium">Send reminders and digests</span>
                   <span className="block text-xs text-muted-foreground">
@@ -368,6 +363,10 @@ export function ReportingSettings({
                         : "Off: the board sends nothing on a schedule. Everything below can be set up and previewed first."}
                   </span>
                 </span>
+                <Switch
+                  checked={values.reportingEnabled}
+                  onCheckedChange={(checked) => set("reportingEnabled", checked)}
+                />
               </label>
 
               <div className="@container space-y-3">
