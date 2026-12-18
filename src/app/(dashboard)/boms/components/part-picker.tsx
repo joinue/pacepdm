@@ -1,6 +1,7 @@
 "use client";
 
 import { StatusBadge } from "@/components/ui/status-badge";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { useEffect, useId, useRef, useState } from "react";
 import { Loader2, PartsIcon, Search } from "@/components/icons";
 import { Input } from "@/components/ui/input";
@@ -162,7 +163,7 @@ export function PartPicker({
                 )}
                 <span className="min-w-0 flex-1">
                   <span className="flex items-center gap-1.5">
-                    <span className="truncate font-mono text-xs">{p.partNumber}</span>
+                    <MiddleTruncate text={p.partNumber} className="font-mono text-xs" />
                     {/* Which revision, and is it released: the two things to
                         know before putting a part on a BOM. */}
                     {p.revision && (
@@ -178,7 +179,9 @@ export function PartPicker({
                       />
                     )}
                   </span>
-                  <span className="block truncate text-xs text-muted-foreground">{p.name}</span>
+                  <span title={p.name} className="block truncate text-xs text-muted-foreground">
+                    {p.name}
+                  </span>
                 </span>
                 {cost !== null && (
                   <span className="shrink-0 text-xs tabular-nums text-muted-foreground">

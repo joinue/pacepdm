@@ -40,6 +40,7 @@ import { searchHelp } from "@/lib/help/search/search";
 import { useIsMac } from "@/hooks/use-is-mac";
 import { visibleNavGroups, visibleAdminItems } from "./nav-items";
 import { useTenantUser } from "@/components/providers/tenant-provider";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import type { AnchoredBox } from "@/lib/search/anchored-box";
 import { FIELD_HEIGHT_PX, FIELD_INSET_PX } from "@/lib/search/anchored-box";
 import {
@@ -629,31 +630,14 @@ export function Highlight({ text, term }: { text: string; term: string }) {
   return <>{parts}</>;
 }
 
-/**
- * A file's name, cut in the middle when it is too long, so the end stays in
- * view: "…bracket_revC.SLDPRT", where the revision and the format are. The
- * full name is the row's tooltip.
- */
+/** A file's name, cut in the middle so the revision and format stay in view. */
 function FileName({ name, term }: { name: string; term: string }) {
-  const keep = Math.min(name.length, Math.max(14, name.length - name.lastIndexOf(".") + 8));
-  if (name.length <= keep + 8) {
-    return (
-      <span className="truncate">
-        <Highlight text={name} term={term} />
-      </span>
-    );
-  }
-  const head = name.slice(0, name.length - keep);
-  const tail = name.slice(name.length - keep);
   return (
-    <span className="flex min-w-0">
-      <span className="truncate whitespace-pre">
-        <Highlight text={head} term={term} />
-      </span>
-      <span className="shrink-0 whitespace-pre">
-        <Highlight text={tail} term={term} />
-      </span>
-    </span>
+    <MiddleTruncate
+      text={name}
+      title={false}
+      renderSegment={(segment) => <Highlight text={segment} term={term} />}
+    />
   );
 }
 

@@ -28,6 +28,7 @@ import { fetchJson, errorMessage } from "@/lib/api-client";
 import { PART_CATEGORIES } from "@/lib/part-categories";
 import { cn } from "@/lib/utils";
 import { PartPicker } from "./part-picker";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { parseOverrideCost, parseQuantity } from "./bom-items-table";
 import type { BOM, BOMItem, PartSearchResult } from "../types";
 
@@ -618,8 +619,10 @@ function SelectedCard({
         </span>
       )}
       <span className="min-w-0 flex-1">
-        <span className="block truncate font-mono text-sm">{title}</span>
-        <span className="block truncate text-xs text-muted-foreground">{subtitle}</span>
+        <MiddleTruncate text={title} className="font-mono text-sm" />
+        <span title={subtitle} className="block truncate text-xs text-muted-foreground">
+          {subtitle}
+        </span>
       </span>
       <span className="shrink-0 text-xs tabular-nums text-muted-foreground">{aside}</span>
       <Button

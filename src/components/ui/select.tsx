@@ -22,7 +22,10 @@ function SelectValue({ className, ...props }: SelectPrimitive.Value.Props) {
   return (
     <SelectPrimitive.Value
       data-slot="select-value"
-      className={cn("flex flex-1 text-left", className)}
+      // A block, not a flex box: only a block shows the ellipsis, so a value
+      // too long for the trigger ends in "…" instead of being sliced
+      // mid-letter. An icon before the text sits inline (see project-picker).
+      className={cn("block min-w-0 flex-1 truncate text-left", className)}
       {...props}
     />
   );
@@ -41,7 +44,7 @@ function SelectTrigger({
       data-slot="select-trigger"
       data-size={size}
       className={cn(
-        "flex w-fit cursor-pointer items-center justify-between gap-1.5 rounded-control border border-transparent bg-field py-2 pr-2.5 pl-3 text-sm whitespace-nowrap transition-[background-color,border-color,box-shadow] duration-160 ease-out outline-none select-none hover:bg-field-hover focus-visible:border-primary focus-visible:bg-card focus-visible:ring-4 focus-visible:ring-focus-ring data-popup-open:border-primary data-popup-open:bg-card data-popup-open:ring-4 data-popup-open:ring-focus-ring disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-4 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-sm *:data-[slot=select-value]:line-clamp-1 *:data-[slot=select-value]:flex *:data-[slot=select-value]:items-center *:data-[slot=select-value]:gap-1.5 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
+        "flex w-fit max-w-full min-w-0 cursor-pointer items-center justify-between gap-1.5 rounded-control border border-transparent bg-field py-2 pr-2.5 pl-3 text-sm whitespace-nowrap transition-[background-color,border-color,box-shadow] duration-160 ease-out outline-none select-none hover:bg-field-hover focus-visible:border-primary focus-visible:bg-card focus-visible:ring-4 focus-visible:ring-focus-ring data-popup-open:border-primary data-popup-open:bg-card data-popup-open:ring-4 data-popup-open:ring-focus-ring disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-4 aria-invalid:ring-destructive/20 data-placeholder:text-muted-foreground data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-sm [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4",
         className
       )}
       {...props}
@@ -118,7 +121,10 @@ function SelectItem({ className, children, ...props }: SelectPrimitive.Item.Prop
       )}
       {...props}
     >
-      <SelectPrimitive.ItemText className="flex min-w-0 flex-1 gap-2 whitespace-nowrap">
+      {/* An option wraps rather than being clipped: two folder paths or two
+          people can differ only at the end. The list is as wide as its
+          longest option up to the screen's edge, so this only bites there. */}
+      <SelectPrimitive.ItemText className="flex min-w-0 flex-1 gap-2 wrap-anywhere">
         {children}
       </SelectPrimitive.ItemText>
       <SelectPrimitive.ItemIndicator

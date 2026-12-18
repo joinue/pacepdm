@@ -56,11 +56,11 @@ export function ProjectPicker({
         <SelectValue>
           {(selected) => (
             <>
-              <ProjectsIcon className="text-muted-foreground" />
+              <ProjectsIcon className="mr-1.5 inline align-text-bottom text-muted-foreground" />
               {selected === NONE ? (
                 <span className="text-muted-foreground">Project</span>
               ) : (
-                <span className="truncate">{nameOf(String(selected))}</span>
+                <span>{nameOf(String(selected))}</span>
               )}
             </>
           )}

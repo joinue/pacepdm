@@ -140,7 +140,9 @@ export function EcoItemsTab({
                   )}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <span className="text-sm font-medium truncate">
+                      {/* Wraps rather than truncates: an approver must be able to tell
+                          "…-LH.SLDPRT" from "…-RH.SLDPRT". */}
+                      <span className="min-w-0 text-sm font-medium wrap-anywhere">
                         {item.part
                           ? `${item.part.partNumber} — ${item.part.name}`
                           : (item.bom?.name ?? item.file?.name)}

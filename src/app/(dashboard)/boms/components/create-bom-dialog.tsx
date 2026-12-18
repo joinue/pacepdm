@@ -16,6 +16,7 @@ import {
   DialogDescription,
 } from "@/components/ui/dialog";
 import { fetchJson, errorMessage } from "@/lib/api-client";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { PartPicker } from "./part-picker";
 import type { PartSearchResult } from "../types";
 
@@ -113,8 +114,11 @@ export function CreateBomDialog({ open, onOpenChange, onCreated }: CreateBomDial
                     <PartsIcon className="h-4 w-4 text-muted-foreground" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-mono text-sm">{part.partNumber}</span>
-                    <span className="block truncate text-xs text-muted-foreground">
+                    <MiddleTruncate text={part.partNumber} className="font-mono text-sm" />
+                    <span
+                      title={part.name}
+                      className="block truncate text-xs text-muted-foreground"
+                    >
                       {part.name}
                     </span>
                   </span>

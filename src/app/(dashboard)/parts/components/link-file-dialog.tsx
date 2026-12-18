@@ -20,6 +20,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { FileText, Loader2, Search } from "@/components/icons";
+import { MiddleTruncate } from "@/components/ui/middle-truncate";
 import { toast } from "sonner";
 import { FILE_ROLE_LABELS } from "../parts-types";
 
@@ -144,7 +145,7 @@ export function LinkFileDialog({
                     onClick={() => handleLinkFile(f.id)}
                   >
                     <FileText className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                    <span className="truncate">{f.name}</span>
+                    <MiddleTruncate text={f.name} className="flex-1" />
                     {f.partNumber && (
                       <span className="text-xs text-muted-foreground shrink-0">{f.partNumber}</span>
                     )}
