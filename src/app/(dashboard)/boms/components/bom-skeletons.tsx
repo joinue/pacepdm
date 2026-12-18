@@ -56,24 +56,19 @@ export function BomListSkeleton({ rows = 6, compact }: { rows?: number; compact:
  * list has said which BOM that is; the items table loads beside it.
  */
 export function BomHeaderSkeleton() {
+  // The real header: image, name and facts, and Add item with the "⋯" menu in
+  // the top-right corner at every width (Add item is a round "+" when the
+  // pane is narrow).
   return (
-    <div
-      className="flex flex-col gap-3 @4xl:flex-row @4xl:items-start @4xl:justify-between"
-      aria-busy="true"
-    >
-      <div className="flex min-w-0 items-start gap-3">
-        <Skeleton className="h-14 w-14 shrink-0 rounded-lg" />
-        <div className="space-y-2">
-          <Skeleton className="h-6 w-48" />
-          <Skeleton className="h-4 w-56" />
-        </div>
+    <div className="flex items-start gap-3" aria-busy="true">
+      <Skeleton className="h-14 w-14 shrink-0 rounded-lg" />
+      <div className="min-w-0 flex-1 space-y-2">
+        <Skeleton className="h-6 w-48 max-w-full" />
+        <Skeleton className="h-4 w-56 max-w-full" />
       </div>
-      <div className="flex flex-wrap items-center gap-2">
-        <Skeleton className="h-8 w-24" />
-        <Skeleton className="h-8 w-24" />
-        <Skeleton className="h-8 w-28" />
-        <Skeleton className="h-8 w-20" />
-        <Skeleton className="h-8 w-8" />
+      <div className="flex shrink-0 items-center gap-1.5">
+        <Skeleton className="h-7 w-24 rounded-control @max-lg:w-7 @max-lg:rounded-full" />
+        <Skeleton className="size-7 rounded-full" />
       </div>
     </div>
   );

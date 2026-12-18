@@ -60,7 +60,7 @@ import {
   VendorsIcon,
 } from "@/components/icons";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/ui/page-header";
+import { HeaderAction, PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { TableSkeleton } from "@/components/ui/page-skeleton";
 import { cn } from "@/lib/utils";
@@ -311,10 +311,7 @@ export function VendorsView() {
             <ImportVendorsButton onImported={() => void loadVendors()} />
             {/* Left to the empty state while there are none (see EmptyState). */}
             {!noVendors && (
-              <Button size="sm" onClick={openCreate}>
-                <Plus className="w-4 h-4 mr-2" />
-                New Vendor
-              </Button>
+              <HeaderAction icon={Plus} label="New Vendor" shortLabel="New" onClick={openCreate} />
             )}
           </>
         }

@@ -96,7 +96,7 @@ export const partsAndBoms: HelpCategory = {
         {
           type: "image",
           shot: "bom-editor",
-          alt: 'A released BOM at Rev A with two lines, each showing its item number, part, quantity, unit and source revision, and "Change status" in the header.',
+          alt: "A released BOM at Rev A with two lines, each showing its item number, part, quantity, unit and source revision, its status badge beside the name, and Add item in the header.",
         },
         { type: "h2", text: "Create the BOM" },
         {
@@ -132,7 +132,7 @@ export const partsAndBoms: HelpCategory = {
         { type: "h2", text: "Statuses" },
         {
           type: "p",
-          text: 'A BOM goes Draft, In Review, Approved, Released, then Obsolete, through "Change status" in its header. In Review and Approved can go back to Draft.',
+          text: "A BOM goes Draft, In Review, Approved, Released, then Obsolete: click its status badge, beside the name, and pick where it goes next. In Review and Approved can go back to Draft.",
         },
         {
           type: "list",

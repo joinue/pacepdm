@@ -44,8 +44,8 @@
     "hash": "6167102d7bd8"
   },
   "parts-and-boms/build-a-bom": {
-    "updated": "2026-12-17",
-    "hash": "789290960b4a"
+    "updated": "2026-12-18",
+    "hash": "368f489d3710"
   },
   "parts-and-boms/cost-and-quantity-rollups": {
     "updated": "2026-12-16",
@@ -80,8 +80,8 @@
     "hash": "681d1ac90b08"
   },
   "releases/release-a-revision": {
-    "updated": "2026-12-16",
-    "hash": "ab6ecf21b763"
+    "updated": "2026-12-18",
+    "hash": "8e88494088d4"
   },
   "releases/reopen-a-released-file": {
     "updated": "2026-12-16",

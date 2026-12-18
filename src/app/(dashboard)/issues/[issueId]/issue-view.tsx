@@ -7,10 +7,25 @@ import { toast } from "sonner";
 import { CommentThread } from "@/components/feed/comment-thread";
 import { RecordHistory } from "@/components/history/record-history";
 import { RecordChips } from "@/components/records/record-chips";
-import { FileQuestion, Link2, Loader2, Pencil, Plus, RotateCcw, Trash2 } from "@/components/icons";
+import {
+  FileQuestion,
+  Link2,
+  Loader2,
+  MoreHorizontal,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Trash2,
+} from "@/components/icons";
 import { useTenantUser, useWorkspaceSections } from "@/components/providers/tenant-provider";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { PageContainer } from "@/components/ui/page-container";
@@ -277,16 +292,50 @@ export function IssueView({
             )}
             {canManage && !closed && (
               <>
+                {/* On a phone the header keeps one button beside the title
+                    (Pick up, or Resolve once it is picked up), and the rest
+                    go in a menu: three labelled buttons left the title a
+                    column a word wide. */}
                 <Button
                   size="sm"
                   variant={issue.status === "OPEN" ? "outline" : "default"}
+                  className={issue.status === "OPEN" ? "max-sm:hidden" : undefined}
                   onClick={() => setDialog("resolve")}
                 >
                   Resolve
                 </Button>
-                <Button size="sm" variant="ghost" onClick={() => setDialog("wontFix")}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  className="max-sm:hidden"
+                  onClick={() => setDialog("wontFix")}
+                >
                   Won&apos;t fix
                 </Button>
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        className="sm:hidden"
+                        aria-label="More actions"
+                      >
+                        <MoreHorizontal />
+                      </Button>
+                    }
+                  />
+                  <DropdownMenuContent align="end" className="w-auto min-w-40">
+                    {issue.status === "OPEN" && (
+                      <DropdownMenuItem onClick={() => setDialog("resolve")}>
+                        Resolve
+                      </DropdownMenuItem>
+                    )}
+                    <DropdownMenuItem onClick={() => setDialog("wontFix")}>
+                      Won&apos;t fix
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
               </>
             )}
             {closed && (isReporter || canManage) && (

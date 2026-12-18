@@ -42,7 +42,6 @@ import { PERMISSIONS, hasPermission } from "@/lib/permissions";
 import type { PartWhereUsed } from "@/lib/where-used";
 import {
   Download,
-  Loader2,
   MoreHorizontal,
   Package,
   Pencil,
@@ -73,7 +72,7 @@ import { LinkFileDialog } from "./components/link-file-dialog";
 import { FilePreviewDialog } from "./components/file-preview-dialog";
 import { ImportResultsDialog } from "./components/import-results-dialog";
 import { EntityThumbnail } from "@/components/ui/entity-thumbnail";
-import { PageHeader } from "@/components/ui/page-header";
+import { HeaderAction, PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { TableSkeleton } from "@/components/ui/page-skeleton";
 import { cn } from "@/lib/utils";
@@ -495,28 +494,23 @@ export function PartsView() {
         description="Every part the workspace builds or buys, with its cost and lifecycle state."
         actions={
           <>
-            <Button variant="outline" size="sm" onClick={handleExportCsv} aria-label="Export CSV">
-              <Download className="w-4 h-4 sm:mr-1.5" />
-              <span className="hidden sm:inline">Export CSV</span>
-            </Button>
+            <HeaderAction
+              variant="outline"
+              icon={Download}
+              label="Export CSV"
+              onClick={handleExportCsv}
+            />
             {/* Creating and importing parts takes Edit Files. A Viewer was
                 shown both buttons and answered with a 403. */}
             {canEditParts && (
               <>
-                <Button
+                <HeaderAction
                   variant="outline"
-                  size="sm"
+                  icon={Upload}
+                  label="Import CSV"
+                  busy={importingCsv}
                   onClick={() => csvImportRef.current?.click()}
-                  disabled={importingCsv}
-                  aria-label="Import CSV"
-                >
-                  {importingCsv ? (
-                    <Loader2 className="w-4 h-4 sm:mr-1.5 animate-spin" />
-                  ) : (
-                    <Upload className="w-4 h-4 sm:mr-1.5" />
-                  )}
-                  <span className="hidden sm:inline">Import CSV</span>
-                </Button>
+                />
                 <input
                   ref={csvImportRef}
                   type="file"
@@ -525,10 +519,12 @@ export function PartsView() {
                   onChange={handleImportCsv}
                 />
                 {!noParts && (
-                  <Button size="sm" onClick={openCreateDialog}>
-                    <Plus className="w-4 h-4 mr-2" />
-                    New Part
-                  </Button>
+                  <HeaderAction
+                    icon={Plus}
+                    label="New Part"
+                    shortLabel="New"
+                    onClick={openCreateDialog}
+                  />
                 )}
               </>
             )}

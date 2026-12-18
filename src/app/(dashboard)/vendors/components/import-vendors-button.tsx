@@ -1,9 +1,10 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Loader2, Upload } from "@/components/icons";
+import { Upload } from "@/components/icons";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { HeaderAction } from "@/components/ui/page-header";
 import {
   Dialog,
   DialogContent,
@@ -72,20 +73,14 @@ export function ImportVendorsButton({ onImported }: { onImported: () => void }) 
           if (file) void onFile(file);
         }}
       />
-      <Button
-        size="sm"
+      <HeaderAction
         variant="outline"
-        disabled={busy}
+        icon={Upload}
+        label="Import CSV"
+        busy={busy}
         onClick={() => input.current?.click()}
         title="Columns: name, website, contactName, contactEmail, contactPhone, notes"
-      >
-        {busy ? (
-          <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-        ) : (
-          <Upload className="w-4 h-4 mr-2" />
-        )}
-        Import CSV
-      </Button>
+      />
 
       <Dialog open={result !== null} onOpenChange={(open) => !open && setResult(null)}>
         <DialogContent className="sm:max-w-lg">

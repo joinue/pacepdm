@@ -41,7 +41,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { AlertTriangle, MailPlus, MoreHorizontal, UserMinus, UserPlus } from "@/components/icons";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/ui/page-header";
+import { HeaderAction, PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { DataToolbar, FilterSegments } from "@/components/ui/data-toolbar";
 import { EmptyState } from "@/components/ui/empty-state";
@@ -282,10 +282,12 @@ export function UsersClient({
         title="Users"
         actions={
           <>
-            <Button size="sm" onClick={() => setShowInvite(true)}>
-              <UserPlus className="w-4 h-4 mr-2" />
-              Invite User
-            </Button>
+            <HeaderAction
+              icon={UserPlus}
+              label="Invite User"
+              shortLabel="Invite"
+              onClick={() => setShowInvite(true)}
+            />
           </>
         }
       />

@@ -53,7 +53,7 @@ import { EcoItemsTab } from "./components/eco-items-tab";
 import { EcoApprovalTab } from "./components/eco-approval-tab";
 import { EcoBomImpact } from "./components/eco-bom-impact";
 import { EcoBlockersPanel, blockersFromError } from "./components/eco-blockers-panel";
-import { PageHeader } from "@/components/ui/page-header";
+import { HeaderAction, PageHeader } from "@/components/ui/page-header";
 import { useRealtimeEchoGuard } from "@/hooks/use-realtime-echo-guard";
 import { ECOS_URL, selectedEcoIdFrom } from "./initial-requests";
 import { EcoDetailSkeleton } from "./components/eco-skeletons";
@@ -586,10 +586,12 @@ export function EcosView() {
               {/* With no ECOs at all the list's empty state offers it instead
                   (see EmptyState). */}
               {canCreate && (loading || ecos.length > 0) && (
-                <Button size="sm" onClick={() => setShowCreate(true)}>
-                  <Plus className="w-4 h-4 mr-2" />
-                  New ECO
-                </Button>
+                <HeaderAction
+                  icon={Plus}
+                  label="New ECO"
+                  shortLabel="New"
+                  onClick={() => setShowCreate(true)}
+                />
               )}
             </>
           }

@@ -63,7 +63,7 @@ import { BomItemsTable } from "./components/bom-items-table";
 import { BomRollupPanel } from "./components/bom-rollup-panel";
 import { BomBaselinesPanel } from "./components/bom-baselines-panel";
 import { BomRevisionsPanel } from "./components/bom-revisions-panel";
-import { PageHeader } from "@/components/ui/page-header";
+import { HeaderAction, PageHeader } from "@/components/ui/page-header";
 import { SectionLabel } from "@/components/ui/section-label";
 import { RecordHistory } from "@/components/history/record-history";
 import {
@@ -623,6 +623,14 @@ export function BomsView() {
     canEdit &&
     !itemsStale &&
     (selectedBomData?.status === "DRAFT" || selectedBomData?.status === "IN_REVIEW");
+  // Where the open BOM can go next, for this person: Released and Obsolete
+  // take Approve ECOs. Empty means the status badge is just a badge.
+  const statusMoves =
+    selectedBomData && canEdit
+      ? (BOM_STATUS_FLOW[selectedBomData.status] || []).filter(
+          (s) => canApprove || (s !== "RELEASED" && s !== "OBSOLETE")
+        )
+      : [];
 
   // Lines whose cost is unknown, which make the header's total an
   // understatement. A sub-assembly's cost is its children's, which the
@@ -790,35 +798,69 @@ export function BomsView() {
           // moves into the BOM's menu and the rest wait for the list.
           !selectedBomId && (
             <>
-              <div className="flex gap-2">
-                {/* Held while the list loads, disabled: the header used to grow
+              {/* Held while the list loads, disabled: the header used to grow
                   a button when the list landed. One BOM is enough to compare:
                   it may have earlier revisions, which the list leaves out. */}
-                {(!bomsLoaded || boms.length >= 1) && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={!bomsLoaded}
-                    onClick={() => setShowCompare(true)}
-                  >
-                    Compare
-                  </Button>
-                )}
-                {canEdit && (
-                  <Button variant="outline" size="sm" onClick={() => setShowImport(true)}>
-                    <Upload className="w-4 h-4 mr-2" />
-                    Import
-                  </Button>
-                )}
-                {/* With no BOMs the empty state offers it instead (see
-                    EmptyState). */}
-                {canEdit && !(bomsLoaded && !bomsError && boms.length === 0) && (
-                  <Button size="sm" onClick={() => setShowCreate(true)}>
-                    <Plus className="w-4 h-4 mr-2" />
-                    New BOM
-                  </Button>
-                )}
-              </div>
+              {(!bomsLoaded || boms.length >= 1) && (
+                <HeaderAction
+                  variant="outline"
+                  icon={GitBranch}
+                  label="Compare"
+                  className="max-sm:hidden"
+                  disabled={!bomsLoaded}
+                  onClick={() => setShowCompare(true)}
+                />
+              )}
+              {canEdit && (
+                <HeaderAction
+                  variant="outline"
+                  icon={Upload}
+                  label="Import"
+                  className="max-sm:hidden"
+                  onClick={() => setShowImport(true)}
+                />
+              )}
+              {/* On a phone the two secondary actions share one menu: three
+                  buttons beside "Bill of Materials" pushed its help button
+                  and New BOM onto second lines. */}
+              {(!bomsLoaded || boms.length >= 1 || canEdit) && (
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    render={
+                      <Button
+                        variant="outline"
+                        size="icon-sm"
+                        className="sm:hidden"
+                        aria-label="More actions"
+                      >
+                        <MoreHorizontal className="w-4 h-4" />
+                      </Button>
+                    }
+                  />
+                  <DropdownMenuContent align="end" className="w-auto min-w-40">
+                    {(!bomsLoaded || boms.length >= 1) && (
+                      <DropdownMenuItem disabled={!bomsLoaded} onClick={() => setShowCompare(true)}>
+                        <GitBranch className="w-3.5 h-3.5 mr-2" /> Compare
+                      </DropdownMenuItem>
+                    )}
+                    {canEdit && (
+                      <DropdownMenuItem onClick={() => setShowImport(true)}>
+                        <Upload className="w-3.5 h-3.5 mr-2" /> Import
+                      </DropdownMenuItem>
+                    )}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )}
+              {/* With no BOMs the empty state offers it instead (see
+                  EmptyState). */}
+              {canEdit && !(bomsLoaded && !bomsError && boms.length === 0) && (
+                <HeaderAction
+                  icon={Plus}
+                  label="New BOM"
+                  shortLabel="New"
+                  onClick={() => setShowCreate(true)}
+                />
+              )}
             </>
           )
         }
@@ -953,169 +995,105 @@ export function BomsView() {
                 </Popover>
               </nav>
 
-              {/* Detail header. Side by side only once the pane can hold both
-                  the name and the full action row; below that they stack and
-                  each gets the whole width. */}
+              {/* Detail header: image, name and facts, and the two actions in
+                  the top-right corner at every width. The actions used to take
+                  a row of their own under the name on a phone; now the status
+                  move lives on the status badge itself, Add item shrinks to
+                  its icon when the pane is narrow, and a long name wraps
+                  rather than being cut off to make room. */}
               {selectedBomData ? (
-                <div className="flex flex-col gap-3 @2xl:flex-row @2xl:items-start @2xl:justify-between">
+                <div className="flex items-start gap-3">
                   {/* The image sits beside the title, where it identifies the
                       assembly you are looking at. Click it to replace, and the
                       corner ✕ to clear — the same control the vendor dialog and
                       the part form use. */}
-                  <div className="flex items-start gap-3 min-w-0">
-                    <ThumbnailPicker
-                      src={selectedBomData.thumbnailUrl}
-                      kind="bom"
-                      size="md"
-                      label={`Change image for ${selectedBomData.name}`}
-                      disabled={!canEdit}
-                      busy={thumbnailBusy}
-                      onSelect={(file) => handleThumbnailSelect(selectedBomId, file)}
-                      onRemove={() => handleThumbnailRemove(selectedBomId)}
-                    />
-                    <div className="min-w-0">
-                      {renamingBom === selectedBomId ? (
-                        <div className="flex items-center gap-2">
-                          <Input
-                            value={renameValue}
-                            onChange={(e) => setRenameValue(e.target.value)}
-                            className="h-8 text-lg font-semibold px-2 w-64"
-                            autoFocus
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") handleRenameBom(selectedBomId);
-                              if (e.key === "Escape") setRenamingBom(null);
-                            }}
-                          />
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            onClick={() => handleRenameBom(selectedBomId)}
-                          >
-                            <Check className="w-4 h-4" />
-                          </Button>
-                          <Button
-                            variant="ghost"
-                            size="icon-sm"
-                            onClick={() => setRenamingBom(null)}
-                          >
-                            <X className="w-4 h-4" />
-                          </Button>
-                        </div>
-                      ) : (
-                        <div className="flex items-center gap-2 min-w-0">
-                          <h3
-                            className="text-lg font-semibold truncate"
-                            title={selectedBomData.name}
-                          >
-                            {selectedBomData.name}
-                          </h3>
-                          <Button
-                            variant="ghost"
-                            size="icon-xs"
-                            onClick={() => {
-                              setRenamingBom(selectedBomId);
-                              setRenameValue(selectedBomData.name);
-                            }}
-                            className="shrink-0 text-muted-foreground hover:text-foreground"
-                          >
-                            <Pencil className="w-3 h-3" />
-                          </Button>
-                        </div>
-                      )}
-                      {/* Three separate facts, not one sentence. As a single
+                  <ThumbnailPicker
+                    src={selectedBomData.thumbnailUrl}
+                    kind="bom"
+                    size="md"
+                    label={`Change image for ${selectedBomData.name}`}
+                    disabled={!canEdit}
+                    busy={thumbnailBusy}
+                    onSelect={(file) => handleThumbnailSelect(selectedBomId, file)}
+                    onRemove={() => handleThumbnailRemove(selectedBomId)}
+                  />
+                  <div className="min-w-0 flex-1">
+                    {renamingBom === selectedBomId ? (
+                      <div className="flex items-center gap-2">
+                        <Input
+                          value={renameValue}
+                          onChange={(e) => setRenameValue(e.target.value)}
+                          className="h-8 text-lg font-semibold px-2 w-64"
+                          autoFocus
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") handleRenameBom(selectedBomId);
+                            if (e.key === "Escape") setRenamingBom(null);
+                          }}
+                        />
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
+                          onClick={() => handleRenameBom(selectedBomId)}
+                        >
+                          <Check className="w-4 h-4" />
+                        </Button>
+                        <Button variant="ghost" size="icon-sm" onClick={() => setRenamingBom(null)}>
+                          <X className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    ) : (
+                      // Inline, so the pencil follows the last word of a name
+                      // that wraps instead of floating beside the block.
+                      <div className="min-w-0 break-words">
+                        <h3 className="inline text-lg font-semibold">{selectedBomData.name}</h3>
+                        <Button
+                          variant="ghost"
+                          size="icon-xs"
+                          aria-label="Rename"
+                          onClick={() => {
+                            setRenamingBom(selectedBomId);
+                            setRenameValue(selectedBomData.name);
+                          }}
+                          className="ml-1.5 align-middle text-muted-foreground hover:text-foreground"
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </Button>
+                      </div>
+                    )}
+                    {/* Three separate facts, not one sentence. As a single
                           span this wrapped wherever it ran out of room — "Rev A
                           · 0" on one line, "items · $0.00" on the next, which
                           reads as a different number entirely. Each fact now
                           keeps its separator and refuses to break internally. */}
-                      <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
-                        <StatusBadge status={selectedBomData.status} kind="bom" />
-                        {selectedBomData.part?.isEndItem && (
-                          <span className="rounded-full bg-success/10 px-1.5 py-px text-4xs text-success">
-                            Product
-                          </span>
-                        )}
-                        <span className="whitespace-nowrap">Rev {selectedBomData.revision}</span>
-                        {itemsReady ? (
-                          <>
-                            <span className="whitespace-nowrap">
-                              &middot; {items.length} item{items.length !== 1 ? "s" : ""}
-                            </span>
-                            <span className="whitespace-nowrap tabular-nums">
-                              &middot; ${totalCost.toFixed(2)}
-                            </span>
-                            {/* Said beside the total it makes too low, once,
-                                instead of in a panel further down. */}
-                            {missingCostCount > 0 && (
-                              <span className="whitespace-nowrap text-warning">
-                                ({missingCostCount} without a cost)
-                              </span>
-                            )}
-                          </>
-                        ) : (
-                          <Skeleton className="h-4 w-28" />
-                        )}
-                      </div>
-                      {/* The item this BOM builds. It is what makes the BOM a
-                        product (the part's end-item flag), and what a parent
-                        line names when it uses this BOM. */}
-                      <BomPartLine
-                        part={selectedBomData.part ?? null}
-                        title={selectedBomData.name}
-                        open={partPickerOpen}
-                        onOpenChange={setPartPickerOpen}
-                        canEdit={canEdit}
-                        onLink={(p) => handleLinkPart(selectedBomId, p)}
-                      />
-                      {/* A superseded revision is filtered out of the BOM list,
-                          so anyone looking at one arrived by direct link or from
-                          the revision history. Say so before they read the items
-                          as current. */}
-                      {selectedBomData.supersededById && (
-                        <button
-                          type="button"
-                          onClick={() => selectBom(selectedBomData.supersededById!)}
-                          className="mt-2 flex w-full items-center gap-2 rounded-lg bg-destructive/10 px-2.5 py-1.5 text-left text-xs hover:bg-destructive/15"
-                        >
-                          <AlertTriangle
-                            className="w-3.5 h-3.5 shrink-0 text-destructive"
-                            aria-hidden="true"
-                          />
-                          <span>
-                            <span className="font-medium text-destructive">
-                              This revision has been superseded.
-                            </span>{" "}
-                            <span className="text-muted-foreground">
-                              Open the revision that replaced it.
-                            </span>
-                          </span>
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                  {/* Wraps rather than squeezing the title, and right-aligns
-                      once it is on its own line. */}
-                  <div className="flex flex-wrap items-center justify-end gap-2 @2xl:shrink-0">
-                    {/* Status transitions. The current status is already shown
-                        as a Badge in the header above, so the trigger is an
-                        action-only "Change status" button — no duplication.
-                        The `w-auto` class on the content breaks out of the
-                        base component's `w-(--anchor-width)` sizing so the
-                        menu fits its options instead of inheriting the
-                        trigger width. */}
-                    {(BOM_STATUS_FLOW[selectedBomData.status] || []).length > 0 && canEdit && (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger
-                          render={
-                            <Button variant="outline" size="sm">
-                              Change status
-                              <ChevronDown className="w-3 h-3 ml-1" />
-                            </Button>
-                          }
-                        />
-                        <DropdownMenuContent align="end" className="w-auto min-w-44">
-                          {(BOM_STATUS_FLOW[selectedBomData.status] || [])
-                            .filter((s) => canApprove || (s !== "RELEASED" && s !== "OBSOLETE"))
-                            .map((s) => (
+                    <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
+                      {/* The badge is the status control: it says where the
+                            BOM is and, for someone who can move it, opens the
+                            moves. A separate "Change status" button beside the
+                            badge said the status twice and cost the header a
+                            row on a phone. */}
+                      {statusMoves.length > 0 ? (
+                        <DropdownMenu>
+                          <DropdownMenuTrigger
+                            render={
+                              <button
+                                type="button"
+                                aria-label={`Status: ${statusLabels[selectedBomData.status] || selectedBomData.status}. Change status`}
+                                // The padding widens the touch target past
+                                // the badge's 20px; the margin keeps the line
+                                // from growing by as much.
+                                className="-my-1 cursor-pointer rounded-4xl py-1 outline-none transition-opacity hover:opacity-80 focus-visible:ring-4 focus-visible:ring-focus-ring"
+                              />
+                            }
+                          >
+                            <StatusBadge status={selectedBomData.status} kind="bom">
+                              <ChevronDown data-icon="inline-end" aria-hidden="true" />
+                            </StatusBadge>
+                          </DropdownMenuTrigger>
+                          {/* `w-auto` breaks out of the base component's
+                                `w-(--anchor-width)`: the menu fits its options
+                                instead of the badge. */}
+                          <DropdownMenuContent align="start" className="w-auto min-w-44">
+                            {statusMoves.map((s) => (
                               <DropdownMenuItem
                                 key={s}
                                 onClick={() => handleStatusChange(selectedBomId, s)}
@@ -1125,14 +1103,96 @@ export function BomsView() {
                                 <span>Move to {statusLabels[s] || s}</span>
                               </DropdownMenuItem>
                             ))}
-                        </DropdownMenuContent>
-                      </DropdownMenu>
+                          </DropdownMenuContent>
+                        </DropdownMenu>
+                      ) : (
+                        <StatusBadge status={selectedBomData.status} kind="bom" />
+                      )}
+                      {selectedBomData.part?.isEndItem && (
+                        <span className="rounded-full bg-success/10 px-1.5 py-px text-4xs text-success">
+                          Product
+                        </span>
+                      )}
+                      <span className="whitespace-nowrap">Rev {selectedBomData.revision}</span>
+                      {itemsReady ? (
+                        <>
+                          <span className="whitespace-nowrap">
+                            &middot; {items.length} item{items.length !== 1 ? "s" : ""}
+                          </span>
+                          <span className="whitespace-nowrap tabular-nums">
+                            &middot; ${totalCost.toFixed(2)}
+                          </span>
+                          {/* Said beside the total it makes too low, once,
+                                instead of in a panel further down. */}
+                          {missingCostCount > 0 && (
+                            <span className="whitespace-nowrap text-warning">
+                              ({missingCostCount} without a cost)
+                            </span>
+                          )}
+                        </>
+                      ) : (
+                        <Skeleton className="h-4 w-28" />
+                      )}
+                    </div>
+                    {/* The item this BOM builds. It is what makes the BOM a
+                        product (the part's end-item flag), and what a parent
+                        line names when it uses this BOM. */}
+                    <BomPartLine
+                      part={selectedBomData.part ?? null}
+                      title={selectedBomData.name}
+                      open={partPickerOpen}
+                      onOpenChange={setPartPickerOpen}
+                      canEdit={canEdit}
+                      onLink={(p) => handleLinkPart(selectedBomId, p)}
+                    />
+                    {/* A superseded revision is filtered out of the BOM list,
+                          so anyone looking at one arrived by direct link or from
+                          the revision history. Say so before they read the items
+                          as current. */}
+                    {selectedBomData.supersededById && (
+                      <button
+                        type="button"
+                        onClick={() => selectBom(selectedBomData.supersededById!)}
+                        className="mt-2 flex w-full items-center gap-2 rounded-lg bg-destructive/10 px-2.5 py-1.5 text-left text-xs hover:bg-destructive/15"
+                      >
+                        <AlertTriangle
+                          className="w-3.5 h-3.5 shrink-0 text-destructive"
+                          aria-hidden="true"
+                        />
+                        <span>
+                          <span className="font-medium text-destructive">
+                            This revision has been superseded.
+                          </span>{" "}
+                          <span className="text-muted-foreground">
+                            Open the revision that replaced it.
+                          </span>
+                        </span>
+                      </button>
                     )}
+                  </div>
+                  <div className="flex shrink-0 items-center gap-1.5">
+                    {/* The thing a BOM is opened to do, so it stays a button.
+                        Its label goes once the pane is too narrow to hold it
+                        beside a name of any length. */}
                     {isEditable && (
-                      <Button size="sm" onClick={() => setShowAddItem(true)}>
-                        <Plus className="w-4 h-4 mr-1" />
-                        Add item
-                      </Button>
+                      <>
+                        <Button
+                          size="sm"
+                          className="@max-lg:hidden"
+                          onClick={() => setShowAddItem(true)}
+                        >
+                          <Plus className="w-4 h-4 mr-1" />
+                          Add item
+                        </Button>
+                        <Button
+                          size="icon-sm"
+                          className="@lg:hidden"
+                          aria-label="Add item"
+                          onClick={() => setShowAddItem(true)}
+                        >
+                          <Plus className="w-4 h-4" />
+                        </Button>
+                      </>
                     )}
                     {/* Kept outside the menu: a file input inside a menu item
                         unmounts as the menu closes, before the pick lands. */}
@@ -1143,9 +1203,8 @@ export function BomsView() {
                       className="hidden"
                       onChange={handleCsvImport}
                     />
-                    {/* Everything used now and then. Two buttons stay out:
-                        the status move and adding a line, the two things a
-                        BOM is opened to do. */}
+                    {/* Everything used now and then. Adding a line stays out,
+                        and the status move is on the badge. */}
                     <DropdownMenu>
                       <DropdownMenuTrigger
                         render={

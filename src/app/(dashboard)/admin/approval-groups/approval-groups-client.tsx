@@ -38,7 +38,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Archive, ArchiveRestore, Plus, Shield, Trash2, UsersIcon, X } from "@/components/icons";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/ui/page-header";
+import { HeaderAction, PageHeader } from "@/components/ui/page-header";
 import { CardStackSkeleton } from "@/components/ui/page-skeleton";
 import { PageContainer } from "@/components/ui/page-container";
 
@@ -284,10 +284,12 @@ export function ApprovalGroupsClient({ users }: { users: User[] }) {
         }
         actions={
           <>
-            <Button size="sm" onClick={() => setShowCreate(true)}>
-              <Plus className="w-4 h-4 mr-2" />
-              New Group
-            </Button>
+            <HeaderAction
+              icon={Plus}
+              label="New Group"
+              shortLabel="New"
+              onClick={() => setShowCreate(true)}
+            />
           </>
         }
       />

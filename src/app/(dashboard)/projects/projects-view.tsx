@@ -10,7 +10,7 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { PageContainer } from "@/components/ui/page-container";
-import { PageHeader } from "@/components/ui/page-header";
+import { HeaderAction, PageHeader } from "@/components/ui/page-header";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
 import { ToneBadge } from "@/components/projects/tone-badge";
 import { useTenantUser, useWorkspaceSections } from "@/components/providers/tenant-provider";
@@ -260,19 +260,21 @@ export function ProjectsView({
         actions={
           <>
             {canConfigure && (
-              <Link
-                href="/admin/projects"
-                className={buttonVariants({ variant: "outline", size: "sm" })}
-              >
-                <SettingsIcon />
-                Board setup
-              </Link>
+              <HeaderAction
+                variant="outline"
+                icon={SettingsIcon}
+                label="Board setup"
+                nativeButton={false}
+                render={<Link href="/admin/projects" />}
+              />
             )}
             {canCreate && !boardEmpty && (
-              <Button size="sm" onClick={() => setForm({ project: null })}>
-                <Plus />
-                New project
-              </Button>
+              <HeaderAction
+                icon={Plus}
+                label="New project"
+                shortLabel="New"
+                onClick={() => setForm({ project: null })}
+              />
             )}
           </>
         }

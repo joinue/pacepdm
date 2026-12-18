@@ -52,7 +52,7 @@ import { sortRows, useTableSort } from "@/hooks/use-table-sort";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { PageContainer } from "@/components/ui/page-container";
-import { PageHeader } from "@/components/ui/page-header";
+import { HeaderAction, PageHeader } from "@/components/ui/page-header";
 import { TableSkeleton } from "@/components/ui/page-skeleton";
 import { LEAD_TIMES_URL } from "./initial-requests";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -435,10 +435,12 @@ export function LeadTimesView() {
         description="Current lead times, who set them, and when."
         actions={
           canEdit ? (
-            <Button size="sm" onClick={() => setShowAdd(true)}>
-              <Plus className="w-4 h-4 mr-2" />
-              Add item
-            </Button>
+            <HeaderAction
+              icon={Plus}
+              label="Add item"
+              shortLabel="Add"
+              onClick={() => setShowAdd(true)}
+            />
           ) : null
         }
       />

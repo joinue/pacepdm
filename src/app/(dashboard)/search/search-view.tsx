@@ -45,7 +45,7 @@ import {
 } from "@/components/icons";
 import { Card } from "@/components/ui/card";
 import { EmptyState } from "@/components/ui/empty-state";
-import { PageHeader } from "@/components/ui/page-header";
+import { HeaderAction, PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { categoryLabels } from "./search-types";
 import type {
@@ -388,15 +388,12 @@ export function SearchView() {
         actions={
           <>
             {searched && query.trim() && (
-              <Button
+              <HeaderAction
                 variant="outline"
-                size="sm"
-                className="gap-1.5 text-xs"
+                icon={BookmarkPlus}
+                label="Save search"
                 onClick={() => setShowSaveDialog(true)}
-              >
-                <BookmarkPlus className="w-3.5 h-3.5" />
-                <span className="hidden sm:inline">Save search</span>
-              </Button>
+              />
             )}
           </>
         }

@@ -44,7 +44,7 @@ import {
 import { Plus, Tag, Trash2 } from "@/components/icons";
 import { EmptyState } from "@/components/ui/empty-state";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/ui/page-header";
+import { HeaderAction, PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 
 /** What the create dialog calls each type, so the table says the same. */
@@ -134,10 +134,12 @@ export function MetadataClient({ fields: initialFields }: { fields: Field[] }) {
         description="Properties every file carries, filled in on its Properties tab. Issues have their own fields, set in Settings."
         actions={
           <>
-            <Button size="sm" onClick={() => setShowCreate(true)}>
-              <Plus className="w-4 h-4 mr-2" />
-              Add Field
-            </Button>
+            <HeaderAction
+              icon={Plus}
+              label="Add Field"
+              shortLabel="Add"
+              onClick={() => setShowCreate(true)}
+            />
           </>
         }
       />

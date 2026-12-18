@@ -52,7 +52,7 @@ export const releases: HelpCategory = {
         { type: "h2", text: "A BOM or a part" },
         {
           type: "p",
-          text: 'A BOM can also be released from its own page with "Change status", by someone with "Approve ECOs": see [Build a BOM](/help/parts-and-boms/build-a-bom). A part has no such route. Its revision and state change only when an ECO that carries it is released.',
+          text: 'A BOM can also be released from its own page, through its status badge, by someone with "Approve ECOs": see [Build a BOM](/help/parts-and-boms/build-a-bom). A part has no such route. Its revision and state change only when an ECO that carries it is released.',
         },
         { type: "h2", text: "The Releases page" },
         {

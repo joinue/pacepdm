@@ -41,7 +41,7 @@ import {
   SENSITIVE_PERMISSIONS,
   hasPermission,
 } from "@/lib/permissions";
-import { PageHeader } from "@/components/ui/page-header";
+import { HeaderAction, PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 
 interface Role {
@@ -236,10 +236,12 @@ export default function RolesPage() {
           description="Define what each role can do"
           actions={
             canAuthorRoles ? (
-              <Button size="sm" onClick={() => setShowCreate(true)}>
-                <Plus className="w-4 h-4 mr-2" />
-                New Role
-              </Button>
+              <HeaderAction
+                icon={Plus}
+                label="New Role"
+                shortLabel="New"
+                onClick={() => setShowCreate(true)}
+              />
             ) : undefined
           }
         />

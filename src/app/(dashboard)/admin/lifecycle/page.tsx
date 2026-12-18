@@ -40,7 +40,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { AlertTriangle, ArrowRight, Plus, Tag, Trash2 } from "@/components/icons";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/ui/page-header";
+import { HeaderAction, PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageContainer } from "@/components/ui/page-container";
 
@@ -291,10 +291,12 @@ export default function LifecyclePage() {
         }
         actions={
           <>
-            <Button size="sm" onClick={() => setShowCreateLifecycle(true)}>
-              <Plus className="w-4 h-4 mr-2" />
-              New Lifecycle
-            </Button>
+            <HeaderAction
+              icon={Plus}
+              label="New Lifecycle"
+              shortLabel="New"
+              onClick={() => setShowCreateLifecycle(true)}
+            />
           </>
         }
       />

@@ -17,7 +17,7 @@ import { NotificationListSkeleton } from "./list-skeleton";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import { notificationsPageUrl } from "./initial-requests";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/ui/page-header";
+import { HeaderAction, PageHeader } from "@/components/ui/page-header";
 import { PageContainer } from "@/components/ui/page-container";
 import { useWorkspaceSections } from "@/components/providers/tenant-provider";
 import { notificationTypeIsOn } from "@/lib/workspace-sections";
@@ -219,16 +219,20 @@ export function NotificationsView() {
           <>
             <div className="flex items-center gap-2">
               {readCount > 0 && (
-                <Button variant="outline" size="sm" onClick={clearRead}>
-                  <Trash2 className="w-4 h-4 mr-2" />
-                  Clear read
-                </Button>
+                <HeaderAction
+                  variant="outline"
+                  icon={Trash2}
+                  label="Clear read"
+                  onClick={clearRead}
+                />
               )}
               {unread > 0 && (
-                <Button variant="outline" size="sm" onClick={markAllRead}>
-                  <CheckCheck className="w-4 h-4 mr-2" />
-                  Mark all read
-                </Button>
+                <HeaderAction
+                  variant="outline"
+                  icon={CheckCheck}
+                  label="Mark all read"
+                  onClick={markAllRead}
+                />
               )}
             </div>
           </>

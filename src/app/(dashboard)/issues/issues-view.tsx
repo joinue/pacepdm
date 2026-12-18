@@ -13,7 +13,7 @@ import { DataToolbar } from "@/components/ui/data-toolbar";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormattedDate } from "@/components/ui/formatted-date";
 import { PageContainer } from "@/components/ui/page-container";
-import { PageHeader } from "@/components/ui/page-header";
+import { HeaderAction, PageHeader } from "@/components/ui/page-header";
 import {
   Select,
   SelectContent,
@@ -128,10 +128,12 @@ export function IssuesView({
 
   const info = ISSUE_TABS.find((t) => t.value === tab) ?? ISSUE_TABS[0];
   const reportButton = (
-    <Button size="sm" onClick={() => setReporting(true)}>
-      <Plus />
-      Report an issue
-    </Button>
+    <HeaderAction
+      icon={Plus}
+      label="Report an issue"
+      shortLabel="Report"
+      onClick={() => setReporting(true)}
+    />
   );
 
   return (

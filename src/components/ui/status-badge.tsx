@@ -135,7 +135,18 @@ export function toneFor(kind: string, status: string | null | undefined): Tone {
   return TONES[kind]?.[status] ?? "muted";
 }
 
-export function StatusBadge({ status, kind, label, className, ...props }: StatusBadgeProps) {
+/**
+ * `children` come after the label: the chevron on a badge that opens a status
+ * menu (the BOM header).
+ */
+export function StatusBadge({
+  status,
+  kind,
+  label,
+  className,
+  children,
+  ...props
+}: StatusBadgeProps) {
   if (!status) return null;
 
   const text = label ?? LABELS[kind]?.[status] ?? status;
@@ -144,6 +155,7 @@ export function StatusBadge({ status, kind, label, className, ...props }: Status
   return (
     <Badge variant={tone === "default" ? "default" : tone} className={cn(className)} {...props}>
       {text}
+      {children}
     </Badge>
   );
 }

@@ -40,7 +40,7 @@ import {
   Trash2,
 } from "@/components/icons";
 import { toast } from "sonner";
-import { PageHeader } from "@/components/ui/page-header";
+import { HeaderAction, PageHeader } from "@/components/ui/page-header";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageContainer } from "@/components/ui/page-container";
 
@@ -342,10 +342,12 @@ export default function WorkflowsPage() {
         }
         actions={
           <>
-            <Button size="sm" onClick={() => setShowCreate(true)}>
-              <Plus className="w-4 h-4 mr-2" />
-              New Workflow
-            </Button>
+            <HeaderAction
+              icon={Plus}
+              label="New Workflow"
+              shortLabel="New"
+              onClick={() => setShowCreate(true)}
+            />
           </>
         }
       />

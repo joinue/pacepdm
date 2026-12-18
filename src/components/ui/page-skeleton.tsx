@@ -39,24 +39,29 @@ export function PageHeaderSkeleton({
   actions?: boolean | number | "search";
 }) {
   const actionCount = actions === "search" ? 0 : actions === true ? 1 : actions || 0;
+  // Laid out like PageHeader: the actions pinned beside the title at every width,
+  // small on a phone (icons for the secondary ones, a short word for the
+  // primary), the description underneath both.
   return (
     <header className="space-y-2">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-        <div className="min-w-0 space-y-2">
-          <Skeleton className="h-8 w-48" />
-          {description && <Skeleton className="h-4 w-72" />}
-        </div>
-        {actions === "search" && (
-          <Skeleton className="h-8 w-full shrink-0 rounded-control sm:w-64" />
-        )}
+      <div className="flex items-start justify-between gap-4">
+        <Skeleton className="h-8 w-48 max-sm:w-36" />
+        {actions === "search" && <Skeleton className="h-8 w-40 shrink-0 rounded-control sm:w-64" />}
         {actionCount > 0 && (
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          <div className="mt-0.5 flex shrink-0 items-center gap-2">
             {Array.from({ length: actionCount }).map((_, i) => (
-              <Skeleton key={i} className={cn("h-8 rounded-control", i ? "w-24" : "w-28")} />
+              <Skeleton
+                key={i}
+                className={cn(
+                  "h-7 rounded-control",
+                  i === actionCount - 1 ? "w-28 max-sm:w-16" : "w-24 max-sm:w-7"
+                )}
+              />
             ))}
           </div>
         )}
       </div>
+      {description && <Skeleton className="h-4 w-72 max-w-full" />}
     </header>
   );
 }
