@@ -40,7 +40,7 @@ export async function YourReports({
   sections: SectionSwitches;
 }) {
   const now = new Date();
-  const { items, more } = await loadYourReports(db, callerId, sections, now);
+  const { items, more, moreHref } = await loadYourReports(db, callerId, sections, now);
   if (items.length === 0) return null;
 
   return (
@@ -75,7 +75,7 @@ export async function YourReports({
       </div>
       {more > 0 && (
         <Link
-          href={sections.issues ? "/issues?tab=reported" : "/lead-times"}
+          href={moreHref}
           className="inline-block pt-1 text-xs text-muted-foreground hover:text-foreground"
         >
           {more} more →

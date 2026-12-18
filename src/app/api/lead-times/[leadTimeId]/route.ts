@@ -162,6 +162,8 @@ export const PUT = withTenant(
         model: row.model,
         from: row.currentLeadTime ?? null,
         to: updated.currentLeadTime ?? null,
+        // Home tells whoever asked for the check that it was answered.
+        ...(updates.flaggedAt === null ? { answeredCheck: true } : {}),
       },
     });
 

@@ -68,7 +68,7 @@ describe("loadTeamQueues", () => {
       {
         kind: "issues",
         count: 3,
-        oldest: { title: "#7 Weld cracks", detail: null, since: "2026-12-10T00:00:00Z" },
+        oldest: { title: "ISS-0007 Weld cracks", detail: null, since: "2026-12-10T00:00:00Z" },
         href: "/issues?tab=new",
       },
     ]);

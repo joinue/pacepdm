@@ -201,9 +201,11 @@ folder check.
      and ECO pages already did, so opening it reads the news. No new
      last-seen record.
    - **An answered lead-time check is found in the audit log.** Answering
-     clears `flaggedById`, so the answer is the first `leadtime.update` or
-     `leadtime.flag_cleared` row by someone else after your own
-     `leadtime.flag` row. It shows for 7 days.
+     clears `flaggedById`, so the answer is the first row after your own
+     `leadtime.flag` that cleared the flag: a `leadtime.flag_cleared`, or a
+     `leadtime.update` stamped `answeredCheck` (older rows: one that changed
+     the number). An edit to a note is not an answer, and a check you
+     withdrew yourself is not shown as answered. It shows for 7 days.
 4. **Pick up where you left off, Your projects, Change pipeline.**
 5. **Hide and reorder**, then Start something.
 

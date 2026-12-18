@@ -4,6 +4,7 @@ import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { recordHref } from "@/lib/record-refs";
 import { canViewFolder, getFolderAccessScope, type TenantUserForAccess } from "@/lib/folder-access";
 import type { SectionSwitches } from "@/lib/workspace-sections";
+import { formatIssueNumber } from "@/lib/issues";
 import { mustRead } from "./must-read";
 
 /**
@@ -73,7 +74,11 @@ async function newIssues(db: ScopedDb): Promise<TeamQueueLine | null> {
     kind: "issues",
     count,
     // The number first: it survives a cut line on a phone.
-    oldest: { title: `#${oldest.number} ${oldest.title}`, detail: null, since: oldest.createdAt },
+    oldest: {
+      title: `${formatIssueNumber(oldest.number)} ${oldest.title}`,
+      detail: null,
+      since: oldest.createdAt,
+    },
     href: "/issues?tab=new",
   };
 }

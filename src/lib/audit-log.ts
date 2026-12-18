@@ -4,6 +4,7 @@ import { describeSettingsChanges } from "@/lib/settings-changes";
 import { describeChanges } from "@/lib/audit-changes";
 import { PERMISSION_INFO } from "@/lib/permissions";
 import { ilikeContains } from "@/lib/validation";
+import { formatIssueNumber } from "@/lib/issues";
 import { loadContext, parseCursor } from "@/lib/record-history";
 import {
   describeHistoryRow,
@@ -444,7 +445,8 @@ export async function recordsForActivity(
   for (const b of boms) {
     put(`bom:${b.id}`, b, b.revision ? `${b.name} Rev ${b.revision}` : b.name, `/boms/${b.id}`);
   }
-  for (const i of issues) put(`issue:${i.id}`, i, `#${i.number} ${i.title}`, `/issues/${i.id}`);
+  for (const i of issues)
+    put(`issue:${i.id}`, i, `${formatIssueNumber(i.number)} ${i.title}`, `/issues/${i.id}`);
   // An archived project keeps its card, so it keeps its link.
   for (const p of projects) {
     byRecord.set(`project:${p.id}`, { label: p.name, href: `/projects?project=${p.id}` });

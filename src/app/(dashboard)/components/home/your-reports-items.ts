@@ -1,5 +1,6 @@
 import type { ScopedDb } from "@/lib/tenant-db";
 import type { SectionSwitches } from "@/lib/workspace-sections";
+import { formatIssueNumber } from "@/lib/issues";
 import { mustRead } from "./must-read";
 
 /**
@@ -41,6 +42,8 @@ export interface ReportItem {
 export interface ReportList {
   items: ReportItem[];
   more: number;
+  /** Where the ones not shown are listed. */
+  moreHref: string;
 }
 
 function daysAgo(days: number, now: Date): string {
@@ -85,13 +88,26 @@ async function issuesWithNews(db: ScopedDb, callerId: string): Promise<ReportIte
         key: `issue:${issue.id}`,
         kind: "issue",
         state: "news",
-        title: `#${issue.number} ${issue.title}`,
+        title: `${formatIssueNumber(issue.number)} ${issue.title}`,
         detail: news.title,
         href: `/issues/${issue.id}`,
         since: news.createdAt,
       };
     })
     .sort((a, b) => b.since.localeCompare(a.since));
+}
+
+/**
+ * Whether an audit row cleared a lead-time flag. Setting the quoted lead time
+ * clears it (`answeredCheck`, stamped since Home asked); rows from before
+ * that count when the number changed.
+ */
+function endsCheck(a: {
+  action: string;
+  details: { from?: unknown; to?: unknown; answeredCheck?: unknown } | null;
+}) {
+  if (a.action === "leadtime.flag_cleared") return true;
+  return a.details?.answeredCheck === true || a.details?.from !== a.details?.to;
 }
 
 type LeadTimeRow = { id: string; model: string; currentLeadTime: string | null };
@@ -147,7 +163,9 @@ async function leadTimeChecks(db: ScopedDb, callerId: string, now: Date): Promis
   const [answersRead, rowsRead] = await Promise.all([
     db
       .from("audit_logs")
-      .select("entityId, createdAt, userId, user:tenant_users!audit_logs_userId_fkey(fullName)")
+      .select(
+        "entityId, action, details, createdAt, userId, user:tenant_users!audit_logs_userId_fkey(fullName)"
+      )
       .eq("entityType", "equipment_lead_time")
       .in("entityId", ids)
       .in("action", ["leadtime.update", "leadtime.flag_cleared"])
@@ -163,18 +181,23 @@ async function leadTimeChecks(db: ScopedDb, callerId: string, now: Date): Promis
   ]);
   type Answer = {
     entityId: string;
+    action: string;
+    details: { from?: unknown; to?: unknown; answeredCheck?: unknown } | null;
     createdAt: string;
     userId: string | null;
     user: { fullName: string | null } | { fullName: string | null }[] | null;
   };
-  // The first answer by someone else after your flag.
-  const answered = new Map<string, Answer>();
+  // What ended the check: the first event after your flag that cleared it.
+  // An edit to a note leaves the flag up, so it is not an answer; withdrawing
+  // the check yourself is not one either.
+  const ended = new Map<string, Answer>();
   for (const a of (mustRead(answersRead, "answers to your lead-time checks").data ??
     []) as Answer[]) {
     const asked = flaggedAt.get(a.entityId);
-    if (!asked || a.createdAt < asked || a.userId === callerId) continue;
-    if (!answered.has(a.entityId)) answered.set(a.entityId, a);
+    if (!asked || a.createdAt < asked || ended.has(a.entityId)) continue;
+    if (endsCheck(a)) ended.set(a.entityId, a);
   }
+  const answered = new Map([...ended].filter(([, a]) => a.userId !== callerId));
   const rows = new Map(
     ((mustRead(rowsRead, "the lead times you asked about").data ?? []) as LeadTimeRow[]).map(
       (row) => [row.id, row]
@@ -214,8 +237,10 @@ export async function loadYourReports(
     sections.leadTimes ? leadTimeChecks(db, callerId, now) : Promise.resolve([]),
   ]);
   const all = [...issues, ...leadTimes];
+  const rest = all.slice(YOUR_REPORTS_LIMIT);
   return {
     items: all.slice(0, YOUR_REPORTS_LIMIT),
-    more: Math.max(0, all.length - YOUR_REPORTS_LIMIT),
+    more: rest.length,
+    moreHref: rest.some((item) => item.kind === "issue") ? "/issues?tab=reported" : "/lead-times",
   };
 }

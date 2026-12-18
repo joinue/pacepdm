@@ -44,7 +44,7 @@ describe("loadYourReports: issues you reported", () => {
         key: "issue:i1",
         kind: "issue",
         state: "news",
-        title: "#7 Weld cracks",
+        title: "ISS-0007 Weld cracks",
         detail: "Ana replied on ISS-0007",
         href: "/issues/i1",
         since: "2026-12-16T09:00:00Z",
@@ -95,10 +95,19 @@ describe("loadYourReports: lead times you asked about", () => {
       audit_logs: auditLogs(
         [{ entityId: "lt1", createdAt: "2026-12-14T00:00:00Z" }],
         [
-          // Your own note before the answer is not the answer.
-          { entityId: "lt1", createdAt: "2026-12-14T10:00:00Z", userId: "u1", user: null },
+          // An edit to a note leaves the check up: it is not the answer.
           {
             entityId: "lt1",
+            action: "leadtime.update",
+            details: { from: "4-6 weeks", to: "4-6 weeks" },
+            createdAt: "2026-12-14T10:00:00Z",
+            userId: "u3",
+            user: { fullName: "Noor" },
+          },
+          {
+            entityId: "lt1",
+            action: "leadtime.update",
+            details: { from: "4-6 weeks", to: "6-8 weeks", answeredCheck: true },
             createdAt: "2026-12-15T10:00:00Z",
             userId: "u2",
             user: { fullName: "Raul" },
@@ -125,7 +134,48 @@ describe("loadYourReports: lead times you asked about", () => {
           : { data: [] },
       audit_logs: auditLogs(
         [{ entityId: "lt1", createdAt: "2026-12-14T00:00:00Z" }],
-        [{ entityId: "lt1", createdAt: "2026-12-13T00:00:00Z", userId: "u2", user: null }]
+        [
+          {
+            entityId: "lt1",
+            action: "leadtime.flag_cleared",
+            details: null,
+            createdAt: "2026-12-13T00:00:00Z",
+            userId: "u2",
+            user: null,
+          },
+        ]
+      ),
+    });
+    const { items } = await loadYourReports(db, "u1", { ...ALL_OFF, leadTimes: true }, NOW);
+    expect(items).toEqual([]);
+  });
+
+  it("does not call a check you withdrew yourself answered", async () => {
+    const { db } = fakeScopedDb({
+      equipment_lead_times: (calls) =>
+        calls.some(([m]) => m === "in")
+          ? { data: [{ id: "lt1", model: "Saw 200", currentLeadTime: "6-8 weeks" }] }
+          : { data: [] },
+      audit_logs: auditLogs(
+        [{ entityId: "lt1", createdAt: "2026-12-14T00:00:00Z" }],
+        [
+          {
+            entityId: "lt1",
+            action: "leadtime.flag_cleared",
+            details: null,
+            createdAt: "2026-12-14T10:00:00Z",
+            userId: "u1",
+            user: null,
+          },
+          {
+            entityId: "lt1",
+            action: "leadtime.update",
+            details: { from: "6-8 weeks", to: "8-10 weeks" },
+            createdAt: "2026-12-15T10:00:00Z",
+            userId: "u2",
+            user: null,
+          },
+        ]
       ),
     });
     const { items } = await loadYourReports(db, "u1", { ...ALL_OFF, leadTimes: true }, NOW);
@@ -144,14 +194,24 @@ describe("loadYourReports", () => {
       notifications: { data: notices },
       issues: { data: notices.map((n, i) => ({ id: n.refId, number: i, title: `Issue ${i}` })) },
     });
-    const { items, more } = await loadYourReports(db, "u1", { ...ALL_OFF, issues: true }, NOW);
+    const { items, more, moreHref } = await loadYourReports(
+      db,
+      "u1",
+      { ...ALL_OFF, issues: true },
+      NOW
+    );
     expect(items).toHaveLength(YOUR_REPORTS_LIMIT);
     expect(more).toBe(2);
+    expect(moreHref).toBe("/issues?tab=reported");
   });
 
   it("reads nothing while Issues and Lead times are off", async () => {
     const { db, tablesRead } = fakeScopedDb({});
-    expect(await loadYourReports(db, "u1", ALL_OFF, NOW)).toEqual({ items: [], more: 0 });
+    expect(await loadYourReports(db, "u1", ALL_OFF, NOW)).toEqual({
+      items: [],
+      more: 0,
+      moreHref: "/lead-times",
+    });
     expect(tablesRead()).toEqual([]);
   });
 });

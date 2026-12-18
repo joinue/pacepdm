@@ -6,6 +6,7 @@ import { loadApprovalSubjects, withSubject, type SubjectRef } from "@/lib/approv
 import { canViewFolder, getFolderAccessScope, type TenantUserForAccess } from "@/lib/folder-access";
 import { ISSUE_CLOSED_STATUSES } from "@/lib/status-flows";
 import { ecosAwaitingDirectDecision } from "@/lib/eco-sign-off";
+import { formatIssueNumber } from "@/lib/issues";
 import { mustRead } from "./must-read";
 import { addDays } from "@/lib/timezone";
 import type { SectionSwitches } from "@/lib/workspace-sections";
@@ -282,7 +283,7 @@ async function ownIssues(db: ScopedDb, caller: NeedsYouCaller, sections: Section
     kind: "issue",
     key: `issue:${i.id}`,
     title: i.title,
-    detail: `Issue #${i.number} · You own it`,
+    detail: `${formatIssueNumber(i.number)} · You own it`,
     href: `/issues/${i.id}`,
     since: i.createdAt,
   }));

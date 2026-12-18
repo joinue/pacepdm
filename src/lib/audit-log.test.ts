@@ -247,7 +247,7 @@ describe("recordsForActivity", () => {
     ];
     const without = await recordsForActivity(setup([]), more, () => true);
     expect(Object.fromEntries(without)).toEqual({
-      r7: { label: "#12 Hole misaligned", href: "/issues/issue-1" },
+      r7: { label: "ISS-0012 Hole misaligned", href: "/issues/issue-1" },
     });
 
     const withProjects = await recordsForActivity(setup([]), more, () => true, {
