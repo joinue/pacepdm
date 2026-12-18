@@ -318,6 +318,9 @@ export const gettingStarted: HelpCategory = {
         "reorder",
         "start something",
         "quick actions",
+        "getting started",
+        "skip a step",
+        "checklist",
       ],
       body: [
         {
@@ -327,12 +330,17 @@ export const gettingStarted: HelpCategory = {
         { type: "h2", text: "Start something" },
         {
           type: "p",
-          text: "A row of buttons at the top for the things people most often come to Home to begin: Upload files, New ECO and Report an issue. Each opens straight into its dialog. You see only the ones you are allowed to do, and Report an issue only when your workspace has Issues switched on. While the getting-started card is showing, the row waits until you close it.",
+          text: "A row of buttons at the top for the things people most often come to Home to begin: Upload files, New ECO and Report an issue. Each opens straight into its dialog. You see only the ones you are allowed to do, and Report an issue only when your workspace has Issues switched on.",
+        },
+        { type: "h2", text: "Getting started" },
+        {
+          type: "p",
+          text: 'A new account sees one line above everything else: how many first steps are done and a link to the next one. "Show all" lists every step. A step your team will not use, such as ECOs, can be skipped from that list, and it no longer counts; "Bring back" under the list returns it. The line goes away by itself once every step is done or skipped, or when you close it with the X. To bring it back, switch Getting started on in Customize Home, which also returns any steps you skipped.',
         },
         { type: "h2", text: "Customize Home" },
         {
           type: "p",
-          text: 'Click "Customize Home" at the bottom of the page to choose which sections you see and in what order. Switch a section off to hide it, and use the arrows to move it up or down. Start something can be hidden but always stays at the top. Your choices are saved to your account, so they follow you to another browser. "Reset to default" puts Home back as it came.',
+          text: 'Click "Customize Home" at the bottom of the page to choose which sections you see and in what order. Switch a section off to hide it, and use the arrows to move it up or down. Getting started and Start something can be hidden but always stay at the top. Your choices are saved to your account, so they follow you to another browser. "Reset to default" puts Home back as it came.',
         },
         { type: "h2", text: "Needs you" },
         {

@@ -1,6 +1,6 @@
 import { withTenant } from "@/lib/api-route";
 import { NOTIFICATION_TYPES } from "@/lib/notification-types";
-import { readPreferences, storedPreferences } from "@/lib/user-preferences";
+import { GETTING_STARTED_STEPS, readPreferences, storedPreferences } from "@/lib/user-preferences";
 import { z } from "@/lib/validation";
 import { isTimeZone } from "@/lib/timezone";
 import { HOME_SECTION_IDS } from "@/lib/home-sections";
@@ -18,6 +18,10 @@ import { HOME_SECTION_IDS } from "@/lib/home-sections";
 const PatchSchema = z.object({
   mutedInApp: z.array(z.enum(NOTIFICATION_TYPES)).max(NOTIFICATION_TYPES.length).optional(),
   gettingStartedDismissed: z.boolean().optional(),
+  gettingStartedSkipped: z
+    .array(z.enum(GETTING_STARTED_STEPS))
+    .max(GETTING_STARTED_STEPS.length)
+    .optional(),
   sectionsReviewed: z.boolean().optional(),
   // A zone `Intl` knows, or null for Automatic (docs/plans/timezones.md).
   // Checked with `isTimeZone`, never against `Intl.supportedValuesOf`, which

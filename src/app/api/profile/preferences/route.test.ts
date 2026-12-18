@@ -56,6 +56,7 @@ describe("GET /api/profile/preferences", () => {
       preferences: {
         mutedInApp: ["system"],
         gettingStartedDismissed: false,
+        gettingStartedSkipped: [],
         sectionsReviewed: false,
         timezone: null,
         homeOrder: [],
@@ -71,6 +72,7 @@ describe("GET /api/profile/preferences", () => {
       preferences: {
         mutedInApp: [],
         gettingStartedDismissed: false,
+        gettingStartedSkipped: [],
         sectionsReviewed: false,
         timezone: null,
         homeOrder: [],
@@ -95,6 +97,7 @@ describe("PATCH /api/profile/preferences", () => {
       preferences: {
         mutedInApp: ["changelog", "leadtime"],
         gettingStartedDismissed: false,
+        gettingStartedSkipped: [],
         sectionsReviewed: false,
         timezone: null,
         homeOrder: [],

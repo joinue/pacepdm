@@ -120,7 +120,7 @@ written with `window.history.replaceState`, as the vault does.
 
 A row of actions above the sections, each hidden without its permission:
 Upload (`file.upload`), New ECO (`eco.create`), Report an issue (Issues on).
-It gives way to the getting-started card on a new workspace.
+It shows alongside the getting-started line, which is one row now.
 
 ## Folder access
 
@@ -248,7 +248,7 @@ folder check.
      be hidden, not moved. Upload files (`file.upload`, `/vault?upload=1`),
      New ECO (`eco.create`, `/ecos?new=1`) and Report an issue (Issues on,
      `/issues?report=1`, new: the issues page now opens its dialog from the
-     address). It waits while the getting-started card is showing.
+     address). It shows alongside the getting-started line.
    - **Seen signed in** with `*`, desktop and phone: the panel, a move and a
      hide surviving a reload, the row, and Report an issue opening its dialog.
      The test account's preferences were put back after.

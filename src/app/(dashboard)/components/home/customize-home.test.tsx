@@ -54,6 +54,23 @@ describe("CustomizeHome", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
 
+  it("brings a closed getting-started card back, skipped steps and all", async () => {
+    document.cookie = "pace-pdm-getting-started-dismissed=1; path=/";
+    open();
+    const toggle = screen.getByRole("switch", { name: "Show Getting started" });
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(toggle);
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(fetchJson).toHaveBeenCalledWith("/api/profile/preferences", {
+        method: "PATCH",
+        body: { gettingStartedDismissed: false, gettingStartedSkipped: [] },
+      })
+    );
+    expect(document.cookie).not.toContain("pace-pdm-getting-started-dismissed=1");
+  });
+
   it("does not move a section above the actions pinned at the top", () => {
     open();
     expect(screen.getByRole("button", { name: "Move Needs you up" })).toBeDisabled();

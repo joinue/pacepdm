@@ -21,6 +21,7 @@ import {
   withRearranged,
   type HomeSectionId,
 } from "@/lib/home-sections";
+import { rememberGettingStarted } from "../getting-started";
 
 /**
  * Customize Home: show or hide each section this person can have, and move
@@ -32,6 +33,7 @@ export function CustomizeHome({
   shown,
   hidden,
   fullOrder,
+  gettingStartedShown = false,
 }: {
   /** The sections this person can have, in their current order, pinned first. */
   shown: HomeSectionId[];
@@ -39,16 +41,23 @@ export function CustomizeHome({
   hidden: HomeSectionId[];
   /** The saved order of every section. */
   fullOrder: HomeSectionId[];
+  /**
+   * Whether the getting-started card is open. Listed here so a person who
+   * closed it can bring it back; it closes itself once every step is done.
+   */
+  gettingStartedShown?: boolean;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [order, setOrder] = useState(shown);
   const [off, setOff] = useState(() => new Set(hidden));
+  const [guide, setGuide] = useState(gettingStartedShown);
   const [saving, setSaving] = useState(false);
 
   const start = () => {
     setOrder(shown);
     setOff(new Set(hidden));
+    setGuide(gettingStartedShown);
     setOpen(true);
   };
 
@@ -62,10 +71,17 @@ export function CustomizeHome({
       return next;
     });
 
-  const save = async (body: { homeOrder: HomeSectionId[]; homeHidden: HomeSectionId[] }) => {
+  const save = async (
+    body: { homeOrder: HomeSectionId[]; homeHidden: HomeSectionId[] },
+    showGuide: boolean
+  ) => {
     setSaving(true);
     try {
       await fetchJson("/api/profile/preferences", { method: "PATCH", body });
+      // Turned back on, it comes back whole: skipped steps return too.
+      if (showGuide !== gettingStartedShown) {
+        await rememberGettingStarted(!showGuide, showGuide ? { gettingStartedSkipped: [] } : {});
+      }
       setOpen(false);
       router.refresh();
     } catch (err) {
@@ -94,6 +110,23 @@ export function CustomizeHome({
             </DialogDescription>
           </DialogHeader>
           <ul className="divide-y">
+            <li className="flex items-center gap-3 py-2">
+              <Switch
+                checked={guide}
+                aria-label="Show Getting started"
+                onCheckedChange={setGuide}
+              />
+              <span
+                className={
+                  guide
+                    ? "min-w-0 flex-1 truncate text-sm"
+                    : "min-w-0 flex-1 truncate text-sm text-muted-foreground"
+                }
+              >
+                Getting started
+              </span>
+              <span className="text-xs text-muted-foreground">Always at the top</span>
+            </li>
             {order.map((id) => {
               const pinned = isPinnedHomeSection(id);
               const at = movable.indexOf(id);
@@ -153,7 +186,7 @@ export function CustomizeHome({
             <Button
               variant="ghost"
               disabled={saving}
-              onClick={() => save({ homeOrder: [], homeHidden: [] })}
+              onClick={() => save({ homeOrder: [], homeHidden: [] }, guide)}
             >
               Reset to default
             </Button>
@@ -163,7 +196,7 @@ export function CustomizeHome({
             <Button
               disabled={saving}
               onClick={() =>
-                save({ homeOrder: withRearranged(fullOrder, movable), homeHidden: [...off] })
+                save({ homeOrder: withRearranged(fullOrder, movable), homeHidden: [...off] }, guide)
               }
             >
               Save

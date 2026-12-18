@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 /**
@@ -8,11 +8,16 @@ import userEvent from "@testing-library/user-event";
  * remembered only in that browser.
  */
 
-const api = vi.hoisted(() => ({ fetchJson: vi.fn() }));
-vi.mock("@/lib/api-client", () => ({ fetchJson: api.fetchJson }));
+const api = vi.hoisted(() => ({ fetchJson: vi.fn(), refresh: vi.fn(), toast: vi.fn() }));
+vi.mock("@/lib/api-client", () => ({
+  fetchJson: api.fetchJson,
+  errorMessage: (e: unknown) => String(e),
+}));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: api.refresh }) }));
+vi.mock("sonner", () => ({ toast: Object.assign(api.toast, { error: vi.fn() }) }));
 
 import { GettingStarted } from "./getting-started";
-import { GETTING_STARTED_COOKIE, gettingStartedStepCount } from "./getting-started-cookie";
+import { GETTING_STARTED_COOKIE } from "./getting-started-cookie";
 
 const nothingDone = {
   hasFiles: false,
@@ -25,6 +30,7 @@ const nothingDone = {
   dismissed: false,
 };
 const hrefOf = (name: RegExp) => screen.getByRole("link", { name }).getAttribute("href");
+const showAll = () => userEvent.setup().click(screen.getByRole("button", { name: "Show all" }));
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -34,16 +40,29 @@ beforeEach(() => {
 });
 
 describe("GettingStarted", () => {
-  it("leads to a released file and an invited teammate", () => {
-    render(<GettingStarted {...nothingDone} />);
+  it("is one line naming the next step until the list is opened", async () => {
+    render(<GettingStarted {...nothingDone} hasFiles />);
 
-    expect(screen.getByText("0 of 6 done")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toHaveTextContent("1 of 6 done");
+    expect(hrefOf(/Next:.*Release your first file/)).toBe("/vault");
+    expect(screen.queryByRole("link", { name: /Build a bill of materials/ })).toBeNull();
+
+    await showAll();
+    expect(hrefOf(/Build a bill of materials/)).toBe("/boms?new=1");
+  });
+
+  it("leads to a released file and an invited teammate", async () => {
+    render(<GettingStarted {...nothingDone} />);
+    await showAll();
+
+    expect(screen.getByRole("progressbar")).toHaveTextContent("0 of 6 done");
     expect(screen.getByRole("link", { name: /Release your first file/ })).toBeInTheDocument();
     expect(hrefOf(/Invite a teammate/)).toBe("/admin/users?invite=1");
   });
 
-  it("opens each action, not the list it is on", () => {
+  it("opens each action, not the list it is on", async () => {
     render(<GettingStarted {...nothingDone} />);
+    await showAll();
 
     expect(hrefOf(/Upload a file/)).toBe("/vault?upload=1");
     expect(hrefOf(/Create your first part/)).toBe("/parts?new=1");
@@ -51,16 +70,17 @@ describe("GettingStarted", () => {
     expect(hrefOf(/Submit an engineering change/)).toBe("/ecos?new=1");
   });
 
-  it("does not ask someone who cannot invite people to invite one", () => {
+  it("does not ask someone who cannot invite people to invite one", async () => {
     render(<GettingStarted {...nothingDone} canInvite={false} />);
+    await showAll();
 
-    expect(screen.getByText("0 of 5 done")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toHaveTextContent("0 of 5 done");
     expect(screen.queryByRole("link", { name: /Invite a teammate/ })).toBeNull();
   });
 
   it("counts a step done only when the thing has happened", () => {
     render(<GettingStarted {...nothingDone} hasFiles hasReleasedFile />);
-    expect(screen.getByText("2 of 6 done")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toHaveTextContent("2 of 6 done");
   });
 
   it("goes away when every step is done, or when it was closed before", () => {
@@ -84,13 +104,72 @@ describe("GettingStarted", () => {
   it("remembers being closed on the person's account, not only in this browser", async () => {
     const { container } = render(<GettingStarted {...nothingDone} />);
 
-    await userEvent.setup().click(screen.getByRole("button", { name: "Dismiss getting started" }));
+    await userEvent.setup().click(screen.getByRole("button", { name: "Hide getting started" }));
 
     expect(container).toBeEmptyDOMElement();
     expect(api.fetchJson).toHaveBeenCalledWith("/api/profile/preferences", {
       method: "PATCH",
       body: { gettingStartedDismissed: true },
     });
+  });
+
+  it("says where to bring it back from, and can be undone", async () => {
+    const { container } = render(<GettingStarted {...nothingDone} />);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Hide getting started" }));
+
+    const [title, options] = api.toast.mock.calls[0];
+    expect(title).toBe("Getting started hidden");
+    expect(options.description).toMatch(/Customize Home/);
+
+    await act(() => options.action.onClick());
+    expect(container).not.toBeEmptyDOMElement();
+    expect(api.fetchJson).toHaveBeenLastCalledWith("/api/profile/preferences", {
+      method: "PATCH",
+      body: { gettingStartedDismissed: false },
+    });
+    expect(document.cookie).not.toContain(`${GETTING_STARTED_COOKIE}=1`);
+  });
+
+  it("skips one step without closing the rest, and brings it back", async () => {
+    render(<GettingStarted {...nothingDone} />);
+    await showAll();
+    const user = userEvent.setup();
+
+    await user.click(screen.getByRole("button", { name: "Skip Submit an engineering change" }));
+
+    expect(screen.getByRole("progressbar")).toHaveTextContent("0 of 5 done");
+    expect(screen.queryByRole("link", { name: /Submit an engineering change/ })).toBeNull();
+    expect(api.fetchJson).toHaveBeenCalledWith("/api/profile/preferences", {
+      method: "PATCH",
+      body: { gettingStartedSkipped: ["eco"] },
+    });
+
+    await user.click(
+      screen.getByRole("button", { name: "Bring back Submit an engineering change" })
+    );
+    expect(screen.getByRole("progressbar")).toHaveTextContent("0 of 6 done");
+    expect(api.fetchJson).toHaveBeenLastCalledWith("/api/profile/preferences", {
+      method: "PATCH",
+      body: { gettingStartedDismissed: false, gettingStartedSkipped: [] },
+    });
+  });
+
+  it("puts a skipped step back when the save fails", async () => {
+    api.fetchJson.mockRejectedValueOnce(new Error("offline"));
+    render(<GettingStarted {...nothingDone} />);
+    await showAll();
+
+    await userEvent
+      .setup()
+      .click(screen.getByRole("button", { name: "Skip Build a bill of materials" }));
+
+    expect(screen.getByRole("progressbar")).toHaveTextContent("0 of 6 done");
+    expect(screen.getByRole("link", { name: /Build a bill of materials/ })).toBeInTheDocument();
+  });
+
+  it("leaves out steps skipped before", () => {
+    render(<GettingStarted {...nothingDone} skipped={["eco", "bom"]} />);
+    expect(screen.getByRole("progressbar")).toHaveTextContent("0 of 4 done");
   });
 
   it("greets a brand-new workspace by name until its first step is done", () => {
@@ -102,33 +181,17 @@ describe("GettingStarted", () => {
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "1");
   });
 
-  it("asks an admin to choose the workspace's sections, first", () => {
+  it("asks an admin to choose the workspace's sections, first", async () => {
     render(<GettingStarted {...nothingDone} canChooseSections />);
+    await showAll();
     const links = screen.getAllByRole("link").map((l) => l.getAttribute("href"));
     expect(links[0]).toBe("/admin/settings#sections");
-    expect(screen.getByText("0 of 7 done")).toBeInTheDocument();
+    expect(screen.getByRole("progressbar")).toHaveTextContent("0 of 7 done");
   });
 
   it("leaves the sections step out for someone who cannot change them", () => {
     render(<GettingStarted {...nothingDone} />);
     expect(screen.queryByText(/Choose the sections/)).not.toBeInTheDocument();
-  });
-
-  it("lists as many steps as the page sizes its placeholder for", () => {
-    for (const canInvite of [false, true]) {
-      for (const canChooseSections of [false, true]) {
-        const { unmount } = render(
-          <GettingStarted
-            {...nothingDone}
-            canInvite={canInvite}
-            canChooseSections={canChooseSections}
-          />
-        );
-        const steps = gettingStartedStepCount(canInvite, canChooseSections);
-        expect(screen.getByText(`0 of ${steps} done`)).toBeInTheDocument();
-        unmount();
-      }
-    }
   });
 
   it("remembers a finished checklist as closed, so it is not asked for again", () => {

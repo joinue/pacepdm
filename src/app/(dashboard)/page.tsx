@@ -2,16 +2,13 @@ import { Suspense, type ReactNode } from "react";
 import { cookies } from "next/headers";
 import { getCurrentTenantUser } from "@/lib/auth";
 import { createScopedDb, type ScopedDb } from "@/lib/tenant-db";
-import { readPreferences } from "@/lib/user-preferences";
+import { readPreferences, type GettingStartedStep } from "@/lib/user-preferences";
 import { hasPermission, PERMISSIONS } from "@/lib/permissions";
 import { enabledSections } from "@/lib/workspace-sections";
 import { PageContainer } from "@/components/ui/page-container";
 import { ErrorBoundary } from "@/components/ui/error-boundary";
 import { GettingStarted } from "./components/getting-started";
-import {
-  GETTING_STARTED_COOKIE,
-  gettingStartedStepCount,
-} from "./components/getting-started-cookie";
+import { GETTING_STARTED_COOKIE } from "./components/getting-started-cookie";
 import { arrangeHomeSections, isPinnedHomeSection, type HomeSectionId } from "@/lib/home-sections";
 import * as startSomething from "./components/home/start-something";
 import { CustomizeHome } from "./components/home/customize-home";
@@ -116,12 +113,7 @@ export default async function HomePage({
   const hidden = new Set(preferences.homeHidden);
   const canHave = fullOrder.filter((id) => modules[id].available);
   const shown = canHave.filter((id) => !hidden.has(id) && !isPinnedHomeSection(id));
-  // Start something gives way to the getting-started card, which already
-  // links to the same first steps.
-  const showStart =
-    canHave.includes("start-something") &&
-    !hidden.has("start-something") &&
-    gettingStartedDismissed;
+  const showStart = canHave.includes("start-something") && !hidden.has("start-something");
 
   const block = (id: HomeSectionId) => (
     <ErrorBoundary key={id}>{modules[id].render()}</ErrorBoundary>
@@ -136,16 +128,13 @@ export default async function HomePage({
       <h1 className="sr-only">Home</h1>
 
       {!gettingStartedDismissed && (
-        <Suspense
-          fallback={
-            <GettingStartedSkeleton steps={gettingStartedStepCount(canInvite, canChooseSections)} />
-          }
-        >
+        <Suspense fallback={<GettingStartedSkeleton />}>
           <GettingStartedSlot
             db={db}
             workspaceName={tenantUser.tenant?.name ?? ""}
             canInvite={canInvite}
             canChooseSections={canChooseSections}
+            skipped={preferences.gettingStartedSkipped}
             // Done once any section is on, or once the admin has looked and
             // chosen none (the settings page records that).
             hasChosenSections={
@@ -188,7 +177,12 @@ export default async function HomePage({
         </Suspense>
       )}
 
-      <CustomizeHome shown={canHave} hidden={preferences.homeHidden} fullOrder={fullOrder} />
+      <CustomizeHome
+        shown={canHave}
+        hidden={preferences.homeHidden}
+        fullOrder={fullOrder}
+        gettingStartedShown={!gettingStartedDismissed}
+      />
     </PageContainer>
   );
 }
@@ -200,12 +194,14 @@ async function GettingStartedSlot({
   canInvite,
   canChooseSections,
   hasChosenSections,
+  skipped,
 }: {
   db: ScopedDb;
   workspaceName: string;
   canInvite: boolean;
   canChooseSections: boolean;
   hasChosenSections: boolean;
+  skipped: GettingStartedStep[];
 }) {
   const count = (q: PromiseLike<{ count: number | null; error: { message: string } | null }>) =>
     q.then((r) => mustRead(r, "the getting-started counts").count ?? 0);
@@ -242,6 +238,7 @@ async function GettingStartedSlot({
       canChooseSections={canChooseSections}
       hasChosenSections={hasChosenSections}
       workspaceName={workspaceName}
+      skipped={skipped}
       dismissed={false}
     />
   );

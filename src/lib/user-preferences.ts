@@ -34,6 +34,11 @@ export interface UserPreferences {
    */
   gettingStartedDismissed: boolean;
   /**
+   * Getting-started steps the person said are not for them ("we do not use
+   * ECOs"). A skipped step counts as done on the card.
+   */
+  gettingStartedSkipped: GettingStartedStep[];
+  /**
    * The person has looked at the workspace's optional sections (Admin →
    * Settings → Sections), which ticks that step of the getting-started card
    * for a team that wants none of them.
@@ -53,9 +58,23 @@ export interface UserPreferences {
   homeHidden: HomeSectionId[];
 }
 
+/** The getting-started card's steps, in the card's order. */
+export const GETTING_STARTED_STEPS = [
+  "sections",
+  "upload",
+  "release",
+  "part",
+  "bom",
+  "eco",
+  "invite",
+] as const;
+
+export type GettingStartedStep = (typeof GETTING_STARTED_STEPS)[number];
+
 export const DEFAULT_PREFERENCES: UserPreferences = {
   mutedInApp: [],
   gettingStartedDismissed: false,
+  gettingStartedSkipped: [],
   sectionsReviewed: false,
   timezone: null,
   homeOrder: [],
@@ -83,6 +102,9 @@ export function readPreferences(stored: unknown): UserPreferences {
   return {
     mutedInApp: NOTIFICATION_TYPES.filter((type) => muted.includes(type)),
     gettingStartedDismissed: raw.gettingStartedDismissed === true,
+    gettingStartedSkipped: GETTING_STARTED_STEPS.filter(
+      (step) => Array.isArray(raw.gettingStartedSkipped) && raw.gettingStartedSkipped.includes(step)
+    ),
     sectionsReviewed: raw.sectionsReviewed === true,
     // A zone this runtime does not know reads as Automatic, not as UTC.
     timezone: isTimeZone(raw.timezone) ? raw.timezone : null,

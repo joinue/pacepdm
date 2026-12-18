@@ -1,16 +1,22 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import Link from "next/link";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { HelpArticleLink } from "@/components/help/help-article-link";
 import { HelpButton } from "@/components/help/help-button";
-import { fetchJson } from "@/lib/api-client";
+import { errorMessage, fetchJson } from "@/lib/api-client";
+import type { GettingStartedStep } from "@/lib/user-preferences";
 import { GETTING_STARTED_COOKIE } from "./getting-started-cookie";
 import {
+  ArrowRight,
   BadgeCheck,
   Check,
+  ChevronDown,
+  ChevronUp,
   EcosIcon,
   type IconType,
   LayoutGrid,
@@ -40,6 +46,8 @@ interface GettingStartedProps {
   hasChosenSections?: boolean;
   /** Greets a brand-new workspace by name until its first step is done. */
   workspaceName?: string;
+  /** Steps the person said are not for them; each counts as done. */
+  skipped?: GettingStartedStep[];
   /** Decided on the server, from the person's preferences or the older cookie. */
   dismissed: boolean;
 }
@@ -47,21 +55,31 @@ interface GettingStartedProps {
 const YEAR_SECONDS = 60 * 60 * 24 * 365;
 
 /**
- * Remembered on the person's account, so the card stays closed on every
- * browser they use. The cookie is written as well: it is what the page reads
- * if the save does not land, and what it read before this was stored.
+ * Closes or reopens the card. Remembered on the person's account, so it
+ * holds on every browser they use. The cookie is written as well: it is what
+ * the page reads if the save does not land, and what it read before this was
+ * stored. Customize Home reopens it through here too.
  */
-function rememberDismissal() {
-  document.cookie = `${GETTING_STARTED_COOKIE}=1; path=/; max-age=${YEAR_SECONDS}; samesite=lax`;
-  // Fire and forget: closing a card must not wait on, or fail with, a save.
-  void fetchJson("/api/profile/preferences", {
+export function rememberGettingStarted(
+  dismissed: boolean,
+  extra: { gettingStartedSkipped?: GettingStartedStep[] } = {}
+): Promise<unknown> {
+  document.cookie = dismissed
+    ? `${GETTING_STARTED_COOKIE}=1; path=/; max-age=${YEAR_SECONDS}; samesite=lax`
+    : `${GETTING_STARTED_COOKIE}=; path=/; max-age=0; samesite=lax`;
+  return fetchJson("/api/profile/preferences", {
     method: "PATCH",
-    body: { gettingStartedDismissed: true },
-  }).catch(() => undefined);
+    body: { gettingStartedDismissed: dismissed, ...extra },
+  });
+}
+
+/** Fire and forget: closing a card must not wait on, or fail with, a save. */
+function rememberDismissal() {
+  void rememberGettingStarted(true).catch(() => undefined);
 }
 
 interface Step {
-  key: string;
+  key: GettingStartedStep;
   done: boolean;
   label: string;
   /** Opens the action itself, not the list it is on. */
@@ -71,6 +89,11 @@ interface Step {
   help: { article: string; label: string };
 }
 
+/**
+ * The first-run checklist, as one line on Home: how far along, and the next
+ * step. "Show all" opens the full list, where a step that is not for this
+ * team can be skipped. Closing it says how to bring it back (Customize Home).
+ */
 export function GettingStarted({
   hasFiles,
   hasParts,
@@ -82,9 +105,15 @@ export function GettingStarted({
   canChooseSections = false,
   hasChosenSections = false,
   workspaceName = "",
+  skipped: skippedOnServer = [],
   dismissed: dismissedOnServer,
 }: GettingStartedProps) {
+  const router = useRouter();
   const [dismissed, setDismissed] = useState(dismissedOnServer);
+  const [expanded, setExpanded] = useState(false);
+  const [skipped, setSkipped] = useState(() => new Set(skippedOnServer));
+  // What is saved is the whole list; an Undo in a toast runs after later skips.
+  const skippedNow = useRef(skipped);
 
   // A dismissal made before the cookie existed is in localStorage: carry it
   // over once. Remove after 2027-06-30, when any such browser has long since
@@ -98,14 +127,14 @@ export function GettingStarted({
 
   // In the order the work goes: get a file in, release it, then the records
   // around it. Each link opens the action (`?upload=1`, `?new=1`).
-  const steps: Step[] = [
+  const allSteps: Step[] = [
     // First for the admin who just created the workspace: a new workspace
     // starts with Projects, Updates, Lead Times and Issues off, and nothing
     // else says they exist.
     ...(canChooseSections
       ? [
           {
-            key: "sections",
+            key: "sections" as const,
             done: hasChosenSections,
             label: "Choose the sections your team uses",
             href: "/admin/settings#sections",
@@ -164,7 +193,7 @@ export function GettingStarted({
     ...(canInvite
       ? [
           {
-            key: "invite",
+            key: "invite" as const,
             done: hasTeammate,
             label: "Invite a teammate",
             href: "/admin/users?invite=1",
@@ -175,8 +204,12 @@ export function GettingStarted({
       : []),
   ];
 
+  const isSkipped = (s: Step) => !s.done && skipped.has(s.key);
+  // A skipped step leaves the count: the card is about what this team does.
+  const steps = allSteps.filter((s) => !isSkipped(s));
   const completedCount = steps.filter((s) => s.done).length;
   const allDone = completedCount === steps.length;
+  const next = steps.find((s) => !s.done);
 
   // Finished is closed for good. Remembered like a dismissal, so the page
   // stops asking for the counts and stops drawing the card's placeholder,
@@ -190,92 +223,184 @@ export function GettingStarted({
   const fresh = completedCount === 0 && workspaceName !== "";
 
   function handleDismiss() {
-    rememberDismissal();
     setDismissed(true);
+    // Refreshed once saved, so Customize Home shows it as off.
+    void rememberGettingStarted(true)
+      .catch(() => undefined)
+      .then(() => router.refresh());
+    toast("Getting started hidden", {
+      description: "Bring it back any time from Customize Home, at the bottom of this page.",
+      action: {
+        label: "Undo",
+        onClick: () => {
+          setDismissed(false);
+          rememberGettingStarted(false).then(
+            () => router.refresh(),
+            (err) => toast.error(errorMessage(err))
+          );
+        },
+      },
+    });
   }
 
+  // Applied here first; only this step is put back if the save fails.
+  async function setStepSkipped(step: Step, skip: boolean) {
+    const apply = (on: boolean) => {
+      const nextSet = new Set(skippedNow.current);
+      if (on) nextSet.add(step.key);
+      else nextSet.delete(step.key);
+      skippedNow.current = nextSet;
+      setSkipped(nextSet);
+      return [...nextSet];
+    };
+    const list = apply(skip);
+    try {
+      // Bringing a step back reopens the card too: skipping the last one
+      // finished it, which closed it.
+      if (skip) {
+        await fetchJson("/api/profile/preferences", {
+          method: "PATCH",
+          body: { gettingStartedSkipped: list },
+        });
+      } else {
+        await rememberGettingStarted(false, { gettingStartedSkipped: list });
+      }
+      if (skip) {
+        toast(`Skipped “${step.label}”`, {
+          action: { label: "Undo", onClick: () => void setStepSkipped(step, false) },
+        });
+      }
+    } catch (err) {
+      apply(!skip);
+      toast.error(errorMessage(err));
+    }
+  }
+
+  const skippedSteps = allSteps.filter(isSkipped);
+
   return (
-    <Card className="relative overflow-hidden bg-primary-tint">
-      <CardHeader className="flex flex-row items-start justify-between gap-4 pb-3">
-        <div className="min-w-0 space-y-1">
-          <div className="flex items-center gap-2">
-            <ReleasesIcon className="size-4 text-primary" aria-hidden="true" />
-            <CardTitle className="text-base">
-              {/* A brand-new workspace is greeted; after the first step it is a checklist. */}
-              {fresh ? `Welcome to ${workspaceName}` : "Getting started"}
-            </CardTitle>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            {fresh
-              ? "Your workspace is ready. These steps take you from your first file to your first release."
-              : `${completedCount} of ${steps.length} done`}
-          </p>
-        </div>
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          onClick={handleDismiss}
-          title="Dismiss"
-          aria-label="Dismiss getting started"
-        >
-          <X className="w-3.5 h-3.5" />
-        </Button>
-      </CardHeader>
-      <CardContent className="pb-3">
-        <div
+    <Card className="gap-0 bg-primary-tint py-0">
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-4 py-2.5 sm:gap-x-3">
+        <ReleasesIcon className="size-4 shrink-0 text-primary" aria-hidden="true" />
+        <h2 className="text-sm font-semibold">
+          {/* A brand-new workspace is greeted; after the first step it is a checklist. */}
+          {fresh ? `Welcome to ${workspaceName}` : "Getting started"}
+        </h2>
+        <span
           role="progressbar"
           aria-label="Getting started progress"
           aria-valuemin={0}
           aria-valuemax={steps.length}
           aria-valuenow={completedCount}
-          className="h-1 overflow-hidden rounded-full bg-primary/10"
+          className="text-xs tabular-nums text-muted-foreground"
         >
-          <div
-            className="h-full rounded-full bg-primary transition-[width] duration-500 ease-out"
-            style={{ width: `${(completedCount / steps.length) * 100}%` }}
-          />
+          {completedCount} of {steps.length}
+          <span className="hidden sm:inline"> done</span>
+        </span>
+        {next && !expanded && (
+          <Link
+            href={next.href}
+            // Its own line on a phone, so the controls stay on the first.
+            className="order-last inline-flex w-full min-w-0 items-center gap-1 text-sm font-medium text-primary hover:underline sm:order-none sm:w-auto"
+          >
+            <span className="text-muted-foreground font-normal">Next:</span>
+            <span className="truncate">{next.label}</span>
+            <ArrowRight className="size-3.5 shrink-0" />
+          </Link>
+        )}
+        <div className="ml-auto flex items-center gap-1">
+          <Button
+            variant="ghost"
+            size="xs"
+            aria-expanded={expanded}
+            aria-label={expanded ? "Show less" : "Show all"}
+            onClick={() => setExpanded((v) => !v)}
+          >
+            {/* Only the arrow on a phone, so the line stays one line. */}
+            <span className="hidden sm:inline">{expanded ? "Show less" : "Show all"}</span>
+            {expanded ? (
+              <ChevronUp data-icon="inline-end" />
+            ) : (
+              <ChevronDown data-icon="inline-end" />
+            )}
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            onClick={handleDismiss}
+            title="Hide getting started"
+            aria-label="Hide getting started"
+          >
+            <X />
+          </Button>
         </div>
-      </CardContent>
-      <CardContent className="pt-0">
-        <div className="grid sm:grid-cols-2 gap-2">
-          {steps.map((step) => (
-            <div
-              key={step.key}
-              className={`flex items-center gap-1 rounded-lg pr-2 transition-shadow ${
-                step.done ? "bg-fill" : "bg-card shadow-soft hover:shadow-lift"
-              }`}
-            >
-              <Link href={step.href} className="flex min-w-0 flex-1 items-center gap-3 p-3">
-                <div
-                  className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${
-                    step.done ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
-                  }`}
+      </div>
+
+      {expanded && (
+        <div className="border-t border-border/60 px-4 pb-3 pt-3">
+          <ul className="grid gap-1 sm:grid-cols-2">
+            {steps.map((step) => (
+              <li
+                key={step.key}
+                className="group flex items-center gap-1 rounded-lg pr-1 hover:bg-fill"
+              >
+                <Link href={step.href} className="flex min-w-0 flex-1 items-center gap-3 p-2">
+                  <span
+                    className={`flex size-6 shrink-0 items-center justify-center rounded-full ${
+                      step.done ? "bg-primary/10 text-primary" : "bg-card text-muted-foreground"
+                    }`}
+                  >
+                    {step.done ? <Check className="size-3" /> : <step.icon className="size-3" />}
+                  </span>
+                  <span
+                    className={`truncate text-sm ${step.done ? "text-muted-foreground line-through" : "font-medium"}`}
+                  >
+                    {step.label}
+                  </span>
+                </Link>
+                {/* Beside the step, not inside its link: one opens the action,
+                    the other the article that walks through it. */}
+                <HelpButton article={step.help.article} label={step.help.label} />
+                {!step.done && (
+                  <Button
+                    variant="ghost"
+                    size="xs"
+                    className="text-muted-foreground"
+                    aria-label={`Skip ${step.label}`}
+                    onClick={() => void setStepSkipped(step, true)}
+                  >
+                    Skip
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+          {skippedSteps.length > 0 && (
+            <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+              Skipped:
+              {skippedSteps.map((step) => (
+                <Button
+                  key={step.key}
+                  variant="ghost"
+                  size="xs"
+                  aria-label={`Bring back ${step.label}`}
+                  title="Bring back"
+                  onClick={() => void setStepSkipped(step, false)}
                 >
-                  {step.done ? (
-                    <Check className="w-3.5 h-3.5" />
-                  ) : (
-                    <step.icon className="w-3.5 h-3.5" />
-                  )}
-                </div>
-                <span
-                  className={`text-sm ${step.done ? "text-muted-foreground line-through" : "font-medium"}`}
-                >
-                  {step.label}
-                </span>
-              </Link>
-              {/* Beside the step, not inside its link: one opens the action,
-                  the other the article that walks through it. */}
-              <HelpButton article={step.help.article} label={step.help.label} />
-            </div>
-          ))}
+                  <span className="line-through">{step.label}</span>
+                  <span className="text-primary">Bring back</span>
+                </Button>
+              ))}
+            </p>
+          )}
+          <p className="mt-2 text-xs text-muted-foreground">
+            New to PACE?{" "}
+            <HelpArticleLink article="getting-started/how-it-fits-together">
+              How files, parts, BOMs, ECOs and releases fit together
+            </HelpArticleLink>
+          </p>
         </div>
-        <p className="mt-3 text-xs text-muted-foreground">
-          New to PACE?{" "}
-          <HelpArticleLink article="getting-started/how-it-fits-together">
-            How files, parts, BOMs, ECOs and releases fit together
-          </HelpArticleLink>
-        </p>
-      </CardContent>
+      )}
     </Card>
   );
 }
