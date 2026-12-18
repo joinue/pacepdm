@@ -50,7 +50,7 @@ import {
   type ReportingSchedule,
   type ReportingSettings,
 } from "@/lib/project-reminders";
-import { addDays, isTimeZone, localMoment } from "@/lib/timezone";
+import { addDays, isTimeZone, localMoment, onWorkspaceClock } from "@/lib/timezone";
 
 // ─── Shapes ─────────────────────────────────────────────────────────────────
 
@@ -248,10 +248,24 @@ export interface BoardSettings {
 const idList = (value: unknown): string[] =>
   Array.isArray(value) ? value.filter((v): v is string => typeof v === "string") : [];
 
+/** The reporting settings row, on the workspace's clock (`onWorkspaceClock`). */
+async function settingsRow(db: ScopedDb): Promise<Record<string, unknown> | null> {
+  const [settings, tenant] = await Promise.all([
+    db.from("project_settings").select("*").maybeSingle(),
+    db.from("tenants").select("settings").maybeSingle(),
+  ]);
+  if (settings.error)
+    throw new Error(`Could not load the board's settings: ${settings.error.message}`);
+  if (tenant.error)
+    throw new Error(`Could not load the workspace's timezone: ${tenant.error.message}`);
+  return onWorkspaceClock(
+    (settings.data ?? null) as Record<string, unknown> | null,
+    (tenant.data as { settings?: unknown } | null)?.settings
+  );
+}
+
 export async function loadSettings(db: ScopedDb): Promise<BoardSettings> {
-  const { data, error } = await db.from("project_settings").select("*").maybeSingle();
-  if (error) throw new Error(`Could not load the board's settings: ${error.message}`);
-  const row = (data ?? null) as Record<string, unknown> | null;
+  const row = await settingsRow(db);
   return {
     schedule: scheduleFrom(row),
     reportingEnabled: row?.reportingEnabled === true,
@@ -274,9 +288,7 @@ const clock = (minutes: number) =>
  * the defaults it would get, with reporting off and no timezone chosen.
  */
 export async function loadReportingForm(db: ScopedDb): Promise<ReportingFormState> {
-  const { data, error } = await db.from("project_settings").select("*").maybeSingle();
-  if (error) throw new Error(`Could not load the board's settings: ${error.message}`);
-  const row = (data ?? null) as Record<string, unknown> | null;
+  const row = await settingsRow(db);
   const settings = reportingSettingsFrom(row);
   return {
     reportingEnabled: row?.reportingEnabled === true,
@@ -326,15 +338,17 @@ export async function saveReportingForm(
   actor: TenantUser,
   values: ReportingFormValues
 ): Promise<ReportingFormState> {
-  const timezone = values.timezone.trim();
-  if (timezone && !isTimeZone(timezone)) {
+  // The zone is the workspace's (Admin → Settings), not this form's: the form
+  // shows it and no longer saves one (docs/plans/timezones.md, Stage 3).
+  // Reporting reads the workspace zone, else the one reporting kept before
+  // there was a workspace zone, so switching on needs one of the two.
+  const before0 = await settingsRow(db);
+  const timezone = isTimeZone(before0?.timezone) ? before0.timezone : null;
+  if (values.reportingEnabled && !timezone) {
     throw badRequest(
-      `"${timezone}" is not a timezone this server knows. Use a name like America/Phoenix.`,
+      "Set the workspace's timezone first, in Admin → Settings. Every reporting time is on that clock.",
       { field: "timezone" }
     );
-  }
-  if (values.reportingEnabled && !timezone) {
-    throw badRequest("Choose a timezone before switching reporting on.", { field: "timezone" });
   }
   const start = minutesOf(values.workdayStart);
   const end = minutesOf(values.workdayEnd);
@@ -368,7 +382,6 @@ export async function saveReportingForm(
   const now = new Date().toISOString();
   const row: Record<string, unknown> = {
     reportingEnabled: values.reportingEnabled,
-    timezone: timezone || null,
     updateDueDow: values.updateDueDow,
     updateDueTime: values.updateDueTime,
     workdayStart: values.workdayStart,
@@ -412,7 +425,7 @@ export async function saveReportingForm(
     entityId: db.tenantId,
     details: {
       reportingEnabled: values.reportingEnabled,
-      timezone: timezone || null,
+      timezone,
       updateDue: `${values.updateDueDow} ${values.updateDueTime}`,
       recipients: Object.fromEntries(Object.entries(lists).map(([key, ids]) => [key, ids.length])),
     },

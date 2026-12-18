@@ -2,7 +2,7 @@ import { withTenant, badRequest } from "@/lib/api-route";
 import { PERMISSIONS } from "@/lib/permissions";
 import { previewForTenant } from "@/lib/project-notices";
 import { minutesOf } from "@/lib/project-reminders";
-import { isTimeZone, zonedInstant } from "@/lib/timezone";
+import { isTimeZone, onWorkspaceClock, zonedInstant } from "@/lib/timezone";
 import { isIsoDate } from "@/lib/projects";
 import { z } from "@/lib/validation";
 
@@ -35,14 +35,27 @@ const QuerySchema = z
 export const GET = withTenant(
   { permission: PERMISSIONS.PROJECT_CONFIGURE, query: QuerySchema },
   async ({ db, query }) => {
-    const { data: row, error } = await db.from("project_settings").select("*").maybeSingle();
-    if (error) throw new Error(`Could not load the reporting settings: ${error.message}`);
-    if (!row) throw badRequest("Save the reporting settings first, then preview them.");
+    const [stored, tenant] = await Promise.all([
+      db.from("project_settings").select("*").maybeSingle(),
+      db.from("tenants").select("settings").maybeSingle(),
+    ]);
+    if (stored.error)
+      throw new Error(`Could not load the reporting settings: ${stored.error.message}`);
+    if (tenant.error)
+      throw new Error(`Could not load the workspace's timezone: ${tenant.error.message}`);
+    if (!stored.data) throw badRequest("Save the reporting settings first, then preview them.");
+    // On the workspace's clock: its own zone once it has one.
+    const row = onWorkspaceClock(
+      stored.data as Record<string, unknown>,
+      (tenant.data as { settings?: unknown } | null)?.settings
+    );
 
     let now = new Date();
     if (query.date && query.time) {
       if (!isTimeZone(row.timezone)) {
-        throw badRequest("Set and save a timezone first: the preview's time is on that clock.");
+        throw badRequest(
+          "Set the workspace's timezone first (Admin → Settings): the preview's time is on that clock."
+        );
       }
       now = zonedInstant(query.date, minutesOf(query.time)!, row.timezone);
     }

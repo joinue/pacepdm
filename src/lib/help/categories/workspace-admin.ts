@@ -363,6 +363,10 @@ export const workspaceAdmin: HelpCategory = {
           type: "p",
           text: '"Company Name" is the name shown across the app. Use "Upload logo" for a PNG, JPEG, WebP or GIF of up to 10 MB, shown beside the name for everyone. "Workspace ID" is fixed when the workspace is created.',
         },
+        {
+          type: "p",
+          text: "\"Timezone\" is the workspace's clock. It decides what counts as today when PACE says a project is due or late, and when project reporting sends its reminders and digests. It is also the clock for anyone whose browser has not told PACE theirs. A new workspace starts with its creator's timezone. Each person can choose their own for how times are shown; see [Timezones](/help/your-account/timezones).",
+        },
         { type: "h2", text: "File uploads" },
         {
           type: "p",

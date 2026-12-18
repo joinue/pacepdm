@@ -49,7 +49,7 @@ import {
   type ReportingPerson,
   type ReportingSettings,
 } from "@/lib/project-reminders";
-import { isTimeZone, localMoment } from "@/lib/timezone";
+import { isTimeZone, localMoment, onWorkspaceClock } from "@/lib/timezone";
 import {
   CHANGE_COLUMNS,
   PROJECT_COLUMNS,
@@ -730,12 +730,16 @@ async function runForTenant(
  * workspace being handled. A failure in one workspace is logged and reported,
  * and does not stop the rest.
  */
-/** Of these workspaces, the ones whose settings have the Projects section off. */
-async function workspacesWithProjectsOff(
+/**
+ * Of these workspaces, the ones whose settings have the Projects section off,
+ * and each one's settings, for its zone (`onWorkspaceClock`).
+ */
+async function workspaceSettings(
   raw: SupabaseClient,
   tenantIds: string[]
-): Promise<Set<string>> {
+): Promise<{ off: Set<string>; settings: Map<string, unknown> }> {
   const off = new Set<string>();
+  const settings = new Map<string, unknown>();
   const unique = [...new Set(tenantIds)];
   for (let i = 0; i < unique.length; i += 100) {
     const { data, error } = await raw
@@ -747,9 +751,10 @@ async function workspacesWithProjectsOff(
     if (error) throw new Error(`Could not read the workspaces' settings: ${error.message}`);
     for (const tenant of (data ?? []) as Array<{ id: string; settings: unknown }>) {
       if (!enabledSections(tenant.settings).projects) off.add(tenant.id);
+      settings.set(tenant.id, tenant.settings);
     }
   }
-  return off;
+  return { off, settings };
 }
 
 export async function runProjectReminders(
@@ -766,7 +771,7 @@ export async function runProjectReminders(
   // A workspace that has switched Projects off gets none of its emails,
   // whatever its reporting settings still say (lib/workspace-sections.ts).
   const rows = (data ?? []) as Array<Record<string, unknown>>;
-  const switchedOff = await workspacesWithProjectsOff(
+  const { off: switchedOff, settings: tenantSettings } = await workspaceSettings(
     raw,
     rows.map((row) => String(row.tenantId))
   );
@@ -774,7 +779,9 @@ export async function runProjectReminders(
   for (const row of rows) {
     if (switchedOff.has(String(row.tenantId))) continue;
     try {
-      run.tenants.push(await runForTenant(raw, row, options));
+      // On the workspace's clock: its own zone once it has one.
+      const onClock = onWorkspaceClock(row, tenantSettings.get(String(row.tenantId)));
+      run.tenants.push(await runForTenant(raw, onClock, options));
     } catch (err) {
       const tenantId = String(row.tenantId);
       log.error("project reminders failed for a workspace", err, {

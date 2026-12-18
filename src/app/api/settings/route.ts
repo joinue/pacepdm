@@ -1,4 +1,5 @@
 import { withTenant, badRequest } from "@/lib/api-route";
+import { isTimeZone } from "@/lib/timezone";
 import { PERMISSIONS } from "@/lib/permissions";
 import { logAudit } from "@/lib/audit";
 import { settingsChanges } from "@/lib/settings-changes";
@@ -18,9 +19,7 @@ import {
  * not show them, so a save here carries the stored value forward rather than
  * wiping it — the save replaces the whole settings object.
  */
-// `timezone` is kept until this page has a field for it (Stage 3 of
-// docs/plans/timezones.md): reporting stops when a workspace loses its zone.
-const KEPT_KEYS = [LEAD_TIME_OPTIONS_KEY, "timezone"] as const;
+const KEPT_KEYS = [LEAD_TIME_OPTIONS_KEY] as const;
 
 const SETTINGS_KEYS = [
   // Checked before every upload and new version (lib/upload-limits.ts).
@@ -63,6 +62,10 @@ const SETTINGS_KEYS = [
   // Projects, Updates and Lead Times, each on unless set to false
   // (lib/workspace-sections.ts).
   ...SECTION_SETTING_KEYS,
+  // The workspace's clock: what counts as late, when scheduled email goes
+  // out, and the zone for anyone whose browser has not said
+  // (docs/plans/timezones.md). Checked with `isTimeZone` below.
+  "timezone",
 ] as const;
 
 const UpdateSettingsSchema = z.object({
@@ -171,6 +174,17 @@ export const PUT = withTenant(
         const label = issues.data[setting];
         if (label) sanitized[setting] = label;
         else delete sanitized[setting];
+      }
+      // A zone `Intl` knows, or none. Never checked against
+      // `Intl.supportedValuesOf`, which leaves out zones browsers report.
+      if ("timezone" in sanitized) {
+        const zone = typeof sanitized.timezone === "string" ? sanitized.timezone.trim() : "";
+        if (zone === "") delete sanitized.timezone;
+        else if (!isTimeZone(zone)) {
+          throw badRequest("Check the timezone", {
+            timezone: `"${zone}" is not a timezone. Use a name like America/Phoenix.`,
+          });
+        } else sanitized.timezone = zone;
       }
       // An empty reply-to is "none"; keep the row clean rather than storing "".
       if (email.data.emailReplyTo === "") delete sanitized.emailReplyTo;

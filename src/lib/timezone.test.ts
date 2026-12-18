@@ -7,7 +7,9 @@ import {
   localMoment,
   parseInstant,
   resolveTimeZone,
+  onWorkspaceClock,
   todayIn,
+  workspaceZoneFrom,
   zonedInstant,
 } from "./timezone";
 
@@ -168,5 +170,33 @@ describe("formatInstant", () => {
 
   it("gives nothing for a value that is not a date", () => {
     expect(formatInstant("not a date", "UTC")).toBe("");
+  });
+});
+
+describe("the workspace's clock for project reporting", () => {
+  it("reads the workspace's own zone, and nothing that is not one", () => {
+    expect(workspaceZoneFrom({ timezone: "America/Phoenix" })).toBe("America/Phoenix");
+    expect(workspaceZoneFrom({ timezone: "Arizona" })).toBeNull();
+    expect(workspaceZoneFrom(null)).toBeNull();
+  });
+
+  it("puts reporting on the workspace's zone once it has one", () => {
+    const row = { tenantId: "t1", timezone: "Europe/Berlin", reportingEnabled: true };
+    expect(onWorkspaceClock(row, { timezone: "America/Phoenix" })).toMatchObject({
+      timezone: "America/Phoenix",
+      reportingEnabled: true,
+    });
+  });
+
+  it("keeps reporting's own zone until then, so no schedule moves", () => {
+    const row = { tenantId: "t1", timezone: "Europe/Berlin" };
+    expect(onWorkspaceClock(row, {})).toBe(row);
+  });
+
+  it("gives a workspace with a zone and no reporting row a clock all the same", () => {
+    expect(onWorkspaceClock(null, { timezone: "America/Phoenix" })).toEqual({
+      timezone: "America/Phoenix",
+    });
+    expect(onWorkspaceClock(null, {})).toBeNull();
   });
 });

@@ -24,12 +24,12 @@ vi.mock("@/lib/supabase/server", () => ({
 import { POST } from "./route";
 import { enabledSections } from "@/lib/workspace-sections";
 
-const create = () =>
+const create = (cookie?: string) =>
   POST(
     new NextRequest("http://localhost/api/tenants", {
       method: "POST",
       body: JSON.stringify({ companyName: "Bracket Works", fullName: "Ana Ruiz" }),
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...(cookie ? { cookie } : {}) },
     })
   );
 
@@ -42,6 +42,18 @@ beforeEach(() => {
  * workspace starts without them and turns on what it wants. Existing
  * workspaces are untouched: they have no such settings, which reads as on.
  */
+describe("POST /api/tenants — the clock a new workspace starts with", () => {
+  it("takes its creator's browser zone, from the cookie the sign-up page wrote", async () => {
+    await create("pace-tz=America%2FPhoenix");
+    expect(state.fake.rows("tenants")[0].settings).toMatchObject({ timezone: "America/Phoenix" });
+  });
+
+  it("starts with none when the cookie is missing or not a real zone", async () => {
+    await create("pace-tz=Mars%2FOlympus");
+    expect(state.fake.rows("tenants")[0].settings).not.toHaveProperty("timezone");
+  });
+});
+
 describe("POST /api/tenants — the sections a new workspace starts with", () => {
   it("starts the workspace with the optional sections switched off", async () => {
     await create();

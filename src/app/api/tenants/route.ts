@@ -6,6 +6,15 @@ import { logAudit } from "@/lib/audit";
 import { log } from "@/lib/log";
 import { v4 as uuid } from "uuid";
 import { z, nonEmptyString } from "@/lib/validation";
+import { TIMEZONE_COOKIE, isTimeZone } from "@/lib/timezone";
+import type { NextRequest } from "next/server";
+
+/** The creator's browser zone, from the cookie the sign-up page wrote, if it is a real one. */
+function creatorZone(request: NextRequest): { timezone?: string } {
+  const raw = request.cookies.get(TIMEZONE_COOKIE)?.value;
+  const zone = raw ? decodeURIComponent(raw) : null;
+  return isTimeZone(zone) ? { timezone: zone } : {};
+}
 
 // authUserId / email are derived from the verified session, not the
 // request body. Letting the client name them lets a logged-in user
@@ -58,7 +67,7 @@ async function setupStep(
  * is checked first; `db` is the service client, which this route needs to
  * write the new tenant's rows.
  */
-export const POST = withPublicRoute({ body: CreateTenantSchema }, async ({ body, db }) => {
+export const POST = withPublicRoute({ body: CreateTenantSchema }, async ({ body, db, request }) => {
   const user = await getSession();
   if (!user || !user.email) throw unauthorized("Sign in to create a workspace.");
 
@@ -96,7 +105,9 @@ export const POST = withPublicRoute({ body: CreateTenantSchema }, async ({ body,
     slug,
     // A new workspace starts with the optional sections (Projects, Updates,
     // Lead Times) switched off; an admin turns on the ones the team wants.
-    settings: newWorkspaceSectionSettings(),
+    // Its clock is its creator's browser's, so it never starts without one
+    // (docs/plans/timezones.md); an admin can change it in Settings.
+    settings: { ...newWorkspaceSectionSettings(), ...creatorZone(request) },
     createdAt: now,
     updatedAt: now,
   });

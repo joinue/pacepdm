@@ -64,8 +64,8 @@
     "hash": "da5cb4c35358"
   },
   "projects/board-setup": {
-    "updated": "2026-12-16",
-    "hash": "d1c5023290c9"
+    "updated": "2026-12-17",
+    "hash": "0df9f443e74f"
   },
   "projects/the-board": {
     "updated": "2026-12-16",
@@ -165,7 +165,7 @@
   },
   "workspace-admin/workspace-settings": {
     "updated": "2026-12-17",
-    "hash": "c40f7a9f83df"
+    "hash": "e97d11eae8c6"
   },
   "your-account/notifications": {
     "updated": "2026-12-17",
@@ -173,10 +173,14 @@
   },
   "your-account/profile": {
     "updated": "2026-12-17",
-    "hash": "3cf155749136"
+    "hash": "1396f4115776"
   },
   "your-account/signing-in": {
     "updated": "2026-12-17",
     "hash": "265fc39848ce"
+  },
+  "your-account/timezones": {
+    "updated": "2026-12-17",
+    "hash": "acbd8ee3fc79"
   }
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import Link from "next/link";
+import { useState } from "react";
 import { toast } from "sonner";
 import { Plus, X } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
@@ -24,7 +25,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useHasMounted } from "@/hooks/use-has-mounted";
 import { fetchJson, errorMessage } from "@/lib/api-client";
 import {
   ESCALATE_WEEKS_MAX,
@@ -252,17 +252,6 @@ export function ReportingSettings({
   const [saved, setSaved] = useState(initial);
   const [values, setValues] = useState<ReportingFormValues>(() => valuesOf(initial));
   const [saving, setSaving] = useState(false);
-  const mounted = useHasMounted();
-
-  // The browser's list of zone names, as suggestions. Read after mount: the
-  // server's list and the browser's need not match.
-  const zones = useMemo(
-    () =>
-      mounted && typeof Intl.supportedValuesOf === "function"
-        ? Intl.supportedValuesOf("timeZone")
-        : [],
-    [mounted]
-  );
 
   const set = <K extends keyof ReportingFormValues>(key: K, value: ReportingFormValues[K]) =>
     setValues((prev) => ({ ...prev, [key]: value }));
@@ -426,26 +415,23 @@ export function ReportingSettings({
                     label={<Label htmlFor="reporting-timezone">Timezone</Label>}
                     hint={
                       needsTimezone
-                        ? "Choose a timezone before switching reporting on."
-                        : "Every time here is on this clock. Needed before reporting can be switched on."
+                        ? "The workspace has no timezone yet. An admin sets it in Admin → Settings."
+                        : "Every time here is on the workspace's clock, set in Admin → Settings."
                     }
                     invalid={needsTimezone}
                   >
+                    {/* The workspace's zone, not this page's (docs/plans/timezones.md). */}
                     <Input
                       id="reporting-timezone"
-                      list="reporting-timezones"
                       className="w-56"
                       value={values.timezone}
-                      onChange={(e) => set("timezone", e.target.value)}
-                      placeholder="Choose a timezone"
-                      autoComplete="off"
+                      placeholder="Not set"
+                      readOnly
                       aria-invalid={needsTimezone || undefined}
                     />
-                    <datalist id="reporting-timezones">
-                      {zones.map((zone) => (
-                        <option key={zone} value={zone} />
-                      ))}
-                    </datalist>
+                    <Link href="/admin/settings" className="text-xs text-primary hover:underline">
+                      Change
+                    </Link>
                   </Setting>
                   <Setting
                     label={<Label htmlFor="reporting-workday-start">Working hours</Label>}

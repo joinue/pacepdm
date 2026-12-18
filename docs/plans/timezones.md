@@ -1,6 +1,6 @@
 # Timezones — a clock for each person, a clock for the workspace
 
-**Started:** 2026-12-17 · **Last updated:** 2026-12-17 · **Status:** Stages 1–2 built; Stages 3–4 not started
+**Started:** 2026-12-17 · **Last updated:** 2026-12-17 · **Status:** Stages 1–3 built; migration 090 to paste; Stage 4 waits for an email with a moment in it
 
 <!-- plan-metrics
 utc-today-reads: 0
@@ -206,6 +206,28 @@ existing tests are unchanged. Still to check by hand: Safari and Firefox.
 
 ### Stage 3 — the settings
 
+**Built 2026-12-17.** As below, with these specifics:
+
+- The shared field is `components/timezone/time-zone-input.tsx`; the profile
+  card is `settings/profile/components/time-zone-card.tsx`.
+- `onWorkspaceClock(row, tenantSettings)` in `timezone.ts` puts a reporting
+  row on the workspace's zone. The board settings, the preview route and the
+  reminder job all go through it. It gives a workspace with a zone and no
+  reporting row a clock too: without that, the first "switch on" in such a
+  workspace was refused (caught by the route tests).
+- The reporting form shows the zone read-only and no longer saves one; the
+  zone it shows is the effective one (workspace, else reporting's old one).
+- Admin → Settings shows the effective zone, so saving that page once also
+  moves an old reporting zone across.
+- **Migration 090** (`migration-090-workspace-timezone.sql`) copies
+  reporting's zone into the workspace settings where they have none.
+  Test-run on local Postgres 15, twice. Not needed for anything to work.
+  After it is pasted and the live schema shows every reporting zone copied,
+  remove the `project_settings.timezone` fallback in `workspaceTimeZone()` and
+  `onWorkspaceClock`.
+- The open question about `project.configure` without `admin.settings` was
+  settled as leaned: the reporting page says an admin sets the zone.
+
 - **Profile → Timezone.** "Automatic (currently America/Phoenix)" or a zone
   from a searchable list, with the current time beside each. The list is
   `Intl.supportedValuesOf("timeZone")` plus the browser's own zone when it is
@@ -254,12 +276,6 @@ business (rule 4).
 
 ## Open questions
 
-- **Who may set the zone reporting needs.** Reporting settings are behind
-  `project.configure`; the workspace zone is behind `admin.settings`. After
-  Stage 3, someone holding only the first cannot switch reporting on in a
-  workspace with no zone until an admin sets one. With the sign-up default and
-  the copy migration that should be rare. Lean: accept it, and have the
-  reporting page say who to ask.
 - **Date format.** `Accept-Language` decides `12/17/2026` or `17/12/2026`. A
   person may want to choose that too (user-settings.md 6.3 parked it). Add it
   to Stage 3 only if asked.

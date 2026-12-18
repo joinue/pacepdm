@@ -27,6 +27,7 @@ const LABELS: Record<string, string> = {
   issueCustomerField: "Issue customer field",
   issueField1: "Issue field 1",
   issueField2: "Issue field 2",
+  timezone: "Timezone",
   ...Object.fromEntries(
     SECTION_IDS.map((id) => [
       WORKSPACE_SECTIONS[id].setting,

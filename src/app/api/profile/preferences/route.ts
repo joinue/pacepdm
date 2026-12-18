@@ -2,6 +2,7 @@ import { withTenant } from "@/lib/api-route";
 import { NOTIFICATION_TYPES } from "@/lib/notification-types";
 import { readPreferences, storedPreferences } from "@/lib/user-preferences";
 import { z } from "@/lib/validation";
+import { isTimeZone } from "@/lib/timezone";
 
 /**
  * The signed-in person's own preferences (`tenant_users.preferences`).
@@ -17,6 +18,15 @@ const PatchSchema = z.object({
   mutedInApp: z.array(z.enum(NOTIFICATION_TYPES)).max(NOTIFICATION_TYPES.length).optional(),
   gettingStartedDismissed: z.boolean().optional(),
   sectionsReviewed: z.boolean().optional(),
+  // A zone `Intl` knows, or null for Automatic (docs/plans/timezones.md).
+  // Checked with `isTimeZone`, never against `Intl.supportedValuesOf`, which
+  // leaves out zones browsers report.
+  timezone: z
+    .string()
+    .trim()
+    .refine(isTimeZone, "Use a timezone name like America/Phoenix")
+    .nullable()
+    .optional(),
 });
 
 export const GET = withTenant({}, async ({ db, tenantUser }) => {

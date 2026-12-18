@@ -1,5 +1,6 @@
 "use client";
 import { HelpButton } from "@/components/help/help-button";
+import { TimeZoneInput } from "@/components/timezone/time-zone-input";
 
 import { HelpArticleLink } from "@/components/help/help-article-link";
 import { useEffect, useState } from "react";
@@ -64,6 +65,8 @@ export interface TenantSettings {
   /** The names of the workspace's own issue fields. Empty hides one. */
   issueField1: string;
   issueField2: string;
+  /** The workspace's clock. Empty until an admin sets one (docs/plans/timezones.md). */
+  timezone: string;
 }
 
 const DEFAULT_SETTINGS: TenantSettings = {
@@ -93,6 +96,7 @@ const DEFAULT_SETTINGS: TenantSettings = {
   issueCustomerField: true,
   issueField1: "",
   issueField2: "",
+  timezone: "",
 };
 
 export function SettingsClient({
@@ -190,6 +194,20 @@ export function SettingsClient({
               <Input id="name" value={name} onChange={(e) => setName(e.target.value)} required />
             </div>
             {logo && <WorkspaceLogoField name={name} initialLogoUrl={logo.url} />}
+            <div className="space-y-2">
+              <Label htmlFor="workspace-timezone">Timezone</Label>
+              <TimeZoneInput
+                id="workspace-timezone"
+                value={settings.timezone}
+                onChange={(value) => updateSetting("timezone", value)}
+                placeholder="Choose a timezone"
+              />
+              <p className="text-xs text-muted-foreground">
+                The workspace&apos;s clock: when a project counts as late, when project reporting
+                sends its reminders and digests, and the clock for anyone whose browser has not told
+                us theirs. Each person can choose their own on their profile.
+              </p>
+            </div>
             <div className="space-y-2">
               <Label>Workspace ID</Label>
               <Input value={tenantSlug} disabled className="text-muted-foreground" />

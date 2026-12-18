@@ -145,3 +145,18 @@ describe("PATCH /api/profile/preferences — the getting-started card", () => {
     });
   });
 });
+
+describe("PATCH /api/profile/preferences — the person's timezone", () => {
+  it("stores a chosen zone, and null for Automatic", async () => {
+    expect(await (await patch({ timezone: "Europe/Kyiv" })).json()).toMatchObject({
+      preferences: { timezone: "Europe/Kyiv" },
+    });
+    expect(await (await patch({ timezone: null })).json()).toMatchObject({
+      preferences: { timezone: null },
+    });
+  });
+
+  it("refuses a name that is not a zone", async () => {
+    expect((await patch({ timezone: "Arizona time" })).status).toBe(400);
+  });
+});

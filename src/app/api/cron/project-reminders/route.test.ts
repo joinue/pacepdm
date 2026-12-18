@@ -339,6 +339,16 @@ describe("Monday morning", () => {
   });
 });
 
+describe("whose clock", () => {
+  it("runs on the workspace's own zone once it has one, not reporting's old one", async () => {
+    // Monday 09:05 in Phoenix is 01:05 on Tuesday in Tokyo: outside its hours.
+    state.fake.tables.tenants = [{ id: TENANT, settings: { timezone: "Asia/Tokyo" } }];
+    const { body } = await runAt(MONDAY);
+    expect(body.tenants[0]).toMatchObject({ insideWorkHours: false, sent: 0 });
+    expect(sent()).toHaveLength(0);
+  });
+});
+
 describe("each notice goes out once", () => {
   it("records a claim per notice, in the workspace it belongs to", async () => {
     await runAt(MONDAY);

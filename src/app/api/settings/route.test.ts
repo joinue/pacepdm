@@ -172,3 +172,23 @@ describe("the audit row", () => {
     });
   });
 });
+
+describe("PUT /api/settings — the workspace's timezone", () => {
+  it("stores a zone Intl knows, including one its own list leaves out", async () => {
+    expect((await put({ timezone: " Asia/Kolkata " })).status).toBe(200);
+    expect(saved().timezone).toBe("Asia/Kolkata");
+  });
+
+  it("refuses a name that is not a zone, and stores nothing", async () => {
+    const res = await put({ timezone: "Arizona time" });
+    expect(res.status).toBe(400);
+    expect(JSON.stringify(await res.json())).toContain("America/Phoenix");
+    expect(saved()).not.toHaveProperty("timezone");
+  });
+
+  it("clears it when left empty", async () => {
+    await put({ timezone: "America/Phoenix" });
+    await put({ timezone: "" });
+    expect(saved()).not.toHaveProperty("timezone");
+  });
+});

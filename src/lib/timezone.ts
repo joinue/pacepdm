@@ -153,3 +153,38 @@ export function formatInstant(
   if (Number.isNaN(date.getTime())) return "";
   return new Intl.DateTimeFormat(locale, { ...VARIANT_OPTIONS[variant], timeZone }).format(date);
 }
+
+/** The workspace's own zone from `tenants.settings`, or null when it has none (yet). */
+export function workspaceZoneFrom(tenantSettings: unknown): string | null {
+  const settings =
+    tenantSettings !== null && typeof tenantSettings === "object"
+      ? (tenantSettings as Record<string, unknown>)
+      : {};
+  return isTimeZone(settings.timezone) ? settings.timezone : null;
+}
+
+/**
+ * A project reporting settings row, on the workspace's clock.
+ *
+ * Reporting kept its own zone (`project_settings.timezone`) before the
+ * workspace had one. The workspace zone wins when it is set; until then, and
+ * until the migration that copies the old zone across is live, the old one
+ * stands, so no workspace's schedule moves (docs/plans/timezones.md).
+ */
+export function onWorkspaceClock(
+  row: Record<string, unknown>,
+  tenantSettings: unknown
+): Record<string, unknown>;
+export function onWorkspaceClock(
+  row: Record<string, unknown> | null,
+  tenantSettings: unknown
+): Record<string, unknown> | null;
+export function onWorkspaceClock(
+  row: Record<string, unknown> | null,
+  tenantSettings: unknown
+): Record<string, unknown> | null {
+  const zone = workspaceZoneFrom(tenantSettings);
+  // A workspace with a zone and no reporting row yet still has a clock: its
+  // first save must not be refused for want of one.
+  return zone ? { ...(row ?? {}), timezone: zone } : row;
+}

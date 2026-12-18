@@ -28,7 +28,7 @@ export const yourAccount: HelpCategory = {
       body: [
         {
           type: "p",
-          text: 'Click "Settings" at the bottom of the sidebar, or open your avatar menu at the top right and choose "Profile". The page has two cards: "Profile Picture" and "Account Details".',
+          text: 'Click "Settings" at the bottom of the sidebar, or open your avatar menu at the top right and choose "Profile". The page has four cards: "Profile Picture", "Account Details", "Timezone" and "Desktop App". For the timezone, see [Timezones](/help/your-account/timezones).',
         },
         { type: "h2", text: "Your name" },
         {
@@ -65,6 +65,52 @@ export const yourAccount: HelpCategory = {
         },
       ],
       related: ["your-account/notifications", "your-account/signing-in"],
+    },
+    {
+      slug: "timezones",
+      title: "Timezones",
+      summary:
+        "Times show on your own clock. Choose a timezone on your profile, or leave it automatic to follow your browser.",
+      keywords: [
+        "timezone",
+        "time zone",
+        "clock",
+        "wrong time",
+        "wrong date",
+        "travel",
+        "late",
+        "due today",
+      ],
+      body: [
+        {
+          type: "p",
+          text: "Every time PACE shows, such as when a file was checked in or an approval was decided, is on your clock. Two people in different places see the same moment as their own local time.",
+        },
+        { type: "h2", text: "Your timezone" },
+        {
+          type: "p",
+          text: 'Open your avatar menu and choose "Profile". Under "Timezone", leave the box empty to follow the browser you are using. That is the default, and it changes on its own when you travel. To see one clock everywhere, on every device, type or pick a timezone such as America/Phoenix and click "Save". "Use automatic" goes back to following your browser.',
+        },
+        {
+          type: "note",
+          text: "A timezone you choose applies in this workspace. If you belong to more than one workspace, choose it in each.",
+        },
+        { type: "h2", text: "The workspace's timezone" },
+        {
+          type: "p",
+          text: "A workspace also has a timezone, set by an admin. It decides what counts as today when PACE says a project is due today or late, so everyone sees the same answer, whatever their own clock. Project reporting sends its reminders and digests on it too. It is also the clock for anyone whose browser has not told PACE theirs yet. See [Workspace settings](/help/workspace-admin/workspace-settings).",
+        },
+        { type: "h2", text: "Dates without a time" },
+        {
+          type: "p",
+          text: "A project's target date, an ECO's effective date and other plain dates are calendar days, not moments, so they never shift with a timezone. 20 December is 20 December everywhere.",
+        },
+        {
+          type: "p",
+          text: "When you type a date that becomes a moment, such as a date range on the audit log or the date folder access expires, it means that day on your clock.",
+        },
+      ],
+      related: ["your-account/profile", "workspace-admin/workspace-settings"],
     },
     {
       slug: "notifications",

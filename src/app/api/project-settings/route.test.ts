@@ -5,8 +5,9 @@ import { createFakeSupabase, type FakeSupabase } from "@/lib/__mocks__/fake-supa
 /**
  * The board's reporting settings. The rules worth a test: when the clock
  * starts (`reportingSince`), that reporting cannot be switched on without a
- * timezone, and that nobody who cannot see the board can be put on a list
- * that emails card names.
+ * workspace timezone, that the zone is the workspace's and not the form's
+ * (docs/plans/timezones.md), and that nobody who cannot see the board can be
+ * put on a list that emails card names.
  */
 
 const state = vi.hoisted(() => ({
@@ -101,6 +102,10 @@ beforeEach(() => {
     project_settings: [
       { tenantId: "tenant-OTHER", reportingEnabled: true, timezone: "Europe/Berlin" },
     ],
+    tenants: [
+      { id: TENANT, settings: { timezone: "America/Phoenix" } },
+      { id: "tenant-OTHER", settings: {} },
+    ],
   });
 });
 
@@ -110,6 +115,7 @@ afterEach(() => {
 
 describe("GET /api/project-settings", () => {
   it("shows the defaults, switched off, to a workspace that has never saved any", async () => {
+    // Settings saved nothing yet; the zone shown is still the workspace's.
     const res = await GET(req("GET"), none);
     const body = await res.json();
 
@@ -117,7 +123,7 @@ describe("GET /api/project-settings", () => {
     expect(body).toMatchObject({
       reportingEnabled: false,
       reportingSince: null,
-      timezone: "",
+      timezone: "America/Phoenix",
       updateDueDow: 5,
       updateDueTime: "12:00",
       workdayStart: "08:00",
@@ -138,7 +144,6 @@ describe("PUT /api/project-settings", () => {
     expect((await save()).status).toBe(200);
     expect(mine()).toMatchObject({
       reportingEnabled: false,
-      timezone: "America/Phoenix",
       updateDueTime: "12:00",
       chaseUserIds: ["u-raul"],
     });
@@ -158,7 +163,7 @@ describe("PUT /api/project-settings", () => {
 
     expect(res.status).toBe(200);
     expect(rows().filter((row) => row.tenantId === TENANT)).toHaveLength(1);
-    expect(mine()).toMatchObject({ chaseTime: "10:30", timezone: "America/Phoenix" });
+    expect(mine()).toMatchObject({ chaseTime: "10:30" });
   });
 
   it("says so when the save fails, instead of reporting success", async () => {
@@ -218,7 +223,8 @@ describe("PUT /api/project-settings", () => {
       expect((await res.json()).reportingSince).toBe(later.toISOString());
     });
 
-    it("is refused without a timezone, and nothing is saved", async () => {
+    it("is refused while the workspace has no timezone, and nothing is saved", async () => {
+      state.fake.tables.tenants[0].settings = {};
       const res = await save({ reportingEnabled: true, timezone: "" });
       expect(res.status).toBe(400);
       expect((await res.json()).error).toMatch(/timezone/i);
@@ -226,10 +232,24 @@ describe("PUT /api/project-settings", () => {
     });
   });
 
-  it("refuses a timezone the server does not know", async () => {
-    const res = await save({ timezone: "Arizona" });
-    expect(res.status).toBe(400);
-    expect((await res.json()).error).toContain("America/Phoenix");
+  it("does not save a zone from the form: the zone is the workspace's", async () => {
+    const res = await save({ timezone: "Europe/Berlin" });
+    expect(res.status).toBe(200);
+    expect((await res.json()).timezone).toBe("America/Phoenix");
+    expect(mine()?.timezone).toBeUndefined();
+  });
+
+  it("keeps using reporting's own zone until the workspace has one", async () => {
+    // Before the copy migration: the workspace has no zone, reporting did.
+    state.fake.tables.tenants[0].settings = {};
+    state.fake.tables.project_settings.push({
+      tenantId: TENANT,
+      reportingEnabled: false,
+      timezone: "Pacific/Honolulu",
+    });
+    const res = await save({ reportingEnabled: true });
+    expect(res.status).toBe(200);
+    expect((await res.json()).timezone).toBe("Pacific/Honolulu");
   });
 
   it("refuses working hours that end before they start", async () => {
