@@ -1,5 +1,7 @@
 "use client";
 
+import { useClock } from "@/components/providers/time-zone-provider";
+import { formatInstant } from "@/lib/timezone";
 import { HelpArticleLink } from "@/components/help/help-article-link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { parseLocalDate } from "@/lib/local-date";
@@ -81,6 +83,10 @@ export function FolderAccessDialog({
   folderName,
   onChanged,
 }: FolderAccessDialogProps) {
+  // The reader's clock (docs/plans/timezones.md): an expiry is typed as their
+  // day and shown on their clock. The machine's when no provider is above.
+  const clock = useClock();
+  const timeZone = clock?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [rows, setRows] = useState<AccessRow[]>([]);
   // The folder `rows` were loaded for. Until it matches the open folder, the
   // dialog shows placeholders: `loading` alone started false, so the "this
@@ -155,9 +161,11 @@ export function FolderAccessDialog({
           level,
           effect,
           inherited,
-          // The start of the chosen day where the person is, not UTC midnight
-          // (5pm the day before in Arizona).
-          expiresAt: expiresAt ? (parseLocalDate(expiresAt)?.toISOString() ?? null) : null,
+          // The start of the chosen day on the person's clock, not UTC
+          // midnight (5pm the day before in Arizona).
+          expiresAt: expiresAt
+            ? (parseLocalDate(expiresAt, false, timeZone)?.toISOString() ?? null)
+            : null,
           note: note || null,
         }),
       });
@@ -296,7 +304,7 @@ export function FolderAccessDialog({
                     {row.expiresAt && (
                       <span className="text-xs text-muted-foreground inline-flex items-center gap-1">
                         <Clock className="w-3 h-3" />
-                        {new Date(row.expiresAt).toLocaleDateString()}
+                        {formatInstant(row.expiresAt, timeZone, clock?.locale, "date")}
                       </span>
                     )}
                   </div>

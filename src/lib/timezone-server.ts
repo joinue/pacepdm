@@ -1,5 +1,5 @@
 import { cache } from "react";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { getApiTenantUser } from "@/lib/auth";
 import { createScopedDb } from "@/lib/tenant-db";
 import { readPreferences } from "@/lib/user-preferences";
@@ -69,3 +69,22 @@ export async function workspaceToday(now: Date = new Date()): Promise<string> {
 export async function readerToday(now: Date = new Date()): Promise<string> {
   return todayIn((await readerTimeZone()).zone, now);
 }
+
+/**
+ * The locale dates are formatted in: the first tag of `Accept-Language` this
+ * runtime supports, else en-US. The server and the browser both format with
+ * this one string, so they agree on 12/17 or 17/12.
+ */
+/** "en", "en-US", "zh-Hant-TW": letters, then subtags of letters and digits. */
+const LOCALE_TAG = /^[A-Za-z]{2,3}(-[A-Za-z0-9]{2,8})*$/;
+
+export const requestLocale = cache(async (): Promise<string> => {
+  const header = (await headers()).get("accept-language") ?? "";
+  for (const part of header.split(",")) {
+    const tag = part.split(";")[0]?.trim() ?? "";
+    // A well-formed tag only: `supportedLocalesOf` throws on a malformed one.
+    if (!LOCALE_TAG.test(tag)) continue;
+    if (Intl.DateTimeFormat.supportedLocalesOf([tag]).length > 0) return tag;
+  }
+  return "en-US";
+});

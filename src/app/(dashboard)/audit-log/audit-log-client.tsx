@@ -1,5 +1,6 @@
 "use client";
 
+import { useClock } from "@/components/providers/time-zone-provider";
 import { auditActionLabel, KNOWN_AUDIT_ACTIONS } from "@/lib/audit-labels";
 import { localDateString, parseLocalDate } from "@/lib/local-date";
 import { useState, useMemo, useEffect } from "react";
@@ -128,6 +129,8 @@ const entityTypeLabels: Record<string, string> = {
  * search for a part number missed the ECO and BOM rows about that part.
  */
 export function AuditLogClient({ users }: { users: AuditUser[] }) {
+  // The reader's zone (docs/plans/timezones.md): a typed day is their day.
+  const timeZone = useClock()?.timeZone;
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [actionFilter, setActionFilter] = useState<string>("all");
@@ -149,14 +152,14 @@ export function AuditLogClient({ users }: { users: AuditUser[] }) {
     if (actionFilter !== "all") params.set("action", actionFilter);
     if (entityTypeFilter !== "all") params.set("entityType", entityTypeFilter);
     if (userFilter !== "all") params.set("userId", userFilter);
-    // The pickers give calendar days; read them as local days, not UTC
+    // The pickers give calendar days; read them as the reader's days, not UTC
     // midnight, or "to 15 Dec" stops at 5pm on the 14th in Arizona.
-    const from = dateFrom ? parseLocalDate(dateFrom) : null;
+    const from = dateFrom ? parseLocalDate(dateFrom, false, timeZone) : null;
     if (from) params.set("from", from.toISOString());
-    const to = dateTo ? parseLocalDate(dateTo, true) : null;
+    const to = dateTo ? parseLocalDate(dateTo, true, timeZone) : null;
     if (to) params.set("to", to.toISOString());
     return params.toString();
-  }, [debouncedQuery, actionFilter, entityTypeFilter, userFilter, dateFrom, dateTo]);
+  }, [debouncedQuery, actionFilter, entityTypeFilter, userFilter, dateFrom, dateTo, timeZone]);
 
   const pageUrl = (before?: string | null, limit?: number) => {
     const params = new URLSearchParams(filterParams);
@@ -286,7 +289,7 @@ export function AuditLogClient({ users }: { users: AuditUser[] }) {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `audit-log-${localDateString()}.csv`;
+      a.download = `audit-log-${localDateString(new Date(), timeZone)}.csv`;
       a.click();
       URL.revokeObjectURL(url);
     } catch (err) {

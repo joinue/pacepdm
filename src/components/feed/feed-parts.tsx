@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { fullTime, timeLabel } from "@/lib/feed-format";
 import { cn } from "@/lib/utils";
+import { useClock } from "@/components/providers/time-zone-provider";
 
 /**
  * The small pieces anything written in a thread is drawn from: the time, and
@@ -17,9 +18,16 @@ import { cn } from "@/lib/utils";
  * and only needs the clock time.
  */
 export function PostTime({ iso, now, dated = false }: { iso: string; now: Date; dated?: boolean }) {
+  // On the reader's clock (docs/plans/timezones.md); the machine's outside the dashboard.
+  const clock = useClock() ?? {};
   return (
-    <time dateTime={iso} title={fullTime(iso)} className="text-xs text-muted-foreground">
-      {timeLabel(iso, now, dated)}
+    <time
+      dateTime={iso}
+      title={fullTime(iso, clock)}
+      className="text-xs text-muted-foreground"
+      suppressHydrationWarning
+    >
+      {timeLabel(iso, now, dated, clock)}
     </time>
   );
 }

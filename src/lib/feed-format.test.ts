@@ -73,3 +73,23 @@ describe("attachments", () => {
     expect(fileKind("README")).toBe("document");
   });
 });
+
+describe("on the reader's clock", () => {
+  const phoenix = { timeZone: "America/Phoenix", locale: "en-US" };
+  const utc = { timeZone: "UTC", locale: "en-US" };
+  // Noon UTC on the 17th is 5 am in Phoenix.
+  const now = new Date("2026-12-17T12:00:00Z");
+
+  it("puts a post in the reader's day, not the machine's", () => {
+    // 06:30 UTC on the 17th is 23:30 on the 16th in Phoenix.
+    const iso = "2026-12-17T06:30:00Z";
+    expect(dayLabel(iso, now, utc)).toBe("Today");
+    expect(dayLabel(iso, now, phoenix)).toBe("Yesterday");
+  });
+
+  it("writes the clock time in the reader's zone", () => {
+    const iso = "2026-12-15T19:00:00Z";
+    expect(timeLabel(iso, now, false, phoenix)).toBe("12:00 PM");
+    expect(timeLabel(iso, now, false, utc)).toBe("7:00 PM");
+  });
+});

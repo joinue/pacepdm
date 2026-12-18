@@ -1,4 +1,5 @@
 "use client";
+import { useClock } from "@/components/providers/time-zone-provider";
 import { HelpButton } from "@/components/help/help-button";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -79,6 +80,8 @@ export function ChangeLogView({
   const isAdmin = can("*");
   const user = useTenantUser();
   const now = useNow();
+  // The day headings are the reader's days (docs/plans/timezones.md).
+  const clock = useClock() ?? {};
 
   // The project the feed is narrowed to. It lives in the address
   // (`?project=<id>`) so it can be linked to, and is written there with
@@ -294,7 +297,7 @@ export function ChangeLogView({
         </Card>
       ) : (
         <div className="space-y-6">
-          {byDay(shown, now).map(({ day, items }) => (
+          {byDay(shown, now, clock).map(({ day, items }) => (
             <section key={day} className="space-y-3">
               <h2 className="px-1 text-xs font-semibold tracking-wide text-muted-foreground uppercase">
                 {day}

@@ -1,4 +1,6 @@
 "use client";
+import { useClock } from "@/components/providers/time-zone-provider";
+import { addDays, formatInstant, localMoment, parseInstant, todayIn } from "@/lib/timezone";
 import { HelpButton } from "@/components/help/help-button";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -61,26 +63,32 @@ const FILTER_LABELS: Record<FilterKey, string> = {
   ) as Record<NotificationType, string>),
 };
 
-// Bucket a notification into a coarse date group. We compare against
-// midnight-local so "Today" / "Yesterday" don't flicker across TZs.
-function dateBucket(iso: string): string {
-  const then = new Date(iso);
-  const now = new Date();
-  const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const startOfYesterday = startOfToday - 86_400_000;
-  const startOfLastWeek = startOfToday - 6 * 86_400_000;
-  const ts = then.getTime();
-  if (ts >= startOfToday) return "Today";
-  if (ts >= startOfYesterday) return "Yesterday";
-  if (ts >= startOfLastWeek) return "Earlier this week";
+/**
+ * Bucket a notification into a coarse date group, by calendar day on the
+ * reader's clock (docs/plans/timezones.md): "Today" is their today.
+ */
+export function dateBucket(
+  iso: string,
+  timeZone: string,
+  locale?: string,
+  now: Date = new Date()
+): string {
+  const day = localMoment(parseInstant(iso), timeZone).date;
+  const today = todayIn(timeZone, now);
+  if (day === today) return "Today";
+  if (day === addDays(today, -1)) return "Yesterday";
+  if (day >= addDays(today, -6)) return "Earlier this week";
   // Older than 7 days: group by month for readability.
-  return then.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  return formatInstant(iso, timeZone, locale, "month");
 }
 
 const BUCKET_ORDER = ["Today", "Yesterday", "Earlier this week"];
 
 export function NotificationsView() {
   const sections = useWorkspaceSections();
+  const clock = useClock();
+  const timeZone = clock?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const locale = clock?.locale;
   const router = useRouter();
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
@@ -177,7 +185,7 @@ export function NotificationsView() {
     });
     const buckets = new Map<string, Notification[]>();
     for (const n of filtered) {
-      const key = dateBucket(n.createdAt);
+      const key = dateBucket(n.createdAt, timeZone, locale);
       const arr = buckets.get(key);
       if (arr) arr.push(n);
       else buckets.set(key, [n]);
@@ -195,7 +203,7 @@ export function NotificationsView() {
       ordered.push([key, arr]);
     }
     return ordered;
-  }, [notifications, filter]);
+  }, [notifications, filter, timeZone, locale]);
 
   const unread = countsByFilter.unread;
   const readCount = notifications.length - unread;

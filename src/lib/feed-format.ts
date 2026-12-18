@@ -5,36 +5,53 @@
  */
 
 import { isPicture } from "@/lib/file-preview";
+import { addDays, localMoment, parseInstant, todayIn } from "@/lib/timezone";
 
 /**
- * The day a post belongs to, as a person would say it.
+ * Whose clock the feed reads: the reader's zone and locale from
+ * `TimeZoneProvider`. Absent, the machine's (tests, and pages outside the
+ * dashboard).
+ */
+export interface FeedClock {
+  timeZone?: string;
+  locale?: string;
+}
+
+function zoneOf(clock: FeedClock): string {
+  return clock.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+
+/**
+ * The day a post belongs to, as a person would say it, on the reader's clock.
  *
  * The feed is read by someone catching up, and "what landed today" is the
  * question they are asking — so the days are the structure, and the time on
  * each post is the detail.
  */
-export function dayLabel(iso: string, now: Date = new Date()): string {
-  const date = new Date(iso);
-  const yesterday = new Date(now);
-  yesterday.setDate(now.getDate() - 1);
-  if (date.toDateString() === now.toDateString()) return "Today";
-  if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
-  return date.toLocaleDateString(undefined, {
+export function dayLabel(iso: string, now: Date = new Date(), clock: FeedClock = {}): string {
+  const timeZone = zoneOf(clock);
+  const day = localMoment(parseInstant(iso), timeZone).date;
+  const today = todayIn(timeZone, now);
+  if (day === today) return "Today";
+  if (day === addDays(today, -1)) return "Yesterday";
+  return new Intl.DateTimeFormat(clock.locale, {
     weekday: "long",
     month: "short",
     day: "numeric",
-    ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-  });
+    ...(day.slice(0, 4) === today.slice(0, 4) ? {} : { year: "numeric" }),
+    timeZone,
+  }).format(parseInstant(iso));
 }
 
 /** Items in the order given, grouped into the day each was written. */
 export function byDay<T extends { createdAt: string }>(
   items: readonly T[],
-  now: Date = new Date()
+  now: Date = new Date(),
+  clock: FeedClock = {}
 ): { day: string; items: T[] }[] {
   const days: { day: string; items: T[] }[] = [];
   for (const item of items) {
-    const day = dayLabel(item.createdAt, now);
+    const day = dayLabel(item.createdAt, now, clock);
     const last = days[days.length - 1];
     if (last && last.day === day) last.items.push(item);
     else days.push({ day, items: [item] });
@@ -49,25 +66,41 @@ export function byDay<T extends { createdAt: string }>(
  * Older than that it is the clock time, with the date in front when `dated`:
  * a post sits under a heading that already says the day, a reply does not.
  */
-export function timeLabel(iso: string, now: Date = new Date(), dated = true): string {
-  const date = new Date(iso);
+export function timeLabel(
+  iso: string,
+  now: Date = new Date(),
+  dated = true,
+  clock: FeedClock = {}
+): string {
+  const date = parseInstant(iso);
   const minutes = Math.floor((now.getTime() - date.getTime()) / 60_000);
   if (minutes < 1) return "now";
   if (minutes < 60) return `${minutes}m`;
   if (minutes < 24 * 60) return `${Math.floor(minutes / 60)}h`;
-  const clock = date.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-  if (!dated) return clock;
-  const day = date.toLocaleDateString(undefined, {
+  const timeZone = zoneOf(clock);
+  const clockTime = new Intl.DateTimeFormat(clock.locale, {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone,
+  }).format(date);
+  if (!dated) return clockTime;
+  const sameYear = todayIn(timeZone, now).slice(0, 4) === todayIn(timeZone, date).slice(0, 4);
+  const day = new Intl.DateTimeFormat(clock.locale, {
     month: "short",
     day: "numeric",
-    ...(date.getFullYear() === now.getFullYear() ? {} : { year: "numeric" }),
-  });
-  return `${day}, ${clock}`;
+    ...(sameYear ? {} : { year: "numeric" }),
+    timeZone,
+  }).format(date);
+  return `${day}, ${clockTime}`;
 }
 
 /** The whole date and time, for the tooltip behind a short one. */
-export function fullTime(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, { dateStyle: "full", timeStyle: "short" });
+export function fullTime(iso: string, clock: FeedClock = {}): string {
+  return new Intl.DateTimeFormat(clock.locale, {
+    dateStyle: "full",
+    timeStyle: "short",
+    timeZone: zoneOf(clock),
+  }).format(parseInstant(iso));
 }
 
 export function fileSize(bytes: number | null): string {

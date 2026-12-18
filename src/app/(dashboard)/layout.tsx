@@ -9,10 +9,16 @@ import { TenantProvider } from "@/components/providers/tenant-provider";
 import { enabledSections } from "@/lib/workspace-sections";
 import { NotificationProvider } from "@/components/providers/notification-provider";
 import { HelpSheetProvider } from "@/components/help/sheet/help-sheet-provider";
+import { TimeZoneProvider } from "@/components/providers/time-zone-provider";
+import { readerTimeZone, requestLocale } from "@/lib/timezone-server";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   const tenantUser = await getCurrentTenantUser();
-  const platformAdmin = await getPlatformAdmin();
+  const [platformAdmin, readerZone, locale] = await Promise.all([
+    getPlatformAdmin(),
+    readerTimeZone(),
+    requestLocale(),
+  ]);
 
   // Everyone else's pictures are one small list that `AvatarProvider` fetches
   // on mount. Starting it from the document means it is usually back by the
@@ -35,14 +41,17 @@ export default async function DashboardLayout({ children }: { children: React.Re
         isPlatformAdmin: platformAdmin !== null,
       }}
     >
-      <AvatarProvider selfId={tenantUser.id} selfAvatarUrl={avatarUrlFor(tenantUser.avatarKey)}>
-        <NotificationProvider>
-          {/* Any link to a help article opens it in a panel over the page. */}
-          <HelpSheetProvider>
-            <AppShell>{children}</AppShell>
-          </HelpSheetProvider>
-        </NotificationProvider>
-      </AvatarProvider>
+      {/* Every date on the page renders on the server, on the reader's clock. */}
+      <TimeZoneProvider clock={{ timeZone: readerZone.zone, source: readerZone.source, locale }}>
+        <AvatarProvider selfId={tenantUser.id} selfAvatarUrl={avatarUrlFor(tenantUser.avatarKey)}>
+          <NotificationProvider>
+            {/* Any link to a help article opens it in a panel over the page. */}
+            <HelpSheetProvider>
+              <AppShell>{children}</AppShell>
+            </HelpSheetProvider>
+          </NotificationProvider>
+        </AvatarProvider>
+      </TimeZoneProvider>
     </TenantProvider>
   );
 }

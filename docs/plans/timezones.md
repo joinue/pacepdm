@@ -1,6 +1,6 @@
 # Timezones — a clock for each person, a clock for the workspace
 
-**Started:** 2026-12-17 · **Last updated:** 2026-12-17 · **Status:** Stage 1 built; Stages 2–4 not started
+**Started:** 2026-12-17 · **Last updated:** 2026-12-17 · **Status:** Stages 1–2 built; Stages 3–4 not started
 
 <!-- plan-metrics
 utc-today-reads: 0
@@ -159,6 +159,14 @@ everywhere. What landed, and where it differs from the bullets below:
   through to the next source.
 
 ### Stage 2 — dates render with the page
+
+**Built 2026-12-17.** `components/providers/time-zone-provider.tsx` (the
+provider and `useClock()`); the locale is `requestLocale()` in
+`timezone-server.ts`. Beyond the bullets below, the notifications page's
+"Today / Yesterday / this week / month" groups moved to the reader's clock
+too (`dateBucket`). `local-date.ts` and `feed-format.ts` take a zone and fall
+back to the machine's when none is given, so pages outside the dashboard and
+existing tests are unchanged. Still to check by hand: Safari and Firefox.
 
 - **`TimeZoneProvider` in the dashboard layout**, with the zone, its source
   and the locale. The locale is the first usable tag of `Accept-Language`,

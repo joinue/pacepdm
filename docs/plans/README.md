@@ -45,6 +45,6 @@ Available metrics live in `METRICS` at the top of [`../../scripts/lint-plans.mjs
 | [`help-center.md`](help-center.md)                   | All four stages built; Stage 4 waits on migration 087 and a Vercel variable      |
 | [`file-viewing.md`](file-viewing.md)                 | Stages 0–2 live; paused — next an iPhone check, then Stage 4 (share viewers)     |
 | [`home-page.md`](home-page.md)                       | Steps 1–2 built (Needs you, What's new, Your work); 3–5 next                     |
-| [`timezones.md`](timezones.md)                       | Stage 1 built (both clocks, no UTC todays); Stages 2–4 next                      |
+| [`timezones.md`](timezones.md)                       | Stages 1–2 built (both clocks; dates render with the page); 3–4 next             |
 | [`process-products.md`](process-products.md)         | Proposal, reviewed against the code — categories, part fields, formula BOMs      |
 | [`erp-export.md`](erp-export.md)                     | Proposal — items and released BOMs to the ERP, NetSuite first; nothing built     |

@@ -1,4 +1,5 @@
 "use client";
+import { useClock } from "@/components/providers/time-zone-provider";
 import { HelpArticleLink } from "@/components/help/help-article-link";
 import { HelpButton } from "@/components/help/help-button";
 
@@ -134,7 +135,7 @@ function personName(who: Person | undefined): string | null {
  * filters included, with the two stamped columns the old sheet asked people to
  * type.
  */
-function exportCsv(rows: LeadTimeRow[]) {
+function exportCsv(rows: LeadTimeRow[], timeZone?: string) {
   const cell = (value: string | null) => `"${(value ?? "").replace(/"/g, '""')}"`;
   const header = [
     "Item",
@@ -163,7 +164,7 @@ function exportCsv(rows: LeadTimeRow[]) {
   const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url;
-  link.download = `lead-times-${localDateString()}.csv`;
+  link.download = `lead-times-${localDateString(new Date(), timeZone)}.csv`;
   link.click();
   URL.revokeObjectURL(url);
 }
@@ -300,6 +301,7 @@ function FreshnessBadge({ row }: { row: LeadTimeRow }) {
 
 export function LeadTimesView() {
   const { can } = usePermissions();
+  const timeZone = useClock()?.timeZone;
   const canEdit = can(PERMISSIONS.LEAD_TIME_EDIT);
   // Sales asks; a sales manager also writes the note beside the answer.
   const canFlag = can(PERMISSIONS.LEAD_TIME_FLAG);
@@ -468,7 +470,7 @@ export function LeadTimesView() {
                 variant="outline"
                 size="sm"
                 disabled={shown.length === 0}
-                onClick={() => exportCsv(shown)}
+                onClick={() => exportCsv(shown, timeZone)}
               >
                 <Download className="w-4 h-4 mr-2" />
                 Export
