@@ -5,6 +5,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/providers/theme-provider";
 import { FormQoL } from "@/components/providers/form-qol";
 import { TimeZoneCookie } from "@/components/providers/time-zone-cookie";
+import { InstallPromptListener } from "@/components/providers/install-prompt-listener";
 import "./globals.css";
 
 const inter = Inter({
@@ -53,6 +54,7 @@ export default function RootLayout({
           <Toaster />
           <FormQoL />
           <TimeZoneCookie />
+          <InstallPromptListener />
         </ThemeProvider>
       </body>
     </html>

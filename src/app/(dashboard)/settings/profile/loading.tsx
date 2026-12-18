@@ -2,7 +2,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { CardHeadSkeleton } from "../components/card-head-skeleton";
 
-/** The profile section's two cards: the picture, then the name and account details. */
+/** The profile section's cards: the picture, the name and account details, then the desktop app. */
 export default function SettingsProfileLoading() {
   return (
     <div className="space-y-6">
@@ -35,6 +35,12 @@ export default function SettingsProfileLoading() {
               </div>
             ))}
           </div>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeadSkeleton />
+        <CardContent>
+          <Skeleton className="h-8 w-32 rounded-control" />
         </CardContent>
       </Card>
     </div>
