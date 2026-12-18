@@ -476,9 +476,11 @@ export function BomsView() {
   async function handleRenameBom(bomId: string) {
     const name = renameValue.trim();
     if (!name) return;
-    const rollback = patchBom(bomId, { name });
     setRenamingBom(null);
     setRenameValue("");
+    // Confirming without a change is just closing the editor.
+    if (selectedBomData?.id === bomId && selectedBomData.name === name) return;
+    const rollback = patchBom(bomId, { name });
     try {
       await fetchJson(`/api/boms/${bomId}`, { method: "PUT", body: { name } });
       toast.success("BOM renamed");
