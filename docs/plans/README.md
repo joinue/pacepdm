@@ -52,3 +52,4 @@ Available metrics live in `METRICS` at the top of [`../../scripts/lint-plans.mjs
 | [`mobile-native-feel.md`](mobile-native-feel.md)     | Shell, panels and dialogs done; device checks, then gestures                       |
 | [`long-text.md`](long-text.md)                       | Shared components and MiddleTruncate done; four stages of call sites left          |
 | [`mrp-netsuite.md`](mrp-netsuite.md)                 | Proposal — MRP against released BOMs, NetSuite as first data source; nothing built |
+| [`share-packages.md`](share-packages.md)             | Proposal — multi-item share links with before/at/after-send currency checks        |

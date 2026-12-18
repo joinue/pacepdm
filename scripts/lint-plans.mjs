@@ -276,6 +276,14 @@ const METRICS = {
     return existsSync(dir) ? countFiles(dir, (p) => /\.ts$/.test(p)) : 0;
   },
 
+  // ── Share packages (docs/plans/share-packages.md) ──
+  /** src/lib/share-package*.ts, tests excluded. 0 until Stage 1. */
+  "share-package-modules": () =>
+    countFiles(
+      join(ROOT, "src/lib"),
+      (p) => /[\\/]share-package[^\\/]*\.ts$/.test(p) && !p.endsWith(".test.ts")
+    ),
+
   // ── Production readiness (docs/plans/production-readiness.md) ──
 
   /** Dashboard pages that are client components end to end, so they fetch
