@@ -51,7 +51,9 @@ beforeEach(() => {
   vi.mocked(logAudit).mockClear();
   state.user = anas;
   state.fake = createFakeSupabase({
-    project_settings: [{ tenantId: TENANT, timezone: "America/Phoenix" }],
+    project_settings: [{ tenantId: TENANT }],
+    // Reporting runs on the workspace's clock.
+    tenants: [{ id: TENANT, settings: { timezone: "America/Phoenix" } }],
     roles: [
       { id: "role-eng", tenantId: TENANT, permissions: ["project.view", "project.edit"] },
       { id: "role-view", tenantId: TENANT, permissions: ["project.view"] },

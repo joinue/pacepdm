@@ -206,6 +206,8 @@ beforeEach(() => {
         alertUserIds: ["u-raul", "u-owner"],
       },
     ],
+    // Reporting runs on the workspace's clock.
+    tenants: [{ id: TENANT, settings: { timezone: "America/Phoenix" } }],
     projects: [
       {
         id: CARD,
