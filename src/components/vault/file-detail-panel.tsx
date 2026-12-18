@@ -1051,7 +1051,7 @@ export function FileDetailPanel({
   // Who released it, why it was reopened, which ECO carried it: the file's own
   // record, readable by anyone who can see the file.
   const historyTab = (
-    <TabsContent value="history" className="flex-1 overflow-auto mt-2">
+    <TabsContent value="history" className="flex-1 overflow-auto mt-2 -mx-1 px-1 pb-1">
       {/* Keyed by what a new event changes, so it reads again after a
           check-in or a state change made while the tab is open. */}
       <RecordHistory
@@ -1076,7 +1076,7 @@ export function FileDetailPanel({
         </TabsTrigger>
       </TabsList>
 
-      <TabsContent value="properties" className="flex-1 overflow-auto mt-2">
+      <TabsContent value="properties" className="flex-1 overflow-auto mt-2 -mx-1 px-1 pb-1">
         <div className="space-y-4">
           {standing.kind === "in-work" && released && (
             <div
@@ -1466,7 +1466,7 @@ export function FileDetailPanel({
         </div>
       </TabsContent>
 
-      <TabsContent value="versions" className="flex-1 overflow-auto mt-2">
+      <TabsContent value="versions" className="flex-1 overflow-auto mt-2 -mx-1 px-1 pb-1">
         <div className="space-y-3">
           {/* Prefer the richer /revisions response (includes ecoId + linked
               ECO) over the inline file.versions summary, but fall back to it
