@@ -473,7 +473,7 @@ export function UploadFileDialog({
                     <p className="text-sm font-medium">This file will not preview in 3D</p>
                     <p className="text-xs text-muted-foreground">
                       SolidWorks files can only show their saved thumbnail. Upload a STEP export
-                      alongside it and anyone — including a supplier on a share link — can open the
+                      alongside it and anyone, including a supplier on a share link, can open the
                       model. Doing it now is far easier than going back over the vault later.
                     </p>
                   </div>

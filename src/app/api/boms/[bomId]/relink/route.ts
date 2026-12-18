@@ -164,7 +164,7 @@ export const POST = withTenant(
       throw conflict(
         `Nothing was relinked. Every line referencing a near-miss of "${targetName}" ` +
           `is on a BOM that cannot be changed: ` +
-          skipped.map((s) => `${s.bomName} — ${s.reason}`).join(" "),
+          skipped.map((s) => `${s.bomName}: ${s.reason}`).join(" "),
         { skipped }
       );
     }

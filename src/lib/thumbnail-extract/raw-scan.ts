@@ -120,9 +120,9 @@ export async function scanRawBytesForImage(
     const hasEmf = report.streams.some((s) => s.detected === "emf");
     report.reason =
       (hasEmf
-        ? "Only EMF (vector metafile) previews found — pure-JS rasterization isn't supported."
+        ? "Only EMF (vector metafile) previews found. Pure-JS rasterization isn't supported."
         : "No raster image found in the raw bytes or in any of the inflated zlib streams. " +
-          'This file likely has no embedded preview at all — SolidWorks\' "Save preview picture" ' +
+          'This file likely has no embedded preview at all: SolidWorks\' "Save preview picture" ' +
           "option was off when it was saved. The only fix is to upload a thumbnail manually or " +
           "re-save the file in SolidWorks with that option enabled.") + limitNote;
     return { thumbnail: null, report };

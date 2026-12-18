@@ -18,7 +18,7 @@ import { PartChangesDialog } from "./part-changes-dialog";
 import { FileViewButton } from "@/components/vault/file-view-button";
 
 /** A file or BOM on a not-yet-implemented ECO that is already released. */
-export const UNCHANGED_NOTE = "Released, unchanged — this ECO will not change it";
+export const UNCHANGED_NOTE = "Released, unchanged. This ECO will not change it";
 /** An item added as Remove, on an ECO that has not been released yet. */
 export const REMOVE_NOTE = "Made obsolete when this ECO is released";
 
@@ -145,7 +145,7 @@ export function EcoItemsTab({
                           "…-LH.SLDPRT" from "…-RH.SLDPRT". */}
                       <span className="min-w-0 text-sm font-medium wrap-anywhere">
                         {item.part
-                          ? `${item.part.partNumber} — ${item.part.name}`
+                          ? `${item.part.partNumber}: ${item.part.name}`
                           : (item.bom?.name ?? item.file?.name)}
                       </span>
                       <Badge variant={ct.variant} className="text-3xs shrink-0">

@@ -314,7 +314,7 @@ export function BomsView() {
             ? `Not changed in ${skippedParents.join(", ")}: locked by its status or an ECO under way.`
             : null,
           result.orphanedParts.length
-            ? `"${result.orphanedParts.join('", "')}" is no longer referenced by any BOM — you may want to delete it from Parts.`
+            ? `"${result.orphanedParts.join('", "')}" is no longer referenced by any BOM. You may want to delete it from Parts.`
             : null,
         ]
           .filter(Boolean)
@@ -1654,7 +1654,7 @@ function BomTreeRow({
                   <p className="text-3xs text-warning flex items-start gap-1">
                     <AlertTriangle className="w-3 h-3 shrink-0 mt-px" aria-hidden="true" />
                     <span className="min-w-0">
-                      Not linked — a line references &ldquo;{bom.orphanHint}&rdquo;
+                      Not linked: a line references &ldquo;{bom.orphanHint}&rdquo;
                     </span>
                   </p>
                   {canEdit && (

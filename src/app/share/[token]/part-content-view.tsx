@@ -222,7 +222,7 @@ export function PartContentView({ content, token }: { content: PartContent; toke
 
       <div className="text-2xs text-muted-foreground pt-4">
         This page always shows the current documents for {content.partNumber}. Check back here
-        rather than saving a copy — if the part is revised, this link updates.
+        rather than saving a copy: if the part is revised, this link updates.
         {content.containsPreliminary &&
           " Preliminary documents in particular are expected to change."}
       </div>

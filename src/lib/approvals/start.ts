@@ -279,8 +279,8 @@ export async function startWorkflow(params: StartWorkflowParams) {
             `Could not create approval seat ${seat + 1} of ${seats} for step ` +
             `${step.stepOrder}: ${error.message}` +
             (leftBehind
-              ? `. The half-created request could not be removed (${leftBehind}) — ` +
-                `recall it from the Approvals page before trying again.`
+              ? `. The half-created request could not be removed (${leftBehind}). ` +
+                `Recall it from the Approvals page before trying again.`
               : ""),
         };
       }
@@ -293,7 +293,7 @@ export async function startWorkflow(params: StartWorkflowParams) {
     requestId,
     "STEP_ACTIVATED",
     null,
-    `Step 1: ${(steps[0] as WorkflowStep).group.name} — ${(steps[0] as WorkflowStep).signatureLabel}`
+    `Step 1: ${(steps[0] as WorkflowStep).group.name}, ${(steps[0] as WorkflowStep).signatureLabel}`
   );
 
   // Notify step 1 group members

@@ -283,11 +283,11 @@ export function ApprovalsView() {
 
     toast.success(
       isRework
-        ? "Rework requested — requester notified"
+        ? "Rework requested. The requester has been told"
         : actionTarget.action === "APPROVED"
           ? result.requestComplete
-            ? "Approved — all steps complete"
-            : "Approved — next step activated"
+            ? "Approved: all steps complete"
+            : "Approved. The next step is active"
           : "Rejected"
     );
     // The decision landed but its effect did not — a file that was checked out
@@ -762,7 +762,7 @@ export function ApprovalsView() {
                     {viewRequest.workflow
                       ? `Workflow: ${viewRequest.workflow.name}`
                       : viewRequest.type}
-                    {viewRequest.description && ` — ${viewRequest.description}`}
+                    {viewRequest.description && `: ${viewRequest.description}`}
                   </DialogDescription>
                 </DialogHeader>
                 <div className="space-y-4 py-4 max-h-96 overflow-y-auto">
@@ -847,7 +847,7 @@ export function ApprovalsView() {
                     <p className="text-xs font-semibold text-muted-foreground mb-2">Timeline</p>
                     <ApprovalTimeline
                       events={viewRequest.timeline}
-                      emptyMessage="No timeline events were recorded. This request was created before timeline tracking was added to the legacy approval path — new requests will populate a full timeline."
+                      emptyMessage="No timeline events were recorded. This request was created before timeline tracking was added to the legacy approval path. New requests will populate a full timeline."
                     />
                   </div>
                 </div>

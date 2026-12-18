@@ -23,7 +23,7 @@ export const POST = withTenant(
     if (readError) throw readError;
     if (!row) throw notFound();
     if (!row.verificationToken) {
-      throw badRequest("This domain has no verification token — delete and re-add it");
+      throw badRequest("This domain has no verification token. Delete it and add it again");
     }
 
     const result = await verifyDomainOwnership(row.domain, row.verificationToken);

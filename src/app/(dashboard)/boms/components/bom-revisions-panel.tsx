@@ -74,9 +74,7 @@ export function BomRevisionsPanel({
   // empty panel that reads as a loading failure.
   if (revisions.length <= 1) {
     return (
-      <p className="py-3 text-xs text-muted-foreground">
-        No earlier revisions — this is the first.
-      </p>
+      <p className="py-3 text-xs text-muted-foreground">No earlier revisions. This is the first.</p>
     );
   }
 

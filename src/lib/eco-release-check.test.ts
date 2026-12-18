@@ -380,9 +380,7 @@ describe("describeBlockers", () => {
       "E.",
       "F.",
     ]);
-    expect(message).toBe(
-      "ECO-1 cannot be submitted yet: A. B. C. D. And 2 more — see the details."
-    );
+    expect(message).toBe("ECO-1 cannot be submitted yet: A. B. C. D. And 2 more in the details.");
   });
 });
 

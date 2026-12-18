@@ -232,13 +232,13 @@ export function chaseMessage(notice: PlannedNotice, board: Board): NoticeMessage
 
   const missingLines = missing.map((card) => {
     const lead = leadOf(board, card);
-    if (!lead) return `${card.name} — no lead`;
-    if (!remindersPaused(lead, board.today)) return `${card.name} — ${personName(board, lead.id)}`;
+    if (!lead) return `${card.name}: no lead`;
+    if (!remindersPaused(lead, board.today)) return `${card.name}: ${personName(board, lead.id)}`;
     const cover = lead.remindersCoverId ? board.people.get(lead.remindersCoverId) : undefined;
     const covering =
       cover && cover.active ? `cover ${personName(board, cover.id)}` : "nobody covering";
     return (
-      `${card.name} — ${personName(board, lead.id)} ` +
+      `${card.name}: ${personName(board, lead.id)} ` +
       `(reminders paused until ${longDate(lead.remindersPausedUntil!)}, ${covering})`
     );
   });
@@ -300,7 +300,7 @@ export function escalationMessage(notice: PlannedNotice, board: Board): NoticeMe
     link: "/projects",
     sections: section(
       "No update",
-      cards.map((card) => `${card.name} — ${leadLabel(card)}`)
+      cards.map((card) => `${card.name}: ${leadLabel(card)}`)
     ),
   };
 }
@@ -349,7 +349,7 @@ export function digestMessage(
     return lead ? personName(board, lead.id) : "no lead";
   };
   const cardLine = (card: ProjectRow) =>
-    `${card.name} — ${leadLabel(card)}, ${stageName(board, card.stageId)}, ` +
+    `${card.name}: ${leadLabel(card)}, ${stageName(board, card.stageId)}, ` +
     `target ${longDate(card.targetDate)}`;
 
   // The newest update per card: what it reports now, not every correction.
@@ -420,7 +420,7 @@ export function digestMessage(
       ),
       ...section(
         `No update for ${plural(weeks, "week")} or more`,
-        stale.map((card) => `${card.name} — ${leadLabel(card)}`)
+        stale.map((card) => `${card.name}: ${leadLabel(card)}`)
       ),
       ...section(
         "Updates this week",

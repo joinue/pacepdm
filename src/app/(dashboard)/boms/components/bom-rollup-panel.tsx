@@ -169,7 +169,7 @@ export function BomRollupPanel({
                 <div className="flex items-center gap-2 text-xs text-warning bg-warning/10 rounded p-2">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                   {data.itemsMissingCost} item{data.itemsMissingCost !== 1 ? "s" : ""} missing unit
-                  cost — totals may be understated.
+                  cost, so totals may be understated.
                 </div>
               )}
 
@@ -181,7 +181,7 @@ export function BomRollupPanel({
                 <div className="flex items-center gap-2 text-xs text-warning bg-warning/10 rounded p-2">
                   <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                   {data.itemsUsingEstimate} item{data.itemsUsingEstimate !== 1 ? "s" : ""} priced
-                  from an engineering estimate — not a quotable total.
+                  from an engineering estimate, not a quotable total.
                 </div>
               )}
 
@@ -223,7 +223,7 @@ export function BomRollupPanel({
                               <Badge
                                 variant="secondary"
                                 className="text-4xs ml-1.5 px-1 py-0 font-normal"
-                                title={`One of the ${line.optionGroup} options — not in the base cost`}
+                                title={`One of the ${line.optionGroup} options, not in the base cost`}
                               >
                                 {line.optionGroup}
                               </Badge>

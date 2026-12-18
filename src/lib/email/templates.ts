@@ -121,7 +121,7 @@ ${sectionsHtml}${ctaHtml}
 </body></html>`;
 
   const text = [
-    `${p.tenantName} — ${SUBJECT_PREFIX[p.type]}`,
+    `${p.tenantName}: ${SUBJECT_PREFIX[p.type]}`,
     "",
     p.title,
     "",
@@ -137,9 +137,9 @@ ${sectionsHtml}${ctaHtml}
     p.link ? `${CTA_LABEL[p.type]}: ${p.link}` : "",
     "",
     p.settingsUrl
-      ? `— Choose what is emailed to you in your settings: ${p.settingsUrl}`
-      : "— Choose what is emailed to you in your settings.",
-    p.unsubscribeUrl ? `— Stop ${typeLabel} emails: ${p.unsubscribeUrl}` : "",
+      ? `Choose what is emailed to you in your settings: ${p.settingsUrl}`
+      : "Choose what is emailed to you in your settings.",
+    p.unsubscribeUrl ? `Stop ${typeLabel} emails: ${p.unsubscribeUrl}` : "",
   ]
     .filter(Boolean)
     .join("\n");

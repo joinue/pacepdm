@@ -294,7 +294,7 @@ function FreshnessBadge({ row }: { row: LeadTimeRow }) {
   if (freshness === "fresh") return <span className="text-xs text-muted-foreground">{label}</span>;
   return (
     <Badge variant={freshness === "stale" ? "warning" : "muted"}>
-      {freshness === "stale" ? `${label} — confirm` : label}
+      {freshness === "stale" ? `${label}, confirm` : label}
     </Badge>
   );
 }
@@ -948,7 +948,7 @@ function NotesSheet({
         <SheetHeader>
           <SheetTitle>{row?.model}</SheetTitle>
           <SheetDescription>
-            Why this lead time is what it is — a backorder, an allocation, a special build.
+            Why this lead time is what it is: a backorder, an allocation, a special build.
           </SheetDescription>
         </SheetHeader>
         <div className="space-y-3 px-4 pb-4">

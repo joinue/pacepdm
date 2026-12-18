@@ -158,7 +158,7 @@ export async function extractSolidWorksThumbnailWithReport(buffer: ArrayBuffer):
     // rasterize without a metafile renderer.
     const hasEmf = report.streams.some((s) => s.detected === "emf");
     report.reason = hasEmf
-      ? "Only EMF (vector metafile) previews found — pure-JS rasterization isn't supported. The file has a preview but it's a metafile we can't render."
+      ? "Only EMF (vector metafile) previews found. Pure-JS rasterization isn't supported. The file has a preview but it's a metafile we can't render."
       : `No raster image found in ${report.streams.length} streams. The file may not have an embedded preview at all (SolidWorks "Save tessellation data" option may have been off when the file was saved).`;
     return { thumbnail: null, report };
   }

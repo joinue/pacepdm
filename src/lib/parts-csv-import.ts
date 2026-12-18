@@ -131,7 +131,7 @@ export function warningsFor(
   if (parsed.revision && usesReservedLetter(parsed.revision)) {
     notes.push(
       `Revision "${parsed.revision}" uses a letter ASME Y14.35 reserves ` +
-        `(I, O, Q, S, X, Z). Imported as-is, but it cannot be sequenced — ` +
+        `(I, O, Q, S, X, Z). Imported as-is, but it cannot be sequenced: ` +
         `revising this part will ask for the next revision by hand.`
     );
   }

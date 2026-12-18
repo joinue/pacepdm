@@ -532,7 +532,7 @@ export function EcosView() {
         }
       );
       if (updated.pendingApproval) {
-        toast.success("Submitted for approval — workflow started");
+        toast.success("Submitted for approval. The workflow has started");
         setDetailTab("approval");
       } else {
         toast.success(`Status changed to ${ECO_STATUS_LABELS[newStatus] ?? newStatus}`);
@@ -547,7 +547,7 @@ export function EcosView() {
         const verb = newStatus === "IMPLEMENTED" ? "release its changes" : "be submitted";
         const count = blockers.length === 1 ? "one thing" : `${blockers.length} things`;
         toast.error(
-          `${selectedEco.ecoNumber} cannot ${verb} yet — ${count} to fix, listed on the ECO`
+          `${selectedEco.ecoNumber} cannot ${verb} yet: ${count} to fix, listed on the ECO`
         );
       } else {
         toast.error(errorMessage(err));

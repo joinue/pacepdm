@@ -85,7 +85,7 @@ describe("ApprovalsView — deciding", () => {
     await user.click(within(dialog).getByRole("button", { name: "Approve" }));
 
     await waitFor(() => expect(toastCalls.warning).toHaveBeenCalledWith(warning));
-    expect(toastCalls.success).toHaveBeenCalledWith("Approved — all steps complete");
+    expect(toastCalls.success).toHaveBeenCalledWith("Approved: all steps complete");
   });
 });
 

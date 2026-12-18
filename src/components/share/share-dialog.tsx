@@ -255,7 +255,7 @@ export function ShareDialog({
       await navigator.clipboard.writeText(url);
       toast.success("Link copied");
     } catch {
-      toast.error("Couldn't copy — select and copy manually");
+      toast.error("Couldn't copy. Select the link and copy it by hand");
     }
   }
 
@@ -518,7 +518,7 @@ export function ShareDialog({
                   id="share-label"
                   value={label}
                   onChange={(e) => setLabel(e.target.value)}
-                  placeholder="e.g. CM handoff — rev B"
+                  placeholder="e.g. CM handoff, rev B"
                   maxLength={200}
                 />
               </Field>

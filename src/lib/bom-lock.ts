@@ -78,7 +78,7 @@ function ecoLock(eco: { id: string; ecoNumber: string | null; status: string }):
     ecoStatus: eco.status,
     message:
       `This BOM is on ${ecoNumber}, which is ${label}, so its lines, name and ` +
-      `revision are locked — implementing the ECO releases exactly what was ` +
+      `revision are locked: implementing the ECO releases exactly what was ` +
       `reviewed. ${wayOut}`,
   };
 }

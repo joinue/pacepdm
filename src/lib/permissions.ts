@@ -233,7 +233,7 @@ export const PERMISSION_INFO: Record<string, { label: string; description: strin
   [PERMISSIONS.LEAD_TIME_NOTE]: {
     label: "Write lead-time notes",
     description:
-      "Add the note beside a lead time — a backorder, a special build — without setting the lead time itself.",
+      "Add the note beside a lead time (a backorder, a special build) without setting the lead time itself.",
   },
   [PERMISSIONS.CHANGELOG_POST]: {
     label: "Post updates",

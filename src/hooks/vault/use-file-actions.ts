@@ -201,7 +201,7 @@ export function useFileActions({
         if (d.pendingApproval) {
           rollback();
           patchFile(fileId, { approvalStatus: "PENDING" });
-          toast.success(d.message || "Approval requested — waiting for reviewers");
+          toast.success(d.message || "Approval requested. Waiting for reviewers");
         } else if (d.newState) {
           toast.success(`State changed to ${d.newState}`);
         } else {

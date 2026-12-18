@@ -110,7 +110,7 @@ export default function SsoAdminPage() {
         method: "POST",
         body: { domain: newDomain.trim(), jitRoleId: newRoleId },
       });
-      toast.success("Domain added — next, verify DNS");
+      toast.success("Domain added. Next, verify DNS");
       setNewDomain("");
       setNewRoleId("");
       await load();
@@ -139,7 +139,7 @@ export default function SsoAdminPage() {
         description={
           <>
             Self-serve SAML SSO. Add a domain, prove you own it via DNS, paste your identity
-            provider&rsquo;s metadata, and you&rsquo;re live — no support ticket.
+            provider&rsquo;s metadata, and you&rsquo;re live, with no support ticket.
           </>
         }
       />
@@ -164,7 +164,7 @@ export default function SsoAdminPage() {
                 required
               />
               <p className="text-xs text-muted-foreground">
-                Plain domain only — no https://, no path. Case-insensitive.
+                Plain domain only: no https://, no path. Case-insensitive.
               </p>
             </Field>
             <Field label="Default role for new users" htmlFor="role">
@@ -228,7 +228,7 @@ function DomainCard({ domain, onChange }: { domain: SsoDomain; onChange: () => v
     setBusy("verify");
     try {
       await fetchJson(`/api/admin/sso/${domain.id}/verify`, { method: "POST" });
-      toast.success("DNS verified — now add your IdP metadata");
+      toast.success("DNS verified. Now add your IdP metadata");
       onChange();
     } catch (err) {
       toast.error(errorMessage(err) || "DNS verification failed");

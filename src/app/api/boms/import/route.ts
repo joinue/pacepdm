@@ -172,7 +172,7 @@ export const POST = withTenant(
         if (part.revision && part.revision !== currentRevision) {
           summary.warnings.push(
             `${part.partNumber} is at revision ${currentRevision ?? "none"} here and ` +
-              `${part.revision} in the file. The file's revision was not imported — a part's ` +
+              `${part.revision} in the file. The file's revision was not imported: a part's ` +
               `revision changes by implementing an ECO.`
           );
         }
@@ -358,7 +358,7 @@ export const POST = withTenant(
     for (const miss of findNearMissLinks(parsed)) {
       summary.warnings.push(
         `Line ${miss.sourceLine}: ${miss.bomPartNumber} references "${miss.itemPartNumber}", ` +
-          `which does not match any BOM — did it mean "${miss.probableBom}"? ` +
+          `which does not match any BOM. Did it mean "${miss.probableBom}"? ` +
           `It imported as a leaf part, and "${miss.probableBom}" is not linked to anything.`
       );
     }

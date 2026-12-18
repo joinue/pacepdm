@@ -361,7 +361,7 @@ function partTrailer(
   // which is most people. Only written when it applies.
   if (pkg.preliminaryCount > 0) {
     const lines = [
-      `${pkg.partNumber} rev ${pkg.revision} — ${pkg.name}`,
+      `${pkg.partNumber} rev ${pkg.revision}: ${pkg.name}`,
       "",
       "THIS PACKAGE CONTAINS PRELIMINARY DOCUMENTS.",
       "",

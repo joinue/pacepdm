@@ -69,7 +69,7 @@ export function deferralNote(value: Effectivity): string | null {
     case "SERIAL":
       return "Check the unit's serial number in your ERP to see whether this applies to it.";
     case "USE_UP":
-      return "Takes effect once existing stock is consumed — check inventory in your ERP.";
+      return "Takes effect once existing stock is consumed. Check inventory in your ERP.";
     default:
       return null;
   }

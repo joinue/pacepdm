@@ -164,7 +164,7 @@ export function parseBomLinesCsv(text: string, options: BomCsvOptions): BomCsvPa
         continue;
       }
       if (level > 1) {
-        skip(`Level ${level} line — it belongs to a sub-assembly, which carries its own lines.`);
+        skip(`Level ${level} line: it belongs to a sub-assembly, which carries its own lines.`);
         continue;
       }
     }

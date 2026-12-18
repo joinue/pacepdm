@@ -76,7 +76,7 @@ export function Composer({
     const fresh = picked.filter((file) => !files.some((f) => f.name === file.name));
     const room = ATTACHMENTS_PER_POST - files.length;
     if (fresh.length > room) {
-      toast.error(`A post can carry ${ATTACHMENTS_PER_POST} files — the rest were left off.`);
+      toast.error(`A post can carry ${ATTACHMENTS_PER_POST} files. The rest were left off.`);
     }
     setFiles([...files, ...fresh.slice(0, Math.max(0, room))]);
   }
@@ -111,7 +111,7 @@ export function Composer({
       setAbout([]);
       setCategory(DEFAULT_CATEGORY);
       setPickedProject(undefined);
-      toast.success("Posted — everyone has been told");
+      toast.success("Posted. Everyone has been told");
       onPosted();
     } catch (err) {
       toast.error(errorMessage(err));

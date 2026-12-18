@@ -135,7 +135,7 @@ export async function processDecision({
     requestId,
     status,
     userId,
-    `${decision.signatureLabel || "Approved"} — ${status}${comment ? ` — "${comment}"` : ""}`
+    `${decision.signatureLabel || "Approved"}, ${status}${comment ? `: "${comment}"` : ""}`
   );
 
   // Now evaluate the step based on approvalMode
@@ -348,7 +348,7 @@ export async function processDecision({
       requestId,
       "STEP_ACTIVATED",
       null,
-      `Step ${nextStepData.stepOrder}: ${nextStepFull?.group?.name || "Unknown"} — ${nextStepFull?.signatureLabel || "Approved"}`
+      `Step ${nextStepData.stepOrder}: ${nextStepFull?.group?.name || "Unknown"}, ${nextStepFull?.signatureLabel || "Approved"}`
     );
 
     // Notify next step's group
@@ -405,7 +405,7 @@ export async function processDecision({
   await closeOpenSeats({ requestId }, ["PENDING", "WAITING"]);
   await clearNotificationsByRef({ tenantId, refId: requestId });
 
-  await addHistory(requestId, "COMPLETED", userId, "All approval steps completed — approved");
+  await addHistory(requestId, "COMPLETED", userId, "All approval steps completed: approved");
 
   // Apply the outcome before telling anyone about it. The requester used to be
   // told "fully approved" first, and was never told otherwise when the file or

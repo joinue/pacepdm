@@ -457,7 +457,7 @@ export function PartsView() {
         `${data.inserted} added, ${data.updated} updated` +
         `${data.failed ? `, ${data.failed} failed` : ""}` +
         `${data.warned ? `, ${data.warned} with warnings` : ""}` +
-        `${data.costsNotImported ? ` — unit cost is locked, so ${data.costsNotImported} cost${data.costsNotImported === 1 ? " was" : "s were"} not imported` : ""}`;
+        `${data.costsNotImported ? `. Unit cost is locked, so ${data.costsNotImported} cost${data.costsNotImported === 1 ? " was" : "s were"} not imported` : ""}`;
       // A warning still opens the results dialog, but it is not a failure —
       // the rows landed. Only the toast tone differs.
       if (data.failed > 0 || data.warned > 0) {

@@ -31,7 +31,7 @@ describe("documentStanding", () => {
   it("says a released version is available behind work in progress", () => {
     expect(
       documentStanding(doc({ revision: "Z", lifecycleState: "WIP", currentVersion: 4 }), true)
-    ).toEqual({ text: "Rev Z · WIP — released Rev R2 available", warn: false });
+    ).toEqual({ text: "Rev Z · WIP, released Rev R2 available", warn: false });
   });
 
   it("says so when the file was reopened and nothing has been checked in", () => {
@@ -44,7 +44,7 @@ describe("documentStanding", () => {
   it("warns that a document was never released when its part is", () => {
     const sketch = doc({ revision: "A", lifecycleState: "WIP", releasedVersion: null });
     expect(documentStanding({ ...sketch, releasedRevision: null }, true)).toEqual({
-      text: "Rev A · WIP — never released, though the part is",
+      text: "Rev A · WIP, never released, though the part is",
       warn: true,
     });
   });
@@ -61,7 +61,7 @@ describe("documentStanding", () => {
 
   it("warns off an obsolete document", () => {
     expect(documentStanding(doc({ lifecycleState: "Obsolete" }), true)).toEqual({
-      text: "Rev R2 · Obsolete — do not build from this",
+      text: "Rev R2 · Obsolete, do not build from this",
       warn: true,
     });
   });

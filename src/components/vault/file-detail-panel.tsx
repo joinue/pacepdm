@@ -1197,7 +1197,7 @@ export function FileDetailPanel({
               className={`rounded-lg p-2 text-sm ${lockedByOther ? "bg-destructive/10 text-destructive" : "bg-warning/10"}`}
             >
               {lockedByOther
-                ? `Locked — checked out by ${file.checkedOutBy.fullName}. Properties are read-only.`
+                ? `Locked: checked out by ${file.checkedOutBy.fullName}. Properties are read-only.`
                 : `Checked out by ${file.checkedOutBy.fullName}`}
             </div>
           )}

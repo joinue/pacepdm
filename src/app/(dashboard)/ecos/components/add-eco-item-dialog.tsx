@@ -368,8 +368,8 @@ export function AddEcoItemDialog({ open, onOpenChange, ecoId, onAdded }: AddEcoI
                     maxLength={8}
                   />
                   <p className="text-2xs text-muted-foreground">
-                    If blank, the next revision is set when the ECO is submitted — A → B, skipping
-                    I, O, Q, S, X and Z, or R2 → R3.
+                    If blank, the next revision is set when the ECO is submitted: A → B, skipping I,
+                    O, Q, S, X and Z, or R2 → R3.
                   </p>
                 </Field>
               </TabsContent>
@@ -450,8 +450,8 @@ export function AddEcoItemDialog({ open, onOpenChange, ecoId, onAdded }: AddEcoI
                     }
                   />
                   <p className="text-xs text-muted-foreground">
-                    Recording the revision this change will produce. Creating it is a separate step
-                    — use <span className="font-medium">Create next revision</span> on the released
+                    Recording the revision this change will produce. Creating it is a separate step:
+                    use <span className="font-medium">Create next revision</span> on the released
                     BOM.
                   </p>
                 </Field>

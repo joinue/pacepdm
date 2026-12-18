@@ -71,7 +71,7 @@ export async function verifyDomainOwnership(
       return {
         ok: false,
         found: [],
-        reason: `No TXT record found at ${name}. If you just added it, DNS may still be propagating — retry in a minute.`,
+        reason: `No TXT record found at ${name}. If you just added it, DNS may still be propagating. Retry in a minute.`,
       };
     }
     return {

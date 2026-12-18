@@ -336,7 +336,7 @@ export async function checkEcoRelease(
       const who = holder?.fullName ?? "someone";
       blockers.push(
         moment === "submit"
-          ? `${label} is checked out by ${who}. Check it in first — once the ECO is submitted, its files are locked.`
+          ? `${label} is checked out by ${who}. Check it in first: once the ECO is submitted, its files are locked.`
           : `${label} is checked out by ${who}. Undo the checkout, or, if it holds changes the ECO needs, have an approver reject the ECO so it can be reopened.`
       );
     } else if (awaitingApproval.has(file.id)) {
@@ -470,7 +470,5 @@ export async function fillPartRevisions(
 export function describeBlockers(subject: string, blockers: string[]): string {
   const shown = blockers.slice(0, 4);
   const more = blockers.length - shown.length;
-  return (
-    `${subject}: ${shown.join(" ")}` + (more > 0 ? ` And ${more} more — see the details.` : "")
-  );
+  return `${subject}: ${shown.join(" ")}` + (more > 0 ? ` And ${more} more in the details.` : "");
 }

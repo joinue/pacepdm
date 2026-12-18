@@ -27,15 +27,15 @@ export function documentStanding(
             warn: false,
           }
         : {
-            text: `Rev ${file.revision} · ${file.lifecycleState} — released ${released} available`,
+            text: `Rev ${file.revision} · ${file.lifecycleState}, released ${released} available`,
             warn: false,
           };
     case "obsolete":
-      return { text: `Rev ${file.revision} · Obsolete — do not build from this`, warn: true };
+      return { text: `Rev ${file.revision} · Obsolete, do not build from this`, warn: true };
     case "never-released":
       return partIsReleased
         ? {
-            text: `Rev ${file.revision} · ${file.lifecycleState} — never released, though the part is`,
+            text: `Rev ${file.revision} · ${file.lifecycleState}, never released, though the part is`,
             warn: true,
           }
         : { text: `Rev ${file.revision} · ${file.lifecycleState}`, warn: false };

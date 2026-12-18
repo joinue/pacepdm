@@ -227,7 +227,7 @@ export function ReleasePageClient({
         <Separator />
         <div className="text-xs text-muted-foreground">
           This release is an immutable snapshot. The files and BOMs below are frozen at the moment{" "}
-          {release.ecoNumber} was implemented — later revisions won&apos;t change what this page
+          {release.ecoNumber} was implemented. Later revisions won&apos;t change what this page
           shows.
         </div>
       </div>

@@ -5,7 +5,7 @@ import { ShareViewerClient } from "./share-viewer-client";
 // X-Robots-Tag, but some crawlers only honor meta tags in the HTML doc.
 // Shared content is never intended for search engines.
 export const metadata: Metadata = {
-  title: "Shared — PACE PDM",
+  title: "Shared · PACE PDM",
   robots: { index: false, follow: false },
 };
 

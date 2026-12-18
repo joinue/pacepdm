@@ -186,7 +186,7 @@ export async function rejectForRework({
     userIds: [request.requestedById],
     title: "Rework Requested",
     message: isEco
-      ? `${userFullName} requested changes on "${request.title}": "${comment}". It is back in Draft — make the changes and submit it again.`
+      ? `${userFullName} requested changes on "${request.title}": "${comment}". It is back in Draft. Make the changes and submit it again.`
       : `${userFullName} requested changes on "${request.title}": "${comment}"`,
     type: "approval",
     link: isEco ? `/ecos/${request.entityId}` : "/approvals",

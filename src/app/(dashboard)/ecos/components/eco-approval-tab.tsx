@@ -124,7 +124,7 @@ export function EcoApprovalTab({
                 <div
                   key={i}
                   className={`h-2 flex-1 rounded-full transition-colors ${stepBarColor(d.status)}`}
-                  title={`Step ${d.step?.stepOrder}: ${d.group.name} — ${APPROVAL_STATUS_LABELS[d.status] ?? d.status}`}
+                  title={`Step ${d.step?.stepOrder}: ${d.group.name}, ${APPROVAL_STATUS_LABELS[d.status] ?? d.status}`}
                 />
               ))}
             </div>

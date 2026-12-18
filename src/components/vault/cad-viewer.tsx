@@ -966,7 +966,7 @@ async function parseOcct(buffer: ArrayBuffer, ext: string): Promise<Parsed> {
 
   if (!result || !result.success) {
     throw new Error(
-      `occt-import-js couldn't parse this ${ext.toUpperCase()} file — the model may use unsupported entities.`
+      `occt-import-js couldn't parse this ${ext.toUpperCase()} file. The model may use unsupported entities.`
     );
   }
   if (!result.meshes || result.meshes.length === 0) {

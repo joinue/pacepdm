@@ -106,7 +106,7 @@ export default function KitchenSinkPage() {
           <p className="mb-3 text-sm text-muted-foreground">
             Tailwind stops at{" "}
             <code className="rounded bg-muted px-1 font-mono text-xs">text-xs</code> (12px). The
-            three steps below it exist because a data-dense UI needs them — reach for one of these
+            three steps below it exist because a data-dense UI needs them. Reach for one of these
             rather than an arbitrary pixel size, which the token linter rejects.
           </p>
           {(
@@ -316,16 +316,16 @@ export default function KitchenSinkPage() {
         </CardHeader>
         <CardContent className="space-y-2 text-sm">
           <p>
-            <code className="rounded bg-muted px-1 font-mono text-xs">narrow</code> — reading width,
+            <code className="rounded bg-muted px-1 font-mono text-xs">narrow</code>: reading width,
             for settings forms and single-record detail.
           </p>
           <p>
-            <code className="rounded bg-muted px-1 font-mono text-xs">default</code> — list pages
-            and dashboards. This page uses it.
+            <code className="rounded bg-muted px-1 font-mono text-xs">default</code>: list pages and
+            dashboards. This page uses it.
           </p>
           <p>
-            <code className="rounded bg-muted px-1 font-mono text-xs">wide</code> — data-dense
-            tables and the vault browser.
+            <code className="rounded bg-muted px-1 font-mono text-xs">wide</code>: data-dense tables
+            and the vault browser.
           </p>
         </CardContent>
       </Card>

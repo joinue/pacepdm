@@ -80,7 +80,7 @@ export const DELETE = withTenant(
       return {
         success: true,
         archived: true,
-        message: `Group archived — still referenced by ${stepRefs} workflow step(s) and ${decisionRefs} historical decision(s).`,
+        message: `Group archived. It is still referenced by ${stepRefs} workflow step(s) and ${decisionRefs} historical decision(s).`,
       };
     }
 

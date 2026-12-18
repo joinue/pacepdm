@@ -398,7 +398,7 @@ export function UsersClient({
                     {isPending(user) && user.isActive ? (
                       // Nothing to toggle yet: revoking a pending invitation
                       // is "Remove from workspace" in the row's menu.
-                      <Badge variant="outline" title="Invited — has not set a password yet">
+                      <Badge variant="outline" title="Invited: has not set a password yet">
                         Invited
                       </Badge>
                     ) : (

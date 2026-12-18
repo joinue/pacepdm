@@ -302,8 +302,8 @@ describe("Monday morning", () => {
     expect(section(digest, "Blocking it, or a decision is needed")).toEqual([
       "T400 arm (Ana): Need a decision on the second mould",
     ]);
-    expect(section(digest, "Blocked")).toEqual(["TP75 die — Ben, Design, target 15 Mar 2027"]);
-    expect(section(digest, "At risk")).toEqual(["T400 arm — Ana, Design, target 1 Apr 2027"]);
+    expect(section(digest, "Blocked")).toEqual(["TP75 die: Ben, Design, target 15 Mar 2027"]);
+    expect(section(digest, "At risk")).toEqual(["T400 arm: Ana, Design, target 1 Apr 2027"]);
     expect(section(digest, "Target dates moved")).toEqual([
       "T400 arm: 1 Mar 2027 → 1 Apr 2027. Supplier slipped the casting (Ana)",
     ]);
@@ -446,10 +446,7 @@ describe("Tuesday morning: the chase digest", () => {
         link: "/projects",
       }),
     ]);
-    expect(section(sent()[0], "Still missing")).toEqual([
-      "MEGA cutting arm — Ana",
-      "TP75 die — Ben",
-    ]);
+    expect(section(sent()[0], "Still missing")).toEqual(["MEGA cutting arm: Ana", "TP75 die: Ben"]);
   });
 
   it("leaves out a card that was caught up on Monday", async () => {
@@ -467,7 +464,7 @@ describe("Tuesday morning: the chase digest", () => {
     await runAt(TUESDAY);
 
     const [chase] = titled("1 weekly update still missing");
-    expect(section(chase, "Still missing")).toEqual(["TP75 die — Ben"]);
+    expect(section(chase, "Still missing")).toEqual(["TP75 die: Ben"]);
   });
 
   it("lists a card with no lead, which nobody would otherwise be reminded about", async () => {
@@ -480,10 +477,7 @@ describe("Tuesday morning: the chase digest", () => {
       "2 projects still have no weekly update for the deadline of Fri 8 Jan. " +
         "1 project has no lead, so nobody is reminded about it."
     );
-    expect(section(chase, "Still missing")).toEqual([
-      "MEGA cutting arm — Ana",
-      "TP75 die — no lead",
-    ]);
+    expect(section(chase, "Still missing")).toEqual(["MEGA cutting arm: Ana", "TP75 die: no lead"]);
     expect(section(chase, "No lead")).toEqual(["TP75 die"]);
   });
 
@@ -496,7 +490,7 @@ describe("Tuesday morning: the chase digest", () => {
 
     const chase = sentTo("u-raul").find((n) => n.title.includes("still missing"))!;
     expect(section(chase, "Still missing")).toContain(
-      "MEGA cutting arm — Ana (reminders paused until 20 Jan 2027, cover Ben)"
+      "MEGA cutting arm: Ana (reminders paused until 20 Jan 2027, cover Ben)"
     );
   });
 });
@@ -516,8 +510,8 @@ describe("the second missed Friday: escalation", () => {
     ]);
     // T400 arm reported for the 8th, so it has missed one, not two.
     expect(section(titled("2 projects have missed")[0], "No update")).toEqual([
-      "MEGA cutting arm — lead Ana",
-      "TP75 die — lead Ben",
+      "MEGA cutting arm: lead Ana",
+      "TP75 die: lead Ben",
     ]);
     expect(claims()).toContainEqual(
       expect.objectContaining({ kind: "ESCALATION", forDate: "2027-01-15", recipientId: "u-owner" })
@@ -555,8 +549,8 @@ describe("the second missed Friday: escalation", () => {
 
     expect(digest.message).toContain("2 with no update for 2 weeks or more");
     expect(section(digest, "No update for 2 weeks or more")).toEqual([
-      "MEGA cutting arm — Ana",
-      "TP75 die — Ben",
+      "MEGA cutting arm: Ana",
+      "TP75 die: Ben",
     ]);
   });
 });

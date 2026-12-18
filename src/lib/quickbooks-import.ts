@@ -235,7 +235,7 @@ export function chooseRowForPart(
       warning:
         `No QuickBooks entry matches revision ${pdmRevision ?? "(none)"} ` +
         `(found ${candidates.map((c) => c.leaf).join(", ")}). Used the unversioned ` +
-        `entry ${bare.leaf} — check this is the right one.`,
+        `entry ${bare.leaf}. Check this is the right one.`,
     };
   }
 
@@ -244,7 +244,7 @@ export function chooseRowForPart(
     rejected: others(candidates[0]),
     warning:
       `Skipped: QuickBooks has ${candidates.map((c) => c.leaf).join(", ")} but this part ` +
-      `is at revision ${pdmRevision ?? "(none)"} here. Nothing was applied — reconcile the ` +
+      `is at revision ${pdmRevision ?? "(none)"} here. Nothing was applied. Reconcile the ` +
       `revision in one system or the other.`,
   };
 }

@@ -169,7 +169,7 @@ export function useBulkActions({
           description: skipped ?? "This may take a few minutes to save.",
         });
       } else {
-        toast.success(`Starting download — ${head}`, { id: toastId, description: skipped });
+        toast.success(`Starting download: ${head}`, { id: toastId, description: skipped });
       }
 
       submitZipForm(
@@ -191,14 +191,14 @@ export function useBulkActions({
       const prep = await fetchJson<FolderPrepareResponse>(`${base}/prepare`, { method: "POST" });
 
       const sizeLabel = formatBytes(prep.totalBytes);
-      const head = `${prep.rootName} — ${prep.count} file${prep.count === 1 ? "" : "s"}, ${sizeLabel}`;
+      const head = `${prep.rootName}: ${prep.count} file${prep.count === 1 ? "" : "s"}, ${sizeLabel}`;
       if (prep.totalBytes >= WARN_BYTES) {
         toast.message(`Large download: ${head}`, {
           id: toastId,
           description: "This may take a few minutes to save.",
         });
       } else {
-        toast.success(`Starting download — ${head}`, { id: toastId });
+        toast.success(`Starting download: ${head}`, { id: toastId });
       }
 
       submitZipForm(`${base}/zip`, []);

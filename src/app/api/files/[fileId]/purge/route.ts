@@ -150,7 +150,7 @@ export const DELETE = withTenant(
         `Cannot permanently delete "${file.name}": ${reasons.join(" and ")}. ` +
           `ECOs and their releases are a permanent record of the files they changed, ` +
           `and purging would leave that record pointing at nothing. Nothing was ` +
-          `deleted — the file is still in the trash.`
+          `deleted: the file is still in the trash.`
       );
     }
 

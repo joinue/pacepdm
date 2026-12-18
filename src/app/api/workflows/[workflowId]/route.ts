@@ -174,7 +174,7 @@ export const DELETE = withTenant(
       return {
         success: true,
         archived: true,
-        message: `Workflow archived — preserves ${historyCount} historical approval request(s).`,
+        message: `Workflow archived. It keeps ${historyCount} historical approval request(s).`,
       };
     }
 

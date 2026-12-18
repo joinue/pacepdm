@@ -124,7 +124,7 @@ export const POST = withTenant(
     if (activateError) {
       throw serverError(
         `The SSO provider was created (${provider.id}) but this domain could not be ` +
-          `marked active. Do not retry — remove the provider first.`,
+          `marked active. Do not retry: remove the provider first.`,
         activateError
       );
     }

@@ -59,7 +59,7 @@ export async function fetchJson<T = unknown>(
   } catch (err) {
     // Network failure or aborted
     if (err instanceof DOMException && err.name === "AbortError") throw err;
-    throw new ApiError("Network error — check your connection", 0, err);
+    throw new ApiError("Network error. Check your connection", 0, err);
   }
 
   // Try to parse body as JSON regardless of status — many error responses include {error: "..."}
@@ -116,7 +116,7 @@ export async function uploadFile<T = unknown>(
     response = await fetch(url, { method, body: form });
   } catch (err) {
     if (err instanceof DOMException && err.name === "AbortError") throw err;
-    throw new ApiError("Network error — check your connection", 0, err);
+    throw new ApiError("Network error. Check your connection", 0, err);
   }
 
   const text = await response.text();

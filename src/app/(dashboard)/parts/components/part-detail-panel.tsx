@@ -322,7 +322,7 @@ export function PartDetailPanel({
         onOpenChange={setShareOpen}
         resourceType="part"
         resourceId={detail.id}
-        resourceName={`${detail.partNumber} rev ${detail.revision} — ${detail.name}`}
+        resourceName={`${detail.partNumber} rev ${detail.revision}: ${detail.name}`}
       />
     </div>
   );

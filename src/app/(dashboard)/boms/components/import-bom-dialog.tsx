@@ -148,7 +148,7 @@ export function ImportBomDialog({ open, onOpenChange, onImported }: ImportBomDia
         toast.success(`Imported ${result.bomsCreated} BOM${result.bomsCreated === 1 ? "" : "s"}`);
         onImported();
       } else {
-        toast.info("Nothing imported — every BOM in the file already exists");
+        toast.info("Nothing imported: every BOM in the file already exists");
       }
     } catch (err) {
       toast.error(errorMessage(err));
@@ -195,7 +195,7 @@ export function ImportBomDialog({ open, onOpenChange, onImported }: ImportBomDia
 
           {preview && !summary && (
             <div className="space-y-3" aria-live="polite">
-              <SectionLabel>Preview — nothing has been saved yet</SectionLabel>
+              <SectionLabel>Preview: nothing has been saved yet</SectionLabel>
               <p className="text-sm text-muted-foreground">{preview.fileName}</p>
               <StatGrid
                 stats={[
@@ -268,7 +268,7 @@ export function ImportBomDialog({ open, onOpenChange, onImported }: ImportBomDia
 
               <p className="text-xs text-muted-foreground">
                 Imported BOMs start in <strong>Draft</strong>. Costs are empty until an item master
-                is imported from Parts — the build list carries structure only.
+                is imported from Parts. The build list carries structure only.
               </p>
             </div>
           )}

@@ -469,7 +469,7 @@ export function PartFormDialog({
                 />
                 {costLocked && (
                   <p className="text-2xs text-muted-foreground">
-                    Locked — set by the connected cost system. Put your own figure in Est. Cost.
+                    Locked: set by the connected cost system. Put your own figure in Est. Cost.
                   </p>
                 )}
               </Field>

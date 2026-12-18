@@ -429,7 +429,7 @@ export default function WorkflowsPage() {
 
                 {wf.steps.length === 0 ? (
                   <p className="text-xs text-muted-foreground italic py-2">
-                    No steps — add at least one approval step
+                    No steps. Add at least one approval step
                   </p>
                 ) : (
                   <div className="space-y-1">
@@ -502,7 +502,7 @@ export default function WorkflowsPage() {
 
                 {wf.assignments.length === 0 ? (
                   <p className="text-xs text-muted-foreground italic py-2">
-                    No triggers — assign this workflow to transitions or ECO events
+                    No triggers. Assign this workflow to transitions or ECO events
                   </p>
                 ) : (
                   <div className="space-y-1">

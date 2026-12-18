@@ -322,7 +322,7 @@ export function SettingsClient({
                 <p className="text-sm font-medium">Block self-approval</p>
                 <p className="text-xs text-muted-foreground">
                   Stop an approver from approving a change order or request they raised themselves.
-                  Off by default, because a small team can deadlock on it — with one approver at
+                  Off by default, because a small team can deadlock on it: with one approver at
                   their desk, the change waits. Turn it on once there are reliably two people who
                   can decide.{" "}
                   <HelpArticleLink article="changes-and-approvals/self-approval">
